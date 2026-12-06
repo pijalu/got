@@ -202,8 +202,15 @@ func TestServeSurvivesMalformedStream(t *testing.T) {
 		t.Skip("raw unix-socket poking is unix-only")
 	}
 	root := serveForTest(t)
-	l := NewLayout(root)
-	conn, err := net.DialTimeout("unix", l.Socket, dialTimeout)
+	// Resolve the endpoint the way every client must — through the reference
+	// at Layout.Socket, which names the bound socket when the state root
+	// outgrows AF_UNIX (a raw dial of the reference path would hit a plain
+	// file, not the daemon).
+	target, _, err := dialTarget(root)
+	if err != nil {
+		t.Fatalf("resolve endpoint: %v", err)
+	}
+	conn, err := net.DialTimeout("unix", strings.TrimPrefix(target, "unix://"), dialTimeout)
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}

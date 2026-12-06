@@ -205,8 +205,8 @@ func Serve(ctx context.Context, opts Options) (*Server, error) {
 		}
 		if peer != nil {
 			server.peers = append(server.peers, peer)
-			server.announce.Add(group.InfoHashes, mustPort(peer))
-			server.addrs = append(server.addrs, peer.Addrs()...)
+			server.announce.Add(group.InfoHashes, mustAnnouncePort(peer))
+			server.addrs = append(server.addrs, peer.AdvertiseAddrs()...)
 		}
 	}
 	go server.announce.Run(ctx)
@@ -226,6 +226,17 @@ func holdGroup(ctx context.Context, group Group, opts Options) (*torrentx.Peer, 
 		}
 	}
 	return peer, nil
+}
+
+// mustAnnouncePort is the port announce payloads carry: the router-proved
+// external port when a mapping exists, else the bound port — a remapping
+// gateway forwards a different edge port than the socket got, and the
+// announce names the edge (transmission's advertised_peer_port split).
+func mustAnnouncePort(peer *torrentx.Peer) int {
+	if port := peer.AdvertisedPort(); port != 0 {
+		return port
+	}
+	return mustPort(peer)
 }
 
 // mustPort reads the peer's dialable port, which OpenPeer guarantees.

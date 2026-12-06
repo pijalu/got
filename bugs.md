@@ -51,3 +51,222 @@
 - Use the local SVG for the favicon, site brand, landing page, and appropriate README/social presentation.
 - Keep the icon readable in light and dark themes, accessible, and secondary to the task-led documentation.
 - Do not depend on external image hosts or copy an existing show, project, or vendor mark.
+
+## 8. CRITICAL: persistent publication is not Internet-public after daemon handoff
+
+**Status: fixed in production; real-Internet two-host evidence run still owed (see the end of this section).** The default foreground publisher can discover and serve a public snapshot, and the daemon that outlives it now preserves that network contract. The original defect was a chain, and every link is closed with a permanent test (bugs.md §8 phases 8.1–8.7); the acceptance run below is over a private routable DHT and is labeled as such — the public-router, carrier-grade-NAT, and Internet-scale claims still require the separate two-host run.
+
+### What was wrong, what fixed it, and the regression that holds it
+
+1. **The production daemon was loopback-only.** The daemon now serves an explicit, persisted network policy whose default is the internet profile: swarm socket on `:0`, public DHT routers, peer and name announces. `GOT_DAEMON_PROFILE=loopback` / `GOT_DHT=off` / `--offline` are the explicit opt-outs, persisted in `daemon.json`, checked at every start, and refused with the `got daemon stop` remedy when a handoff disagrees with a running daemon. Tests: `TestNetworkPolicyDefaultsToInternet`, `TestNetworkPolicyLoopbackIsExplicitOnly`, `TestCheckNetworkPolicyMatchesRefusesConflicts`, e2e `TestE2EHandoffRefusesIncompatibleDaemon`.
+2. **The daemon had no DHT peer announcer.** One daemon-owned `dhtx.Node` is constructed per online daemon and injected as the engine announcer, so every seed — registered, pushed, recovered, restarted — announces. `--no-announce` keeps the node for publisher name items but silences peer/tracker announces; `--offline` never opens a node. Tests: `TestDaemonOwnedDiscoveryAnnouncesRegisteredSeeds`, `TestOfflinePolicyNeverOpensDiscovery`, `TestNoAnnounceKeepsNodeButSilencesAnnounces`, `TestNoTrackerDaemonStillAnnouncesToDHT`.
+3. **The daemon never owned the signed name item.** Publisher records now own BEP-44 name refresh: recovery reconciles desired items from durable publisher state after direct publish, keyed push, interrupted-push recovery, rescan, and restart — same key, same sequence, no new publication. Initial `Put` failures retry on a bounded prompt ladder; refresh failures stay in the desired set and retry. Tests: `TestNoAnnounceStillRefreshesNameItems`, `TestFailedNameItemPutsRetriesOnAPromptLadder`, `TestInjectedAnnouncerReannouncesAfterRestart`.
+4. **Keyed-push locators used bind addresses.** Pointer, magnet, and interrupted-push recovery now use advertised addresses (dialable host + real port), never wildcard binds; with no dialable hint they omit the hint and say discovery-only. Tests: `TestStatusInternetBindIsWildcardAdvertiseNeverIs`, `TestEngineAnnounceFollowsTheProvenEdge`, `TestAdvertiseOverrideLifecycle`.
+5. **Initial/refresh announce failures were forgotten.** Failed announces stay desired and retry with bounded backoff; a failed rotation no longer deletes the entry. Tests: `TestAnnouncesHoldsEveryTorrent`, `TestAnnounceFailureIsReportedNotFatal`, `TestAuditInitialAnnounceFailureRetries` (kept permanent).
+6. **Handoff policy was incomplete — including a split-brain defect found during the fix.** Registration preflights the requested policy against a running daemon. While fixing this, a separate IPC defect surfaced: the control socket path was derived from `$TMPDIR`, so a seed command and its daemon that agreed on the state root but disagreed on `$TMPDIR` each derived a different socket, two daemons ran for one state root, and registration landed on the wrong one. The socket is now bound out-of-tree under a deterministic digest name with `<state-root>/daemon.sock` as a plain reference file recording the bind path — the reference file is the only coordination point, immune to environment drift. Tests: `TestLongStateRootBindsThroughAReferenceFile`, `TestStaleReferenceRebinds`, e2e `TestE2ESeedHandsTheCacheToTheDaemon` (the standing split-brain regression: the seed env deliberately carries no `TMPDIR`).
+7. **The operator view misled.** `status` separates advertised addresses (labeled `public`/`private`) from raw binds, and `statistics` replaced the torrent-count announce gauge with truthful desired/live semantics. Tests: `TestStatusLoopbackAdvertisedEqualsBind`, `TestStatusInternetBindIsWildcardAdvertiseNeverIs`, `TestAnnouncesHoldsEveryTorrent`.
+8. **Cache seeding had its own handoff gap.** `got seed --cache` registers the cache with the daemon under the same policy rules. Tests: e2e `TestE2ESeedHandsTheCacheToTheDaemon`.
+9. **`got seed` ignored its own `--listen` flag.** Found by the terminal-recording check while landing the walkthrough docs: `parseSeedArgs` copied the flag value out of the set at registration time (`in.listen = *fs.String(...)`), so `flag.Parse` wrote through the pointer while the copy kept the `":0"` default forever — `got seed --listen 127.0.0.1:0` silently bound every interface, announced the LAN address, and made the recorded loopback walkthrough print `192.168.0.137:<port>`. It now registers with `fs.StringVar(&in.listen, ...)`: an explicit bind is the announced address verbatim, and the documented "--listen 127.0.0.1:0 confines to loopback" statement is true of the binary. Tests: `TestParseSeedArgsCarriesTheListenFlag`, plus the recording check (`make record-terminals-check`) that pins the walkthrough output itself.
+
+### Acceptance evidence (private routable DHT — not public-Internet proof)
+
+- **Permanent handoff:** real CLI + detached daemon over a routable non-loopback DHT relay, publisher exits on ctrl-c, fresh-cache name-only clone with `git fsck --strict`, exact signed HEAD, daemon upload evidence after the CLI is gone: `TestE2EHandoffNameOnlyCloneAfterPublisherExits`.
+- **Restart and crash variants:** graceful `daemon stop` and SIGKILL restart both recover the same repository key, sequence, snapshot, and info-hashes, then serve another fresh name-only clone: `TestE2EHandoffSurvivesDaemonRestart`, `TestE2EHandoffSurvivesDaemonCrash`. (The crash variant initially failed because a SIGKILLed daemon never removes its PID file; the test now polls kernel liveness, which is the truth a crash leaves behind.)
+- **Opt-out matrix:** loopback tests stay isolated; offline performs no DHT operation; no-announce keeps name items but no peer/tracker announces; no-tracker leaves DHT active; incompatible running-daemon handoff refuses registration before claiming persistence (end-to-end: the publish completes, the refusal names the remedy, nothing registers, and after the publisher exits nothing serves); fixed foreground `--listen` port and the daemon listener do not collide during handoff. Tests listed in items 1–2 above plus `TestE2EHandoffFixedForegroundPortDoesNotCollide`.
+- **CI:** the handoff suite (name-only, restart, crash, refusal, fixed-port) runs in the `make e2e` gate on ubuntu and macos in CI, next to the real-NAT and UPnP docker proofs.
+- **Still owed:** the separate real-Internet two-host run — publisher behind the supported NAT cases, consumer with only the repository ID, recorded argv/environment/status/discovery-source/upload evidence. Until that run is recorded, no claim in this repository may present the private-DHT evidence above as public-router, carrier-grade-NAT, or Internet-scale proof.
+
+The original defect report follows unchanged, as the record of why this item existed.
+
+### Reproduced behavior and evidence
+
+- An audit-only end-to-end test used the real CLI, a real detached daemon, and an isolated private DHT. It passed only the repository ID to a fresh consumer: no pointer, magnet, or peer hint. The foreground publisher exited normally; the daemon remained running; the name-only clone failed:
+  - daemon after publisher exit: `running=true swarm=[127.0.0.1:49975]`;
+  - consumer: `git-remote-got: context deadline exceeded`;
+  - result: `exit status 128` after the bounded fetch timeout.
+- Reproduction command (the test source and overlay are audit artifacts under `/tmp`, not a production change):
+  `go test -tags e2e -overlay=/tmp/got-public-handoff-overlay.json ./internal/e2e -run '^TestAuditPublicNameOnlyCloneAfterPublisherHandoff$' -count=1 -v`.
+- This is deterministic evidence of the production handoff defect over a private DHT. It is **not** evidence about public-router availability, carrier-grade NAT, or Internet scale. No real public-Internet acceptance run was performed in this audit.
+- A second RED probe showed that an initial peer-announce failure is forgotten: `calls=1, held=0`; the refresh loop therefore never retries it. Command:
+  `go test -overlay=/tmp/got-announce-retry-overlay.json ./internal/swarm -run '^TestAuditInitialAnnounceFailureRetries$' -count=1`.
+- Existing focused tests passed, but do not cover the failing composition:
+  `TestE2EDaemonKeepsSeedingAfterCommandExits` supplies a loopback peer hint; `TestE2EDHTNameOnlyClone` keeps the foreground publisher alive and uses `GOT_NO_DAEMON=1`.
+- `docs/decentralization.md` and `docs/seeding.md` currently promise persistent daemon announcing. That claim is ahead of the implementation. `docs/seeding.md` also calls `127.0.0.1:0` the default although the foreground default is `:0`.
+
+### Root causes
+
+1. **The production daemon is loopback-only.** `internal/daemon/server.go` leaves `serveOpts.listen` empty and `serveOpts.public` false, then passes both to `transfer.New`. `torrentx.OpenPeer` consequently selects `LoopbackConfig`. There is no production `WithPublic` or daemon swarm-listener option, and `cmd/got/daemon.go` forwards only remote-control and tracker settings.
+2. **The daemon has no DHT peer announcer.** `transfer.Config.Announcer` and `swarm.Announces` already exist, but `newServer` supplies no announcer. Seeds mounted by registration, push, rescan, or restart therefore receive no DHT peer announcements from the daemon. `torrentx.PublicConfig.NoDHT` is intentional: `internal/dhtx` owns discovery and must be wired explicitly; changing that torrent-library flag is not the fix.
+3. **The daemon never owns the signed repository-name item.** `cmd/got/dht.go` publishes and refreshes the BEP-44 item only for the foreground process. `recoverState` restores torrents but no item publisher. After the foreground command exits, the roughly two-hour name item and one-hour peer entries are left to expire.
+4. **Keyed-push locators use bind addresses, not advertised addresses.** `publisher_push.go` and `publisher_recover.go` pass `s.engine.Addrs()` to pointer and magnet construction. Today this writes loopback hints. Merely enabling `Public` would instead expose wildcard addresses; `magnet.New` rejects unspecified addresses. The foreground seeder already has the correct `announceAddrs` distinction.
+5. **Discovery recovery is fragile even in foreground mode.** `swarm.Announces.announceOne` does not retain a failed initial announce, and `refresh` visits only successful entries. `rotate` deletes held/stop state before attempting replacement, so a failed refresh is also forgotten. The foreground name item has no prompt retry either: after an initial `Put` failure it waits for the 45-minute ticker.
+6. **Handoff policy is incomplete.** Automatic registration starts or reuses a daemon without a desired network policy. CLI `--offline`, `--bootstrap`, and `--no-announce` do not have a complete detached-daemon path; an already-running daemon is not checked for those semantics. Persisted `daemon.json` records control and tracker configuration, not swarm/DHT/announce policy.
+7. **The operator view can mislead.** Status returns raw bind addresses. `Statistics.Announces` is `len(s.engine.Hashes())`, which counts mounted torrents, not successful or active DHT announces.
+8. **Cache seeding has a separate handoff gap.** `runSeedCache` validates daemon flags but does not register the cache. Documentation must not claim that every `got seed` invocation is handed to the daemon until this path is implemented.
+
+### Security and compatibility boundaries
+
+- Keep daemon control IPC local by default. A public BitTorrent/DHT socket must never expose remote administration. Remote control remains explicit, authenticated TLS.
+- Preserve protocol v1, ML-DSA-87 content authentication, Ed25519-only BEP-44 discovery, verification order, rollback/equivocation defenses, exact signed refs, keyed writes, and public-content warnings.
+- Only publisher records may load publisher keys and publish/republish a repository name. Consumer/cache daemons may announce verified info-hashes but must never mint name authority or copy private keys into daemon configuration or logs.
+- Discovery failure must remain visible and retryable without weakening content verification or rolling back an otherwise valid publication. `--no-announce` suppresses peer/tracker announces, not the publisher's signed name item; `--offline` disables DHT discovery. `--no-tracker` remains independent of DHT.
+- A fixed foreground `--listen` port and the daemon listener are separate resources. Do not forward the foreground fixed port blindly: both processes overlap during handoff and would contend for it.
+
+### Dependency-ordered fix plan
+
+#### Phase 8.1 — Add RED production-path and unit coverage first
+
+- Preserve the audit handoff scenario as a permanent test: private routable DHT, real CLI and daemon, publisher exits, fresh cache, name-only clone. Make its current timeout the RED baseline; do not add a pointer, magnet, peer hint, or shared consumer cache to make it pass.
+- Add focused failing tests for: default production daemon listener versus explicit loopback test profile; injected engine announcer on seed/unseed/restart; publisher-only item refresh after direct publication and keyed push; advertised-address selection; initial and refresh retry; restart/crash recovery; and every opt-out.
+- Keep existing hermetic tests explicitly loopback, trackerless, and daemon-disabled where appropriate. Do not weaken security assertions or convert the new acceptance test into another explicit-peer storage test.
+
+#### Phase 8.2 — Define one explicit, persistent network policy
+
+- Introduce a production Internet profile as the default: BitTorrent `:0`, public DHT routers unless bootstrap nodes are supplied, normal tracker selection, and peer/name publication according to existing flags. Reserve loopback/no-discovery behavior for explicit local/test configuration.
+- Add daemon-owned `--listen`, `--bootstrap`, `--offline`, and `--no-announce` handling alongside the existing tracker flags. Validate the complete configuration before opening sockets or changing registration state.
+- Persist non-secret effective policy in a versioned `daemon.json` extension: swarm listen address, DHT mode/bootstrap, announce policy, and existing tracker choices. Never persist credentials or publisher private keys.
+- Define precedence and test it: first start uses flags/environment/defaults; later starts of a stopped daemon reload the saved effective policy unless the operator explicitly supplies a replacement; a second `daemon start` against a live process with different explicit values fails with stop/restart instructions instead of silently ignoring them; no start form mutates a live daemon's network configuration in place.
+- Automatic handoff must preflight the requested effective policy against a running daemon before registration. Explicit restrictive options must never be attached silently to an incompatible public daemon, and an Internet handoff must not be silently weakened by a loopback/offline daemon. Refuse incompatible registration with an actionable remedy and do not claim persistence. If publication already completed, keep its verified state intact and make the foreground/no-handoff outcome explicit.
+- Forward normalized non-secret values to a detached child by arguments or another lossless channel. Preserve environment behavior, but do not depend on variables that environment sanitization removes.
+
+#### Phase 8.3 — Separate listening from advertisement
+
+- Add explicit daemon serve options and make the production CLI select the Internet profile while tests opt into loopback. Keep control listener selection untouched.
+- Expose separate raw `ListenAddrs` and validated `AdvertiseAddrs`/`AnnounceAddrs` views from `torrentx.Peer` and `transfer.Engine`. Raw wildcard binds are useful diagnostics but are not peer hints. Advertised addresses must have a dialable host and the actual bound port; unspecified hosts are never serialized.
+- Reuse the foreground advertisement logic for explicit hosts, primary outbound addresses, and best-effort router-provided external addresses. If no dialable hint is known, omit `x.pe` and report discovery-only operation rather than inventing an address or failing an otherwise valid publication.
+- Use advertised addresses in direct results, keyed-push pointers/magnets, interrupted-push recovery, and human status. Keep raw bind addresses under a separately named diagnostic field. Announce the actual torrent port to DHT regardless of which host hints are available.
+
+#### Phase 8.4 — Give the daemon one owned discovery lifecycle
+
+- Construct one `dhtx.Node` for an online daemon, using public bootstrap defaults or the configured private nodes. Inject it as `transfer.Config.Announcer` so all engine seeds, including restored ones, share it.
+- Make ownership explicit: the engine borrows the node; the daemon closes it after announce/engine shutdown. Cover constructor failures and every shutdown path for socket/goroutine leaks.
+- With `--no-announce`, do not inject/run peer announces, but retain the DHT node when needed for publisher name-item maintenance. With `--offline`, do not create a DHT node or contact public routers. Custom bootstrap nodes must not fall back to public routers.
+- Move foreground item maintenance onto the same reusable discovery component where practical, so foreground and daemon do not drift into different retry and lifecycle semantics.
+
+#### Phase 8.5 — Maintain signed names for publisher records only
+
+- Reconcile desired name items after direct-publish registration, keyed-push finalization, interrupted-push recovery, rescan, and daemon restart. Load the existing publisher state and key, verify repository identity, and republish the recorded sequence/info-hash without creating a new snapshot, key, sequence, or info-hash.
+- Update desired name state only after the corresponding finalized publisher state is durable. A keyed push must still honor staged/verified/committed ordering; DHT publication is best-effort discovery, not a new content-commit point.
+- Refresh each current publisher item on the existing safe cadence and after changes. Disabled or removed publisher records stop refresh; cache records only contribute peer announces for verified cached torrents. Do not claim DHT revocation or deletion—old entries expire naturally.
+- Replace both item and peer desired state atomically enough that a failed network operation cannot erase what should be retried. Test sequence changes, same-sequence idempotence, disable/remove, missing keys, wrong keys, and restart with no new publication.
+
+#### Phase 8.6 — Make retry and status honest
+
+- Separate desired hash/port state from active announce handles. Retain desired entries after initial and refresh failures; retry with bounded backoff well inside peer/item expiry, with jitter where appropriate and no overlapping operation per target. A failed rotation must not make the entry disappear forever.
+- Apply prompt bounded retry to initial BEP-44 `Put` failures as well as periodic refresh. Preserve warnings and cancellation; never let a blocked discovery call prevent daemon shutdown or content verification.
+- Report configured policy, desired items/announces, active announcements, last success, and last error distinctly. Replace the torrent-count `Announces` gauge with truthful semantics and add compatible fields/counters where necessary; update text and JSON clients together.
+- Implement cache registration for daemon-enabled `got seed --cache`, respecting `--no-daemon` and network policy, or remove that handoff claim until implemented. The preferred product behavior is registration with the same restart and announce tests as publisher records.
+
+#### Phase 8.7 — Acceptance gates
+
+- **Deterministic cross-network handoff:** run publisher, DHT rendezvous, and consumer in separate network namespaces or containers with separate caches. Use non-loopback routable test addresses and trackers disabled to isolate DHT. Publish through the real CLI, stop the publisher CLI, then clone using only `got1…`. Require `git fsck --strict`, exact signed HEAD/refs, and publisher-daemon upload evidence after the CLI is gone.
+- **Restart/crash variants:** gracefully restart and forcibly kill/restart the daemon after publication. Without another publish, prove name-item and peer discovery recover with the same repository key, sequence, snapshot, and info-hashes; then perform another fresh name-only clone and verify upload evidence.
+- **Opt-out matrix:** prove loopback tests stay isolated; offline performs no DHT operation; no-announce still maintains publisher name items but no peer/tracker announces; no-tracker leaves DHT active; incompatible running-daemon handoff refuses registration before claiming persistence; fixed foreground/daemon ports do not collide.
+- **CI:** include the deterministic cross-network handoff in CI, not only a manually run script. Keep runtime bounded with injected short retry/expiry intervals where needed, and preserve at least one real-socket test.
+- **Real Internet evidence:** separately test two hosts on different public networks after the code fix, including a publisher behind the supported NAT cases and a consumer with only the repository ID. Record actual argv/environment, daemon status before and after CLI exit, discovery source, upload evidence, and Git verification. Label private-DHT/LAN tests exactly as such; they must not be presented as public-router, carrier-grade NAT, or Internet-scale proof.
+- Run focused RED/GREEN tests, replay/freshness/security suites, `make check`, `make e2e`, and the relevant network/NAT/interop proofs during implementation. Update `docs/decentralization.md`, `docs/seeding.md`, status examples, and support claims only to the level actually demonstrated.
+
+## 9. Every terminal example must use the shared terminal renderer
+
+**Status: confirmed on the generated site; not fixed.**
+
+### Evidence and cause
+
+- `internal/docsgen/render.go` converts only `console` fences through `renderLegacyConsoleBlocks`. Terminal-looking `sh` and untagged fences remain ordinary `<pre><code>` blocks.
+- `internal/docsgen/terminals.go` replaces only named `GOT_TERMINAL` markers. Its coverage is a selected set of documents/events, not every terminal example on the site.
+- Consequently the landing page, historical sessions, command snippets, and output-only blocks can have different markup, scrolling, copy behavior, and colors even though readers perceive them all as terminals.
+
+### Detailed fix plan
+
+1. Inventory every generated fence and named recording, then classify it explicitly as an interactive terminal, a non-interactive shell snippet, output-only text, or another programming language. Do not infer prompts for shell scripts or mislabel ordinary code as a terminal session.
+2. Introduce one semantic terminal component/parser shared by named recordings and legacy interactive fences. It must emit the same `.terminal`, `.terminal-screen`, `.terminal-line`, `.terminal-command-text`, `.terminal-prompt`, and `.terminal-output` structure regardless of source format.
+3. Convert all actual interactive examples to that component. Keep non-interactive `sh` snippets on an intentional shared code-snippet style, with no fabricated prompt or output. Give output-only blocks an explicit output treatment rather than leaving accidental raw markup.
+4. Preserve the recording contract: displayed argv, executed argv, relevant environment, expected/actual status, and output must remain traceable. Copy actions must contain only the command text, never prompts or output.
+5. Add generator tests over the complete site, not just selected pages: every interactive prompt has terminal markup; no legacy console block escapes conversion; command/output nesting is valid; copy payloads remain command-only; all local links still resolve.
+6. Run the complete site generator and browser checks at desktop/mobile widths. Verify long commands, magnets, Unicode, expected failures, historical captures, keyboard scrolling, and no-JavaScript readability.
+
+## 10. Terminal prompt, command, and output need three distinct colors
+
+**Status: fixed in `docs/assets/site.css` and `internal/docsgen`; permanent tests in `palette_test.go` (bugs.md §10).** `site.css` now scopes five tokens on the always-dark `.terminal` surface — background `#282a36`, accent `#6272a4`, prompt `#50fa7b`, command `#f8f8f2`, output `#c6c8d1` — with one role rule per role; metadata, copy button, focus, and hover accents use the accent/foreground tokens instead of the prompt token. Both the generated recordings and the legacy console renderer emit `terminal-prompt`, `terminal-command-text`, and `terminal-output`, and `palette_test.go` asserts the token values, three-way distinctness, single-use of the prompt token, theme independence, and rendered presence of all three roles (recording + legacy multiline command with output). Per the project rule that console blocks are the only artifact of record, the "rendered-browser screenshot" checks are implemented as rendered-HTML inspections plus token resolution rather than image captures.
+
+### Evidence and cause
+
+- `.terminal` currently defines `--terminal-command: #50fa7b` (green).
+- One rule assigns that same color to `.terminal-command`, `.terminal-command-text`, and `.terminal-prompt`.
+- `.terminal-output` uses the foreground token rather than a distinct light-grey output token. The problem is therefore in the shared token/rule design, not an individual recording.
+
+### Detailed fix plan
+
+1. Define separate scoped tokens on the always-dark terminal surface:
+   - background `#282a36`;
+   - prompt `#50fa7b` (green);
+   - command text `#f8f8f2` (white);
+   - output `#c6c8d1` (light grey).
+2. Make the command line inherit command white, override only the nested prompt span to green, and set output lines explicitly to light grey. Keep metadata, status, errors, links, and focus indicators intentionally distinct rather than reusing the prompt token accidentally.
+3. Update both generated recordings and legacy terminal rendering to use these same classes. Do not patch individual HTML captures with inline colors.
+4. Preserve command-only copying and visible keyboard focus. Verify contrast in the terminal's fixed dark surface in both operating-system color schemes; the terminal palette must not flip with the page theme.
+5. Add a CSS/token assertion and rendered-browser screenshot checks that sample or inspect all three roles. Include a command with output and a multiline command so a parent-rule regression cannot make prompt and command identical again.
+
+## 11. Use one responsive site shell and canonical, sensible navigation
+
+**Status: fixed in `docs/index.html`, `docs/navigation.json`, `docs/assets/site.css`, `docs/assets/terminal.js`, `.github/workflows/pages.yml`, and `internal/docsgen`; permanent tests in `navigation_test.go`, `generate_test.go`, and `hero_test.go` (bugs.md item 11).** The landing page no longer carries its own shell: `docs/index.html` is a content fragment, and `generateLanding` renders it through the shared `pageTemplate` shell (header, brand, metadata helpers, stylesheet, script, focus treatment, and footer), with the landing-specific title, description, social-preview metadata, and footer note passed as data. The full topic tree renders on the landing page inside `#landing-topics-list`; on narrow screens it becomes an accessible disclosure — a real `<button>` with `aria-expanded`/`aria-controls` that ships expanded (so the no-JavaScript state still shows the whole tree) and collapses only through `terminal.js` on viewports below 48rem, with visible `:focus-visible` treatment and a readable stacked layout. Every document now has an explicit canonical topic owner: `prepareNavigation` records source → owning topic and rejects a second primary listing (`duplicate owner for …`) while `secondary: true` items render as cross-links ("Related elsewhere") without changing breadcrumbs, current-topic state, or the new reading-order links; previous/next pagination is confined to the owning topic's declared item order (the topic page itself starts the sequence) and sibling topics never leak across. Sidebar topic entries carry `aria-current="location"` and exact-page matches carry `aria-current="page"` — one sensible value per navigation context. `bugs.md` is now a Pages path trigger, and the full local-link crawler stays green. Per the project rule that console blocks are the only artifact of record, the desktop/tablet/mobile/zoom/keyboard/scheme/print checks are implemented as rendered-HTML/CSS inspection tests rather than image captures; the hero keeps its item-13 grid so the shared shell introduces no overlap.
+
+### Evidence and cause
+
+- `docs/index.html` is a bespoke page shell. Generated documents instead use `pageTemplate` in `internal/docsgen/render.go`.
+- The generated audit contained 25 documents, 35 HTML pages, and 1,138 resolving local links, but the landing page had no topic tree or breadcrumbs while the document pages did. Link validity alone does not prove coherent navigation.
+- `topicFor` returns the first matching topic. Documents listed in multiple places can therefore receive an arbitrary current topic, breadcrumb trail, and local item list.
+- `.github/workflows/pages.yml` renders root `bugs.md` but omits it from the path trigger, so a bugs-only change need not deploy.
+
+### Detailed fix plan
+
+1. Refactor the landing page to use the same header, brand, footer, stylesheet, responsive topic navigation, breadcrumbs, focus treatment, and metadata helpers as every other page. Keep the hero and task cards as landing content, not as a second site framework.
+2. Show the topic tree on the landing page as well as document/topic pages. On narrow screens, present it as a readable stacked section or an accessible disclosure; do not simply remove navigation. Any disclosure must support keyboard use, visible focus, `aria-expanded`/`aria-controls`, and a usable no-JavaScript state.
+3. Give each document explicit canonical topic ownership in navigation metadata. Use that owner for breadcrumbs, current-topic state, previous/next links, and “in this topic”; allow secondary cross-links without changing ownership. Reject missing, duplicate, or unknown owners at generation time instead of silently taking the first match.
+4. Define and test navigation order: Home → task/topic → focused document, breadcrumbs matching that route, exactly one sensible `aria-current` per navigation context, and previous/next links confined to the declared topic order. No loops, misleading parent, or source-file ordering.
+5. Preserve the secondary source catalogue and contributor/agent separation. Contributor and agent material stays in its own routes; historical captures remain labeled historical.
+6. Add `bugs.md` to the Pages path triggers and test generation from every changed canonical input. Retain the full local-link crawler and asset checks.
+7. Browser-test desktop, tablet, mobile, 200% zoom, keyboard-only navigation, light/dark schemes, and print. Coordinate the hero refactor with item 13 so the shared shell does not reintroduce logo overlap.
+
+## 12. Lead with general Internet workflows; put deep and local variants second
+
+**Status: fixed.** Task pages now lead with Internet-capable general workflows; recordings were re-captured from genuine public-capable argv (53 events, cross-network harness: publisher and consumer processes with distinct DHT identities, no `GOT_DHT=off`/`GOT_NO_TRACKER` forcing, no loopback listeners, no `--offline`/`--no-tracker` flags in primary captures). Private-DHT + private-tracker substitutions are disclosed per capture via the `capture` metadata field (`private DHT + private tracker`); loopback runs survive only in explicitly named "Local/test variant" sections (`docs/quickstart/new-repository.md`, `docs/quickstart/consumer.md`) with when-to-use prose, reachability limits, and the explicit `--peer`/`--pointer`/`--offline --no-tracker` hints. Every repository-scoped command got an accessible two-variant tabs block (Inside a repository first, then Outside): `publish` uses supported `--repo <path>`, `pull` uses `--repo <checkout>`, `push` (no repository flag) uses the `(cd /path && got push origin main)` subshell form — no invented flags. Tabs ship as static `role="tablist"`/`role="tab"`/`role="tabpanel"` markup with unique IDs, `aria-selected`/`aria-controls`/`aria-labelledby`, roving tabindex (exactly one `tabindex="0"` per tablist), Arrow/Home/End key handling, `:focus-visible` outlines, no-JS readability (no `hidden` attribute in the generated HTML; JavaScript hides inactive panels on load), and print CSS that reveals every panel with a visible `data-tab-label` heading. Clipboard keeps command-only text per variant. `docs/seeding.md` defaults and daemon samples were corrected to the shipped general forms; `docs/decentralization.md` reconciled with shipped name-only discovery plus the daemon handoff; README, landing, quickstarts, and `skills/got/SKILL.md` regenerated from the same examples. Gates: `make site` (25 documents, 35 pages, 1195 local links checked), `make terminals-check` fresh, full `go test ./...` green, `make lint` (staticcheck/gocognit/gocyclo) green.
+
+### Evidence and cause
+
+- Primary README, landing, quickstart, and reference recordings currently lead with loopback/offline/no-tracker commands even though the product's primary purpose is sharing public repositories on the Internet.
+- `internal/docsgen/record.go` and `record_workflow.go` force `GOT_DHT=off` and `GOT_NO_TRACKER=1`; primary recordings include `got publish --listen 127.0.0.1:0 --offline --no-tracker`.
+- `docs/decentralization.md` simultaneously says name discovery is shipped, describes discovery as incomplete, and promises daemon refresh that item 8 disproves. `docs/seeding.md` documents the wrong listener default and shows loopback daemon status.
+- Repository-scoped commands need both ordinary in-repository use and an outside-checkout form, but the site has no consistent variant component.
+
+### Detailed fix plan
+
+1. Restructure each task page as **general workflow first, details/deep behavior later**. The first publication and consumption examples must use Internet-capable defaults, explain that content and swarm membership are public, and show how a consumer clones with the repository ID after the publisher CLI has handed seeding to the daemon.
+2. Do not merely replace displayed flags while the recorder still runs another configuration. After item 8, record the actual public-capable argv in the cross-network harness with no loopback, offline, or no-announce flags. Disclose any private DHT/tracker substitution and environment in recording metadata. A private-DHT capture is not to be labeled a public-Internet capture; add real-Internet evidence separately when run.
+3. Move deterministic loopback/offline executions into explicitly named **Local/test variant** sections. Explain when to use them, their reachability limits, and the required explicit peer/pointer hints. Keep expected-failure and protocol captures available without presenting them as the normal Internet workflow.
+4. For each repository-scoped command, use accessible tabs in this order:
+   - **Inside a repository**: the simple current-working-directory command first;
+   - **Outside a repository**: a supported explicit `--repo`, cache, locator, or working-directory form.
+   Do not invent unsupported `--repo` behavior. For example, an outside-checkout push may use `(cd /path/to/checkout && got push origin main)` when no direct repository flag exists.
+5. Implement tabs with `tablist`/`tab`/`tabpanel` relationships, unique IDs, `aria-selected`/`aria-controls`/`aria-labelledby`, roving tabindex, Arrow/Home/End keyboard navigation, and visible focus. Inactive panels must not leave focusable/copy controls in the tab order. Without JavaScript all variants remain readable; print exposes every variant with a visible label.
+6. Keep clipboard content command-only for each variant. Test switching during/after copy, long commands, expected failures, back/forward navigation where supported, and screen-reader names/states.
+7. Put advanced identity, listener, bootstrap, tracker, storage, recovery, and protocol detail after the general success path or in linked deep sections. Add a short reachability/NAT note without implying that “no server” means no running seeder or network configuration.
+8. Correct `docs/seeding.md` defaults and daemon samples, reconcile `docs/decentralization.md` with shipped name-only discovery and verified persistent behavior, and update the README, focused quickstarts, reference, and `skills/got/SKILL.md` from the same Internet-first examples.
+9. Validate recordings afresh, inspect every tab/panel in the generated artifact, run no-JS and print checks, and require the full site/link/accessibility gates before deployment.
+
+## 13. Keep the hero raven clear of the title pill and never clip it
+
+**Status: fixed in `docs/index.html` and `docs/assets/site.css`; permanent test in `hero_test.go` (bugs.md item 13).** The hero now uses an explicit grid: `.hero-grid` places the pill, title, lead, actions, and pill row in one `.hero-copy` column and the raven in its own `.hero-raven-area` column, so no pill border or bubble background can paint behind the logo. The title pill is content-sized (`width: fit-content` with `max-width: 100%`), the float is gone from `site.css`, and `.hero-raven` renders with responsive width (`clamp`), automatic height, and `object-fit: contain` — no hiding, cropping, or masking. Below 48rem the hero collapses to a single column with the centered logo above the copy (`.hero-raven-area { order: -1 }`). `hero_test.go` pins the grid markup, the fit-content pill, the contain-fit SVG sizing, the mobile single-column rule, and the absence of any hero float in `site.css`; per the project rule that console blocks are the only artifact of record, browser-box intersection checks are implemented as rendered-HTML/CSS inspection tests rather than image captures.
+
+### Evidence and cause
+
+- Screenshot `goa-image-3823319358.png` shows the raven's head/beak crossing the rounded **Public · signed · peer-to-peer** title bar. The bar appears to cut through the logo instead of leaving it in a clean visual area.
+- `docs/assets/site.css` floats `.hero-raven` to the right while `.pill` remains a block-level element. The pill's border/background can paint behind the floated image; responsive text wrapping does not establish a non-overlapping layout.
+
+### Detailed fix plan
+
+1. Replace the floated hero layout with explicit grid/flex areas: one column for the pill, title, lead, and actions, and a separate column for the complete raven. No text, pill border, or bubble background may occupy the raven's area.
+2. Make the title pill content-sized (`fit-content` with a safe maximum width) rather than allowing its decorative background to stretch beneath the icon. Preserve readable wrapping for long text.
+3. Remove hero float/positioning overlap. Preserve the SVG's intrinsic aspect ratio with responsive width, automatic height, and `object-fit: contain`; do not solve the collision by hiding, cropping, masking, or placing another bubble over the logo.
+4. At the mobile breakpoint switch to one column with deliberate spacing and a sensible logo/content order. Test narrow screens, long headings, large text, and landscape widths so the elements cannot overlap again.
+5. Add visual regression coverage at desktop and mobile widths in both color schemes. Assert non-intersecting bounding boxes for the title pill and hero image, and inspect screenshots for a complete, unobscured raven silhouette. Verify that the smaller header brand icon and favicon remain unchanged and crisp.

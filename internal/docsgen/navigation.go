@@ -35,9 +35,12 @@ type navigationItem struct {
 	Source      string `json:"source"`
 	Fragment    string `json:"fragment"`
 	Description string `json:"description"`
-	Output      string `json:"-"`
-	URL         string `json:"-"`
-	Current     bool   `json:"-"`
+	// Secondary marks a cross-link: the document keeps its canonical owner
+	// elsewhere, and this listing never changes that ownership.
+	Secondary bool   `json:"secondary,omitempty"`
+	Output    string `json:"-"`
+	URL       string `json:"-"`
+	Current   bool   `json:"-"`
 }
 
 func loadNavigation(root string, bySource map[string]document) ([]navigationSection, error) {
@@ -58,7 +61,7 @@ func loadNavigation(root string, bySource map[string]document) ([]navigationSect
 		return nil, fmt.Errorf("topic navigation has no topics")
 	}
 	seenTopics := make(map[string]bool)
-	classified := make(map[string]bool)
+	classified := make(map[string]string)
 	if err := prepareNavigation(manifest.Topics, bySource, seenTopics, classified); err != nil {
 		return nil, err
 	}
@@ -68,7 +71,11 @@ func loadNavigation(root string, bySource map[string]document) ([]navigationSect
 	return manifest.Topics, nil
 }
 
-func prepareNavigation(topics []navigationSection, documents map[string]document, seen, classified map[string]bool) error {
+// prepareNavigation validates the manifest and records each document's
+// canonical owner. classified maps source → owning topic ID; extra listings
+// inside the owning topic are allowed (same document, different fragments),
+// while any listing in a second topic must be marked secondary.
+func prepareNavigation(topics []navigationSection, documents map[string]document, seen map[string]bool, classified map[string]string) error {
 	for i := range topics {
 		topic := &topics[i]
 		if !validTopicID(topic.ID) {
@@ -82,7 +89,7 @@ func prepareNavigation(topics []navigationSection, documents map[string]document
 			return fmt.Errorf("topic %s has an empty title", topic.ID)
 		}
 		topic.Output = "topics/" + topic.ID + ".html"
-		if err := prepareNavigationItems(topic.Items, documents, classified); err != nil {
+		if err := prepareNavigationItems(topic.Items, topic.ID, documents, classified); err != nil {
 			return fmt.Errorf("topic %s: %w", topic.ID, err)
 		}
 		if err := prepareNavigation(topic.Topics, documents, seen, classified); err != nil {
@@ -92,7 +99,7 @@ func prepareNavigation(topics []navigationSection, documents map[string]document
 	return nil
 }
 
-func prepareNavigationItems(items []navigationItem, documents map[string]document, classified map[string]bool) error {
+func prepareNavigationItems(items []navigationItem, owner string, documents map[string]document, classified map[string]string) error {
 	for i := range items {
 		item := &items[i]
 		doc, ok := documents[item.Source]
@@ -100,7 +107,17 @@ func prepareNavigationItems(items []navigationItem, documents map[string]documen
 			return fmt.Errorf("unknown document %q", item.Source)
 		}
 		item.Output = doc.Output
-		classified[item.Source] = true
+		if item.Secondary {
+			// Cross-link: the document keeps its canonical owner elsewhere.
+			continue
+		}
+		if current, claimed := classified[item.Source]; claimed {
+			if current != owner {
+				return fmt.Errorf("duplicate owner for %q: already owned by topic %s; mark the other listing secondary", item.Source, current)
+			}
+			continue
+		}
+		classified[item.Source] = owner
 	}
 	return nil
 }
@@ -117,10 +134,10 @@ func validTopicID(id string) bool {
 	return true
 }
 
-func requireCompleteNavigation(documents map[string]document, classified map[string]bool) error {
+func requireCompleteNavigation(documents map[string]document, classified map[string]string) error {
 	var missing []string
 	for source := range documents {
-		if !classified[source] {
+		if _, owned := classified[source]; !owned {
 			missing = append(missing, source)
 		}
 	}

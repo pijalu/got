@@ -1,0 +1,128 @@
+// Copyright (C) 2026 Pierre Poissinger
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package main
+
+import (
+	"flag"
+
+	"github.com/pijalu/got/internal/daemon"
+	"github.com/pijalu/got/internal/swarm"
+)
+
+// networkFlags is the daemon's swarm/DHT/announce policy surface (bugs.md §8
+// phase 8.2): --profile, --listen, --bootstrap, --offline, and --no-announce
+// on `daemon start`. Only flags the operator actually named are explicit,
+// which is what lets a later start reload the saved policy untouched while an
+// explicit replacement wins field by field.
+type networkFlags struct {
+	profile    string
+	listen     string
+	bootstrap  string
+	offline    bool
+	noAnnounce bool
+	advertise  string
+}
+
+// registerNetworkFlags adds the daemon network policy flags to a flag set
+// and returns the handle that reads them back as explicit overrides.
+func registerNetworkFlags(fs *flag.FlagSet) *networkFlags {
+	f := &networkFlags{}
+	f.register(fs)
+	return f
+}
+
+// register adds the network policy flags to one flag set.
+func (f *networkFlags) register(fs *flag.FlagSet) {
+	fs.StringVar(&f.profile, "profile", "",
+		"swarm posture: internet (default: public listener, discovery on) or loopback (host-only, no discovery; or GOT_DAEMON_PROFILE)")
+	fs.StringVar(&f.listen, "listen", "",
+		"swarm listen address for the daemon (default the profile's: :0 for internet, 127.0.0.1:0 for loopback)")
+	fs.StringVar(&f.bootstrap, "bootstrap", "",
+		"comma-separated DHT nodes to start from instead of the public routers (default GOT_DHT_BOOTSTRAP)")
+	fs.BoolVar(&f.offline, "offline", false,
+		"run the daemon with no discovery at all: no DHT node, no public routers")
+	fs.BoolVar(&f.noAnnounce, "no-announce", false,
+		"seed without announcing peers or trackers; the signed name item is unaffected")
+	fs.StringVar(&f.advertise, "advertise", "",
+		"announce this address instead of the automatic one (default GOT_ADVERTISE): your static public IP when the router forward is configured by hand")
+}
+
+// overrides folds the parsed flags into explicit daemon.PolicyOverrides,
+// using fs.Visit to tell "explicitly given" from "left at its default" for
+// the boolean switches.
+func (f *networkFlags) overrides(fs *flag.FlagSet) daemon.PolicyOverrides {
+	var ov daemon.PolicyOverrides
+	if f.profile != "" {
+		ov.Profile = f.profile
+	}
+	if f.listen != "" {
+		ov.Listen = f.listen
+	}
+	if nodes := swarm.SplitList(f.bootstrap); len(nodes) > 0 {
+		ov.Bootstrap = nodes
+	}
+	set := make(map[string]struct{})
+	fs.Visit(func(fl *flag.Flag) { set[fl.Name] = struct{}{} })
+	if _, ok := set["offline"]; ok {
+		offline := f.offline
+		ov.Offline = &offline
+	}
+	if _, ok := set["no-announce"]; ok {
+		noAnnounce := f.noAnnounce
+		ov.NoAnnounce = &noAnnounce
+	}
+	if f.advertise != "" {
+		ov.Advertise = f.advertise
+	}
+	return ov
+}
+
+// networkOverridesFromDHTFlags renders the network policy a publishing or
+// serving command's own discovery flags ask the daemon to serve. --offline
+// must not hand a seed to a discovery-enabled daemon, --no-announce must not
+// hand one to an announcing daemon, and a private bootstrap list must not
+// attach to a daemon pointed at other nodes (§8.2 preflight).
+func networkOverridesFromDHTFlags(f *dhtFlags) daemon.PolicyOverrides {
+	var ov daemon.PolicyOverrides
+	if f.offline {
+		offline := true
+		ov.Offline = &offline
+	}
+	if !f.announcing() {
+		noAnnounce := true
+		ov.NoAnnounce = &noAnnounce
+	}
+	if nodes := swarm.SplitList(f.bootstrap); len(nodes) > 0 {
+		ov.Bootstrap = nodes
+	}
+	if f.advertise != "" {
+		ov.Advertise = f.advertise
+	}
+	return ov
+}
+
+// mergeOverrides folds the command-line network desires over the ones the
+// environment names: an explicit flag wins, matching the repository-wide
+// flag-over-environment precedence.
+func mergeOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrides {
+	if flags.Profile == "" {
+		flags.Profile = env.Profile
+	}
+	if flags.Listen == "" {
+		flags.Listen = env.Listen
+	}
+	if len(flags.Bootstrap) == 0 {
+		flags.Bootstrap = env.Bootstrap
+	}
+	if flags.Offline == nil {
+		flags.Offline = env.Offline
+	}
+	if flags.NoAnnounce == nil {
+		flags.NoAnnounce = env.NoAnnounce
+	}
+	if flags.Advertise == "" {
+		flags.Advertise = env.Advertise
+	}
+	return flags
+}

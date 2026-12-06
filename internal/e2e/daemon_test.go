@@ -35,11 +35,14 @@ type daemonProc struct {
 }
 
 // startDaemon starts (or reuses) the local daemon for stateDir and waits until
-// status reports it running with a swarm address.
+// status reports it running with a swarm address. The loopback profile is
+// explicit: this helper exists for hermetic tests, and item 8 makes the
+// unconfigured production default the internet profile (bugs.md §8.2).
 func startDaemon(t *testing.T, bin, stateDir string, extra ...string) *daemonProc {
 	t.Helper()
 	env := envWith(os.Environ(),
 		"GOT_DAEMON_STATE_DIR="+stateDir,
+		"GOT_DAEMON_PROFILE=loopback",
 		"GOT_DHT=off",
 	)
 	env = envWith(env, extra...)

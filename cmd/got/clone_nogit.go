@@ -62,7 +62,7 @@ func cloneWithoutGit(location, target, cacheRoot string, flags *dhtFlags, daemon
 	}
 	fmt.Printf("sequence %d\nchecked out %s at %s\nremote origin %s\n", result.Sequence, ref, commit, "got::"+location)
 	// The clone's verified artifacts seed persistently from the daemon.
-	registerWithDaemon(daemonSettings, cacheRoot, "clone")
+	registerWithDaemon(daemonSettings, cacheRoot, "clone", daemon.OverridesFromEnv())
 	return nil
 }
 

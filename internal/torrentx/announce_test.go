@@ -56,41 +56,49 @@ func TestAnnounceAddrsUsesTheExplicitHost(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Port: %v", err)
 	}
-	addrs := peer.announceAddrs("192.168.0.137")
+	addrs := peer.announceAddrs("192.168.0.137", nil)
 	if want := net.JoinHostPort("192.168.0.137", strconv.Itoa(port)); len(addrs) != 1 || addrs[0] != want {
 		t.Fatalf("announceAddrs(explicit host) = %v, want [192.168.0.137:%d]", addrs, port)
 	}
 }
 
-// TestAnnounceAddrsNeverAdvertisesAWildcard covers the case that motivated the
-// change: with no explicit host, an announcement must never carry 0.0.0.0 or a
-// loopback address, because the first names no machine and the second names only
-// this one. Whatever is returned has to be dialable and carry the real port.
-func TestAnnounceAddrsNeverAdvertisesAWildcard(t *testing.T) {
+// TestAnnounceAddrsLoopbackBoundAnnouncesLoopback pins the honesty invariant
+// for the explicit bind: the ladder names exactly what the sockets bound. A
+// loopback-bound peer announces loopback — the truth (host-only) — where the
+// old ladder dressed the socket up as LAN-reachable, the connection-refused
+// lie this file exists to prevent.
+func TestAnnounceAddrsLoopbackBoundAnnouncesLoopback(t *testing.T) {
 	peer := newTestPeer(t, "127.0.0.1:0")
 	port, err := peer.Port()
 	if err != nil {
 		t.Fatalf("Port: %v", err)
 	}
-	// A host with no route out legitimately yields no address at all, so the
-	// assertions are conditional on something being announced.
-	for _, addr := range peer.announceAddrs("") {
-		if want := net.JoinHostPort("", strconv.Itoa(port)); addr == want {
-			t.Fatalf("announced %q, which no peer can dial", addr)
-		}
-		if _, err := PeerAddr(addr); err != nil {
-			t.Fatalf("announced an address another machine cannot dial: %v", err)
-		}
+	want := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	if got := peer.announceAddrs("", nil); len(got) != 1 || got[0] != want {
+		t.Fatalf("announceAddrs = %v, want the bound truth [%s]", got, want)
+	}
+}
+
+// TestAnnounceAddrsWildcardNeverUnspecified pins the wildcard invariant: no
+// unspecified host ever reaches an announcement, and the port is the one the
+// socket actually got.
+func TestAnnounceAddrsWildcardNeverUnspecified(t *testing.T) {
+	peer := newTestPeer(t, ":0")
+	port, err := peer.Port()
+	if err != nil {
+		t.Fatalf("Port: %v", err)
+	}
+	for _, addr := range peer.announceAddrs("", nil) {
 		host, portText, err := net.SplitHostPort(addr)
 		if err != nil {
 			t.Fatalf("split %q: %v", addr, err)
 		}
+		if host == "" || host == "0.0.0.0" || host == "::" {
+			t.Fatalf("announced %q, which no peer can dial", addr)
+		}
 		gotPort, err := strconv.Atoi(portText)
 		if err != nil {
 			t.Fatalf("parse port of %q: %v", addr, err)
-		}
-		if host == "127.0.0.1" || host == "::1" || host == "0.0.0.0" || host == "::" {
-			t.Fatalf("announced %q, which is not reachable from another machine", addr)
 		}
 		if gotPort != port {
 			t.Fatalf("announced port %d, but the socket listens on %d", gotPort, port)
@@ -103,8 +111,8 @@ func TestAnnounceAddrsNeverAdvertisesAWildcard(t *testing.T) {
 // mid-run.
 func TestAnnounceAddrsIsStable(t *testing.T) {
 	peer := newTestPeer(t, "127.0.0.1:0")
-	first := peer.announceAddrs("")
-	second := peer.announceAddrs("")
+	first := peer.announceAddrs("", nil)
+	second := peer.announceAddrs("", nil)
 	if len(first) != len(second) {
 		t.Fatalf("announcement changed between calls: %v then %v", first, second)
 	}

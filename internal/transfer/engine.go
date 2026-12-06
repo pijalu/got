@@ -70,6 +70,14 @@ type Config struct {
 	// AnnounceInterval is the announce refresh period; zero means the swarm
 	// default.
 	AnnounceInterval time.Duration
+	// NATMapper replaces the peer's default UPnP router mapping. Zero value
+	// keeps the production mapper for public wildcard peers; tests inject
+	// fakes.
+	NATMapper torrentx.NATMapper
+	// Advertise pins the address publications announce (transmission's
+	// announce-ip): the operator's static public IP behind a manually
+	// forwarded router. Empty keeps the automatic ladder.
+	Advertise string
 	// Warn receives discovery complaints; nil discards them.
 	Warn func(string)
 }
@@ -122,6 +130,8 @@ func New(cfg Config) (*Engine, error) {
 		Trackers:   cfg.Trackers,
 		NoTrackers: cfg.NoTrackers,
 		Storage:    routing,
+		NATMapper:  cfg.NATMapper,
+		Advertise:  cfg.Advertise,
 	})
 	if err != nil {
 		return nil, err
@@ -140,6 +150,11 @@ func New(cfg Config) (*Engine, error) {
 	}
 	if cfg.Announcer != nil {
 		engine.announce = swarm.NewAnnounces(cfg.Announcer, cfg.AnnounceInterval, cfg.Warn)
+		// Every announce cycle re-asks the peer for the port the router
+		// actually forwards: a remapping gateway moves the public edge
+		// without a new Hold, and an announce naming the old edge port
+		// advertises a peer nobody can dial (item 8).
+		engine.announce.PortHook(func(_ string, _ int) int { return engine.advertisedPort() })
 		dhtCtx, cancel := context.WithCancel(context.Background())
 		engine.stopDHT = cancel
 		go engine.announce.Run(dhtCtx)
@@ -183,7 +198,7 @@ func (e *Engine) Seed(ctx context.Context, root string, miBytes []byte) (artifac
 	}
 	e.seeds[info.InfoHash] = &seedEntry{info: held, root: cleaned, refs: 1, mi: miBytes}
 	if e.announce != nil {
-		e.announce.Add([]string{info.InfoHash}, e.port)
+		e.announce.Add([]string{info.InfoHash}, e.advertisedPort())
 	}
 	return held, nil
 }
@@ -217,7 +232,7 @@ func (e *Engine) ReleaseRoot(root string) ([][]byte, error) {
 		delete(e.seeds, hash)
 	}
 	if e.announce != nil && len(released) > 0 {
-		e.announce.Hold(e.seededHashes(), e.port)
+		e.announce.Hold(e.seededHashes(), e.advertisedPort())
 	}
 	// With every binding to this root gone, its file storage closes too: the
 	// prune is about to delete or rewrite the directory's files, which Windows
@@ -256,7 +271,7 @@ func (e *Engine) Unseed(miBytes []byte) error {
 	e.peer.Drop(info.InfoHash)
 	e.storage.Unbind(hash)
 	if e.announce != nil {
-		e.announce.Hold(e.seededHashes(), e.port)
+		e.announce.Hold(e.seededHashes(), e.advertisedPort())
 	}
 	return nil
 }
@@ -333,15 +348,54 @@ func (l *Lease) Close() error {
 // fetches alike.
 func (e *Engine) Hashes() []string { return e.peer.Hashes() }
 
+// Announces reports how many torrents the engine wants advertised on the
+// DHT — the desired announce set, including entries still retrying their
+// first successful announce. This is the honest announces gauge behind the
+// daemon's statistics: a publication mid-retry is wanted, not gone. Zero
+// when the engine has no announcer (discovery off).
+func (e *Engine) Announces() int64 {
+	if e.announce == nil {
+		return 0
+	}
+	return int64(e.announce.Len())
+}
+
+// AnnouncesLive reports how many of the wanted announces currently hold a
+// live announcement; the gap to Announces is the retry backlog (item 8).
+func (e *Engine) AnnouncesLive() int64 {
+	if e.announce == nil {
+		return 0
+	}
+	return int64(e.announce.Live())
+}
+
 // TrackerAnnouncing reports how many mounted torrents carry announce URLs —
 // the tracker-announcing gauge behind the daemon's statistics.
 func (e *Engine) TrackerAnnouncing() int64 { return e.peer.TrackerAnnouncing() }
 
-// Addrs are the addresses the engine serves on.
-func (e *Engine) Addrs() []string { return e.peer.Addrs() }
+// ListenAddrs are the raw addresses the engine's sockets are bound to —
+// diagnostics, possibly wildcard. AdvertiseAddrs is what locators and status
+// serialize.
+func (e *Engine) ListenAddrs() []string { return e.peer.ListenAddrs() }
+
+// AdvertiseAddrs are the addresses other machines should be told: a dialable
+// host with the actual bound port, never an unspecified host. Empty means no
+// dialable hint is known and the daemon operates discovery-only (§8.3).
+func (e *Engine) AdvertiseAddrs() []string { return e.peer.AdvertiseAddrs() }
+
+// AdvertiseAddrsCached is AdvertiseAddrs without the router: the status view.
+// A control RPC must answer inside the dial timeout, so it reports the
+// proven-so-far advertisement and never waits on a gateway round-trip.
+func (e *Engine) AdvertiseAddrsCached() []string { return e.peer.AdvertiseAddrsCached() }
 
 // Port is the port the engine's BitTorrent socket listens on.
 func (e *Engine) Port() int { return e.port }
+
+// advertisedPort is the port announce payloads must carry: the router-proved
+// external port when a mapping exists, else the bound port (the local vs
+// advertised peer-port split transmission keeps; the announce refresh in the
+// 8.6 desired/active rewrite re-queries this per cycle).
+func (e *Engine) advertisedPort() int { return e.peer.AdvertisedPort() }
 
 // Seeded reports how many registrations hold this info-hash.
 func (e *Engine) Seeded(infoHash string) int {

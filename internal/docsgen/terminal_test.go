@@ -133,8 +133,8 @@ func TestProjectTerminalExamplesAreCurrentAndSemantic(t *testing.T) {
 	}
 	for _, name := range []string{"index.html", "README.html", "docs/quickstart/new-repository.html", "docs/quickstart-transcript.html"} {
 		page := readGeneratedPage(t, out, name)
-		if !strings.Contains(page, "jon@thewall:~$") || !strings.Contains(page, "terminal-output") {
-			t.Errorf("%s lacks semantic recorded terminal examples", name)
+		if !strings.Contains(page, "jon@thewall:~$") || !strings.Contains(page, "terminal-command-text") || !strings.Contains(page, "terminal-output") {
+			t.Errorf("%s lacks semantic recorded terminal examples covering all three roles", name)
 		}
 		if strings.Contains(page, "language-console") {
 			t.Errorf("%s contains an unrendered console block", name)

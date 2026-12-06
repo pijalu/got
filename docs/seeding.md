@@ -141,6 +141,18 @@ The error names `keys/repository.mldsa87.pem`; no key is created as a side effec
 
 ## 4. First publication
 
+The general form runs inside the checkout and needs nothing else:
+
+```sh
+got publish
+```
+
+By default the publication listens on every interface, announces to the public DHT and the default
+tracker list, and prints the locators to share ([§8](#8-sharing-what-you-published)). The captured
+walkthrough below was recorded in the deterministic local/test configuration — its first line shows
+the confinement flags and throwaway paths, and its `seeders` line names loopback for that reason. A
+default run prints a routable address instead:
+
 ```console
 $ got publish --repo /tmp/got-v1-docs.Q2zIWL/demo --pointer /tmp/got-v1-docs.Q2zIWL/pointer.json --listen 127.0.0.1:0 --offline --no-tracker
 share gotp1:AeqHMaPUCGI1CIrIsrSwAVGOJJ8zp-dl4sfx4_fjkSmVyZ1k0G-VxlZmE1MM7djk_BnbuAG9Y65bnxWXJaDtJCQ_6Y4Rf6mZJCUBlH8LJwJXAR1V1ICUBnzL147GlabBd2XsM5O8AQR_AAABz2c
@@ -270,8 +282,9 @@ A normal Git workflow needs nothing but this binary:
   got rebase                                          # replay your commits onto the snapshot
 ```
 
-Defaults: `--repo .`, `--pointer <git-dir>/got/pointer.json`, `--listen 127.0.0.1:0` (random
-loopback port).
+Defaults: `--repo .`, `--pointer <git-dir>/got/pointer.json`, `--listen :0` (every interface,
+random port — a publication is Internet-reachable by default; pass `--listen 127.0.0.1:0` to
+confine the swarm to loopback).
 
 ---
 
@@ -303,10 +316,11 @@ now on; the existing history keeps its authors:
 got init --user "Ada Lovelace <ada@example.com>"
 ```
 
-And publish exactly as in [§4](#4-first-publication):
+And publish exactly as in [§4](#4-first-publication) — in the general form, from inside the
+checkout:
 
 ```sh
-got publish --pointer /tmp/got-docs/notes.pointer --listen 127.0.0.1:0 --no-tracker --no-announce
+got publish --pointer /tmp/got-docs/notes.pointer
 ```
 
 A git-made history is published like any other: one chunk, sequence 1, and consumers can clone
@@ -365,7 +379,9 @@ publication is recorded.
 
 Commit as usual — with git, or with `got add`/`got commit` alone
 ([§4a](#4a-serving-a-repository-that-already-exists) shows a full update made without git) — then
-publish again with the same pointer path:
+publish again with the same pointer path. The general form is the same `got publish`; the captured
+walkthrough below ran in the local/test configuration (the confinement flags are visible on its
+command line, and its `seeders` line names loopback for that reason):
 
 ```console
 $ got publish --repo /tmp/got-v1-docs.Q2zIWL/demo --pointer /tmp/got-v1-docs.Q2zIWL/pointer.json --listen 127.0.0.1:0 --offline --no-tracker
@@ -399,7 +415,7 @@ demo repository, clone it, add commits, and publish from the clone:
 cd /tmp/got-g6
 git clone -q demo fork && cd fork && …          # add two commits
 got init --repo .
-got publish --repo . --pointer /tmp/got-g6/p2.json --listen 127.0.0.1:0
+got publish --repo . --pointer /tmp/got-g6/p2.json
 ```
 
 ```
@@ -446,7 +462,9 @@ including what a rebase does to the fork's own published ref.
 A clone is a working copy, not a burned CD: commit to it, and pull the publisher's next snapshot
 on top. `got pull` is the update half of `got clone` — verify, move the branch, update the working
 files — and it needs no git either. This transcript uses the quickstart repository from §§3–4:
-clone sequence 1, then pull after the publisher's second commit.
+clone sequence 1, then pull after the publisher's second commit. It was captured against local
+publishers, so the `--peer` hints name loopback; with a real publisher the same commands carry the
+routable address from its `seeders` line.
 
 ```console
 $ got clone gotp1:AeqHMaPUCGI1CIrIsrSwAVGOJJ8zp-dl4sfx4_fjkSmVyZ1k0G-VxlZmE1MM7djk_BnbuAG9Y65bnxWXJaDtJCQ_6Y4Rf6mZJCUBlH8LJwJXAR1V1ICUBnzL147GlabBd2XsM5O8AQR_AAABz2c /tmp/got-v1-docs.Q2zIWL/literal-copy
@@ -579,7 +597,7 @@ without its `.git/got/data` — is skipped with a warning on stderr; the rest st
 
 ```sh
 cd /tmp/got-docs
-got serve --repo notes --pointer /tmp/got-docs/notes.pointer --listen 127.0.0.1:0 --no-tracker --no-announce
+got serve --repo notes --pointer /tmp/got-docs/notes.pointer
 ```
 
 The `publications [1 2]` line names both sequences now being served, oldest first.
@@ -604,7 +622,7 @@ a serverless network self-sustaining — a node that only downloads costs the sw
 returns none.
 
 ```sh
-got seed --cache /tmp/got-g10/cache --listen 127.0.0.1:0
+got seed --cache /tmp/got-g10/cache
 ```
 
 ```
@@ -685,17 +703,33 @@ seeds. `GOT_DAEMON_STATE_DIR` isolates a state root for a second profile or a te
 `GOT_NO_DAEMON=1` (or `--no-daemon`) runs a single command without it. There is no database
 anywhere in this picture.
 
-The commands below use an isolated daemon state root; substitute your own paths. The registered
-source is the git dir, where the publisher records and signing key live:
+One state root has exactly one control endpoint: `daemon.sock` inside it. When the state root's
+path is too long for a Unix socket name, the socket is bound outside the tree under a
+deterministic digest-derived name and `daemon.sock` becomes a plain file recording where — so
+every command that names the same state root finds the same daemon, whatever its `TMPDIR`
+happens to be. Stale files (a daemon killed without cleanup) are detected by probing and
+removed on the next start.
+
+The commands below use an isolated daemon state root; substitute your own paths. They are captured
+in the general form: the daemon they start serves the internet profile. The registered source is
+the git dir, where the publisher records and signing key live:
 
 ```sh
-export GOT_DAEMON_STATE_DIR=/tmp/got-daemon-state GOT_DHT=off
-got daemon start --no-tracker
+export GOT_DAEMON_STATE_DIR=/tmp/got-daemon-state
+got daemon start
 got daemon repo add /path/to/repository/.git
 got daemon status
 got daemon repo list
 got daemon repo show <repository-id>
 ```
+
+Network behavior is policy, not accident. The daemon just started serves the internet profile —
+swarm socket on every interface, public DHT routers, peer and name announces for everything it
+holds — and it persists that policy across restarts. `GOT_DHT=off` confines a walkthrough to hints
+and trackers; `GOT_DAEMON_PROFILE=loopback` is the explicit loopback-only shape tests use. A
+command that hands off a differently-networked request to a running daemon is refused at
+registration, loudly, with the `got daemon stop` remedy — a loopback daemon is never silently
+promoted to public seeding, and a public daemon is never silently weakened to loopback.
 
 One daemon seeds everything it is told about: publisher repositories seed straight from their
 existing `<git-dir>/got/data` ([§5](#5-what-got-wrote-into-your-git) — nothing is copied into a
@@ -708,15 +742,23 @@ disks.
 After the publish process from §4a has exited, the registered daemon still holds both publications
 (four torrents: one chunk and one signed snapshot apiece). A consumer reaches them through the
 daemon's `swarm:` address, through the DHT where that is enabled, or through any locator that names
-a live peer:
+a live peer. The capture below ran in the walkthrough's local/test configuration (discovery and
+trackers off), so its peer hint names loopback:
 
 ```console
 $ got daemon statistics
-verified downloaded 0 B, uploaded 0 B; repositories 1, torrents 4, peers 0, announces 4, tracker_announcing 0
+verified downloaded 0 B, uploaded 0 B; repositories 1, torrents 4, peers 0, announces 0 (live 0), tracker_announcing 0
 $ got clone --pointer /tmp/got-docs/notes.pointer --peer 127.0.0.1:62523 /tmp/got-docs/daemon-copy
 Cloning into '/tmp/got-docs/daemon-copy'...
 remote origin got::follow:/tmp/got-docs/notes.pointer
 ```
+
+The two announce gauges answer different questions: `announces` counts the DHT announce desires
+the daemon holds (including anything waiting to retry) and `(live N)` counts the announces
+actually standing in the swarm right now. Both are 0 in this walkthrough because it runs with
+discovery off (`GOT_DHT=off`); a daemon serving with the DHT on holds one announce per torrent,
+refreshes it about every 30 minutes, and the live count drops the moment the daemon stops —
+without ever touching the verified bytes.
 
 Flags go before positional arguments. `--peer` adds an address to dial; pass hints to pointers,
 bare magnets and `got pull`, or use a packed link that carries a live `x.pe` address.
@@ -942,7 +984,8 @@ The longer forms still work, and `got publish` prints them for callers that need
 
 A torrent file is handed over the same way a link is. Publish or re-seed with `--torrent`, send
 the file, and the receiver clones from it — no editing, and the origin it records is the link, not
-the path:
+the path. As elsewhere, the capture ran in the local/test configuration: its confinement flags are
+on the command line and its magnet's `x.pe` names loopback for that reason:
 
 ```console
 $ got serve --repo /tmp/got-v1-docs.Q2zIWL/demo --pointer /tmp/got-v1-docs.Q2zIWL/pointer.json --torrent /tmp/got-v1-docs.Q2zIWL/repo.torrent --listen 127.0.0.1:0 --offline --no-tracker
@@ -1074,22 +1117,33 @@ examples below isolate the daemon's state root with `GOT_DAEMON_STATE_DIR` — t
 isolation switch — so they do not touch a daemon you may already be running:
 
 ```console
-$ GOT_DAEMON_STATE_DIR=/tmp/got-session/dstate got daemon start --tracker http://tracker.example:6969/announce
+$ GOT_DAEMON_STATE_DIR=/tmp/got-session/dstate GOT_DAEMON_PROFILE=loopback got daemon start --tracker http://tracker.example:6969/announce
+```
+
+This sample starts in the explicit loopback profile — a local/test configuration that keeps the
+capture off the network — while demonstrating the tracker flag:
+
+```console
 daemon started: pid 45604, version v0.1.2-147-g5d1e6c9, protocol 1, state /tmp/got-session/dstate
 $ GOT_DAEMON_STATE_DIR=/tmp/got-session/dstate got daemon repo add /tmp/got-session/repoB/.git
 $ GOT_DAEMON_STATE_DIR=/tmp/got-session/dstate got daemon status
 daemon running: pid 45604, version v0.1.2-147-g5d1e6c9, protocol 1, uptime 5s
 trackers: http://tracker.example:6969/announce
-swarm: listening on 127.0.0.1:61833
+swarm: announced at 127.0.0.1:61833 (private)
 $ GOT_DAEMON_STATE_DIR=/tmp/got-session/dstate got daemon statistics
-verified downloaded 0 B, uploaded 0 B; repositories 1, torrents 2, peers 0, announces 2, tracker_announcing 2
+verified downloaded 0 B, uploaded 0 B; repositories 1, torrents 2, peers 0, announces 0 (live 0), tracker_announcing 2
 ```
 
-The gauge counts mounted torrents that carry announce URLs — a liveness signal, not a success
-count. It is 0 under `--no-tracker` or `--no-announce`, and 2 here because the configured tracker
-is injected into every torrent the daemon mounts. Changing a running daemon's tracker list or
-disabled state is a stop and a start; `daemon start` refuses to disagree silently, and `daemon
-status` reports `trackers: disabled` for the kill-switch.
+The two announce gauges are independent. `tracker_announcing` counts mounted torrents that carry
+announce URLs — a liveness signal for the tracker side. It is 0 under `--no-tracker` or
+`--no-announce`, and 2 here because the configured tracker is injected into every torrent the
+daemon mounts. `announces (live N)` is the DHT side: this daemon carries the explicit loopback
+profile, which runs no discovery, so it desires and holds no DHT announces. The `swarm:` status
+line names the addresses other machines are told about, each labeled with its reach — `public`
+is Internet-dialable, `private` reaches only the same LAN; a daemon with no dialable address at
+all says `bound at … with no dialable address; discovery-only` instead of inventing one. Changing
+a running daemon's tracker list or disabled state is a stop and a start; `daemon start` refuses
+to disagree silently, and `daemon status` reports `trackers: disabled` for the kill-switch.
 
 A magnet that carries `tr=` is accepted and announces to those URLs. With DHT off, those trackers
 can be the only peer-discovery source, including for the initial BEP 9 metadata exchange. With

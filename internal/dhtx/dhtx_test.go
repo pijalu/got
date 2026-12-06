@@ -17,6 +17,13 @@ import (
 // snapshotHash is a syntactically valid info-hash used across the unit tests.
 const snapshotHash = "0123456789abcdef0123456789abcdef01234567"
 
+// snapshotHash2 and snapshotHash3 are more of the same, so tests can walk a
+// name through successive publications.
+const (
+	snapshotHash2 = "fedcba9876543210fedcba9876543210fedcba98"
+	snapshotHash3 = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c"
+)
+
 func TestTargetIsSHA1OfKeyAndSalt(t *testing.T) {
 	key := newKey(t)
 	pub := key.Public()

@@ -86,7 +86,7 @@ func TestEngineServesGotCloneOverLoopback(t *testing.T) {
 	engine := seedPublication(t, ctx, root, dataDir, result)
 	defer func() { _ = engine.Close() }()
 
-	consumerClonesPointer(t, tools, root, pointer, engine.Addrs(), cloneDir(root))
+	consumerClonesPointer(t, tools, root, pointer, engine.AdvertiseAddrs(), cloneDir(root))
 	// Release what the consumer fetched before the TempDir removal runs
 	// (cleanups run last-registered-first): an antivirus that scanned the
 	// fresh packs must not turn the cleanup into a second failure.

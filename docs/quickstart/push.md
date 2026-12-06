@@ -18,21 +18,20 @@ cd publisher-checkout
 git remote set-url origin 'got::/absolute/path/to/pointer.json'
 ```
 
-Use your normal local or global Git identity, make a commit, and push the current branch:
+Use your normal local or global Git identity, make a commit, and push the current branch. `got push`
+runs inside the checkout it publishes — from elsewhere, change directory in a subshell:
 
-```sh
-printf 'publisher update\n' > update.txt
-git add update.txt
-git commit -m "publisher update"
-got push origin main
-```
-
-<!-- GOT_TERMINAL:publisher-push -->
-<div class="terminal" data-terminal-id="publisher-push" data-expected-status="0"><div class="terminal-meta"><span><strong>Push through the authenticated publisher daemon</strong> · <code>publisher-push</code> · second publisher</span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-push">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-push"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got push origin main</span></span>
+<!-- GOT_TABS:push-context=Inside a repository@publisher-push | Outside a repository@publisher-push-outside -->
+<div class="tabs" data-tabs="push-context"><div class="tablist" role="tablist" aria-label="push-context"><button type="button" class="tab" id="push-context-tab-1" role="tab" aria-selected="true" aria-controls="push-context-panel-1" tabindex="0">Inside a repository</button><button type="button" class="tab" id="push-context-tab-2" role="tab" aria-selected="false" aria-controls="push-context-panel-2" tabindex="-1">Outside a repository</button></div><div class="tabpanel" id="push-context-panel-1" role="tabpanel" aria-labelledby="push-context-tab-1" data-tab-label="Inside a repository"><div class="terminal" data-terminal-id="publisher-push" data-expected-status="0"><div class="terminal-meta"><span><strong>Push through the authenticated publisher daemon</strong> · <code>publisher-push</code> · second publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-push">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-push"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got push origin main</span></span>
 <span class="terminal-line terminal-output">To got::/work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">   452b6bb..6e32d5d  main -&gt; main</span>
+<span class="terminal-line terminal-output">   925f7da..8264e10  main -&gt; main</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
-<!-- /GOT_TERMINAL -->
+</div><div class="tabpanel" id="push-context-panel-2" role="tabpanel" aria-labelledby="push-context-tab-2" data-tab-label="Outside a repository"><div class="terminal" data-terminal-id="publisher-push-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Push from outside the checkout in a subshell</strong> · <code>publisher-push-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-push-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-push-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">sh -c &#39;(cd /work/publisher-checkout &amp;&amp; got push origin main)&#39;</span></span>
+<span class="terminal-line terminal-output">To got::/work/publisher/.git/got/pointer.json</span>
+<span class="terminal-line terminal-output">   8264e10..9058f82  main -&gt; main</span>
+</code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
+</div></div>
+<!-- /GOT_TABS -->
 
 The daemon checks the update, signs the next sequence, rewrites the pointer, and seeds the new
 publication. Consumers then run `got pull` or `git pull`.

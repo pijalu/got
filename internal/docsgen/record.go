@@ -1,22 +1,38 @@
-// Copyright (C) 2026 Pierre Poissinger
+// Copyright (C) 2026 Pierre Poissenger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 package docsgen
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/pijalu/got/internal/dhtx"
+	"github.com/pijalu/got/internal/testtracker"
 )
 
+// The recorder executes the documented workflows with real got and Git
+// binaries. The general workflow uses the public-capable default argv — no
+// --listen, --offline, or --no-tracker flags — while discovery and announces
+// run against an in-process private DHT bootstrap node and a private HTTP
+// tracker. Those substitutions are test-only stand-ins for the public routers
+// and tracker lists; they are disclosed in the recording metadata, and every
+// event recorded against them is labeled CapturePrivateDHT. A private-DHT
+// capture is not a public-Internet capture (bugs.md item 12). The loopback
+// local/test variants run in a second, fully offline configuration and are
+// labeled CaptureLoopback.
 type terminalRecorder struct {
 	root       string
 	bin        string
@@ -29,11 +45,16 @@ type terminalRecorder struct {
 	existing   string
 	pubEnv     []string
 	conEnv     []string
+	localEnv   []string
 	events     []TerminalEvent
 	running    map[*recordedProcess]bool
 	repository string
 	share      string
-	peer       string
+
+	dhtNode    *dhtx.Node
+	tracker    *testtracker.Recorder
+	trackerURL string
+	trackerCtx context.CancelFunc
 }
 
 type terminalBuffer struct {
@@ -96,13 +117,105 @@ func newTerminalRecorder(workDir, binDir string) (*terminalRecorder, error) {
 	if err := os.WriteFile(r.global, []byte(config), 0o600); err != nil {
 		return nil, err
 	}
-	r.pubEnv = recordingEnvironment(r, "publisher")
-	r.conEnv = recordingEnvironment(r, "consumer")
+	if err := r.startPrivateNetwork(); err != nil {
+		return nil, err
+	}
+	r.pubEnv = r.recordingEnvironment("publisher-cache", "publisher-state")
+	r.conEnv = r.recordingEnvironment("consumer-cache", "consumer-state")
+	r.localEnv = r.localLoopbackEnvironment("local")
 	return r, nil
 }
 
-func recordingEnvironment(r *terminalRecorder, role string) []string {
-	drop := []string{"GIT_AUTHOR_NAME=", "GIT_AUTHOR_EMAIL=", "GIT_COMMITTER_NAME=", "GIT_COMMITTER_EMAIL=", "GIT_CONFIG_GLOBAL=", "GIT_CONFIG_SYSTEM=", "HOME=", "GOT_CACHE=", "GOT_DAEMON_STATE_DIR="}
+// startPrivateNetwork brings up the disclosed substitutions: one private DHT
+// bootstrap node that answers lookups for both recorded roles, and one private
+// HTTP tracker that answers their announces. Neither is reachable beyond this
+// host, which is exactly why every capture made against them is labeled.
+func (r *terminalRecorder) startPrivateNetwork() error {
+	ctx, cancel := context.WithCancel(context.Background())
+	recorder, err := testtracker.NewRecorder()
+	if err != nil {
+		cancel()
+		return fmt.Errorf("private tracker: %w", err)
+	}
+	announce := recorder.URL()
+	go func() {
+		<-ctx.Done()
+		recorder.Close()
+	}()
+	// The private DHT bootstrap node answers on a routable host address (the
+	// same choice the e2e handoff suite makes): a node bound to loopback can
+	// only exchange datagrams that carry a loopback source, which no other
+	// node answers, so discovery would look enabled and silently find nobody.
+	host := primaryRoutableHost()
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	node, err := dhtx.New(dhtx.Config{ListenAddr: net.JoinHostPort(host, "0")})
+	if err != nil {
+		cancel()
+		return fmt.Errorf("private dht bootstrap node: %w", err)
+	}
+	r.dhtNode = node
+	r.tracker = recorder
+	r.trackerURL = announce
+	r.trackerCtx = cancel
+	return nil
+}
+
+func (r *terminalRecorder) closePrivateNetwork() {
+	if r.trackerCtx != nil {
+		r.trackerCtx()
+	}
+	if r.dhtNode != nil {
+		_ = r.dhtNode.Close()
+	}
+}
+
+// disclosedEnvironment is the environment disclosure recorded alongside the
+// captures: the substitution variables every recorded command ran with. Paths
+// are normalized to /work; the loopback addresses are the substitutions
+// themselves.
+func (r *terminalRecorder) disclosedEnvironment() []string {
+	return []string{
+		"GOT_DHT_BOOTSTRAP=" + r.normalizePaths(r.dhtNode.Addr()),
+		"GOT_TRACKERS=" + r.trackerURL,
+		"GOT_FETCH_TIMEOUT=120s",
+		"GOT_CACHE=/work/<role>-cache",
+		"GOT_DAEMON_STATE_DIR=/work/<role>-state",
+	}
+}
+
+func (r *terminalRecorder) recordingEnvironment(cache, state string) []string {
+	env := baseRecordingEnvironment(r.bin, r.global, r.home)
+	return append(env,
+		// Disclosed substitution: discovery and announces target the private
+		// bootstrap node and tracker, never the public routers or trackers.
+		"GOT_DHT_BOOTSTRAP="+r.dhtNode.Addr(),
+		"GOT_TRACKERS="+r.trackerURL,
+		"GOT_FETCH_TIMEOUT=120s",
+		"GOT_CACHE="+filepath.Join(r.root, cache),
+		"GOT_DAEMON_STATE_DIR="+filepath.Join(r.root, state),
+	)
+}
+
+func (r *terminalRecorder) localLoopbackEnvironment(prefix string) []string {
+	env := baseRecordingEnvironment(r.bin, r.global, r.home)
+	return append(env,
+		// The local/test variant: loopback-only listener, discovery off,
+		// trackers off, separate caches and daemon state from the general
+		// captures. Every argv recorded against this environment carries the
+		// explicit flags that confine it.
+		"GOT_DHT=off", "GOT_NO_TRACKER=1", "GOT_DAEMON_PROFILE=loopback",
+		"GOT_FETCH_TIMEOUT=90s",
+		"GOT_CACHE="+filepath.Join(r.root, prefix+"-cache"),
+		"GOT_DAEMON_STATE_DIR="+filepath.Join(r.root, prefix+"-state"),
+	)
+}
+
+// baseRecordingEnvironment drops the host's identity and got configuration so
+// every recorded command starts from the documented defaults.
+func baseRecordingEnvironment(bin, global, home string) []string {
+	drop := []string{"GIT_AUTHOR_NAME=", "GIT_AUTHOR_EMAIL=", "GIT_COMMITTER_NAME=", "GIT_COMMITTER_EMAIL=", "GIT_CONFIG_GLOBAL=", "GIT_CONFIG_SYSTEM=", "HOME=", "GOT_CACHE=", "GOT_DAEMON_STATE_DIR=", "GOT_DHT=", "GOT_DHT_BOOTSTRAP=", "GOT_TRACKERS=", "GOT_NO_TRACKER=", "GOT_DAEMON_PROFILE=", "GOT_ADVERTISE="}
 	var base []string
 	for _, entry := range os.Environ() {
 		replaced := false
@@ -113,13 +226,27 @@ func recordingEnvironment(r *terminalRecorder, role string) []string {
 			base = append(base, entry)
 		}
 	}
-	path := r.bin + string(os.PathListSeparator) + os.Getenv("PATH")
+	path := bin + string(os.PathListSeparator) + os.Getenv("PATH")
 	return append(base,
-		"PATH="+path, "HOME="+r.home, "GIT_CONFIG_GLOBAL="+r.global, "GIT_CONFIG_NOSYSTEM=1",
-		"GIT_TERMINAL_PROMPT=0", "LC_ALL=C", "GOT_DHT=off", "GOT_NO_TRACKER=1", "GOT_FETCH_TIMEOUT=90s",
-		"GOT_CACHE="+filepath.Join(r.root, role+"-cache"),
-		"GOT_DAEMON_STATE_DIR="+filepath.Join(r.root, role+"-state"),
+		"PATH="+path, "HOME="+home, "GIT_CONFIG_GLOBAL="+global, "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_TERMINAL_PROMPT=0", "LC_ALL=C",
 	)
+}
+
+// primaryRoutableHost reports a non-loopback IPv4 address of this host, the
+// way the kernel would source traffic bound for the internet. No packet is
+// sent. Empty means the host has no route that names a machine.
+func primaryRoutableHost() string {
+	conn, err := net.DialTimeout("udp4", "203.0.113.1:9", 2*time.Second)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = conn.Close() }()
+	udp, ok := conn.LocalAddr().(*net.UDPAddr)
+	if !ok || udp.IP == nil || udp.IP.IsLoopback() || udp.IP.IsUnspecified() {
+		return ""
+	}
+	return udp.IP.String()
 }
 
 func (r *terminalRecorder) got() string { return filepath.Join(r.bin, executableName("got")) }
@@ -130,9 +257,9 @@ func executableName(name string) string {
 	return name
 }
 
-func (r *terminalRecorder) run(env []string, id, title, role, directory string, expected int, name string, args ...string) error {
+func (r *terminalRecorder) run(env []string, capture, id, title, role, directory string, expected int, name string, args ...string) error {
 	argv := r.normalizeArgv(append([]string{executableBase(name)}, args...))
-	event := TerminalEvent{ID: id, Title: title, Directory: role, Argv: argv, ExpectedStatus: expected}
+	event := TerminalEvent{ID: id, Title: title, Directory: role, Argv: argv, ExpectedStatus: expected, Capture: capture}
 	command := exec.Command(name, args...)
 	command.Dir = directory
 	command.Env = env
@@ -158,10 +285,10 @@ func executableBase(path string) string {
 	return strings.TrimSuffix(filepath.Base(path), ".exe")
 }
 
-func (r *terminalRecorder) start(env []string, id, title, role, directory string, name string, args ...string) (*recordedProcess, error) {
+func (r *terminalRecorder) start(env []string, capture, id, title, role, directory string, name string, args ...string) (*recordedProcess, error) {
 	p := &recordedProcess{
 		recorder: r,
-		event:    TerminalEvent{ID: id, Title: title, Directory: role, Argv: r.normalizeArgv(append([]string{executableBase(name)}, args...))},
+		event:    TerminalEvent{ID: id, Title: title, Directory: role, Argv: r.normalizeArgv(append([]string{executableBase(name)}, args...)), Capture: capture},
 		stdout:   &terminalBuffer{}, stderr: &terminalBuffer{}, output: &terminalBuffer{}, done: make(chan error, 1),
 	}
 	p.command = exec.Command(name, args...)
@@ -228,9 +355,52 @@ func (p *recordedProcess) stop(expected int) error {
 		return fmt.Errorf("stop %s: %w\n%s", p.event.ID, waitErr, p.event.Output)
 	}
 	if p.event.ExitStatus != expected {
-		return fmt.Errorf("%s exited %d, expected %d", p.event.ID, p.event.ExitStatus, expected)
+		return fmt.Errorf("%s exited %d, expected %d", p.event.ID, p.event.ExitStatus, p.event.ExpectedStatus)
 	}
 	return nil
+}
+
+// announceCount reports how many announces the daemon wants or serves, or -1
+// when statistics cannot be read. The recorder uses it as the beat between a
+// push and a plain consumer pull: the pushed sequence must be findable through
+// the private DHT before the pull's discovery round starts.
+func (r *terminalRecorder) announceCount(env []string) int {
+	command := exec.Command(r.got(), "daemon", "statistics")
+	command.Dir = r.root
+	command.Env = env
+	output, err := command.Output()
+	if err != nil {
+		return -1
+	}
+	for _, line := range strings.Split(string(output), "\n") {
+		const field = "announces "
+		i := strings.Index(line, field)
+		if i < 0 {
+			continue
+		}
+		number := line[i+len(field):]
+		if j := strings.IndexAny(number, " \t"); j >= 0 {
+			number = number[:j]
+		}
+		if n, err := strconv.Atoi(number); err == nil && n > 0 {
+			return n
+		}
+	}
+	return -1
+}
+
+// waitForAnnounces polls daemon statistics until the daemon reports a nonzero
+// announce count. It is harness synchronization, not a recorded step: the
+// recorded commands stay exactly the documented public-capable argv.
+func (r *terminalRecorder) waitForAnnounces(env []string) error {
+	deadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(deadline) {
+		if n := r.announceCount(env); n > 0 {
+			return nil
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	return fmt.Errorf("daemon never reported a nonzero announce count")
 }
 
 func (r *terminalRecorder) cleanup() {
@@ -238,12 +408,13 @@ func (r *terminalRecorder) cleanup() {
 		_ = p.command.Process.Kill()
 		p.finished = true
 	}
-	for _, env := range [][]string{r.pubEnv, r.conEnv} {
+	for _, env := range [][]string{r.pubEnv, r.conEnv, r.localEnv} {
 		command := exec.Command(r.got(), "daemon", "stop")
 		command.Dir = r.root
 		command.Env = env
 		_, _ = command.CombinedOutput()
 	}
+	r.closePrivateNetwork()
 }
 
 func (r *terminalRecorder) normalizeArgv(argv []string) []string {

@@ -1,0 +1,231 @@
+// Copyright (C) 2026 Pierre Poissinger
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package docsgen
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+func sampleTabsRecording() TerminalRecording {
+	return TerminalRecording{
+		Schema: 1, Name: "sample", Description: "sample recording",
+		Events: []TerminalEvent{
+			{ID: "inside-event", Title: "Inside", Directory: "publisher", Argv: []string{"got", "publish"}, ExitStatus: 0, ExpectedStatus: 0, Output: "serving\n"},
+			{ID: "outside-event", Title: "Outside", Directory: "work root", Argv: []string{"got", "publish", "--repo", "demo"}, ExitStatus: 0, ExpectedStatus: 0, Output: "serving\n"},
+		},
+	}
+}
+
+const sampleTabsSpec = "publish-context=Inside a repository@inside-event | Outside a repository@outside-event"
+
+func TestTabsSpecParsing(t *testing.T) {
+	variants, id, err := parseTabsSpec(sampleTabsSpec)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if id != "publish-context" || len(variants) != 2 {
+		t.Fatalf("got id %q with %d variants", id, len(variants))
+	}
+	if variants[0].label != "Inside a repository" || variants[0].terminalID != "inside-event" {
+		t.Fatalf("first variant %+v", variants[0])
+	}
+	if variants[1].label != "Outside a repository" || variants[1].terminalID != "outside-event" {
+		t.Fatalf("second variant %+v", variants[1])
+	}
+	for name, spec := range map[string]string{
+		"missing equals":   "publish-context Inside a repository@inside-event",
+		"spaced id":        "publish context=Inside@inside-event",
+		"double dash":      "publish-context=Inside a repository@inside-event -- Outside@outside-event",
+		"missing terminal": "publish-context=Inside | Outside@outside-event",
+		"one variant":      "publish-context=Inside@inside-event",
+		"empty label":      "publish-context=@inside-event | Outside@outside-event",
+	} {
+		if _, _, err := parseTabsSpec(spec); err == nil {
+			t.Errorf("%s: expected rejection of %q", name, spec)
+		}
+	}
+}
+
+func TestRenderTabsMarkupAccessibility(t *testing.T) {
+	rendered, err := renderTabs(sampleTabsSpec, sampleTabsRecording())
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	for _, want := range []string{
+		`<div class="tabs" data-tabs="publish-context">`,
+		`<div class="tablist" role="tablist" aria-label="publish-context">`,
+		`<button type="button" class="tab" id="publish-context-tab-1" role="tab" aria-selected="true" aria-controls="publish-context-panel-1" tabindex="0">Inside a repository</button>`,
+		`<button type="button" class="tab" id="publish-context-tab-2" role="tab" aria-selected="false" aria-controls="publish-context-panel-2" tabindex="-1">Outside a repository</button>`,
+		`<div class="tabpanel" id="publish-context-panel-1" role="tabpanel" aria-labelledby="publish-context-tab-1" data-tab-label="Inside a repository">`,
+		`<div class="tabpanel" id="publish-context-panel-2" role="tabpanel" aria-labelledby="publish-context-tab-2" data-tab-label="Outside a repository">`,
+		`data-terminal-id="inside-event"`,
+		`data-terminal-id="outside-event"`,
+		`<!-- /GOT_TABS -->`,
+	} {
+		if !strings.Contains(rendered, want) {
+			t.Errorf("rendered tabs miss %q", want)
+		}
+	}
+	if regexp.MustCompile(`role="tabpanel"[^>]*\shidden`).MatchString(rendered) {
+		t.Errorf("generated tabs must ship visible panels for no-JavaScript readers; got %q", rendered)
+	}
+}
+
+func TestTabsRegenerationIsIdempotentAndFillsEmptyMarkers(t *testing.T) {
+	recording := sampleTabsRecording()
+	block := "<!-- GOT_TABS:" + sampleTabsSpec + " -->\n<!-- /GOT_TABS -->\n"
+	source := "# Page\n\n" + block + "\nTrailing text.\n"
+	once, err := regenerateTabsDocument(source, recording)
+	if err != nil {
+		t.Fatalf("first pass: %v", err)
+	}
+	twice, err := regenerateTabsDocument(once, recording)
+	if err != nil {
+		t.Fatalf("second pass: %v", err)
+	}
+	if once != twice {
+		t.Errorf("tabs regeneration is not idempotent")
+	}
+	if !strings.Contains(once, `data-terminal-id="inside-event"`) {
+		t.Errorf("empty marker body was not filled: %q", once)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(once), "# Page") || !strings.HasSuffix(strings.TrimSpace(once), "Trailing text.") {
+		t.Errorf("regeneration disturbed surrounding text: %q", once)
+	}
+}
+
+func TestTabsRegenerationRejectsUnknownEventsAndUnpairedMarkers(t *testing.T) {
+	recording := sampleTabsRecording()
+	source := "<!-- GOT_TABS:pull-context=Inside@missing-event | Outside@outside-event -->\n<!-- /GOT_TABS -->"
+	if _, err := regenerateTabsDocument(source, recording); err == nil {
+		t.Errorf("unknown event id accepted")
+	}
+	unpaired := "# Page\n\n<!-- GOT_TABS:" + sampleTabsSpec + " -->\n\nText after the unclosed tabs block."
+	if _, err := regenerateTabsDocument(unpaired, recording); err == nil {
+		t.Errorf("unpaired /GOT_TABS accepted")
+	}
+}
+
+// The checked-in assets must implement the tab contract themselves: panels
+// hidden only by script, keyboard operation, visible focus, and print
+// exposure of every variant with a visible label (bugs.md item 12 point 5).
+func TestTabsAssetsImplementAccessibilityContract(t *testing.T) {
+	root := filepath.Clean("../..")
+	js, err := os.ReadFile(filepath.Join(root, "docs", "assets", "terminal.js"))
+	if err != nil {
+		t.Fatalf("read terminal.js: %v", err)
+	}
+	script := string(js)
+	for _, want := range []string{
+		`querySelectorAll("[data-tabs]")`,
+		`role='tab'`,
+		`role='tabpanel'`,
+		`"aria-selected"`,
+		`"tabindex"`,
+		`"ArrowRight"`, `"ArrowLeft"`, `"Home"`, `"End"`,
+		".focus()",
+	} {
+		if !strings.Contains(script, want) {
+			t.Errorf("terminal.js misses tabs contract piece %q", want)
+		}
+	}
+	css, err := os.ReadFile(filepath.Join(root, "docs", "assets", "site.css"))
+	if err != nil {
+		t.Fatalf("read site.css: %v", err)
+	}
+	stylesheet := string(css)
+	for _, want := range []string{
+		".tabpanel[hidden] { display: none; }",
+		".tab:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }",
+		".tabs .tabpanel[hidden] { display: block; }",
+		".tabs .tabpanel::before { content: attr(data-tab-label);",
+	} {
+		if !strings.Contains(stylesheet, want) {
+			t.Errorf("site.css misses tabs contract piece %q", want)
+		}
+	}
+}
+
+// Every tabs block checked into the project sources must resolve against the
+// recording and satisfy the tab aria invariants after regeneration.
+func TestProjectTabsBlocksAreCurrentAndAccessible(t *testing.T) {
+	root := filepath.Clean("../..")
+	recording, err := ReadTerminalRecording(filepath.Join(root, "docs", "terminal-recording.json"))
+	if err != nil {
+		t.Fatalf("read recording: %v", err)
+	}
+	for _, name := range terminalSourceDocuments {
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		rendered, err := regenerateTabsDocument(string(data), recording)
+		if err != nil {
+			t.Errorf("%s: tabs regeneration: %v", name, err)
+			continue
+		}
+		if rendered != string(data) {
+			t.Errorf("%s: tabs block stale; run 'make terminals'", name)
+			continue
+		}
+		for _, block := range tabsBlocks(string(data)) {
+			verifyTabsBlock(t, name, block)
+		}
+	}
+}
+
+var tabsBlockPattern = regexp.MustCompile(`(?s)<!-- GOT_TABS:([^\n]*?) -->\n(.*?)<!-- /GOT_TABS -->`)
+
+func tabsBlocks(source string) [][]string {
+	matches := tabsBlockPattern.FindAllStringSubmatch(source, -1)
+	blocks := make([][]string, 0, len(matches))
+	for _, match := range matches {
+		blocks = append(blocks, []string{match[1], match[2]})
+	}
+	return blocks
+}
+
+func verifyTabsBlock(t *testing.T, name string, block []string) {
+	t.Helper()
+	spec, body := block[0], block[1]
+	variants, _, err := parseTabsSpec(spec)
+	if err != nil {
+		t.Errorf("%s: tabs spec %q: %v", name, spec, err)
+		return
+	}
+	if len(variants) < 2 {
+		t.Errorf("%s: tabs %q has fewer than two variants", name, spec)
+	}
+	selected := strings.Count(body, `aria-selected="true"`)
+	if selected != 1 {
+		t.Errorf("%s: tabs %q has %d selected tabs, want exactly 1", name, spec, selected)
+	}
+	roving := regexp.MustCompile(`<button[^>]*tabindex="0"`).FindAllStringIndex(body, -1)
+	if len(roving) != 1 {
+		t.Errorf("%s: tabs %q has %d roving tabs, want exactly 1", name, spec, len(roving))
+	}
+	if strings.Contains(spec, "--") {
+		t.Errorf("%s: tabs %q carries --, invalid inside an HTML comment", name, spec)
+	}
+	controls := regexp.MustCompile(`aria-controls="([^"]+)"`).FindAllStringSubmatch(body, -1)
+	panelIDs := map[string]bool{}
+	for _, id := range regexp.MustCompile(`id="([^"]+-panel-[0-9]+)"`).FindAllStringSubmatch(body, -1) {
+		panelIDs[id[1]] = true
+	}
+	if len(controls) != len(variants) {
+		t.Errorf("%s: tabs %q has %d aria-controls for %d variants", name, spec, len(controls), len(variants))
+	}
+	for _, control := range controls {
+		if !panelIDs[control[1]] {
+			t.Errorf("%s: tabs %q aria-controls %q has no matching panel", name, spec, control[1])
+		}
+	}
+}

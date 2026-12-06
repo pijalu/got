@@ -538,13 +538,19 @@ type StatusReply struct {
 	Registry      *RegistrySummary       `protobuf:"bytes,8,opt,name=registry,proto3" json:"registry,omitempty"`
 	Jobs          *JobsSummary           `protobuf:"bytes,9,opt,name=jobs,proto3" json:"jobs,omitempty"`
 	LastError     string                 `protobuf:"bytes,10,opt,name=last_error,json=lastError,proto3" json:"last_error,omitempty"`
-	// BitTorrent peer listen addresses (host:port) so clients and operators can
-	// hand out peer hints without parsing logs. Loopback-only daemons report
-	// their loopback addresses; every address is dialable from where the client
-	// can reach the daemon.
-	SwarmAddrs    []string `protobuf:"bytes,11,rep,name=swarm_addrs,json=swarmAddrs,proto3" json:"swarm_addrs,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Advertised swarm addresses (host:port) so clients and operators can
+	// hand out peer hints without parsing logs. These are the addresses other
+	// machines should be told: a dialable host with the actual bound port.
+	// Unspecified hosts (a wildcard bind) are never serialized; a daemon with
+	// no dialable hint reports an empty list and discovery-only operation
+	// rather than inventing an address (bugs.md §8.3). Raw bind addresses stay
+	// under swarm_bind_addrs.
+	SwarmAddrs []string `protobuf:"bytes,11,rep,name=swarm_addrs,json=swarmAddrs,proto3" json:"swarm_addrs,omitempty"`
+	// Raw swarm bind addresses, diagnostics only: a wildcard bind appears
+	// here verbatim ("[::]:port") and is not a peer hint.
+	SwarmBindAddrs []string `protobuf:"bytes,12,rep,name=swarm_bind_addrs,json=swarmBindAddrs,proto3" json:"swarm_bind_addrs,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *StatusReply) Reset() {
@@ -654,6 +660,13 @@ func (x *StatusReply) GetSwarmAddrs() []string {
 	return nil
 }
 
+func (x *StatusReply) GetSwarmBindAddrs() []string {
+	if x != nil {
+		return x.SwarmBindAddrs
+	}
+	return nil
+}
+
 // StatisticsRequest asks for cumulative counters and interval gauges.
 type StatisticsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -719,8 +732,12 @@ type StatisticsReply struct {
 	// torrents, not announce requests; the announce schedule is the torrent
 	// client library's.
 	TrackerAnnouncing int64 `protobuf:"varint,11,opt,name=tracker_announcing,json=trackerAnnouncing,proto3" json:"tracker_announcing,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Torrents the daemon wants advertised on the DHT (bugs.md §8): the
+	// announce set, including entries still retrying their first successful
+	// announce. A publication mid-retry is wanted, not gone.
+	AnnouncesLive int64 `protobuf:"varint,12,opt,name=announces_live,json=announcesLive,proto3" json:"announces_live,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StatisticsReply) Reset() {
@@ -826,6 +843,13 @@ func (x *StatisticsReply) GetRestartRecoveryFailures() int32 {
 func (x *StatisticsReply) GetTrackerAnnouncing() int64 {
 	if x != nil {
 		return x.TrackerAnnouncing
+	}
+	return 0
+}
+
+func (x *StatisticsReply) GetAnnouncesLive() int64 {
+	if x != nil {
+		return x.AnnouncesLive
 	}
 	return 0
 }
@@ -2534,7 +2558,7 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\aseeding\x18\x03 \x01(\x05R\aseeding\"=\n" +
 	"\vJobsSummary\x12\x16\n" +
 	"\x06active\x18\x01 \x01(\x05R\x06active\x12\x16\n" +
-	"\x06queued\x18\x02 \x01(\x05R\x06queued\"\xed\x02\n" +
+	"\x06queued\x18\x02 \x01(\x05R\x06queued\"\x97\x03\n" +
 	"\vStatusReply\x12\x18\n" +
 	"\arunning\x18\x01 \x01(\bR\arunning\x12\x10\n" +
 	"\x03pid\x18\x02 \x01(\x05R\x03pid\x12\x18\n" +
@@ -2550,9 +2574,10 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"last_error\x18\n" +
 	" \x01(\tR\tlastError\x12\x1f\n" +
 	"\vswarm_addrs\x18\v \x03(\tR\n" +
-	"swarmAddrs\"C\n" +
+	"swarmAddrs\x12(\n" +
+	"\x10swarm_bind_addrs\x18\f \x03(\tR\x0eswarmBindAddrs\"C\n" +
 	"\x11StatisticsRequest\x12.\n" +
-	"\x06header\x18\x01 \x01(\v2\x16.gotd.v1.RequestHeaderR\x06header\"\xda\x03\n" +
+	"\x06header\x18\x01 \x01(\v2\x16.gotd.v1.RequestHeaderR\x06header\"\x81\x04\n" +
 	"\x0fStatisticsReply\x12:\n" +
 	"\x19verified_bytes_downloaded\x18\x01 \x01(\x03R\x17verifiedBytesDownloaded\x126\n" +
 	"\x17verified_bytes_uploaded\x18\x02 \x01(\x03R\x15verifiedBytesUploaded\x12\"\n" +
@@ -2567,7 +2592,8 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"jobsFailed\x12:\n" +
 	"\x19restart_recovery_failures\x18\n" +
 	" \x01(\x05R\x17restartRecoveryFailures\x12-\n" +
-	"\x12tracker_announcing\x18\v \x01(\x03R\x11trackerAnnouncing\"b\n" +
+	"\x12tracker_announcing\x18\v \x01(\x03R\x11trackerAnnouncing\x12%\n" +
+	"\x0eannounces_live\x18\f \x01(\x03R\rannouncesLive\"b\n" +
 	"\vStopRequest\x12.\n" +
 	"\x06header\x18\x01 \x01(\v2\x16.gotd.v1.RequestHeaderR\x06header\x12#\n" +
 	"\rgrace_seconds\x18\x02 \x01(\x05R\fgraceSeconds\"M\n" +

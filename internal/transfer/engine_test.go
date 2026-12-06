@@ -21,6 +21,7 @@ package transfer_test
 
 import (
 	"context"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -89,7 +90,7 @@ func fetchFrom(t *testing.T, ctx context.Context, root string, desc artifact.Des
 	defer func() { _ = peer.Close() }()
 	got, err := peer.Fetch(ctx, torrentx.FetchSpec{
 		Metainfo:   desc.Metainfo,
-		Peers:      engine.Addrs(),
+		Peers:      engine.AdvertiseAddrs(),
 		WantSHA256: desc.SHA256,
 		Timeout:    60 * time.Second,
 	})
@@ -262,5 +263,72 @@ func TestEngineCloseIsIdempotent(t *testing.T) {
 	}
 	if _, err := engine.Seed(ctx, root, desc.Metainfo); err == nil {
 		t.Fatalf("Seed after Close succeeded; want error")
+	}
+}
+
+// TestEngineAddressViewsLoopback pins the loopback contract: an explicit
+// bind makes both address views agree, because the bind names its machine.
+func TestEngineAddressViewsLoopback(t *testing.T) {
+	engine := newEngine(t, t.TempDir())
+	listen := engine.ListenAddrs()
+	if len(listen) == 0 {
+		t.Fatal("engine reports no listen addresses")
+	}
+	for _, addr := range listen {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil {
+			t.Fatalf("listen address %q: %v", addr, err)
+		}
+		if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+			t.Fatalf("loopback engine listens on %q, want a loopback host", addr)
+		}
+	}
+	advertised := engine.AdvertiseAddrs()
+	if len(advertised) != len(listen) {
+		t.Fatalf("AdvertiseAddrs = %v, want the explicit bind %v", advertised, listen)
+	}
+	for i, addr := range advertised {
+		if addr != listen[i] {
+			t.Fatalf("AdvertiseAddrs[%d] = %q, want the explicit bind %q", i, addr, listen[i])
+		}
+	}
+}
+
+// TestEngineAddressViewsWildcard pins the wildcard contract: ListenAddrs is
+// the raw bind (unspecified hosts are honest there — nothing dials them),
+// while AdvertiseAddrs never carries one.
+func TestEngineAddressViewsWildcard(t *testing.T) {
+	root := t.TempDir()
+	engine, err := transfer.New(transfer.Config{
+		DataDir:    filepath.Join(root, "engine"),
+		ListenAddr: ":0",
+	})
+	if err != nil {
+		t.Fatalf("transfer.New wildcard: %v", err)
+	}
+	t.Cleanup(func() { _ = engine.Close() })
+
+	listen := engine.ListenAddrs()
+	if len(listen) == 0 {
+		t.Fatal("wildcard engine reports no listen addresses")
+	}
+	for _, addr := range listen {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil {
+			t.Fatalf("listen address %q: %v", addr, err)
+		}
+		if ip := net.ParseIP(host); ip == nil || !ip.IsUnspecified() {
+			t.Fatalf("wildcard ListenAddrs entry %q must carry an unspecified host, got %q", addr, host)
+		}
+	}
+
+	for _, addr := range engine.AdvertiseAddrs() {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil {
+			t.Fatalf("advertised address %q: %v", addr, err)
+		}
+		if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+			t.Fatalf("AdvertiseAddrs leaked an unspecified host: %q", addr)
+		}
 	}
 }

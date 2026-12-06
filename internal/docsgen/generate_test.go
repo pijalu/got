@@ -143,6 +143,117 @@ func assertLandingTasks(t *testing.T, landing string) {
 			t.Errorf("landing page lacks %q", want)
 		}
 	}
+	assertLandingDisclosure(t, landing)
+}
+
+// assertLandingDisclosure pins the narrow-screen topic disclosure: a real
+// button with aria-expanded/aria-controls, a matching container id, and a
+// default expanded state so the topic tree is fully present without
+// JavaScript. The collapsible behavior itself is asserted in site.css and
+// terminal.js below.
+func assertLandingDisclosure(t *testing.T, landing string) {
+	t.Helper()
+	for _, want := range []string{
+		`<button class="topics-toggle" type="button" aria-expanded="true" aria-controls="landing-topics-list">`,
+		`<div class="landing-topics" id="landing-topics-list">`,
+	} {
+		if !strings.Contains(landing, want) {
+			t.Errorf("landing disclosure lacks %q", want)
+		}
+	}
+}
+
+// TestLandingDisclosureCollapsesOnlyWithScript pins the disclosure support
+// system: the toggle stays hidden on wide screens, appears with keyboard
+// focus treatment on narrow screens, the hidden state hides the list, and the
+// script ships expanded and only collapses on narrow viewports.
+func TestLandingDisclosureCollapsesOnlyWithScript(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := os.ReadFile(filepath.Join(root, "docs", "assets", "site.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(css)
+	for _, want := range []string{
+		".topics-toggle { display: none; }",
+		".landing-topics[hidden] { display: none; }",
+		".topics-toggle:focus-visible",
+		"@media (max-width: 48rem) {\n  .topics-toggle {",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("site.css lacks disclosure support %q", want)
+		}
+	}
+	script, err := os.ReadFile(filepath.Join(root, "docs", "assets", "terminal.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(script)
+	for _, want := range []string{
+		`.topics-toggle`,
+		`aria-expanded`,
+		`aria-controls`,
+		`topicsList.hidden = !expanded`,
+		`if (narrowViewport.matches)`,
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("terminal.js lacks disclosure behavior %q", want)
+		}
+	}
+}
+
+// TestReadingOrderIsConfinedToDeclaredTopics pins the previous/next links:
+// a document moves between the primary items of its owning topic, the topic
+// page itself starts its own sequence, and the last item of a topic has no
+// next link that would cross into another topic.
+func TestReadingOrderIsConfinedToDeclaredTopics(t *testing.T) {
+	sections := []navigationSection{
+		{ID: "one", Title: "One", Output: "topics/one.html", Items: []navigationItem{
+			{Label: "A", Output: "docs/a.html"},
+			{Label: "B", Output: "docs/b.html"},
+		}},
+		{ID: "two", Title: "Two", Output: "topics/two.html", Items: []navigationItem{
+			{Label: "C", Output: "docs/c.html"},
+		}},
+	}
+	firstTopicPage := document{Source: "docs/one.md", Output: "topics/one.html"}
+	prev, next := readingNeighbors(firstTopicPage, sections)
+	assertNeighbors(t, "first topic page", prev, next, "", "Two")
+	firstDoc := document{Source: "docs/a.md", Output: "docs/a.html"}
+	prev, next = readingNeighbors(firstDoc, sections)
+	assertNeighbors(t, "first document", prev, next, "One", "B")
+	lastDoc := document{Source: "docs/b.md", Output: "docs/b.html"}
+	prev, next = readingNeighbors(lastDoc, sections)
+	assertNeighbors(t, "last document", prev, next, "A", "")
+	secondary := document{Source: "docs/c.md", Output: "docs/c.html"}
+	prev, _ = readingNeighbors(secondary, sections)
+	assertNeighbors(t, "second topic document", prev, nil, "Two", "")
+	if prev != nil && prev.URL != "../topics/two.html" {
+		t.Errorf("neighbor URL = %q; want ../topics/two.html", prev.URL)
+	}
+}
+
+// assertNeighbors checks one readingNeighbors result: an empty want means no
+// link at all, otherwise the neighbouring title must match.
+func assertNeighbors(t *testing.T, what string, prev, next *breadcrumb, wantPrev, wantNext string) {
+	t.Helper()
+	if wantPrev == "" {
+		if prev != nil {
+			t.Errorf("%s: prev = %v, want none", what, prev)
+		}
+	} else if prev == nil || prev.Title != wantPrev {
+		t.Errorf("%s: prev = %v, want %q", what, prev, wantPrev)
+	}
+	if wantNext == "" {
+		if next != nil {
+			t.Errorf("%s: next = %v, want none", what, next)
+		}
+	} else if next == nil || next.Title != wantNext {
+		t.Errorf("%s: next = %v, want %q", what, next, wantNext)
+	}
 }
 
 func TestProjectQuickstartsUseCurrentDirectoryDefaults(t *testing.T) {
@@ -244,10 +355,12 @@ func TestGenerateRewritesRelativeLinksAndChecksFragments(t *testing.T) {
 	for _, name := range []string{"AGENTS.md", "LICENSE", "skills/got/SKILL.md", "docs/quickstart.md", "docs/reference.md"} {
 		writeTestFile(t, filepath.Join(root, filepath.FromSlash(name)), "# Placeholder\n")
 	}
-	writeTestFile(t, filepath.Join(root, "README.md"), "# Project title\n\n[Guide](docs/guide.md#second-heading)\n")
+	writeTestFile(t, filepath.Join(root, "README.md"), "# Project title\n\n## Install\n\n[Guide](docs/guide.md#second-heading)\n")
 	writeTestFile(t, filepath.Join(root, "docs/guide.md"), "# Guide\n\n[Home](../README.md#project-title)\n\n## Second heading\n")
-	writeTestFile(t, filepath.Join(root, "docs/index.html"), `<!doctype html><html><body><a href="https://github.com/pijalu/got/blob/main/docs/guide.md#second-heading">Guide</a><!-- GOT_TOPIC_NAVIGATION --></body></html>`)
-	writeTestFile(t, filepath.Join(root, "docs/navigation.json"), `{"topics":[{"id":"getting-started","title":"Getting started","items":[{"label":"Guide","source":"docs/guide.md"},{"label":"Quick start","source":"docs/quickstart.md"},{"label":"Readme","source":"README.md"}]},{"id":"reference","title":"Reference","items":[{"label":"Reference","source":"docs/reference.md"},{"label":"Agent","source":"AGENTS.md"},{"label":"Skill","source":"skills/got/SKILL.md"},{"label":"License","source":"LICENSE"}]}]}`)
+	writeTestFile(t, filepath.Join(root, "docs/concepts.md"), "# Concepts\n\n## Security model\n")
+	writeTestFile(t, filepath.Join(root, "docs/production-readiness.md"), "# Production readiness\n")
+	writeTestFile(t, filepath.Join(root, "docs/index.html"), `<a href="https://github.com/pijalu/got/blob/main/docs/guide.md#second-heading">Guide</a><!-- GOT_TOPIC_NAVIGATION -->`)
+	writeTestFile(t, filepath.Join(root, "docs/navigation.json"), `{"topics":[{"id":"getting-started","title":"Getting started","items":[{"label":"Guide","source":"docs/guide.md"},{"label":"Quick start","source":"docs/quickstart.md"},{"label":"Readme","source":"README.md"},{"label":"Concepts","source":"docs/concepts.md"},{"label":"Production readiness","source":"docs/production-readiness.md"}]},{"id":"reference","title":"Reference","items":[{"label":"Reference","source":"docs/reference.md"},{"label":"License","source":"LICENSE"}],"topics":[{"id":"agents","title":"Agents","contributor":true,"items":[{"label":"Agent","source":"AGENTS.md"},{"label":"Skill","source":"skills/got/SKILL.md"}]}]}]}`)
 	writeTestFile(t, filepath.Join(root, "docs/assets/site.css"), "body{}\n")
 	writeTestFile(t, filepath.Join(root, "docs/assets/terminal.js"), "// terminal controls\n")
 	writeTestFile(t, filepath.Join(root, "assets/raven.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>\n")

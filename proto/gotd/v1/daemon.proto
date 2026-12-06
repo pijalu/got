@@ -106,11 +106,17 @@ message StatusReply {
   RegistrySummary registry = 8;
   JobsSummary jobs = 9;
   string last_error = 10;
-  // BitTorrent peer listen addresses (host:port) so clients and operators can
-  // hand out peer hints without parsing logs. Loopback-only daemons report
-  // their loopback addresses; every address is dialable from where the client
-  // can reach the daemon.
+  // Advertised swarm addresses (host:port) so clients and operators can
+  // hand out peer hints without parsing logs. These are the addresses other
+  // machines should be told: a dialable host with the actual bound port.
+  // Unspecified hosts (a wildcard bind) are never serialized; a daemon with
+  // no dialable hint reports an empty list and discovery-only operation
+  // rather than inventing an address (bugs.md §8.3). Raw bind addresses stay
+  // under swarm_bind_addrs.
   repeated string swarm_addrs = 11;
+  // Raw swarm bind addresses, diagnostics only: a wildcard bind appears
+  // here verbatim ("[::]:port") and is not a peer hint.
+  repeated string swarm_bind_addrs = 12;
 }
 
 // StatisticsRequest asks for cumulative counters and interval gauges.
@@ -137,6 +143,10 @@ message StatisticsReply {
   // torrents, not announce requests; the announce schedule is the torrent
   // client library's.
   int64 tracker_announcing = 11;
+  // Torrents the daemon wants advertised on the DHT (bugs.md §8): the
+  // announce set, including entries still retrying their first successful
+  // announce. A publication mid-retry is wanted, not gone.
+  int64 announces_live = 12;
 }
 
 // StopRequest begins a graceful drain: stop accepting new jobs, finish or

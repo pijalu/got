@@ -1,4 +1,4 @@
-// Copyright (C) 2026 Pierre Poissinger
+// Copyright (C) 2026 Pierre Poissenger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 package docsgen
@@ -11,8 +11,12 @@ import (
 	"strings"
 )
 
-// RecordTerminals executes the public workflows with real got and Git binaries.
-// Every displayed command and its output come from the same recorded process.
+// RecordTerminals executes the documented workflows with real got and Git
+// binaries. The general workflow records the public-capable default argv —
+// no --listen, --offline, or --no-tracker flags — against the disclosed
+// private DHT and tracker substitutions; the local workflow records the
+// deterministic loopback/offline variant under an explicit label. Every
+// displayed command and its output come from the same recorded process.
 func RecordTerminals(workDir, binDir string) (TerminalRecording, error) {
 	r, err := newTerminalRecorder(workDir, binDir)
 	if err != nil {
@@ -25,15 +29,19 @@ func RecordTerminals(workDir, binDir string) (TerminalRecording, error) {
 	if err := r.recordPushAndDivergence(); err != nil {
 		return TerminalRecording{}, err
 	}
+	if err := r.recordLocalVariants(); err != nil {
+		return TerminalRecording{}, err
+	}
 	if err := r.recordExistingGitWorkflow(); err != nil {
 		return TerminalRecording{}, err
 	}
 	recording := TerminalRecording{
-		Schema: 1, Name: "current-directory-loopback-v1",
-		Description: "Real executions with isolated global identity, caches, and daemon state. Loopback listener and discovery flags are test-only; the temporary root is normalized to /work.",
+		Schema: 1, Name: "cross-network-private-dht-v1",
+		Description: "Real executions with isolated global identity, caches, and daemon state. The general workflow runs the public-capable default argv — no loopback, offline, or no-tracker flags — while discovery and announces resolve through a private in-process DHT bootstrap node and a private HTTP tracker. Those are test-only substitutions for the public DHT routers and public tracker lists, disclosed here; a private-DHT capture is not a public-Internet capture. The swarm addresses in the excerpts are the recording host's LAN address. The loopback/offline local variants run in a separate offline configuration and are labeled loopback (local test). The temporary root is normalized to /work.",
+		Environment: r.disclosedEnvironment(),
 		Normalizations: []string{
 			"The recorder replaces only the temporary filesystem root with /work in displayed commands and output.",
-			"Comparison fingerprints normalize repository IDs, packed links, magnets, object hashes, ports, PIDs, versions, uptime, and transfer counters; rendered excerpts retain the captured values.",
+			"Comparison fingerprints normalize repository IDs, packed links, magnets, host:port addresses, object hashes, ports, PIDs, versions, uptime, and transfer counters; rendered excerpts retain the captured values.",
 			"The consumer clone consumes the exact share token captured from publisher-publish; no locator is handwritten.",
 		},
 		Events: r.events,
@@ -48,38 +56,11 @@ func RecordTerminals(workDir, binDir string) (TerminalRecording, error) {
 }
 
 func (r *terminalRecorder) recordInitialWorkflow() error {
-	if err := runTerminalSteps(
-		func() error {
-			return r.run(r.pubEnv, "publisher-version", "Print the got version", "publisher", r.publisher, 0, r.got(), "version")
-		},
-		func() error {
-			return r.run(r.pubEnv, "publisher-init", "Initialise a new repository", "publisher", r.publisher, 0, r.got(), "init")
-		},
-		func() error {
-			return os.WriteFile(filepath.Join(r.publisher, "README.md"), []byte("# published with got\n"), 0o644)
-		},
-		func() error {
-			return r.run(r.pubEnv, "publisher-add", "Stage the first file", "publisher", r.publisher, 0, r.got(), "add", "README.md")
-		},
-		func() error {
-			return r.run(r.pubEnv, "publisher-commit", "Commit with global Git identity", "publisher", r.publisher, 0, r.got(), "commit", "-m", "first commit")
-		},
-	); err != nil {
+	if err := r.recordFirstPublication(); err != nil {
 		return err
 	}
-	nested := filepath.Join(r.publisher, "docs", "guide")
-	if err := os.MkdirAll(nested, 0o755); err != nil {
-		return err
-	}
-	if err := r.run(r.pubEnv, "publisher-status-nested", "Discover the repository from a nested directory", "publisher/docs/guide", nested, 0, r.got(), "status"); err != nil {
-		return err
-	}
-	publish, err := r.start(r.pubEnv, "publisher-publish", "Publish and share sequence 1 (loopback recording)", "publisher", r.publisher, r.got(),
-		"publish", "--listen", "127.0.0.1:0", "--offline", "--no-tracker")
+	publish, err := r.servePublish(r.pubEnv, CapturePrivateDHT, "publisher-publish", "Publish and share sequence 1", "publisher", r.publisher)
 	if err != nil {
-		return err
-	}
-	if err := publish.waitFor("serving; press ctrl-c to stop"); err != nil {
 		return err
 	}
 	r.share = capturedLine(publish.output.String(), "share ")
@@ -90,13 +71,13 @@ func (r *terminalRecorder) recordInitialWorkflow() error {
 	r.checkout = filepath.Join(r.consumer, r.repository)
 	if err := runTerminalSteps(
 		func() error {
-			return r.run(r.conEnv, "consumer-clone", "Clone the exact shared token with an inferred destination", "consumer root", r.consumer, 0, r.got(), "clone", "--offline", "--no-tracker", r.share)
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-clone", "Clone the exact shared token with an inferred destination", "consumer root", r.consumer, 0, r.got(), "clone", r.share)
 		},
 		func() error {
-			return r.run(r.conEnv, "consumer-remote", "Inspect the follow origin", "consumer", r.checkout, 0, r.got(), "remote")
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-remote", "Inspect the follow origin", "consumer", r.checkout, 0, r.got(), "remote")
 		},
 		func() error {
-			return r.run(r.conEnv, "consumer-pull", "Pull in the inferred current checkout", "consumer", r.checkout, 0, r.got(), "pull")
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-pull", "Pull in the inferred current checkout", "consumer", r.checkout, 0, r.got(), "pull")
 		},
 	); err != nil {
 		return err
@@ -107,52 +88,135 @@ func (r *terminalRecorder) recordInitialWorkflow() error {
 	if err := publish.stop(backgroundExitStatus()); err != nil {
 		return err
 	}
+	if err := r.handoffToDaemonAndCloneByID(); err != nil {
+		return err
+	}
+	outside, err := r.servePublish(r.pubEnv, CapturePrivateDHT, "publisher-publish-outside", "Publish from outside the checkout with --repo", "work root", r.root, "--repo", r.publisher)
+	if err != nil {
+		return err
+	}
+	return outside.stop(backgroundExitStatus())
+}
+
+func (r *terminalRecorder) recordFirstPublication() error {
+	if err := runTerminalSteps(
+		func() error {
+			return r.run(r.pubEnv, CapturePrivateDHT, "publisher-version", "Print the got version", "publisher", r.publisher, 0, r.got(), "version")
+		},
+		func() error {
+			return r.run(r.pubEnv, CapturePrivateDHT, "publisher-init", "Initialise a new repository", "publisher", r.publisher, 0, r.got(), "init")
+		},
+		func() error {
+			return os.WriteFile(filepath.Join(r.publisher, "README.md"), []byte("# published with got\n"), 0o644)
+		},
+		func() error {
+			return r.run(r.pubEnv, CapturePrivateDHT, "publisher-add", "Stage the first file", "publisher", r.publisher, 0, r.got(), "add", "README.md")
+		},
+		func() error {
+			return r.run(r.pubEnv, CapturePrivateDHT, "publisher-commit", "Commit with global Git identity", "publisher", r.publisher, 0, r.got(), "commit", "-m", "first commit")
+		},
+	); err != nil {
+		return err
+	}
+	nested := filepath.Join(r.publisher, "docs", "guide")
+	if err := os.MkdirAll(nested, 0o755); err != nil {
+		return err
+	}
+	return r.run(r.pubEnv, CapturePrivateDHT, "publisher-status-nested", "Discover the repository from a nested directory", "publisher/docs/guide", nested, 0, r.got(), "status")
+}
+
+func (r *terminalRecorder) handoffToDaemonAndCloneByID() error {
 	return runTerminalSteps(
 		func() error {
-			return r.run(r.pubEnv, "publisher-daemon-status", "Inspect daemon seeding after foreground handoff", "publisher", r.publisher, 0, r.got(), "daemon", "status")
-		},
-		func() error { r.peer = capturedLoopbackPeer(r.lastEvent().Stdout); return nil },
-		func() error {
-			return r.run(r.conEnv, "consumer-daemon-statistics", "Inspect verified consumer transfer totals", "consumer", r.checkout, 0, r.got(), "daemon", "statistics")
+			return r.run(r.pubEnv, CapturePrivateDHT, "publisher-daemon-status", "Inspect daemon seeding after foreground handoff", "publisher", r.publisher, 0, r.got(), "daemon", "status")
 		},
 		func() error {
-			return r.run(r.conEnv, "consumer-cache-info", "Inspect the verified cache", "consumer", r.checkout, 0, r.got(), "cache", "info")
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-daemon-statistics", "Inspect verified consumer transfer totals", "consumer", r.checkout, 0, r.got(), "daemon", "statistics")
+		},
+		func() error {
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-cache-info", "Inspect the verified cache", "consumer", r.checkout, 0, r.got(), "cache", "info")
+		},
+		func() error {
+			// bugs.md item 12: the general consumption example must show the
+			// repository-ID clone working after the publisher CLI handed
+			// seeding to the daemon — no share token, no explicit peer hint.
+			if err := r.waitForAnnounces(r.pubEnv); err != nil {
+				return err
+			}
+			byID := filepath.Join(r.root, "consumer-by-id")
+			if err := os.MkdirAll(byID, 0o755); err != nil {
+				return err
+			}
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-clone-id", "Clone by repository ID alone after the daemon handoff", "consumer root", byID, 0, r.got(), "clone", r.repository)
 		},
 	)
 }
 
-func (r *terminalRecorder) recordPushAndDivergence() error {
-	if r.peer == "" {
-		return fmt.Errorf("publisher daemon has no loopback peer")
+// servePublish starts a foreground publish, waits until it reports that it is
+// serving, and returns the running process for handoff or shutdown.
+func (r *terminalRecorder) servePublish(env []string, capture, id, title, cwdLabel, cwd string, extra ...string) (*recordedProcess, error) {
+	publish, err := r.start(env, capture, id, title, cwdLabel, cwd, r.got(), append([]string{"publish"}, extra...)...)
+	if err != nil {
+		return nil, err
 	}
+	if err := publish.waitFor("serving; press ctrl-c to stop"); err != nil {
+		return nil, err
+	}
+	return publish, nil
+}
+
+func (r *terminalRecorder) recordPushAndDivergence() error {
 	pointer := filepath.Join(r.publisher, ".git", "got", "pointer.json")
 	if err := runTerminalSteps(
 		func() error {
-			return r.run(r.pubEnv, "publisher-second-clone", "Create an authorized second publisher checkout", "work root", r.root, 0, r.got(), "clone", "--pointer", pointer, "--peer", r.peer, "--offline", "--no-tracker", r.author)
+			return r.run(r.pubEnv, CapturePrivateDHT, "publisher-second-clone", "Create an authorized second publisher checkout", "work root", r.root, 0, r.got(), "clone", "--pointer", pointer, r.author)
 		},
 		func() error {
-			return r.run(r.pubEnv, "publisher-configure-push", "Configure the publisher push remote", "second publisher", r.author, 0, "git", "remote", "set-url", "origin", "got::"+pointer)
+			return r.run(r.pubEnv, CapturePrivateDHT, "publisher-configure-push", "Configure the publisher push remote", "second publisher", r.author, 0, "git", "remote", "set-url", "origin", "got::"+pointer)
 		},
 		func() error {
 			return os.WriteFile(filepath.Join(r.author, "pushed.txt"), []byte("published through got push\n"), 0o644)
 		},
 		func() error {
-			return r.run(r.pubEnv, "publisher-add-push", "Stage a publisher update", "second publisher", r.author, 0, r.got(), "add", "pushed.txt")
+			return r.run(r.pubEnv, CapturePrivateDHT, "publisher-add-push", "Stage a publisher update", "second publisher", r.author, 0, r.got(), "add", "pushed.txt")
 		},
 		func() error {
-			return r.run(r.pubEnv, "publisher-commit-push", "Commit the publisher update", "second publisher", r.author, 0, r.got(), "commit", "-m", "pushed commit")
+			return r.run(r.pubEnv, CapturePrivateDHT, "publisher-commit-push", "Commit the publisher update", "second publisher", r.author, 0, r.got(), "commit", "-m", "pushed commit")
 		},
 		func() error {
-			return r.run(r.pubEnv, "publisher-push", "Push through the authenticated publisher daemon", "second publisher", r.author, 0, r.got(), "push", "origin", "main")
+			return r.run(r.pubEnv, CapturePrivateDHT, "publisher-push", "Push through the authenticated publisher daemon", "second publisher", r.author, 0, r.got(), "push", "origin", "main")
 		},
 		func() error {
-			return r.run(r.conEnv, "consumer-pull-update", "Pull sequence 2 with explicit loopback locators", "consumer", r.checkout, 0, r.got(), "pull", "--pointer", pointer, "--peer", r.peer, "--offline", "--no-tracker")
+			return os.WriteFile(filepath.Join(r.author, "outside.txt"), []byte("published from outside the checkout\n"), 0o644)
 		},
 		func() error {
-			return r.run(r.conEnv, "consumer-config-name", "Set a consumer-local commit name", "consumer", r.checkout, 0, "git", "config", "user.name", "Documentation Consumer")
+			return r.run(r.pubEnv, CapturePrivateDHT, "publisher-add-outside", "Stage the next update for the outside push", "second publisher", r.author, 0, r.got(), "add", "outside.txt")
 		},
 		func() error {
-			return r.run(r.conEnv, "consumer-config-email", "Set a consumer-local commit email", "consumer", r.checkout, 0, "git", "config", "user.email", "consumer@example.com")
+			return r.run(r.pubEnv, CapturePrivateDHT, "publisher-commit-outside", "Commit the outside-checkout update", "second publisher", r.author, 0, r.got(), "commit", "-m", "outside commit")
+		},
+		func() error {
+			// got push has no repository flag: the outside-repository form
+			// changes directory in a subshell (bugs.md item 12 point 4).
+			return r.run(r.pubEnv, CapturePrivateDHT, "publisher-push-outside", "Push from outside the checkout in a subshell", "work root", r.root, 0, "sh", "-c", "(cd "+r.author+" && got push origin main)")
+		},
+		func() error {
+			// Harness synchronization, not a recorded step: the pushed sequence
+			// must be announced through the private DHT before the consumer's
+			// plain pull starts its discovery round.
+			return r.waitForAnnounces(r.pubEnv)
+		},
+		func() error {
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-pull-update", "Pull the newest sequence through discovery", "consumer", r.checkout, 0, r.got(), "pull")
+		},
+		func() error {
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-pull-outside", "Pull from outside the checkout with --repo", "work root", r.root, 0, r.got(), "pull", "--repo", r.checkout)
+		},
+		func() error {
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-config-name", "Set a consumer-local commit name", "consumer", r.checkout, 0, "git", "config", "user.name", "Documentation Consumer")
+		},
+		func() error {
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-config-email", "Set a consumer-local commit email", "consumer", r.checkout, 0, "git", "config", "user.email", "consumer@example.com")
 		},
 	); err != nil {
 		return err
@@ -166,34 +230,34 @@ func (r *terminalRecorder) recordDivergenceAndRecovery(pointer string) error {
 			return os.WriteFile(filepath.Join(r.checkout, "local-note.txt"), []byte("consumer local change\n"), 0o644)
 		},
 		func() error {
-			return r.run(r.conEnv, "consumer-add-local", "Stage a consumer-local commit", "consumer", r.checkout, 0, r.got(), "add", "local-note.txt")
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-add-local", "Stage a consumer-local commit", "consumer", r.checkout, 0, r.got(), "add", "local-note.txt")
 		},
 		func() error {
-			return r.run(r.conEnv, "consumer-commit-local", "Commit consumer-local work", "consumer", r.checkout, 0, r.got(), "commit", "-m", "consumer note")
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-commit-local", "Commit consumer-local work", "consumer", r.checkout, 0, r.got(), "commit", "-m", "consumer note")
 		},
 		func() error {
 			return os.WriteFile(filepath.Join(r.author, "pushed-again.txt"), []byte("a second publisher update\n"), 0o644)
 		},
 		func() error {
-			return r.run(r.pubEnv, "publisher-add-second", "Stage another publisher update", "second publisher", r.author, 0, r.got(), "add", "pushed-again.txt")
+			return r.run(r.pubEnv, CapturePrivateDHT, "publisher-add-second", "Stage another publisher update", "second publisher", r.author, 0, r.got(), "add", "pushed-again.txt")
 		},
 		func() error {
-			return r.run(r.pubEnv, "publisher-commit-second", "Commit another publisher update", "second publisher", r.author, 0, r.got(), "commit", "-m", "second pushed commit")
+			return r.run(r.pubEnv, CapturePrivateDHT, "publisher-commit-second", "Commit another publisher update", "second publisher", r.author, 0, r.got(), "commit", "-m", "second pushed commit")
 		},
 		func() error {
-			return r.run(r.pubEnv, "publisher-push-second", "Publish sequence 3 by authenticated push", "second publisher", r.author, 0, r.got(), "push", "origin", "main")
+			return r.run(r.pubEnv, CapturePrivateDHT, "publisher-push-second", "Publish the newest sequence by authenticated push", "second publisher", r.author, 0, r.got(), "push", "origin", "main")
 		},
 		func() error {
-			return r.run(r.conEnv, "consumer-diverged", "Expect a diverged pull to preserve local work", "consumer", r.checkout, 1, r.got(), "pull", "--pointer", pointer, "--peer", r.peer, "--offline", "--no-tracker")
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-diverged", "Expect a diverged pull to preserve local work", "consumer", r.checkout, 1, r.got(), "pull")
 		},
 		func() error {
-			return r.run(r.conEnv, "consumer-rebase", "Replay the local commit onto the publisher tip", "consumer", r.checkout, 0, r.got(), "rebase")
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-rebase", "Replay the local commit onto the publisher tip", "consumer", r.checkout, 0, r.got(), "rebase")
 		},
 		func() error {
-			return r.run(r.conEnv, "consumer-read-only", "Expect an anonymous publisher write to fail", "consumer", r.checkout, 128, "git", "push", "got::"+pointer, "main")
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-read-only", "Expect an anonymous publisher write to fail", "consumer", r.checkout, 128, "git", "push", "got::"+pointer, "main")
 		},
 		func() error {
-			return r.run(r.conEnv, "consumer-fsck", "Verify the rebased Git repository", "consumer", r.checkout, 0, "git", "fsck", "--strict", "--no-dangling", "--no-progress")
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-fsck", "Verify the rebased Git repository", "consumer", r.checkout, 0, "git", "fsck", "--strict", "--no-dangling", "--no-progress")
 		},
 	); err != nil {
 		return err
@@ -201,8 +265,7 @@ func (r *terminalRecorder) recordDivergenceAndRecovery(pointer string) error {
 	if output := r.eventOutput("consumer-read-only"); !strings.Contains(output, "read-only") && !strings.Contains(output, "needs a running daemon") {
 		return fmt.Errorf("anonymous push did not explain the keyed-write boundary:\n%s", output)
 	}
-	seed, err := r.start(r.conEnv, "consumer-seed", "Seed the verified cache explicitly (loopback recording)", "consumer", r.checkout, r.got(),
-		"seed", "--listen", "127.0.0.1:0", "--offline", "--no-tracker")
+	seed, err := r.start(r.conEnv, CapturePrivateDHT, "consumer-seed", "Seed the verified cache explicitly", "consumer", r.checkout, r.got(), "seed")
 	if err != nil {
 		return err
 	}
@@ -212,11 +275,10 @@ func (r *terminalRecorder) recordDivergenceAndRecovery(pointer string) error {
 	if err := seed.stop(backgroundExitStatus()); err != nil {
 		return err
 	}
-	if err := r.run(r.pubEnv, "publisher-daemon-stop", "Stop publisher daemon seeding deliberately", "publisher", r.publisher, 0, r.got(), "daemon", "stop"); err != nil {
+	if err := r.run(r.pubEnv, CapturePrivateDHT, "publisher-daemon-stop", "Stop publisher daemon seeding deliberately", "publisher", r.publisher, 0, r.got(), "daemon", "stop"); err != nil {
 		return err
 	}
-	serve, err := r.start(r.pubEnv, "publisher-serve", "Recover recorded publications with got serve", "publisher", r.publisher, r.got(),
-		"serve", "--listen", "127.0.0.1:0", "--offline", "--no-tracker")
+	serve, err := r.start(r.pubEnv, CapturePrivateDHT, "publisher-serve", "Recover recorded publications with got serve", "publisher", r.publisher, r.got(), "serve")
 	if err != nil {
 		return err
 	}
@@ -226,31 +288,34 @@ func (r *terminalRecorder) recordDivergenceAndRecovery(pointer string) error {
 	return serve.stop(backgroundExitStatus())
 }
 
-func (r *terminalRecorder) recordExistingGitWorkflow() error {
-	pointer := filepath.Join(r.existing, ".git", "got", "pointer.json")
+// recordLocalVariants captures the deterministic loopback/offline executions
+// the Local/test variant sections present. Every argv carries the explicit
+// flags that confine it to loopback; the labels say so on the page.
+func (r *terminalRecorder) recordLocalVariants() error {
+	localPublisher := filepath.Join(r.root, "local-publisher")
+	localConsumer := filepath.Join(r.root, "local-consumer-root")
+	for _, directory := range []string{localPublisher, localConsumer} {
+		if err := os.MkdirAll(directory, 0o755); err != nil {
+			return err
+		}
+	}
 	if err := runTerminalSteps(
 		func() error {
-			return r.run(r.pubEnv, "existing-git-create", "Create a practice checkout with canonical Git", "work root", r.root, 0, "git", "init", "-b", "trunk", "existing")
+			return r.run(r.localEnv, CaptureLoopback, "local-publisher-init", "Initialise the local-variant repository", "local publisher", localPublisher, 0, r.got(), "init")
 		},
 		func() error {
-			return os.WriteFile(filepath.Join(r.existing, "README.md"), []byte("# existing Git repository\n"), 0o644)
+			return os.WriteFile(filepath.Join(localPublisher, "README.md"), []byte("# local variant\n"), 0o644)
 		},
 		func() error {
-			return r.run(r.pubEnv, "existing-git-add", "Stage with canonical Git", "existing Git publisher", r.existing, 0, "git", "add", "README.md")
+			return r.run(r.localEnv, CaptureLoopback, "local-publisher-add", "Stage the local-variant file", "local publisher", localPublisher, 0, r.got(), "add", "README.md")
 		},
 		func() error {
-			return r.run(r.pubEnv, "existing-git-commit", "Commit with canonical Git", "existing Git publisher", r.existing, 0, "git", "commit", "-m", "initial Git commit")
-		},
-		func() error {
-			return r.run(r.pubEnv, "existing-git-init", "Add got to the existing Git checkout", "existing Git publisher", r.existing, 0, r.got(), "init")
-		},
-		func() error {
-			return r.run(r.pubEnv, "existing-git-init-again", "Repeat additive got initialisation", "existing Git publisher", r.existing, 0, r.got(), "init")
+			return r.run(r.localEnv, CaptureLoopback, "local-publisher-commit", "Commit the local-variant file", "local publisher", localPublisher, 0, r.got(), "commit", "-m", "local variant commit")
 		},
 	); err != nil {
 		return err
 	}
-	publish, err := r.start(r.pubEnv, "existing-git-publish", "Publish the existing Git repository", "existing Git publisher", r.existing, r.got(),
+	publish, err := r.start(r.localEnv, CaptureLoopback, "local-publisher-publish", "Publish confined to loopback with discovery off", "local publisher", localPublisher, r.got(),
 		"publish", "--listen", "127.0.0.1:0", "--offline", "--no-tracker")
 	if err != nil {
 		return err
@@ -258,14 +323,78 @@ func (r *terminalRecorder) recordExistingGitWorkflow() error {
 	if err := publish.waitFor("serving; press ctrl-c to stop"); err != nil {
 		return err
 	}
+	share := capturedLine(publish.output.String(), "share ")
+	repository := capturedLine(publish.output.String(), "repository ")
+	peer := capturedLoopbackPeer(publish.output.String())
+	if !strings.HasPrefix(share, "gotp1:") || !strings.HasPrefix(repository, "got1") || peer == "" {
+		return fmt.Errorf("local publication did not produce a token, repository, and loopback peer:\n%s", publish.output.String())
+	}
+	localCheckout := filepath.Join(localConsumer, repository)
+	if err := runTerminalSteps(
+		func() error {
+			return r.run(r.localEnv, CaptureLoopback, "local-consumer-clone", "Clone offline with an explicit loopback peer hint", "local consumer root", localConsumer, 0, r.got(), "clone", "--offline", "--no-tracker", "--peer", peer, share)
+		},
+		func() error {
+			return r.run(r.localEnv, CaptureLoopback, "local-consumer-pull", "Pull offline through explicit pointer and peer hints", "local consumer", localCheckout, 0, r.got(), "pull", "--pointer", filepath.Join(localPublisher, ".git", "got", "pointer.json"), "--peer", peer, "--offline", "--no-tracker")
+		},
+	); err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(localCheckout, "README.md")); err != nil {
+		return fmt.Errorf("local consumer checkout: %w", err)
+	}
+	return publish.stop(backgroundExitStatus())
+}
+
+func (r *terminalRecorder) recordExistingGitWorkflow() error {
+	pointer := filepath.Join(r.existing, ".git", "got", "pointer.json")
+	if err := runTerminalSteps(
+		func() error {
+			return r.run(r.pubEnv, CapturePrivateDHT, "existing-git-create", "Create a practice checkout with canonical Git", "work root", r.root, 0, "git", "init", "-b", "trunk", "existing")
+		},
+		func() error {
+			return os.WriteFile(filepath.Join(r.existing, "README.md"), []byte("# existing Git repository\n"), 0o644)
+		},
+		func() error {
+			return r.run(r.pubEnv, CapturePrivateDHT, "existing-git-add", "Stage with canonical Git", "existing Git publisher", r.existing, 0, "git", "add", "README.md")
+		},
+		func() error {
+			return r.run(r.pubEnv, CapturePrivateDHT, "existing-git-commit", "Commit with canonical Git", "existing Git publisher", r.existing, 0, "git", "commit", "-m", "initial Git commit")
+		},
+		func() error {
+			return r.run(r.pubEnv, CapturePrivateDHT, "existing-git-init", "Add got to the existing Git checkout", "existing Git publisher", r.existing, 0, r.got(), "init")
+		},
+		func() error {
+			return r.run(r.pubEnv, CapturePrivateDHT, "existing-git-init-again", "Repeat additive got initialisation", "existing Git publisher", r.existing, 0, r.got(), "init")
+		},
+	); err != nil {
+		return err
+	}
+	publish, err := r.start(r.pubEnv, CapturePrivateDHT, "existing-git-publish", "Publish the existing Git repository", "existing Git publisher", r.existing, r.got(), "publish")
+	if err != nil {
+		return err
+	}
+	if err := publish.waitFor("serving; press ctrl-c to stop"); err != nil {
+		return err
+	}
 	consumer := filepath.Join(r.root, "existing-consumer")
-	if err := r.run(r.conEnv, "existing-git-clone", "Clone the publication with canonical Git", "work root", r.root, 0, "git", "clone", "got::"+pointer, consumer); err != nil {
+	if err := r.run(r.conEnv, CapturePrivateDHT, "existing-git-clone", "Clone the publication with canonical Git", "work root", r.root, 0, "git", "clone", "got::"+pointer, consumer); err != nil {
 		return err
 	}
 	if err := publish.stop(backgroundExitStatus()); err != nil {
 		return err
 	}
-	return r.run(r.conEnv, "existing-git-fsck", "Verify the canonical Git clone", "existing Git consumer", consumer, 0, "git", "fsck", "--strict", "--no-dangling", "--no-progress")
+	if err := r.run(r.conEnv, CapturePrivateDHT, "existing-git-fsck", "Verify the canonical Git clone", "existing Git consumer", consumer, 0, "git", "fsck", "--strict", "--no-dangling", "--no-progress"); err != nil {
+		return err
+	}
+	outside, err := r.start(r.pubEnv, CapturePrivateDHT, "existing-git-publish-outside", "Publish the existing Git checkout from outside with --repo", "work root", r.root, r.got(), "publish", "--repo", r.existing)
+	if err != nil {
+		return err
+	}
+	if err := outside.waitFor("serving; press ctrl-c to stop"); err != nil {
+		return err
+	}
+	return outside.stop(backgroundExitStatus())
 }
 
 func runTerminalSteps(steps ...func() error) error {
@@ -288,11 +417,32 @@ func capturedLine(output, prefix string) string {
 
 func capturedLoopbackPeer(status string) string {
 	for _, line := range strings.Split(status, "\n") {
-		if !strings.HasPrefix(line, "swarm: listening on ") {
+		const announced = "seeders ["
+		const announcedAt = "swarm: announced at "
+		const legacy = "swarm: listening on "
+		var body string
+		switch {
+		case strings.Contains(line, announced):
+			body = line[strings.Index(line, announced)+len(announced):]
+			if i := strings.Index(body, "]"); i >= 0 {
+				body = body[:i]
+			}
+		case strings.HasPrefix(line, announcedAt):
+			body = strings.TrimPrefix(line, announcedAt)
+		case strings.HasPrefix(line, legacy):
+			body = strings.TrimPrefix(line, legacy)
+		default:
 			continue
 		}
-		for _, address := range strings.Split(strings.TrimPrefix(line, "swarm: listening on "), ",") {
-			if address = strings.TrimSpace(address); strings.HasPrefix(address, "127.0.0.1:") {
+		for _, address := range strings.Split(body, ",") {
+			// The current format labels every address with its reach scope:
+			// `127.0.0.1:40000 (private)`. The scope suffix is display — the
+			// address ends at the closing parenthesis's whitespace.
+			address = strings.TrimSpace(address)
+			if i := strings.Index(address, " ("); i >= 0 {
+				address = address[:i]
+			}
+			if strings.HasPrefix(address, "127.0.0.1:") {
 				return address
 			}
 		}
@@ -300,7 +450,6 @@ func capturedLoopbackPeer(status string) string {
 	return ""
 }
 
-func (r *terminalRecorder) lastEvent() TerminalEvent { return r.events[len(r.events)-1] }
 func (r *terminalRecorder) eventOutput(id string) string {
 	for _, event := range r.events {
 		if event.ID == id {

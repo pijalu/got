@@ -102,7 +102,25 @@ p.lead { font-size: 1.12rem; color: var(--fg); }
 .small { font-size: 0.88rem; }
 
 .hero { padding-block: 3.5rem 2.5rem; }
-.hero-raven { float: right; width: clamp(5rem, 12vw, 8rem); height: auto; margin: 0 0 1rem 1.5rem; }
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: clamp(1.5rem, 4vw, 3rem);
+}
+.hero-copy { min-width: 0; }
+.hero .pill { width: fit-content; max-width: 100%; }
+.hero-raven-area { display: grid; place-items: center; }
+.hero-raven {
+  display: block;
+  width: clamp(5rem, 12vw, 8rem);
+  height: auto;
+  object-fit: contain;
+}
+@media (max-width: 48rem) {
+  .hero-grid { grid-template-columns: minmax(0, 1fr); row-gap: 1.25rem; }
+  .hero-raven-area { order: -1; }
+}
 .hero p.lead { max-width: 46rem; }
 
 .pillrow { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 1.25rem 0 0; padding: 0; list-style: none; }
@@ -159,17 +177,32 @@ pre .w { color: var(--warn); }
    scrollbar nobody notices. */
 pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* Recorded and historical terminals share one scoped, always-dark component. */
-.terminal { --terminal-bg: #282a36; --terminal-fg: #f8f8f2; --terminal-command: #50fa7b; margin: 0 0 1.25rem; border: 1px solid #44475a; border-radius: var(--radius); overflow: hidden; background: var(--terminal-bg); }
+/* Repository-context tabs (bugs.md item 12): the generated markup ships every
+   panel visible; terminal.js hides inactive panels and drives the keyboard.
+   Print restores all variants with a visible label per panel. */
+.tabs { margin: 0 0 1.25rem; }
+.tablist { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.tab { border: 1px solid var(--line); border-bottom: 0; border-radius: 8px 8px 0 0; padding: 0.3rem 0.75rem; background: var(--bg-soft); color: var(--muted); font: inherit; font-size: 0.85rem; cursor: pointer; }
+.tab:hover { color: var(--fg); border-color: var(--accent); }
+.tab:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.tabpanel { border: 1px solid var(--line); border-radius: 0 var(--radius) var(--radius) var(--radius); padding: 0.9rem 1rem 0.35rem; background: var(--bg-work); }
+.tabpanel .terminal:last-child { margin-bottom: 0.35rem; }
+.tabpanel[hidden] { display: none; }
+
+/* Recorded and historical terminals share one scoped, always-dark component with three
+   distinct text colors: green prompt, white command, light-grey output. */
+.terminal { --terminal-bg: #282a36; --terminal-fg: #f8f8f2; --terminal-accent: #6272a4; --terminal-prompt: #50fa7b; --terminal-command: #f8f8f2; --terminal-output: #c6c8d1; margin: 0 0 1.25rem; border: 1px solid #44475a; border-radius: var(--radius); overflow: hidden; background: var(--terminal-bg); }
 .terminal-meta { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; padding: 0.55rem 0.8rem; background: #21222c; color: var(--terminal-fg); font-size: 0.78rem; }
-.terminal-meta code { color: var(--terminal-command); }
-.terminal-copy { border: 1px solid #6272a4; border-radius: 5px; padding: 0.25rem 0.55rem; background: #282a36; color: #f8f8f2; font: inherit; cursor: pointer; }
-.terminal-copy:hover, .terminal-copy:focus-visible { border-color: var(--terminal-command); }
+.terminal-meta code { color: var(--terminal-accent); }
+.terminal-copy { border: 1px solid var(--terminal-accent); border-radius: 5px; padding: 0.25rem 0.55rem; background: #282a36; color: #f8f8f2; font: inherit; cursor: pointer; }
+.terminal-copy:hover, .terminal-copy:focus-visible { border-color: var(--terminal-accent); }
 .terminal-screen { margin: 0; border: 0; border-radius: 0; padding: 0.9rem 1rem; background: var(--terminal-bg); color: var(--terminal-fg); white-space: pre; overflow-x: auto; overflow-wrap: normal; line-height: 1.55; }
-.terminal-screen:focus-visible { outline: 3px solid var(--terminal-command); outline-offset: -3px; }
+.terminal-screen:focus-visible { outline: 3px solid var(--terminal-fg); outline-offset: -3px; }
 .terminal-screen code { color: inherit; font-size: inherit; }
-.terminal-command, .terminal-command-text, .terminal-prompt { color: var(--terminal-command); }
-.terminal-output { color: var(--terminal-fg); }
+.terminal-command { color: var(--terminal-command); }
+.terminal-prompt { color: var(--terminal-prompt); }
+.terminal-output { color: var(--terminal-output); }
 .terminal-continuation { padding-left: 1.5rem; }
 .terminal-status { margin: 0; padding: 0.35rem 0.8rem; background: #21222c; color: #c6c8d1; font-size: 0.75rem; }
 .terminal.expected-failure { border-color: #ff5555; }
@@ -292,6 +325,30 @@ footer.site a { color: var(--muted); text-decoration: underline; }
   nav.site { gap: 0.65rem; }
 }
 
+/* Landing topic index: an accessible narrow-screen disclosure. The toggle is
+   a real button with aria-expanded/aria-controls; the default state keeps the
+   topic list visible so the page stays fully usable without JavaScript. */
+.topics-toggle { display: none; }
+.landing-topics[hidden] { display: none; }
+@media (max-width: 48rem) {
+  .topics-toggle {
+    display: inline-block;
+    margin-top: 0.6rem;
+    padding: 0.4rem 0.9rem;
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .topics-toggle:hover, .topics-toggle:focus-visible { border-color: var(--accent); }
+}
+
+/* Reading-order pagination follows the declared topic order only. */
+.pagination { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
+.pagination a { min-width: 0; overflow-wrap: anywhere; }
+
 @media print {
   header.site { position: static; }
   body { background: #fff; color: #000; }
@@ -299,4 +356,9 @@ footer.site a { color: var(--muted); text-decoration: underline; }
   .document-layout { display: block; width: 100%; }
   .document-index { display: none; }
   .document-main { padding: 0; }
+  .pagination { display: none; }
+  .tabs .tablist { display: none; }
+  .tabs .tabpanel { border-color: #999; background: #fff; padding-bottom: 0.6rem; }
+  .tabs .tabpanel[hidden] { display: block; }
+  .tabs .tabpanel::before { content: attr(data-tab-label); display: block; font-weight: 700; font-size: 0.9rem; margin-bottom: 0.5rem; }
 }

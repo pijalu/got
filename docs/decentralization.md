@@ -15,9 +15,11 @@ Three tests. A design passes only if all three hold:
 3. **No side channel.** A consumer must not need a file, a hand-delivered address, or a mutable
    record on someone's disk before the first byte can arrive.
 
-`got` passes 1 and 2 today. Test 3 is the product direction this document specifies: today the
-share path is a pointer file or a magnet link carrying peer addresses, and a link is a side
-channel, so the decentralisation is currently *verification-complete but discovery-incomplete*.
+`got` passes all three today. Name-only discovery is shipped: `git clone got::<got1…>` resolves
+the newest signed record out of the DHT — no pointer file, no magnet, no hand-delivered address
+([§6](#6-sharing-from-link-to-id)). What is not yet proven is the hostile network at scale:
+carrier-grade and symmetric NAT traversal, and discovery over the real public DHT with real
+traffic ([§10](#10-status-shipped-versus-specified)).
 
 ## 2. Your freedom is three things you own
 
@@ -102,6 +104,14 @@ The pieces, in plain language:
   mapped port (UPnP/NAT-PMP where available). Behind a symmetric NAT you can fetch and cannot be
   reached — a limitation of the network, not of the design. Relays are deliberately excluded,
   because a relay is just a server with extra steps.
+- **What a swarm address claims is checked.** Binding is not announcing: a socket that listens on
+  `0.0.0.0` announces nothing by itself. Peers are told only addresses with a dialable host and
+  the real bound port — the primary outbound address, a proven router mapping, or an explicit
+  `--advertise`/`GOT_ADVERTISE` pin, which is the knowing override an operator makes when the
+  automatic answer is wrong (transmission's announce-ip rule). `status` labels every announced
+  address with its reach (`public` or `private`), keeps raw binds in a separate diagnostic
+  field, and never invents an address: with no dialable hint at all it announces
+  discovery-only and says so.
 
 ### Being a good peer
 
@@ -126,18 +136,19 @@ difference:
 Shipped today:
 
 ```sh
-got publish --repo . --pointer /tmp/p.json --listen 127.0.0.1:0   # prints repository, magnet, pointer
-got clone --magnet 'magnet:?xt=urn:btih:...&x.pe=127.0.0.1:56023' work
+got publish --repo .   # prints repository, magnet, pointer, and the share line
+got clone --magnet 'magnet:?xt=urn:btih:...&x.pe=<publisher-address>' work
 got clone --pointer /tmp/p.json work
 ```
 
-Name-only discovery is shipped too:
+Name-only discovery is shipped too — the repository-ID clone works once the publisher's daemon
+holds the publication (the CLI hands seeding over automatically):
 
 ```sh
 # on the publisher: copy the got1 repository ID it prints
 got publish --repo .
 # on the consumer
-git clone got::<got1-repository-id> work
+git clone got::<got1-repository-id> work   # or: got clone got1… work
 ```
 
 The difference between the two is the whole point: a magnet or a pointer is a *thing you hand
@@ -255,9 +266,9 @@ pin the new got1 identity.
 | Resolving a repository ID to its newest snapshot | shipped (signed DHT record) | — |
 | Peer discovery for an info-hash | shipped (`get_peers`/`announce_peer` per info-hash, so two seeders with disjoint chunk sets both serve, plus PEX) | — |
 | `git clone got::<repoID>` | shipped (name resolution half) | — |
-| Announcing what a node holds | shipped (`got publish`, `got serve`, `got seed`, `got daemon`; 30-minute cadence, deregistration on exit) | — |
+| Announcing what a node holds | shipped (`got publish`, `got serve`, `got seed`, `got daemon`; 30-minute cadence with bounded initial/refresh retries, deregistration on exit; `statistics` separates desired announces from currently-live ones) | — |
 | Tracker discovery and announces | shipped (daily-refreshed public default with cached/embedded fallback; explicit URL/list flags; metainfo, pointer, and magnet `tr=` carriers; `--no-tracker` and `--no-announce` opt-outs) | [`plan/tracker.md`](plan/tracker.md) |
-| Persistent seeding past the terminal (`got daemon`) | shipped (auto-started by `init`/`clone`/`pull`/`publish`/`serve`/`seed`; plain JSON state, no server, no database) | — |
+| Persistent seeding past the terminal (`got daemon`) | shipped (auto-started by `init`/`clone`/`pull`/`publish`/`serve`/`seed`; plain JSON state, no server, no database; graceful restart and kill -9 recovery re-seed the registry and re-announce the same signed item at the same sequence; the internet network profile is the default and loopback is an explicit test profile; incompatible handoffs are refused before registration) | — |
 | Serving while downloading (client-seeder hybrid) | shipped (`internal/torrentx.Peer`, one hybrid peer per data directory) | — |
 | `GOT_DHT=off` air-gap switch | shipped (also `--offline`) | — |
 

@@ -65,6 +65,33 @@ func TestPutAndItemAcrossLoopbackDHT(t *testing.T) {
 	}
 }
 
+// TestPutSequentialUpdatesAreVisible walks one name through three sequences,
+// one put at a time. This is the shape every keyed push has: the network
+// already holds sequence N when the publisher puts N+1, and the new sequence
+// must be readable right away — a publisher that cannot bump its name leaves
+// every follower on the previous publication (§8.5).
+func TestPutSequentialUpdatesAreVisible(t *testing.T) {
+	_, client := nodePair(t)
+	key := newKey(t)
+	ctx := testContext(t)
+	for _, item := range []Item{
+		{Sequence: 1, InfoHash: snapshotHash},
+		{Sequence: 2, InfoHash: snapshotHash2},
+		{Sequence: 3, InfoHash: snapshotHash3},
+	} {
+		if err := client.Put(ctx, key, item); err != nil {
+			t.Fatalf("Put %+v: %v", item, err)
+		}
+		got, err := client.Item(ctx, key.ID())
+		if err != nil {
+			t.Fatalf("Item after Put %+v: %v", item, err)
+		}
+		if got != item {
+			t.Fatalf("after Put %+v the item is %+v", item, got)
+		}
+	}
+}
+
 func TestPutIsIdempotentAndRejectsRollback(t *testing.T) {
 	_, client := nodePair(t)
 	key := newKey(t)

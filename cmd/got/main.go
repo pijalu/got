@@ -253,7 +253,7 @@ func runInit(args []string) error {
 	// later publish seeds without re-registering, but nothing is signed or
 	// published by init itself. The registered source is the git dir, where
 	// got's records live — a working copy's path holds none of them.
-	registerWithDaemon(settings, gitDir, "init")
+	registerWithDaemon(settings, gitDir, "init", daemon.OverridesFromEnv())
 	return nil
 }
 
@@ -291,12 +291,16 @@ func initPublisherKey(repoPath string) (string, error) {
 }
 
 // registerWithDaemon runs the automatic registration hook for one finished
-// got command, under the policy the command's daemon flags resolved to.
-// Registration failure never fails the command: the transfer or
-// publication already succeeded, and the CLI must only avoid claiming a
-// seed it does not have — so it warns, loudly and with the cause, instead.
-func registerWithDaemon(settings daemon.Settings, path, command string) {
-	if err := daemon.RegisterAfterCommandSettings(settings, path, func(msg string) { warnf("daemon registration after %s: %s", command, msg) }); err != nil {
+// got command, under the policy the command's daemon flags resolved to, and
+// with the network desires the command itself carries (bugs.md §8.2): a
+// publishing command's --offline/--no-announce/--bootstrap are the daemon's
+// preflight contract, and transfer commands contribute their environment's
+// discovery settings. Registration failure never fails the command: the
+// transfer or publication already succeeded, and the CLI must only avoid
+// claiming a seed it does not have — so it warns, loudly and with the cause,
+// instead.
+func registerWithDaemon(settings daemon.Settings, path, command string, network daemon.PolicyOverrides) {
+	if err := daemon.RegisterAfterCommandWithPolicy(settings, path, func(msg string) { warnf("daemon registration after %s: %s", command, msg) }, network); err != nil {
 		warnf("daemon registration after %s failed: %v", command, err)
 	}
 }
@@ -409,7 +413,8 @@ func runSeedCommand(args []string, run func(context.Context, publish.Options) (*
 	// stage → verify → seed → pointer-last is publish's own and unchanged.
 	// The daemon registers the git dir — where the staged bytes live — not
 	// the working-copy path the command was given.
-	registerWithDaemon(daemonSettings, result.GitDir, "publish")
+	registerWithDaemon(daemonSettings, result.GitDir, "publish",
+		mergeOverrides(daemon.OverridesFromEnv(), networkOverridesFromDHTFlags(&flags.dht)))
 	reportPublishResult(result, trackerList)
 	// A resume that revived more than the newest publication says so: each of
 	// these sequences answers the pinned links that name it.
@@ -551,7 +556,7 @@ func runClone(args []string) error {
 	}
 	// The helper fetched into the shared cache: the daemon takes over the
 	// persistent seeding when the helper's process goes away.
-	registerWithDaemon(daemonSettings, cacheRoot, "clone")
+	registerWithDaemon(daemonSettings, cacheRoot, "clone", daemon.OverridesFromEnv())
 	return recordFollowOrigin(target, location)
 }
 

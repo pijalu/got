@@ -21,13 +21,29 @@ var terminalSourceDocuments = []string{
 	"docs/quickstart/push.md", "docs/quickstart-transcript.md",
 }
 
+// requiredTerminalExamples pins which task pages must carry which named
+// recordings. The auto-generated transcript hosts every event already, so it
+// imposes no requirements; these entries additionally require the loopback
+// local/test variants to appear on the same task pages as the Internet
+// workflows they contrast with (bugs.md item 12).
 var requiredTerminalExamples = map[string][]string{
-	"README.md":                         {"publisher-publish", "consumer-clone"},
-	"docs/index.html":                   {"publisher-publish"},
-	"docs/quickstart/new-repository.md": {"publisher-init", "publisher-commit", "publisher-publish"},
-	"docs/quickstart/existing-git.md":   {"existing-git-init", "existing-git-publish"},
-	"docs/quickstart/consumer.md":       {"consumer-clone", "consumer-pull", "consumer-diverged"},
-	"docs/quickstart/push.md":           {"publisher-push"},
+	"README.md":                         {"consumer-clone"},
+	"docs/quickstart/new-repository.md": {"publisher-init", "publisher-commit", "local-publisher-publish"},
+	"docs/quickstart/existing-git.md":   {"existing-git-init"},
+	"docs/quickstart/consumer.md":       {"consumer-clone", "consumer-diverged", "local-consumer-clone", "local-consumer-pull"},
+}
+
+// requiredTabsExamples pins the repository-scoped variant component
+// (bugs.md item 12 point 4): every page that presents a repository-scoped
+// command must offer the in-repository form first and a supported outside
+// form second.
+var requiredTabsExamples = map[string]string{
+	"README.md":                         "publish-readme",
+	"docs/index.html":                   "publish-landing",
+	"docs/quickstart/new-repository.md": "publish-context",
+	"docs/quickstart/existing-git.md":   "publish-existing",
+	"docs/quickstart/consumer.md":       "pull-context",
+	"docs/quickstart/push.md":           "push-context",
 }
 
 func ReadTerminalRecording(path string) (TerminalRecording, error) {
@@ -150,14 +166,22 @@ func regenerateTerminalDocument(name, source string, recording TerminalRecording
 	if name == "docs/quickstart-transcript.md" {
 		return regenerateTranscript(source, recording)
 	}
-	return regenerateTerminalMarkers(source, recording)
+	source, err := regenerateTerminalMarkers(source, recording)
+	if err != nil {
+		return "", err
+	}
+	return regenerateTabsDocument(source, recording)
 }
 
 var terminalMarker = regexp.MustCompile(`(?s)<!-- GOT_TERMINAL:([a-z0-9,-]+) -->.*?<!-- /GOT_TERMINAL -->`)
 
+var terminalOpenMarker = regexp.MustCompile(`<!-- GOT_TERMINAL:[a-z0-9,-]+ -->`)
+
 func regenerateTerminalMarkers(source string, recording TerminalRecording) (string, error) {
 	matches := terminalMarker.FindAllStringSubmatchIndex(source, -1)
-	if strings.Count(source, "<!-- /GOT_TERMINAL -->") != len(matches) {
+	openers := len(terminalOpenMarker.FindAllString(source, -1))
+	closers := strings.Count(source, "<!-- /GOT_TERMINAL -->")
+	if openers != closers || len(matches) != closers {
 		return "", fmt.Errorf("unpaired GOT_TERMINAL marker")
 	}
 	var out strings.Builder
@@ -191,14 +215,41 @@ func regenerateTranscript(source string, recording TerminalRecording) (string, e
 	var out strings.Builder
 	out.WriteString(source[:start+len(begin)])
 	out.WriteString("\n")
+	current := "\x00none"
 	for _, event := range recording.Events {
-		out.WriteString("\n## " + event.Title + "\n\n")
+		if event.Capture != current {
+			current = event.Capture
+			out.WriteString("\n\n## Captures: " + captureHeading(current) + "\n\n")
+			out.WriteString(captureDisclosure(current))
+		}
+		out.WriteString("\n### " + event.Title + "\n\n")
 		out.WriteString("Working-directory role: `" + event.Directory + "`.\n\n")
 		out.WriteString(RenderTerminalEvent(event))
 	}
-	out.WriteString("\n" + end)
+	out.WriteString("\n\n" + end)
 	out.WriteString(source[finish+len(end):])
 	return out.String(), nil
+}
+
+// captureHeading and captureDisclosure keep the transcript honest about which
+// substitution produced each section (bugs.md item 12): a private-DHT capture
+// is labeled as such and never presented as a public-Internet capture, and the
+// loopback/offline executions are the explicitly named local/test variant.
+func captureHeading(capture string) string {
+	if capture == CaptureLoopback {
+		return "loopback (local test)"
+	}
+	if capture == "" {
+		return "unlabeled"
+	}
+	return capture
+}
+
+func captureDisclosure(capture string) string {
+	if capture == CaptureLoopback {
+		return "Recorded on one machine with the listener confined to loopback, discovery off, and trackers off. These are the deterministic local/test variants; they are not Internet workflows.\n"
+	}
+	return "Recorded with the public-capable default argv while discovery and announces resolved through a private in-process DHT bootstrap node and a private HTTP tracker — disclosed test-only substitutions for the public routers and tracker lists. This is not a public-Internet capture; swarm addresses are the recording host's LAN address.\n"
 }
 
 func requireTerminalExampleCoverage(root string) error {
@@ -211,6 +262,15 @@ func requireTerminalExampleCoverage(root string) error {
 			if !strings.Contains(string(data), "<!-- GOT_TERMINAL:"+id+" -->") {
 				return fmt.Errorf("%s lacks named terminal example %s", name, id)
 			}
+		}
+	}
+	for name, id := range requiredTabsExamples {
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(string(data), "<!-- GOT_TABS:"+id+"=") {
+			return fmt.Errorf("%s lacks the repository-context tabs %s", name, id)
 		}
 	}
 	return nil

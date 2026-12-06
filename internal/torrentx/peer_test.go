@@ -56,7 +56,7 @@ func TestPeerServesWhatItFetched(t *testing.T) {
 	consumer := openPeer(t, root, "consumer")
 	if _, err := consumer.Fetch(ctx, torrentx.FetchSpec{
 		Metainfo:   desc.Metainfo,
-		Peers:      publisher.Addrs(),
+		Peers:      publisher.AdvertiseAddrs(),
 		WantSHA256: desc.SHA256,
 		Timeout:    60 * time.Second,
 	}); err != nil {
@@ -200,7 +200,7 @@ func TestPeerServesWhileItDownloads(t *testing.T) {
 	early := openPeer(t, root, "early")
 	path, err := early.Fetch(ctx, torrentx.FetchSpec{
 		Metainfo:   desc.Metainfo,
-		Peers:      hybrid.Addrs(),
+		Peers:      hybrid.ListenAddrs(),
 		WantSHA256: desc.SHA256,
 		Timeout:    90 * time.Second,
 	})

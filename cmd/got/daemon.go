@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"strings"
 	"time"
@@ -220,7 +221,9 @@ func runDaemonRepoRescan(ctx context.Context, c *daemon.Client, args []string) e
 // runDaemonStart starts or reuses the local daemon. Remote listener flags
 // (§2/§6) configure this host's opt-in remote control plane: they are
 // forwarded to the detached child on its command line, because the child's
-// environment is deliberately sanitized of remote settings.
+// environment is deliberately sanitized of remote settings. The network
+// policy flags (§8.2) travel the same way: the resolved policy is what the
+// detached daemon must actually serve.
 func runDaemonStart(args []string) (err error) {
 	defer func() {
 		if err != nil {
@@ -232,9 +235,11 @@ func runDaemonStart(args []string) (err error) {
 	remote := registerRemoteServeFlags(fs)
 	trackers := &trackerFlags{}
 	trackers.register(fs)
+	network := registerNetworkFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	overrides := network.overrides(fs)
 	logx.Infof("daemon start requested; foreground=%t", *foreground)
 	settings, err := daemon.Resolve(daemon.Options{})
 	if err != nil {
@@ -265,19 +270,20 @@ func runDaemonStart(args []string) (err error) {
 	}
 	trackerTiers := selection.Tiers
 	if *foreground {
-		return runDaemonForeground(settings, wantsRemote, cfg, trackerTiers, selection.Disabled)
+		return runDaemonForeground(settings, wantsRemote, cfg, trackerTiers, selection.Disabled, overrides)
 	}
 	// The detached child re-runs `daemon start --foreground` with these args;
 	// the raw values ride the command line the way remote flags do. An
 	// env-only configuration needs no forwarding: GOT_TRACKERS is not one of
 	// the variables the child environment drops.
 	child := append(remote.childArgs(), trackers.childArgs()...)
+	child = append(child, overrides.ChildArgs()...)
 	result, err := daemon.StartDetached(settings.StateDir, 0, child...)
 	if err != nil {
 		return err
 	}
 	if result.AlreadyRunning {
-		return reconcileRunningDaemon(settings.StateDir, wantsRemote, trackerTiers, selection.Disabled, result)
+		return reconcileRunningDaemon(settings.StateDir, wantsRemote, trackerTiers, selection.Disabled, overrides, result)
 	}
 	fmt.Printf("daemon started: pid %d, version %s, protocol %d, state %s\n",
 		result.PID, result.Version, result.Protocol, settings.StateDir)
@@ -285,10 +291,16 @@ func runDaemonStart(args []string) (err error) {
 }
 
 // runDaemonForeground serves the daemon in this terminal, with whatever
-// remote listener and tracker set the flags configured.
+// remote listener, tracker set, and resolved network policy the flags
+// configured. The policy is resolved against the state root here, so a
+// foreground start obeys the same saved-policy precedence a detached one does.
 func runDaemonForeground(settings daemon.Settings, wantsRemote bool, cfg daemon.RemoteAccess,
-	trackerTiers [][]string, noTrackers bool) error {
-	opts := []daemon.ServeOption{}
+	trackerTiers [][]string, noTrackers bool, overrides daemon.PolicyOverrides) error {
+	policy, err := daemon.ResolveNetworkPolicy(settings.StateDir, overrides)
+	if err != nil {
+		return err
+	}
+	opts := []daemon.ServeOption{daemon.WithNetworkPolicy(policy)}
 	if wantsRemote {
 		opts = append(opts, daemon.WithRemote(cfg))
 	}
@@ -298,20 +310,25 @@ func runDaemonForeground(settings daemon.Settings, wantsRemote bool, cfg daemon.
 	if noTrackers {
 		opts = append(opts, daemon.WithNoTrackers())
 	}
-	logx.Infof("daemon serving; version=%s state=%s (Ctrl+C drains and stops)", version.String(), settings.StateDir)
+	logx.Infof("daemon serving; version=%s state=%s network=%s (Ctrl+C drains and stops)",
+		version.String(), settings.StateDir, policy.Describe())
 	return daemon.Serve(context.Background(), settings.StateDir, opts...)
 }
 
 // reconcileRunningDaemon answers a `daemon start` that found a daemon already
 // running: the flags must agree with the process on disk, and the caller is
-// told the daemon is up. A daemon already answering may carry different remote
-// or tracker configuration: never silently accept flags the process ignores.
+// told the daemon is up. A daemon already answering may carry different
+// remote, tracker, or network configuration: never silently accept flags the
+// process ignores.
 func reconcileRunningDaemon(stateDir string, wantsRemote bool, trackerTiers [][]string, noTrackers bool,
-	result daemon.StartResult) error {
+	overrides daemon.PolicyOverrides, result daemon.StartResult) error {
 	if err := daemon.CheckRemoteConfigMatches(stateDir, wantsRemote); err != nil {
 		return err
 	}
 	if err := daemon.CheckTrackersMatch(stateDir, trackerTiers, noTrackers); err != nil {
+		return err
+	}
+	if err := daemon.CheckNetworkPolicyMatches(stateDir, overrides); err != nil {
 		return err
 	}
 	fmt.Printf("daemon already running: pid %d, version %s, protocol %d\n",
@@ -347,14 +364,18 @@ func runDaemonStop(args []string) (err error) {
 
 // daemonStatusJSON mirrors the `--json` status document.
 type daemonStatusJSON struct {
-	Running      bool     `json:"running"`
-	PID          int      `json:"pid"`
-	Version      string   `json:"version"`
-	Protocol     int      `json:"protocol"`
-	Endpoint     string   `json:"endpoint"`
-	Listen       string   `json:"listen"`
-	UptimeSecs   int64    `json:"uptimeSeconds"`
+	Running    bool   `json:"running"`
+	PID        int    `json:"pid"`
+	Version    string `json:"version"`
+	Protocol   int    `json:"protocol"`
+	Endpoint   string `json:"endpoint"`
+	Listen     string `json:"listen"`
+	UptimeSecs int64  `json:"uptimeSeconds"`
+	// SwarmAddrs are the advertised swarm addresses — what other machines
+	// should be told. SwarmBindAddrs are the raw binds, diagnostics only
+	// (bugs.md §8.3).
 	SwarmAddrs   []string `json:"swarmAddrs"`
+	SwarmBinds   []string `json:"swarmBindAddrs,omitempty"`
 	Trackers     []string `json:"trackers,omitempty"`
 	NoTrackers   bool     `json:"noTrackers,omitempty"`
 	StateDir     string   `json:"stateDir,omitempty"`
@@ -421,6 +442,7 @@ func localDaemonStatus(stateDir string) daemonStatusJSON {
 	}
 	st.UptimeSecs = health.UptimeSeconds
 	st.SwarmAddrs = health.SwarmAddrs
+	st.SwarmBinds = health.SwarmBindAddrs
 	return st
 }
 
@@ -441,8 +463,43 @@ func printDaemonStatusText(stateDir string, st daemonStatusJSON) {
 		fmt.Printf("remote control: listening on %s\n", st.Listen)
 	}
 	if len(st.SwarmAddrs) > 0 {
-		fmt.Printf("swarm: listening on %s\n", strings.Join(st.SwarmAddrs, ", "))
+		fmt.Printf("swarm: announced at %s\n", describeAdvertised(st.SwarmAddrs))
+	} else if len(st.SwarmBinds) > 0 {
+		fmt.Printf("swarm: bound at %s with no dialable address; discovery-only\n", strings.Join(st.SwarmBinds, ", "))
 	}
+}
+
+// describeAdvertised renders the announced addresses with their reach scope:
+// a public address is Internet-dialable (a proven router mapping, an explicit
+// public bind, or an operator pin); a private one reaches only the same LAN
+// and says so, because "announced at 192.168.x.x" that reads like Internet
+// seeding is exactly the lie item 8 exists to kill.
+func describeAdvertised(addrs []string) string {
+	parts := make([]string, 0, len(addrs))
+	for _, addr := range addrs {
+		parts = append(parts, fmt.Sprintf("%s (%s)", addr, addrScope(addr)))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// addrScope classifies one advertised address. Hostnames are trusted as
+// public — an operator who pinned a name said so. A private, loopback, or
+// link-local IP is labeled private; any other global unicast is public.
+func addrScope(addr string) string {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() {
+			return "private"
+		}
+		if ip.IsGlobalUnicast() {
+			return "public"
+		}
+		return "private"
+	}
+	return "public"
 }
 
 // remoteDaemonStatus renders `got daemon status` against the endpoint the
@@ -466,6 +523,7 @@ func remoteDaemonStatus(ctx context.Context, settings daemon.Settings, remote re
 		Listen:     st.GetListen(),
 		UptimeSecs: st.GetUptimeSeconds(),
 		SwarmAddrs: st.GetSwarmAddrs(),
+		SwarmBinds: st.GetSwarmBindAddrs(),
 	}
 	if asJSON {
 		enc := json.NewEncoder(os.Stdout)
@@ -482,7 +540,9 @@ func remoteDaemonStatus(ctx context.Context, settings daemon.Settings, remote re
 		fmt.Printf("listening on %s\n", doc.Listen)
 	}
 	if len(doc.SwarmAddrs) > 0 {
-		fmt.Printf("swarm: listening on %s\n", strings.Join(doc.SwarmAddrs, ", "))
+		fmt.Printf("swarm: announced at %s\n", describeAdvertised(doc.SwarmAddrs))
+	} else if len(doc.SwarmBinds) > 0 {
+		fmt.Printf("swarm: bound at %s with no dialable address; discovery-only\n", strings.Join(doc.SwarmBinds, ", "))
 	}
 	return nil
 }
@@ -511,9 +571,9 @@ func runDaemonStatistics(args []string) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(stats)
 	}
-	fmt.Printf("verified downloaded %d B, uploaded %d B; repositories %d, torrents %d, peers %d, announces %d, tracker_announcing %d\n",
+	fmt.Printf("verified downloaded %d B, uploaded %d B; repositories %d, torrents %d, peers %d, announces %d (live %d), tracker_announcing %d\n",
 		stats.VerifiedBytesDownloaded, stats.VerifiedBytesUploaded,
-		stats.Repositories, stats.Torrents, stats.ActivePeers, stats.Announces, stats.TrackerAnnouncing)
+		stats.Repositories, stats.Torrents, stats.ActivePeers, stats.Announces, stats.AnnouncesLive, stats.TrackerAnnouncing)
 	return nil
 }
 
@@ -534,9 +594,9 @@ func remoteDaemonStatistics(ctx context.Context, settings daemon.Settings, remot
 		enc.SetIndent("", "  ")
 		return enc.Encode(raw)
 	}
-	fmt.Printf("remote daemon at %s: verified downloaded %d B, uploaded %d B; repositories %d, torrents %d, peers %d, announces %d, tracker_announcing %d\n",
+	fmt.Printf("remote daemon at %s: verified downloaded %d B, uploaded %d B; repositories %d, torrents %d, peers %d, announces %d (live %d), tracker_announcing %d\n",
 		settings.Endpoint,
 		raw.GetVerifiedBytesDownloaded(), raw.GetVerifiedBytesUploaded(),
-		raw.GetRepositories(), raw.GetTorrents(), raw.GetActivePeers(), raw.GetAnnounces(), raw.GetTrackerAnnouncing())
+		raw.GetRepositories(), raw.GetTorrents(), raw.GetActivePeers(), raw.GetAnnounces(), raw.GetAnnouncesLive(), raw.GetTrackerAnnouncing())
 	return nil
 }

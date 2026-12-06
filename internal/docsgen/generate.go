@@ -6,6 +6,7 @@ package docsgen
 import (
 	"bytes"
 	"fmt"
+	"html/template"
 	"io"
 	"io/fs"
 	"os"
@@ -119,20 +120,25 @@ func writeCatalogue(out string, documents []document, bySource map[string]docume
 }
 
 func generateLanding(root, out string, documents map[string]document, navigation []navigationSection) error {
-	data, err := os.ReadFile(filepath.Join(root, "docs", "index.html"))
+	fragment, err := os.ReadFile(filepath.Join(root, "docs", "index.html"))
 	if err != nil {
 		return fmt.Errorf("read landing page: %w", err)
 	}
 	marker := []byte("<!-- GOT_TOPIC_NAVIGATION -->")
-	if bytes.Count(data, marker) != 1 {
+	if bytes.Count(fragment, marker) != 1 {
 		return fmt.Errorf("landing page must contain exactly one GOT_TOPIC_NAVIGATION marker")
 	}
-	data = bytes.Replace(data, marker, []byte(renderLandingNavigation(navigation)), 1)
-	page, err := rewritePageLinks(data, "docs/index.html", "index.html", documents)
+	content := bytes.Replace(fragment, marker, []byte(renderLandingNavigation(navigation)), 1)
+	source := document{Source: "docs/index.html", Output: "index.html"}
+	page, err := renderLanding(source, documents, template.HTML(content))
+	if err != nil {
+		return fmt.Errorf("render landing page: %w", err)
+	}
+	page, err = rewritePageLinks(page, source.Source, source.Output, documents)
 	if err != nil {
 		return fmt.Errorf("rewrite landing page: %w", err)
 	}
-	return writePage(out, "index.html", page)
+	return writePage(out, source.Output, page)
 }
 
 func writePage(out, name string, data []byte) error {

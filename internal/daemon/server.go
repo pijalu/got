@@ -32,6 +32,8 @@ import (
 	"github.com/pijalu/got/internal/pointer"
 	"github.com/pijalu/got/internal/publish"
 	"github.com/pijalu/got/internal/state"
+	"github.com/pijalu/got/internal/swarm"
+	"github.com/pijalu/got/internal/torrentx"
 	"github.com/pijalu/got/internal/transfer"
 	"github.com/pijalu/got/internal/version"
 )
@@ -77,6 +79,7 @@ func Serve(ctx context.Context, root string, opts ...ServeOption) error {
 	closeRemote, err := openRemoteIfConfigured(srv, opts)
 	if err != nil {
 		_ = srv.engine.Close()
+		_ = srv.discovery.Close()
 		_ = listener.Close()
 		removeEndpoint()
 		return err
@@ -114,12 +117,14 @@ func openRemoteIfConfigured(srv *server, opts []ServeOption) (func(), error) {
 func serveUntilStopped(ctx context.Context, root string, srv *server, listener net.Listener, removeEndpoint func()) error {
 	if err := srv.recoverState(); err != nil {
 		_ = srv.engine.Close()
+		_ = srv.discovery.Close()
 		_ = listener.Close()
 		removeEndpoint()
 		return err
 	}
 	if err := srv.persist(); err != nil {
 		_ = srv.engine.Close()
+		_ = srv.discovery.Close()
 		_ = listener.Close()
 		removeEndpoint()
 		return err
@@ -178,7 +183,10 @@ func serveUntilStopped(ctx context.Context, root string, srv *server, listener n
 	// before torrents close (§5).
 	flushErr := srv.flushCounters()
 	closeErr := srv.engine.Close()
-	return errors.Join(closeErr, flushErr, ClearPID(root))
+	// Discovery closes last: the engine's announce stop-funcs run during its
+	// own Close, and nothing may advertise through a socket that is gone.
+	discErr := srv.discovery.Close()
+	return errors.Join(closeErr, flushErr, discErr, ClearPID(root))
 }
 
 // countersFlushInterval bounds how much a hard crash can lose of the
@@ -193,6 +201,11 @@ func startWorkers(srv *server, ctx context.Context) func() {
 	go srv.jobs.Serve(jobCtx)
 	flushDone := make(chan struct{})
 	go flushCountersLoop(srv, ctx, flushDone)
+	// The name-item refresh runs on the jobs context, so a drain stops it
+	// with everything else and a dark DHT never delays shutdown (§8.6).
+	if srv.names != nil {
+		go srv.names.run(jobCtx)
+	}
 	return func() {
 		stopJobs()
 		close(flushDone)
@@ -260,6 +273,10 @@ type server struct {
 	// engine currently serves for that record.
 	seedMu sync.Mutex
 	seeds  map[string][][]byte
+	// network is the resolved swarm/DHT/announce policy this daemon serves;
+	// it is persisted in daemon.json so later starts and handoffs can
+	// compare against what is actually in force (§8.2).
+	network NetworkPolicy
 	// cacheRoot is the owned local cache root: the engine's own download
 	// directory is its chunk directory.
 	cacheRoot string
@@ -287,17 +304,42 @@ type server struct {
 	// finalizeHook, when set, fails the finalize phase of one push: recovery
 	// tests use it to crash a session exactly past the commit point. Test-only.
 	finalizeHook func() error
+	// discovery is the daemon-owned DHT node and its announcer; nil when the
+	// policy runs discovery-off. It closes after the engine drained.
+	discovery *discovery
+	// names maintains the publisher records' signed name items against the
+	// discovery node; nil when there is no node (offline) or no publishers.
+	names *namePublisher
 }
 
 // serveOpts is the resolved Serve configuration; tests override pieces of it.
 type serveOpts struct {
 	cacheRoot  string
-	listen     string
-	public     bool
 	remote     *RemoteAccess
 	push       *pushPolicy
 	trackers   [][]string
 	noTrackers bool
+	// announcer is the DHT peer announcer injected into the transfer engine.
+	// A nil announcer keeps the engine out of peer discovery, which is the
+	// pre-item-8 behavior the handoff tests red-flagged.
+	announcer swarm.Announcer
+	// announceInterval overrides the announce refresh cadence; zero keeps the
+	// swarm default. Tests inject a short cadence to bound runtime.
+	announceInterval time.Duration
+	// network is the resolved swarm/DHT/announce policy; nil keeps the
+	// loopback default the package's own tests rely on.
+	network *NetworkPolicy
+	// natMapper replaces the transfer engine's default UPnP router mapping.
+	// nil keeps the production mapper for public wildcard peers; tests
+	// inject fakes when they must control the advertise ladder.
+	natMapper torrentx.NATMapper
+	// discoveryOpener builds the daemon-owned DHT node from the resolved
+	// policy. The zero value is openDiscovery; tests inject fakes so wiring,
+	// ownership, and failure handling are provable without real sockets.
+	discoveryOpener func(NetworkPolicy) (*discovery, error)
+	// itemRefreshInterval pins the signed name-item cadence. Zero keeps the
+	// default, or GOT_DHT_ITEM_REFRESH when the caller resolved one.
+	itemRefreshInterval time.Duration
 }
 
 // ServeOption adjusts one daemon startup.
@@ -335,6 +377,39 @@ func WithNoTrackers() ServeOption {
 	return func(o *serveOpts) { o.noTrackers = true }
 }
 
+// WithAnnouncer injects the DHT peer announcer the transfer engine must use for
+// every seed it holds, including the ones recovery re-seeds at startup. The
+// daemon owns the discovery lifecycle around it; the engine only borrows the
+// announcer interface. A nil announcer (the zero value) keeps the engine out of
+// peer discovery entirely.
+func WithAnnouncer(announcer swarm.Announcer) ServeOption {
+	return func(o *serveOpts) { o.announcer = announcer }
+}
+
+// WithNATMapper replaces the router-mapping owner the public wildcard peer
+// uses to prove the edge it advertises. Zero value keeps the production UPnP
+// mapper; tests inject fakes to pin the advertise ladder without touching a
+// router.
+func WithNATMapper(mapper torrentx.NATMapper) ServeOption {
+	return func(o *serveOpts) { o.natMapper = mapper }
+}
+
+// WithAnnounceInterval pins the announce refresh cadence. Zero keeps the swarm
+// default. Tests inject a short cadence so discovery-lifecycle coverage does
+// not wait half an hour.
+func WithAnnounceInterval(interval time.Duration) ServeOption {
+	return func(o *serveOpts) { o.announceInterval = interval }
+}
+
+// WithNetworkPolicy pins the daemon's swarm/DHT/announce policy. The CLI and
+// the automatic handoff resolve the operator's effective policy and pass it
+// here; the zero default (no policy) keeps the loopback engine that library
+// tests use. Production never starts without a policy: every CLI path that
+// calls Serve resolves one first.
+func WithNetworkPolicy(policy NetworkPolicy) ServeOption {
+	return func(o *serveOpts) { o.network = &policy }
+}
+
 // newServer builds the server with its transfer engine. The engine's socket
 // is open before recoverState runs, so recovery can seed immediately.
 func newServer(root string, opts ...ServeOption) (*server, error) {
@@ -350,14 +425,47 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 			return nil, fmt.Errorf("resolve cache root: %w", err)
 		}
 	}
+	network := NetworkPolicy{Profile: ProfileLoopback, Listen: "127.0.0.1:0", DHT: DHTOff}
+	if o.network != nil {
+		network = *o.network
+	}
+	if err := network.Validate(); err != nil {
+		return nil, err
+	}
+	// The daemon owns discovery around the engine: the node opens first so a
+	// seed can announce from birth, and an injected announcer (tests, or a
+	// caller that brought its own node) takes precedence over opening one.
+	openDiscoveryNode := o.discoveryOpener
+	if openDiscoveryNode == nil {
+		openDiscoveryNode = openDiscovery
+	}
+	disc := (*discovery)(nil)
+	announcer := o.announcer
+	if announcer == nil && network.DHT == DHTOn {
+		var err error
+		disc, err = openDiscoveryNode(network)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", errDiscoveryUnavailable, err)
+		}
+		if disc != nil {
+			announcer = disc.announcer
+		}
+	}
 	engine, err := transfer.New(transfer.Config{
-		DataDir:    fetch.ChunkDir(cacheRoot),
-		ListenAddr: o.listen,
-		Public:     o.public,
-		Trackers:   o.trackers,
-		NoTrackers: o.noTrackers,
+		DataDir:          fetch.ChunkDir(cacheRoot),
+		ListenAddr:       network.Listen,
+		Public:           network.Public(),
+		Trackers:         o.trackers,
+		NoTrackers:       o.noTrackers,
+		Announcer:        announcer,
+		AnnounceInterval: o.announceInterval,
+		NATMapper:        o.natMapper,
+		Advertise:        network.Advertise,
 	})
 	if err != nil {
+		// A half-built daemon owns nothing it cannot release: the node opened
+		// above dies with the engine that failed to start.
+		_ = disc.Close()
 		return nil, fmt.Errorf("start transfer engine: %w", err)
 	}
 	countersPath := NewLayout(root).Counters
@@ -374,6 +482,9 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 		countersPath: countersPath,
 		countersUp:   baseUp,
 		countersDown: baseDown,
+		network:      network,
+		discovery:    disc,
+		names:        newNamePublisherFor(disc, o.itemRefreshInterval),
 		pushSems:     newPushSessions(),
 		pushPolicy:   mergePushPolicy(o.push),
 	}, nil
@@ -419,7 +530,21 @@ func (s *server) recoverState() error {
 	for _, rec := range reg.List() {
 		s.recoverRecord(&rec)
 	}
+	// Recovery reconciles the signed names too: the durable publisher state
+	// is the truth a restart republishes, with no new publication (§8.5).
+	s.reconcileNames()
 	return nil
+}
+
+// reconcileNames refreshes the desired signed-name state from the registry.
+// It is the one hook every trigger shares — registration, keyed push,
+// recovery, rescan, removal — and a no-op when the daemon has no discovery
+// node (offline), because there is nothing to publish against.
+func (s *server) reconcileNames() {
+	if s.names == nil || s.reg == nil {
+		return
+	}
+	s.names.reconcile(context.Background(), s.reg.List())
 }
 
 // reconcileInterruptedPushes resolves records left behind by crashed
@@ -529,6 +654,7 @@ func (s *server) persist() error {
 		RemoteOn:     s.remoteListen != "",
 		Trackers:     pointer.TrackerTiers(s.trackers),
 		NoTrackers:   s.noTrackers,
+		Network:      &s.network,
 	}
 	if err := SaveConfig(s.root, &cfg); err != nil {
 		return fmt.Errorf("write daemon.json: %w", err)
@@ -607,15 +733,16 @@ func (s *server) Status(ctx context.Context, req *gotdv1.StatusRequest) (*gotdv1
 		listen = s.remoteListen
 	}
 	return &gotdv1.StatusReply{
-		Running:       running,
-		Pid:           int32(os.Getpid()),
-		Version:       version.String(),
-		Endpoint:      listen,
-		UptimeSeconds: int64(time.Since(s.start).Seconds()),
-		Listen:        listen,
-		Registry:      registry,
-		Jobs:          jobs,
-		SwarmAddrs:    s.engine.Addrs(),
+		Running:        running,
+		Pid:            int32(os.Getpid()),
+		Version:        version.String(),
+		Endpoint:       listen,
+		UptimeSeconds:  int64(time.Since(s.start).Seconds()),
+		Listen:         listen,
+		Registry:       registry,
+		Jobs:           jobs,
+		SwarmAddrs:     s.engine.AdvertiseAddrsCached(),
+		SwarmBindAddrs: s.engine.ListenAddrs(),
 	}, nil
 }
 
@@ -638,7 +765,12 @@ func (s *server) Statistics(ctx context.Context, req *gotdv1.StatisticsRequest) 
 	}
 	reply.VerifiedBytesUploaded = up
 	reply.VerifiedBytesDownloaded = down
-	reply.Announces = int64(len(s.engine.Hashes()))
+	// The announce gauges are the engine's desired set and its live subset
+	// (item 8): a torrent mid-retry is wanted, and the gap between the two
+	// is the retry backlog. len(Hashes()) would have counted mounted
+	// torrents the engine never tries to advertise.
+	reply.Announces = s.engine.Announces()
+	reply.AnnouncesLive = s.engine.AnnouncesLive()
 	// The tracker gauge answers "is tracker announcing live here": mounted
 	// torrents that carry announce URLs. The announce schedule itself is the
 	// client library's (plan/tracker.md §6).
@@ -759,6 +891,9 @@ func (s *server) AddRepository(ctx context.Context, req *gotdv1.AddRepositoryReq
 		// status shows the degraded state instead of a healthy lie.
 		_ = s.reg.MarkResult(rec.ID, err)
 	}
+	// A registration also reconciles the signed name: durable publisher state
+	// is what gets published, immediately and then on the cadence (§8.5).
+	s.reconcileNames()
 	fresh, _ := s.reg.Get(rec.ID)
 	return &gotdv1.RepositoryReply{Code: gotdv1.ErrorCode_ERROR_CODE_OK, Repository: protoRepository(fresh)}, nil
 }
@@ -774,8 +909,10 @@ func (s *server) RemoveRepository(ctx context.Context, req *gotdv1.RemoveReposit
 	if err != nil {
 		return &gotdv1.RepositoryReply{Code: protoCode(err), Message: err.Error()}, nil
 	}
-	// Unregistering stops serving its torrents; it deletes nothing.
+	// Unregistering stops serving its torrents; it deletes nothing. The name
+	// refresh stops with the record.
 	go s.releaseRecord(rec.ID)
+	s.reconcileNames()
 	return &gotdv1.RepositoryReply{Code: gotdv1.ErrorCode_ERROR_CODE_OK, Repository: protoRepository(*rec)}, nil
 }
 
@@ -801,6 +938,9 @@ func (s *server) RescanRepository(ctx context.Context, req *gotdv1.RescanReposit
 			firstErr = err
 		}
 	}
+	// A rescan re-verified what is on disk; the signed names reconcile from
+	// that same durable state (§8.5).
+	s.reconcileNames()
 	if firstErr != nil {
 		return &gotdv1.JobReply{Code: gotdv1.ErrorCode_ERROR_CODE_INTERNAL, Message: firstErr.Error(), State: gotdv1.JobState_JOB_STATE_FAILED}, nil
 	}

@@ -157,3 +157,86 @@ func TestEngineKeepsBorrowedDHTNode(t *testing.T) {
 	}
 	stop()
 }
+
+// fakeNAT is a controllable router: Map proves the edge it was last told to
+// hand out and TryMap replays it without touching the network, which is the
+// same split the production mapper keeps between announce paths and status
+// views. remap is a gateway event — a reboot or a lease renewal that hands
+// the swarm a new external port.
+type fakeNAT struct {
+	mu   sync.Mutex
+	edge string
+	port int
+}
+
+func (m *fakeNAT) Map(internalPort int) (string, int, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.port == 0 {
+		return "", 0, false
+	}
+	return m.edge, m.port, true
+}
+
+func (m *fakeNAT) TryMap(internalPort int) (string, int, bool) {
+	return m.Map(internalPort)
+}
+
+func (m *fakeNAT) Release() {}
+
+func (m *fakeNAT) remap(edge string, port int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.edge, m.port = edge, port
+}
+
+// TestEngineAnnounceFollowsTheProvenEdge proves the engine's announce set
+// re-queries the advertised port every cycle: a remapping gateway hands a
+// persistent seeder a new edge port, and the announce payload must move with
+// it instead of naming a port the router no longer forwards (item 8).
+func TestEngineAnnounceFollowsTheProvenEdge(t *testing.T) {
+	root := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+
+	desc, seedPath := stageArtifact(t, root, artifact.PieceLength+256, "got-1.bundle")
+	announcer := newFakeAnnouncer()
+	nat := &fakeNAT{edge: "81.164.148.85", port: 47001}
+	engine, err := transfer.New(transfer.Config{
+		DataDir:          filepath.Join(root, "engine"),
+		ListenAddr:       "127.0.0.1:0",
+		Announcer:        announcer,
+		AnnounceInterval: 20 * time.Millisecond,
+		NATMapper:        nat,
+	})
+	if err != nil {
+		t.Fatalf("transfer.New: %v", err)
+	}
+	defer func() { _ = engine.Close() }()
+
+	if _, err := engine.Seed(ctx, seedPath, desc.Metainfo); err != nil {
+		t.Fatalf("engine.Seed: %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for port, _ := announcer.announcePort(desc.InfoHash); port != 47001; port, _ = announcer.announcePort(desc.InfoHash) {
+		if time.Now().After(deadline) {
+			t.Fatalf("seed %s never announced on the proven edge port 47001", desc.InfoHash)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	// The gateway reboots and hands the swarm a different external port. The
+	// next announce cycle must move the announcement — no new Seed, no new
+	// Hold — and retire the announce naming the dead port.
+	nat.remap("81.164.148.85", 47002)
+	deadline = time.Now().Add(5 * time.Second)
+	for port, _ := announcer.announcePort(desc.InfoHash); port != 47002; port, _ = announcer.announcePort(desc.InfoHash) {
+		if time.Now().After(deadline) {
+			t.Fatalf("announce stayed on the remapped-away port; last = %d", port)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if stops := announcer.stopCount(desc.InfoHash); stops == 0 {
+		t.Fatalf("remapped announce replaced nothing: old announce still stacked")
+	}
+}

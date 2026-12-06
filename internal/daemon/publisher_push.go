@@ -119,6 +119,10 @@ func (s *server) runPushPhases(ctx context.Context, work *pushWork) (string, err
 		return "", err
 	}
 	s.finishPush(work, locator)
+	// The durable publisher state is final: the daemon reconciles the signed
+	// name now, so the new sequence is findable before the cadence fires
+	// (§8.5). Best-effort: a push is already committed.
+	s.reconcileNames()
 	return locator, nil
 }
 
@@ -557,11 +561,11 @@ func (s *server) finalizePush(work *pushWork) error {
 		SnapshotArtifact: work.candidate.SnapshotArtifact,
 		Trackers:         s.trackers,
 	}
-	if err := publish.FinalizeRecorded(work.key, sess.stateDir, pointerFile, s.engine.Addrs(), input); err != nil {
+	if err := publish.FinalizeRecorded(work.key, sess.stateDir, pointerFile, s.engine.AdvertiseAddrs(), input); err != nil {
 		return status.Errorf(codes.Internal, "publish committed snapshot: %v", err)
 	}
 	link, err := magnet.New(work.record.Snapshot.InfoHash,
-		work.record.Snapshot.Name, work.record.Snapshot.Size, s.engine.Addrs(), s.flatTrackers())
+		work.record.Snapshot.Name, work.record.Snapshot.Size, s.engine.AdvertiseAddrs(), s.flatTrackers())
 	if err != nil {
 		return status.Errorf(codes.Internal, "build locator: %v", err)
 	}

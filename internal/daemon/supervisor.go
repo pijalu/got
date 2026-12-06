@@ -252,6 +252,7 @@ type LocalStats struct {
 	Torrents                int32
 	ActivePeers             int32
 	Announces               int64
+	AnnouncesLive           int64
 	TrackerAnnouncing       int64
 	CacheBytes              int64
 	JobsSucceeded           int64
@@ -266,25 +267,27 @@ func Probe(stateDir string) (*HealthSnapshot, error) {
 		return nil, err
 	}
 	return &HealthSnapshot{
-		PID:           int(st.Pid),
-		Version:       st.Version,
-		Protocol:      int(ProtocolVersion),
-		UptimeSeconds: st.UptimeSeconds,
-		Ready:         st.Running,
-		SwarmAddrs:    st.SwarmAddrs,
-		Listen:        st.Listen,
+		PID:            int(st.Pid),
+		Version:        st.Version,
+		Protocol:       int(ProtocolVersion),
+		UptimeSeconds:  st.UptimeSeconds,
+		Ready:          st.Running,
+		SwarmAddrs:     st.SwarmAddrs,
+		SwarmBindAddrs: st.SwarmBindAddrs,
+		Listen:         st.Listen,
 	}, nil
 }
 
 // HealthSnapshot is the CLI-facing health reply.
 type HealthSnapshot struct {
-	PID           int
-	Version       string
-	Protocol      int
-	Listen        string // control endpoint: "local" or the remote host:port
-	UptimeSeconds int64
-	Ready         bool
-	SwarmAddrs    []string
+	PID            int
+	Version        string
+	Protocol       int
+	Listen         string // control endpoint: "local" or the remote host:port
+	UptimeSeconds  int64
+	Ready          bool
+	SwarmAddrs     []string
+	SwarmBindAddrs []string // raw bind addresses; may differ from advertised SwarmAddrs
 }
 
 // EnsureLocal returns a healthy local daemon, starting one when none is
@@ -371,6 +374,7 @@ func StatisticsLocal(stateDir string) (*LocalStats, error) {
 		Torrents:                raw.Torrents,
 		ActivePeers:             raw.ActivePeers,
 		Announces:               raw.Announces,
+		AnnouncesLive:           raw.AnnouncesLive,
 		TrackerAnnouncing:       raw.TrackerAnnouncing,
 		CacheBytes:              raw.CacheBytes,
 		JobsSucceeded:           raw.JobsSucceeded,

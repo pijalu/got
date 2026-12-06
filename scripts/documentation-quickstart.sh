@@ -24,12 +24,12 @@ export GIT_TERMINAL_PROMPT=0
 
 pub() {
   env GOT_CACHE="$PUB_CACHE" GOT_DAEMON_STATE_DIR="$PUB_STATE" \
-    GOT_DHT=off GOT_NO_TRACKER=1 GOT_FETCH_TIMEOUT=90s GIT_TERMINAL_PROMPT=0 "$@"
+    GOT_DHT=off GOT_DAEMON_PROFILE=loopback GOT_NO_TRACKER=1 GOT_FETCH_TIMEOUT=90s GIT_TERMINAL_PROMPT=0 "$@"
 }
 
 con() {
   env GOT_CACHE="$CON_CACHE" GOT_DAEMON_STATE_DIR="$CON_STATE" \
-    GOT_DHT=off GOT_NO_TRACKER=1 GOT_FETCH_TIMEOUT=90s GIT_TERMINAL_PROMPT=0 "$@"
+    GOT_DHT=off GOT_DAEMON_PROFILE=loopback GOT_NO_TRACKER=1 GOT_FETCH_TIMEOUT=90s GIT_TERMINAL_PROMPT=0 "$@"
 }
 
 show_command() {
@@ -104,8 +104,11 @@ stop_background() {
 }
 
 publisher_peer() {
-  pub got daemon status 2>/dev/null | sed -n 's/^swarm: listening on //p' | \
-    tr ',' '\n' | sed 's/^ *//' | grep '^127\.0\.0\.1:' | head -n 1
+  # The daemon's status names what it announces ("swarm: announced at
+  # 127.0.0.1:PORT (private)"); the loopback profile keeps that address
+  # dialable on this host.
+  pub got daemon status 2>/dev/null | sed -n 's/^swarm: announced at //p' | \
+    sed 's/ (private)$//; s/ (public)$//' | tr ',' '\n' | sed 's/^ *//' | grep '^127\.0\.0\.1:' | head -n 1
 }
 
 cleanup() {

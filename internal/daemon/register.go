@@ -44,13 +44,36 @@ func RegisterAfterCommand(path string, warn func(string)) error {
 // against the daemon's working directory and register — or refuse — the
 // wrong place.
 func RegisterAfterCommandSettings(settings Settings, path string, warn func(string)) error {
+	return registerAfterCommand(settings, path, warn, PolicyOverrides{})
+}
+
+// RegisterAfterCommandWithPolicy is RegisterAfterCommandSettings with the
+// network policy the command's own flags and environment ask the daemon to
+// serve (bugs.md §8 phase 8.2): publish --offline must not hand its seed to
+// a public-facing daemon, and a publisher with a private bootstrap list must
+// not silently attach to one configured for the public routers. Incompatible
+// requests are refused with the remedy, and the finished operation stays
+// complete — publication and registration are separate contracts.
+func RegisterAfterCommandWithPolicy(settings Settings, path string, warn func(string), ov PolicyOverrides) error {
+	return registerAfterCommand(settings, path, warn, ov)
+}
+
+// registerAfterCommand is the shared registration path. The path is resolved
+// on the client side, here: the daemon may have been started from any
+// directory (it survives the command that started it), so a relative spelling
+// such as init's default "." would otherwise resolve against the daemon's
+// working directory and register — or refuse — the wrong place.
+func registerAfterCommand(settings Settings, path string, warn func(string), ov PolicyOverrides) error {
 	if !settings.UseDaemon || settings.IsRemote() {
 		return nil
 	}
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
 	}
-	if err := ensureRegistered(settings.StateDir, path); err != nil {
+	// The policy rides the child command line when a daemon must start: it is
+	// the lossless channel that survives environment sanitation. An already
+	// running daemon is checked against the request before anything registers.
+	if err := ensureRegistered(settings.StateDir, path, ov); err != nil {
 		if warn != nil {
 			warn(err.Error())
 		}
@@ -61,10 +84,18 @@ func RegisterAfterCommandSettings(settings Settings, path string, warn func(stri
 
 // ensureRegistered makes the local daemon know path: reuse or start it, then
 // add the record. Start is idempotent, so concurrent registering commands
-// share one daemon.
-func ensureRegistered(stateDir, path string) error {
-	if _, err := EnsureLocal(stateDir, 0); err != nil {
+// share one daemon. The policy arguments reach a fresh child on its command
+// line; a running daemon must already agree with what the command asks for,
+// and refuses otherwise (§8.2).
+func ensureRegistered(stateDir, path string, ov PolicyOverrides) error {
+	result, err := StartDetached(stateDir, 0, ov.ChildArgs()...)
+	if err != nil {
 		return fmt.Errorf("start daemon for registration: %w", err)
+	}
+	if result.AlreadyRunning {
+		if err := CheckNetworkPolicyMatches(stateDir, ov); err != nil {
+			return fmt.Errorf("daemon handoff refused: %w", err)
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

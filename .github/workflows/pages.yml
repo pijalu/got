@@ -11,6 +11,7 @@ on:
       - 'README.md'
       - 'AGENTS.md'
       - 'LICENSE'
+      - 'bugs.md'
       - 'skills/got/SKILL.md'
       - 'docs/**'
       - 'third_party/**'

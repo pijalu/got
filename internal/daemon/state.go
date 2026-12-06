@@ -41,7 +41,7 @@ type Layout struct {
 	Root     string
 	Config   string // daemon.json: non-secret configuration and format version
 	Registry string // registry.json: repositories and durable source records
-	Socket   string // local IPC endpoint (unix socket or named pipe name)
+	Socket   string // local IPC endpoint: the unix socket/named pipe, or the reference file naming it when the state root outgrows AF_UNIX
 	PID      string // daemon.pid: diagnostic, never the sole liveness proof
 	Log      string // daemon.jsonl: bounded structured operational log
 	// StartupLog captures stdout/stderr of a detached start until readiness.
@@ -96,6 +96,12 @@ type Config struct {
 	// like the rest of this file, so an operator can read what is in force.
 	Trackers   [][]string `json:"trackers,omitempty"`
 	NoTrackers bool       `json:"noTrackers,omitempty"`
+	// Network is the persistent swarm/DHT/announce policy (bugs.md §8): the
+	// effective configuration the daemon was started with, reloaded by later
+	// starts of the same state root. Nil in files written before item 8;
+	// those daemons serve no recorded policy and refuse explicit network
+	// requests instead of silently continuing loopback-only.
+	Network *NetworkPolicy `json:"network,omitempty"`
 }
 
 // PrepareState creates the state layout with user-only permissions. On unix

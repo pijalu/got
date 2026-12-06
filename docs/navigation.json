@@ -19,7 +19,7 @@
       "description": "Publish signed snapshots and keep them available to consumers.",
       "items": [
         {"label": "Publishing and seeding guide", "source": "docs/seeding.md", "description": "Understand publication, pointers, serving, discovery, and recovery."},
-        {"label": "Publish a first snapshot", "source": "docs/quickstart/new-repository.md", "fragment": "3-publish-and-share", "description": "Create sequence 1 and share its packed locator."},
+        {"label": "Publish a first snapshot", "source": "docs/quickstart/new-repository.md", "fragment": "3-publish-and-share", "secondary": true, "description": "Create sequence 1 and share its packed locator."},
         {"label": "Authenticated push", "source": "docs/quickstart/push.md", "description": "Publish from an authorized second checkout through the keyed daemon."}
       ]
     },
@@ -30,7 +30,7 @@
       "description": "Clone a signed publication, follow updates, and re-seed verified content.",
       "items": [
         {"label": "Clone and update", "source": "docs/quickstart/consumer.md", "description": "Use a share line, infer the clone directory, and pull later sequences."},
-        {"label": "Monitor and re-seed a clone", "source": "docs/quickstart/consumer.md", "fragment": "4-monitor-or-re-seed-verified-content", "description": "Inspect daemon health and serve the verified cache."}
+        {"label": "Monitor and re-seed a clone", "source": "docs/quickstart/consumer.md", "fragment": "5-monitor-or-re-seed-verified-content", "description": "Inspect daemon health and serve the verified cache."}
       ]
     },
     {
@@ -49,7 +49,7 @@
       "audience": "Operators",
       "description": "Run daemons, inspect caches, and understand platform and support boundaries.",
       "items": [
-        {"label": "Daemon and cache operations", "source": "docs/seeding.md", "fragment": "7b-the-daemon-seeding-that-outlives-your-terminal", "description": "Manage persistent seeding, registered sources, jobs, and retention."},
+        {"label": "Daemon and cache operations", "source": "docs/seeding.md", "fragment": "7b-the-daemon-seeding-that-outlives-your-terminal", "secondary": true, "description": "Manage persistent seeding, registered sources, jobs, and retention."},
         {"label": "Platform support", "source": "docs/platforms.md", "description": "Check supported targets and measured network interoperability."},
         {"label": "Production readiness", "source": "docs/production-readiness.md", "description": "Review operational limits before depending on a deployment."}
       ]

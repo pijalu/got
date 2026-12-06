@@ -114,7 +114,11 @@ func PublicConfig(dataDir, listenAddr string) *torrent.ClientConfig {
 	// promise a fetch path got does not implement.
 	cfg.DisableWebseeds = true
 	cfg.DisableWebtorrent = true
-	cfg.NoDefaultPortForwarding = false
+	// Port forwarding is torrentx's job, not the library's: the mapper owns
+	// one mapping it can prove and advertise (and delete on Close), where the
+	// library's invisible forwarding left a hole nobody could name. peerNAT
+	// installs the UPnP mapper for every public wildcard peer.
+	cfg.NoDefaultPortForwarding = true
 	// One discovery owner: internal/dhtx resolves repository names and hands peer lists in,
 	// and the torrent client's own DHT duplicated that work — it also rediscovered this
 	// node's announced address and dialled it, which a home router cannot hairpin. PEX stays
@@ -168,6 +172,20 @@ func listenHostOf(listenAddr string) string {
 	return host
 }
 
+// peerNAT picks the router-mapping owner. A public wildcard peer needs a
+// proven mapping for the edge it advertises; absent an injected mapper it
+// takes the production UPnP one. Loopback or explicitly bound peers never
+// ask a router anything: their bind truth is already the announce truth.
+func peerNAT(cfg PeerConfig) NATMapper {
+	if cfg.NATMapper != nil {
+		return cfg.NATMapper
+	}
+	if !cfg.Public || listenHostOf(cfg.ListenAddr) != "" {
+		return nil
+	}
+	return NewUPNPNATMapper()
+}
+
 // Seed starts seeding the files described by metainfos, which must already live
 // at dataDir/<torrent name>. Every metainfo is validated and its data verified
 // before it is served, so a caller cannot seed an unsafe or corrupt descriptor.
@@ -208,7 +226,7 @@ func SeedWithLimits(ctx context.Context, dataDir, listenAddr string, limits Limi
 // never reach a pointer or a magnet link.
 func (s *Seeder) Addrs() []string {
 	if s.announcedAt == nil {
-		s.announcedAt = s.peer.announceAddrs(s.listenHost)
+		s.announcedAt = s.peer.announceAddrs(s.listenHost, s.peer.natProver(true))
 	}
 	return append([]string(nil), s.announcedAt...)
 }

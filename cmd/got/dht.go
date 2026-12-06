@@ -36,6 +36,7 @@ type dhtFlags struct {
 	offline    bool
 	announce   bool
 	noAnnounce bool
+	advertise  string
 }
 
 // register adds the flags. `announce` is only meaningful where torrents are
@@ -43,6 +44,8 @@ type dhtFlags struct {
 func (f *dhtFlags) register(fs *flag.FlagSet, withAnnounce bool) {
 	fs.StringVar(&f.bootstrap, "bootstrap", "", "comma-separated DHT nodes to start from (default: the public routers)")
 	fs.StringVar(&f.peers, "peer", "", "comma-separated peer addresses to dial directly (no discovery needed)")
+	fs.StringVar(&f.advertise, "advertise", "",
+		"announce this address instead of the automatic one (default GOT_ADVERTISE): your static public IP when the router forward is configured by hand")
 	fs.BoolVar(&f.offline, "offline", false, "forbid network discovery; use only hints and the cache")
 	if withAnnounce {
 		fs.BoolVar(&f.announce, "announce", true, "announce the seeded torrents to the DHT")
@@ -57,9 +60,17 @@ func (f *dhtFlags) register(fs *flag.FlagSet, withAnnounce bool) {
 // spellings of the off switch win over the default.
 func (f dhtFlags) announcing() bool { return f.announce && !f.noAnnounce }
 
-// options turns the flags into discovery settings.
+// options turns the flags into discovery settings. An unset --bootstrap falls
+// back to GOT_DHT_BOOTSTRAP, so the variable scopes a whole deployment — the
+// daemon's policy resolves from it too, and a publisher whose bootstrap lives
+// on a private network must not reach for the public routers behind the
+// operator's back. The flag wins when both are set.
 func (f *dhtFlags) options() dhtx.Options {
-	return dhtx.Options{Bootstrap: swarm.SplitList(f.bootstrap), Offline: f.offline}
+	bootstrap := f.bootstrap
+	if bootstrap == "" {
+		bootstrap = os.Getenv(dhtx.EnvBootstrap)
+	}
+	return dhtx.Options{Bootstrap: swarm.SplitList(bootstrap), Offline: f.offline}
 }
 
 // peerHints are the explicit addresses the flags ask for, comma separated.

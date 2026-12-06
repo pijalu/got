@@ -41,9 +41,32 @@ const retryDelay = 100 * time.Millisecond
 // and never the reason an operation succeeded or failed. Errors still print.
 func quietLogger() log.Logger { return logx.Logger() }
 
+// putConfirmTimeout bounds the read that checks a put became visible. The
+// confirm is not part of the write: it exists so a put that every target
+// refused is reported instead of guessed at, and a loopback or LAN answers far
+// inside the budget.
+const putConfirmTimeout = 5 * time.Second
+
 // Put publishes it at the repository's rendezvous target. Republication is
 // idempotent: the same sequence with the same value is accepted, a lower sequence
 // is refused, and the sequence in the item is the sequence on the wire.
+//
+// The put carries no CAS. The store this program ships compares the CAS it
+// stored — the value the previous put claimed to have seen — with the CAS of
+// the next put, and no get reply ever discloses that value, so one non-zero CAS
+// in storage would refuse every future update of the name until the item
+// expires (bep44.CheckIncoming). Leaving the field out is legal BEP-44 — "no
+// check" — and keeps stored CAS at zero, so updates are accepted for the
+// item's whole lifetime. Rollback protection lives on the read side instead:
+// the sequences a traversal reports are checked locally before anything is
+// written, and at resolve time before anything is trusted.
+//
+// Success is a confirmation read, not a response count. The library's put
+// extension reports per-node refusals as warnings and returns the get phase's
+// statistics, so "nodes answered" says nothing about storage. Only when the
+// newest sequence visible at the target has caught up is the put reported; a
+// put that never becomes visible is retried while the caller's context allows
+// and then reported as the failure it is.
 //
 // A node bootstraps lazily, inside the traversal a put performs, so the first put
 // after New can reach nobody even on a machine with working connectivity: it is
@@ -60,22 +83,49 @@ func (n *Node) Put(ctx context.Context, key *identity.Key, it Item) error {
 	// library's per-node warnings are filtered out.
 	ctx = log.ContextWithLogger(ctx, quietLogger())
 	for attempt := 0; ; attempt++ {
-		var putErr error
-		stats, err := n.putOnce(ctx, key.Public(), it, value, signature, &putErr)
-		if putErr != nil {
-			return putErr
-		}
+		_, done, err := n.putAttempt(ctx, key, it, value, signature, attempt)
 		if err != nil {
-			return fmt.Errorf("publish dht item for %s: %w", key.ID(), err)
+			return err
 		}
-		if stats != nil && stats.NumResponses > 0 {
+		if done {
 			return nil
 		}
+	}
+}
+
+// putAttempt performs one publish attempt: a put traversal followed by the
+// confirmation read. done reports that the network visibly holds the wanted
+// sequence. A nil error with done false means the attempt failed but another
+// one is worthwhile (no node answered yet, or the network still serves an
+// older sequence).
+func (n *Node) putAttempt(ctx context.Context, key *identity.Key, it Item, value, signature []byte, attempt int) (int64, bool, error) {
+	var putErr error
+	stats, err := n.putOnce(ctx, key.Public(), it, value, signature, &putErr)
+	if putErr != nil {
+		return 0, false, putErr
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("publish dht item for %s: %w", key.ID(), err)
+	}
+	if stats == nil || stats.NumResponses == 0 {
 		if !n.retry(ctx, attempt) {
-			return fmt.Errorf("%w: no dht node answered a put for %s; configure GOT_DHT_BOOTSTRAP",
+			return 0, false, fmt.Errorf("%w: no dht node answered a put for %s; configure GOT_DHT_BOOTSTRAP",
 				ErrNoNode, key.ID())
 		}
+		return 0, false, nil
 	}
+	visible, err := n.storedSequence(ctx, key.Public())
+	if err != nil {
+		return 0, false, fmt.Errorf("confirm dht item for %s: %w", key.ID(), err)
+	}
+	if visible >= it.Sequence {
+		return visible, true, nil
+	}
+	if !n.retry(ctx, attempt) {
+		return visible, false, fmt.Errorf("put dht item for %s: the network still answers sequence %d after %d attempts, wanted %d",
+			key.ID(), visible, attempt+1, it.Sequence)
+	}
+	return visible, false, nil
 }
 
 // putOnce performs one put attempt and hands back the rollback refusal, if the
@@ -96,11 +146,34 @@ func (n *Node) putOnce(ctx context.Context, pub []byte, it Item, value, signatur
 			K:    &key32,
 			Salt: []byte(Salt),
 			Seq:  it.Sequence,
-			Cas:  autoSeq,
+			// No Cas: the zero value is omitted on the wire (krpc Cas is
+			// omitempty), and a stored CAS is what refuses updates forever.
 		}
 		copy(put.Sig[:], signature)
 		return put
 	})
+}
+
+// storedSequence reads the newest sequence currently visible at the target
+// derived from the publisher's public key. It is the confirmation half of a
+// put: the traversal a reader would run, judged on the sequence alone.
+func (n *Node) storedSequence(ctx context.Context, pub []byte) (int64, error) {
+	target := Target(pub)
+	ctx, cancel := context.WithTimeout(ctx, putConfirmTimeout)
+	defer cancel()
+	ctx = log.ContextWithLogger(ctx, quietLogger())
+	replies, err := n.replies(ctx, target)
+	if len(replies) > 0 {
+		item, err := selectItem(pub, replies)
+		if err != nil {
+			return 0, err
+		}
+		return item.Sequence, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("%w: %w", ErrNoItem, err)
+	}
+	return 0, fmt.Errorf("%w: no dht node reachable while confirming a put", ErrNoItem)
 }
 
 // retry pauses between attempts and reports whether another one is worthwhile: the

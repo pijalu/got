@@ -20,7 +20,9 @@ func TestNavigationManifestClassifiesEveryDocument(t *testing.T) {
 	classify = func(topics []navigationSection) {
 		for _, topic := range topics {
 			for _, item := range topic.Items {
-				classified[item.Source] = true
+				if !item.Secondary {
+					classified[item.Source] = true
+				}
 			}
 			classify(topic.Topics)
 		}
@@ -28,8 +30,37 @@ func TestNavigationManifestClassifiesEveryDocument(t *testing.T) {
 	classify(sections)
 	for source := range bySource {
 		if !classified[source] {
-			t.Errorf("navigation manifest has no classified route for %s", source)
+			t.Errorf("navigation manifest has no canonical owner for %s", source)
 		}
+	}
+}
+
+// TestNavigationAllowsSecondaryCrossLinks pins the ownership rule: a document
+// may appear once as a secondary cross-link elsewhere without losing its
+// canonical owner, while a second primary listing is rejected.
+func TestNavigationAllowsSecondaryCrossLinks(t *testing.T) {
+	bySource := map[string]document{
+		"docs/a.md": {Source: "docs/a.md", Output: "docs/a.html"},
+		"docs/b.md": {Source: "docs/b.md", Output: "docs/b.html"},
+	}
+	root := t.TempDir()
+	writeTestFile(t, filepath.Join(root, "docs", "navigation.json"), `{
+		"topics":[
+			{"id":"one","title":"One","items":[{"label":"A","source":"docs/a.md"}]},
+			{"id":"two","title":"Two","items":[
+				{"label":"B","source":"docs/b.md"},
+				{"label":"A again","source":"docs/a.md","secondary":true}
+			]}
+		]
+	}`)
+	sections, err := loadNavigation(root, bySource)
+	if err != nil {
+		t.Fatalf("loadNavigation: %v", err)
+	}
+	owned := document{Source: "docs/a.md", Output: "docs/a.html"}
+	topic, _ := topicFor(owned, sections)
+	if topic == nil || topic.ID != "one" {
+		t.Fatalf("secondary listing changed ownership: got %+v, want topic one", topic)
 	}
 }
 
@@ -105,8 +136,10 @@ func TestNavigationRejectsInvalidOrIncompleteRoutes(t *testing.T) {
 		want     string
 	}{
 		{"duplicate topic", `{"topics":[{"id":"same","title":"One","items":[{"label":"A","source":"docs/a.md"}]},{"id":"same","title":"Two","items":[{"label":"B","source":"docs/b.md"}]}]}`, "duplicate"},
+		{"duplicate owner", `{"topics":[{"id":"one","title":"One","items":[{"label":"A","source":"docs/a.md"}]},{"id":"two","title":"Two","items":[{"label":"A2","source":"docs/a.md"},{"label":"B","source":"docs/b.md"}]}]}`, "duplicate owner"},
 		{"unsafe topic", `{"topics":[{"id":"../escape","title":"Escape","items":[{"label":"A","source":"docs/a.md"},{"label":"B","source":"docs/b.md"}]}]}`, "invalid"},
 		{"unknown source", `{"topics":[{"id":"known","title":"Known","items":[{"label":"A","source":"docs/missing.md"}]}]}`, "unknown document"},
+		{"unknown secondary source", `{"topics":[{"id":"known","title":"Known","items":[{"label":"A","source":"docs/a.md"},{"label":"X","source":"docs/missing.md","secondary":true}]}]}`, "unknown document"},
 		{"unclassified source", `{"topics":[{"id":"known","title":"Known","items":[{"label":"A","source":"docs/a.md"}]}]}`, "docs/b.md"},
 	}
 	for _, tc := range tests {

@@ -1,0 +1,519 @@
+// Copyright (C) 2026 Pierre Poissinger
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// This file is the daemon's one persistent network policy (bugs.md §8 phase
+// 8.2): what the swarm socket binds, whether discovery runs and against which
+// nodes, and whether the daemon announces at all. It is the configuration the
+// detached daemon actually serves, so it is resolved the same way on every
+// path that starts one — explicit `daemon start`, and the automatic handoff
+// after publish/clone/pull/seed — persisted in daemon.json, and compared
+// before a start or a handoff attaches to a process already running.
+
+package daemon
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/pijalu/got/internal/dhtx"
+	"github.com/pijalu/got/internal/swarm"
+)
+
+// NetworkProfile names the swarm posture a daemon runs with. The internet
+// profile is the production default: the swarm socket binds every interface,
+// and discovery runs unless the operator switched it off. The loopback
+// profile exists for explicit local and test use only; nothing in production
+// selects it implicitly.
+const (
+	ProfileInternet = "internet"
+	ProfileLoopback = "loopback"
+)
+
+// DHT mode values as persisted and displayed.
+const (
+	DHTOn  = "on"
+	DHTOff = "off"
+)
+
+// dialableHostOf names a single machine when the address does, and "" for
+// a wildcard, an empty value, or garbage — the same rule torrentx's
+// dialableHost applies to listen hosts, kept local so the daemon policy
+// never imports the torrent stack.
+func dialableHostOf(host string) string {
+	host = strings.TrimSpace(host)
+	if host == "" || host == "0.0.0.0" || host == "::" || host == "[::]" {
+		return ""
+	}
+	if ip := net.ParseIP(strings.Trim(host, "[]")); ip != nil {
+		if ip.IsUnspecified() {
+			return ""
+		}
+		return ip.String()
+	}
+	if strings.ContainsAny(host, " 	/") {
+		return ""
+	}
+	return host
+}
+
+// EnvNetworkProfile selects the profile from the environment, the same way
+// the DHT switches do. Tests and hermetic setups set loopback explicitly;
+// the empty variable means the internet default.
+const EnvNetworkProfile = "GOT_DAEMON_PROFILE"
+
+// EnvAdvertise is GOT_ADVERTISE: the operator-pinned announce address
+// (transmission's announce-ip) for a host whose router forwards a fixed
+// port that UPnP cannot prove. Empty keeps the automatic public-first
+// ladder.
+const EnvAdvertise = "GOT_ADVERTISE"
+
+// ErrBadNetworkPolicy reports a policy combination the daemon refuses: a
+// usage error, never a half-started daemon.
+var ErrBadNetworkPolicy = errors.New("invalid daemon network policy")
+
+// NetworkPolicy is the daemon's complete non-secret swarm configuration. It
+// carries no credentials and no publisher key material; it is safe to persist
+// and to print.
+type NetworkPolicy struct {
+	// Profile is the posture this policy came from: internet or loopback.
+	Profile string `json:"profile"`
+	// Listen is the BitTorrent listen address. The internet profile binds
+	// every interface on a random port (":0"); the loopback profile binds
+	// 127.0.0.1:0. An explicit listen overrides the profile default while
+	// keeping the profile's discovery posture.
+	Listen string `json:"swarmListen"`
+	// DHT is "on" or "off". "off" is --offline: no DHT node, no public
+	// routers, no discovery of any kind.
+	DHT string `json:"dht"`
+	// Bootstrap lists the DHT nodes to start from. Empty with the DHT on
+	// means the public routers. A configured private bootstrap list never
+	// falls back to the public routers.
+	Bootstrap []string `json:"dhtBootstrap,omitempty"`
+	// NoAnnounce suppresses peer and tracker announces. It does not suppress
+	// the publisher's signed name item, which is the publication's name, not
+	// an announce (§9.3).
+	NoAnnounce bool `json:"noAnnounce,omitempty"`
+	// Advertise pins the address publications announce — the operator's
+	// statement "peers reach me here" (transmission's announce-ip): a
+	// static public IP behind a router with a manually configured forward.
+	// Empty keeps the automatic ladder (proven UPnP edge, then LAN).
+	Advertise string `json:"advertise,omitempty"`
+}
+
+// InternetPolicy is the production default: a public-capable swarm listener
+// and discovery through the public routers.
+func InternetPolicy() NetworkPolicy {
+	return NetworkPolicy{Profile: ProfileInternet, Listen: ":0", DHT: DHTOn}
+}
+
+// LoopbackPolicy keeps a daemon entirely on the host: loopback swarm socket
+// and no discovery. Tests and explicit local runs use it; production never
+// selects it implicitly.
+func LoopbackPolicy() NetworkPolicy {
+	return NetworkPolicy{Profile: ProfileLoopback, Listen: "127.0.0.1:0", DHT: DHTOff}
+}
+
+// Public reports whether the profile serves beyond this host. The swarm
+// engine derives its listener posture from this, and status reports it.
+func (p NetworkPolicy) Public() bool { return p.Profile == ProfileInternet }
+
+// Offline reports whether discovery is switched off entirely.
+func (p NetworkPolicy) Offline() bool { return p.DHT != DHTOn }
+
+// PolicyOverrides carries the settings an operator (or a command's flags and
+// environment) explicitly named. Nil pointers and empty values mean "not
+// specified", which is what makes "reload the saved policy unless the
+// operator explicitly supplies a replacement" decidable field by field.
+type PolicyOverrides struct {
+	// Profile is an explicit --profile / GOT_DAEMON_PROFILE value.
+	Profile string
+	// Listen is an explicit --listen address.
+	Listen string
+	// Bootstrap is an explicit --bootstrap / GOT_DHT_BOOTSTRAP list.
+	Bootstrap []string
+	// Offline is an explicit --offline / GOT_DHT=off request: no discovery.
+	Offline *bool
+	// NoAnnounce is an explicit --no-announce request. Explicit false is
+	// meaningful: it re-enables announcing against a saved no-announce
+	// policy.
+	NoAnnounce *bool
+	// Advertise is an explicit --advertise / GOT_ADVERTISE pin. It is a
+	// knowing override of the automatic public-first ladder and is treated
+	// like every other explicit field: it must match a saved policy exactly.
+	Advertise string
+}
+
+// Empty reports whether the operator named nothing at all, in which case a
+// start or handoff accepts whatever policy is saved.
+func (ov PolicyOverrides) Empty() bool {
+	return ov.Profile == "" && ov.Listen == "" && len(ov.Bootstrap) == 0 &&
+		ov.Offline == nil && ov.NoAnnounce == nil && ov.Advertise == ""
+}
+
+// OverridesFromEnv reads the network policy the environment names explicitly.
+// The daemon child keeps these variables (only daemon-client settings are
+// sanitized away), so an env-configured handoff needs no argument channel;
+// the values below are what the daemon resolves again on its own side.
+func OverridesFromEnv() PolicyOverrides {
+	var ov PolicyOverrides
+	if profile := strings.TrimSpace(os.Getenv(EnvNetworkProfile)); profile != "" {
+		ov.Profile = profile
+	}
+	if bootstrap := swarm.SplitList(os.Getenv(dhtx.EnvBootstrap)); len(bootstrap) > 0 {
+		ov.Bootstrap = bootstrap
+	}
+	if dhtx.Off() {
+		offline := true
+		ov.Offline = &offline
+	}
+	if advertise := strings.TrimSpace(os.Getenv(EnvAdvertise)); advertise != "" {
+		ov.Advertise = advertise
+	}
+	return ov
+}
+
+// ResolveNetworkPolicy resolves the effective policy for one state root:
+// the saved policy (or the internet default on a first start) with the
+// environment applied underneath and explicit overrides applied on top.
+//
+// Precedence, per bugs.md §8 phase 8.2: an explicit flag beats a first-start
+// environment value, and both beat defaults; a later start of a stopped
+// daemon reloads the saved effective policy unless the operator explicitly
+// supplies a replacement — the environment of a later start does not silently
+// reshape a daemon the operator already configured.
+func ResolveNetworkPolicy(root string, ov PolicyOverrides) (NetworkPolicy, error) {
+	policy := InternetPolicy()
+	cfg, err := LoadConfig(root)
+	switch {
+	case errors.Is(err, ErrNoState):
+		// First start on this state root: the environment names the network.
+		if profile := strings.TrimSpace(os.Getenv(EnvNetworkProfile)); profile != "" {
+			policy.Profile = profile
+		}
+		if dhtx.Off() {
+			policy.DHT = DHTOff
+			policy.Bootstrap = nil
+		} else if bootstrap := swarm.SplitList(os.Getenv(dhtx.EnvBootstrap)); len(bootstrap) > 0 {
+			policy.Bootstrap = bootstrap
+		}
+		if advertise := strings.TrimSpace(os.Getenv(EnvAdvertise)); advertise != "" {
+			policy.Advertise = advertise
+		}
+	case err != nil:
+		// A corrupt or unsupported state file is not silently replaced.
+		return NetworkPolicy{}, fmt.Errorf("read saved daemon policy: %w", err)
+	default:
+		if cfg.Network != nil {
+			policy = *cfg.Network
+		}
+	}
+	return applyOverrides(policy, ov)
+}
+
+// applyOverrides folds explicit settings onto a resolved base, applies the
+// discovery posture, the listener default, and the announce pin, and
+// validates the result.
+func applyOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, error) {
+	if ov.Profile != "" {
+		policy.Profile = ov.Profile
+		// The profile is the posture: switching profiles switches the default
+		// discovery mode with it. Field overrides below still win.
+		if policy.Profile == ProfileLoopback {
+			policy.DHT = DHTOff
+		} else {
+			policy.DHT = DHTOn
+		}
+	}
+	if ov.Listen != "" {
+		policy.Listen = ov.Listen
+	} else {
+		// A profile switch without an explicit listen keeps the posture but
+		// takes the new profile's listener default.
+		policy.Listen = profileListener(policy.Profile)
+	}
+	policy, err := applyDiscoveryOverrides(policy, ov)
+	if err != nil {
+		return NetworkPolicy{}, err
+	}
+	if ov.Advertise != "" {
+		policy.Advertise = ov.Advertise
+	}
+	if err := policy.Validate(); err != nil {
+		return NetworkPolicy{}, err
+	}
+	return policy, nil
+}
+
+// profileListener is the listen default of one posture. An unknown profile
+// keeps whatever is recorded; Validate rejects that combination later.
+func profileListener(profile string) string {
+	if profile == ProfileLoopback {
+		return "127.0.0.1:0"
+	}
+	return ":0"
+}
+
+// applyDiscoveryOverrides folds the discovery-related explicit settings —
+// offline, bootstrap, no-announce — onto the policy. Refusals here are
+// usage errors: the combinations name no coherent network.
+func applyDiscoveryOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, error) {
+	if ov.Offline != nil {
+		if *ov.Offline {
+			policy.DHT = DHTOff
+			policy.Bootstrap = nil
+		} else {
+			policy.DHT = DHTOn
+		}
+	}
+	if len(ov.Bootstrap) > 0 {
+		if ov.Offline != nil && *ov.Offline {
+			return NetworkPolicy{}, fmt.Errorf("%w: --offline forbids --bootstrap; drop one of them", ErrBadNetworkPolicy)
+		}
+		policy.Bootstrap = ov.Bootstrap
+		policy.DHT = DHTOn
+	}
+	if ov.NoAnnounce != nil {
+		policy.NoAnnounce = *ov.NoAnnounce
+	}
+	return policy, nil
+}
+
+// Validate refuses combinations that name no coherent network: an unknown
+// profile, an unusable listen address, bootstrap nodes with the DHT off, or
+// discovery with no way to run it in the loopback posture.
+func (p NetworkPolicy) Validate() error {
+	switch p.Profile {
+	case ProfileInternet, ProfileLoopback:
+	default:
+		return fmt.Errorf("%w: profile %q (want %q or %q)", ErrBadNetworkPolicy, p.Profile, ProfileInternet, ProfileLoopback)
+	}
+	if _, _, err := net.SplitHostPort(p.Listen); err != nil {
+		return fmt.Errorf("%w: swarm listen address %q: %v", ErrBadNetworkPolicy, p.Listen, err)
+	}
+	if port, err := strconv.Atoi(portOf(p.Listen)); err != nil || port < 0 || port > 65535 {
+		return fmt.Errorf("%w: swarm listen port %q", ErrBadNetworkPolicy, p.Listen)
+	}
+	switch p.DHT {
+	case DHTOn:
+		if p.Profile == ProfileLoopback {
+			return fmt.Errorf("%w: the loopback profile does not run discovery; use the internet profile or --offline", ErrBadNetworkPolicy)
+		}
+	case DHTOff:
+		if len(p.Bootstrap) > 0 {
+			return fmt.Errorf("%w: bootstrap nodes are configured but the dht is off", ErrBadNetworkPolicy)
+		}
+	default:
+		return fmt.Errorf("%w: dht mode %q (want %q or %q)", ErrBadNetworkPolicy, p.DHT, DHTOn, DHTOff)
+	}
+	for _, addr := range p.Bootstrap {
+		if _, _, err := net.SplitHostPort(addr); err != nil {
+			return fmt.Errorf("%w: bootstrap node %q is not host:port", ErrBadNetworkPolicy, addr)
+		}
+	}
+	return validateAdvertise(p)
+}
+
+// validateAdvertise refuses an announce address that is not a concrete host:
+// a bare host names the announce address (the port comes from the swarm
+// socket, or its mapped edge port), and host:port pins both. Wildcards and
+// garbage are refused — an operator pin must be a knowing, specific choice.
+func validateAdvertise(p NetworkPolicy) error {
+	if p.Advertise == "" {
+		return nil
+	}
+	host, _, err := net.SplitHostPort(p.Advertise)
+	if err != nil {
+		if h := dialableHostOf(p.Advertise); h == "" {
+			return fmt.Errorf("%w: advertise %q is not a host or host:port", ErrBadNetworkPolicy, p.Advertise)
+		}
+		return nil
+	}
+	if h := dialableHostOf(host); h == "" {
+		return fmt.Errorf("%w: advertise %q must name a host, not a wildcard", ErrBadNetworkPolicy, p.Advertise)
+	}
+	return nil
+}
+
+// portOf returns the port part of a host:port address, or "" when it does
+// not split.
+func portOf(addr string) string {
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return ""
+	}
+	return port
+}
+
+// ChildArgs renders the explicit parts of an override set as daemon-start
+// arguments, so a detached child resolves the same policy its starter
+// promised: the command line is the lossless channel that survives the
+// child's environment sanitation. Only explicit fields travel; unspecified
+// ones stay unspecified so the child's own precedence applies.
+func (ov PolicyOverrides) ChildArgs() []string {
+	if ov.Empty() {
+		return nil
+	}
+	var args []string
+	if ov.Profile != "" {
+		args = append(args, "--profile", ov.Profile)
+	}
+	if ov.Listen != "" {
+		args = append(args, "--listen", ov.Listen)
+	}
+	if len(ov.Bootstrap) > 0 {
+		args = append(args, "--bootstrap", strings.Join(ov.Bootstrap, ","))
+	}
+	if ov.Offline != nil {
+		args = append(args, "--offline="+strconv.FormatBool(*ov.Offline))
+	}
+	if ov.NoAnnounce != nil {
+		args = append(args, "--no-announce="+strconv.FormatBool(*ov.NoAnnounce))
+	}
+	if ov.Advertise != "" {
+		args = append(args, "--advertise="+ov.Advertise)
+	}
+	return args
+}
+
+// CheckNetworkPolicyMatches refuses a start (or a handoff) whose explicit
+// settings disagree with the policy a daemon at this state root already
+// serves: a second start must never silently accept settings the running
+// process ignores, and an automatic handoff must never silently attach a
+// restricted request to a daemon configured differently. An absent state
+// matches anything; a daemon whose persisted policy predates item 8 refuses
+// any explicit request, because the process on disk proves it serves no
+// recorded policy at all.
+func CheckNetworkPolicyMatches(root string, ov PolicyOverrides) error {
+	if ov.Empty() {
+		return nil
+	}
+	cfg, err := LoadConfig(root)
+	if errors.Is(err, ErrNoState) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read running daemon policy: %w", err)
+	}
+	if cfg.Network == nil {
+		return fmt.Errorf(
+			"running daemon serves no recorded network policy; stop it with 'got daemon stop' and start it again to record one")
+	}
+	saved := *cfg.Network
+	conflicts := policyConflicts(ov, saved)
+	if len(conflicts) == 0 {
+		return nil
+	}
+	return fmt.Errorf("running daemon uses %s; %s; stop it with 'got daemon stop' and start it again",
+		saved.Describe(), strings.Join(conflicts, "; "))
+}
+
+// policyConflicts compares an explicit override set field-wise against the
+// policy a running daemon already serves, naming each disagreement the way a
+// human would read it: what the daemon does first, what the request asks
+// second.
+func policyConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
+	var conflicts []string
+	conflicts = append(conflicts, scalarConflicts(ov, saved)...)
+	if c := offlineConflict(ov, saved); c != "" {
+		conflicts = append(conflicts, c)
+	}
+	conflicts = append(conflicts, bootstrapConflict(ov, saved)...)
+	if c := noAnnounceConflict(ov, saved); c != "" {
+		conflicts = append(conflicts, c)
+	}
+	if c := advertiseConflict(ov, saved); c != "" {
+		conflicts = append(conflicts, c)
+	}
+	return conflicts
+}
+
+// scalarConflicts names the pinned string fields a request may re-pin with a
+// different value. Keeping them together preserves the field order of the
+// rendered conflict list.
+func scalarConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
+	var out []string
+	pair := func(label, savedVal, requestVal string) {
+		if requestVal != "" && requestVal != savedVal {
+			out = append(out, fmt.Sprintf("%s %q but this request names %q", label, savedVal, requestVal))
+		}
+	}
+	pair("profile", saved.Profile, ov.Profile)
+	pair("swarm listen", saved.Listen, ov.Listen)
+	return out
+}
+
+func offlineConflict(ov PolicyOverrides, saved NetworkPolicy) string {
+	if ov.Offline == nil || *ov.Offline == saved.Offline() {
+		return ""
+	}
+	if *ov.Offline {
+		return fmt.Sprintf("dht %s but this request names offline", saved.DHT)
+	}
+	return fmt.Sprintf("dht %s but this request names it on", saved.DHT)
+}
+
+func bootstrapConflict(ov PolicyOverrides, saved NetworkPolicy) []string {
+	if len(ov.Bootstrap) == 0 || bootstrapEqual(ov.Bootstrap, saved.Bootstrap) {
+		return nil
+	}
+	return []string{fmt.Sprintf("bootstrap %s but this request names %s",
+		describeBootstrap(saved.Bootstrap), describeBootstrap(ov.Bootstrap))}
+}
+
+func noAnnounceConflict(ov PolicyOverrides, saved NetworkPolicy) string {
+	if ov.NoAnnounce == nil || *ov.NoAnnounce == saved.NoAnnounce {
+		return ""
+	}
+	if *ov.NoAnnounce {
+		return "announcing is on but this request names --no-announce"
+	}
+	return "announcing is off but this request enables it"
+}
+
+func advertiseConflict(ov PolicyOverrides, saved NetworkPolicy) string {
+	if ov.Advertise == "" || ov.Advertise == saved.Advertise {
+		return ""
+	}
+	return fmt.Sprintf("announce address %q but this request names %q", saved.Advertise, ov.Advertise)
+}
+
+// Describe renders the policy the way errors and status name it.
+func (p NetworkPolicy) Describe() string {
+	parts := []string{"profile " + p.Profile, "swarm listen " + p.Listen, "dht " + p.DHT}
+	if len(p.Bootstrap) > 0 {
+		parts = append(parts, "bootstrap "+describeBootstrap(p.Bootstrap))
+	}
+	if p.NoAnnounce {
+		parts = append(parts, "no-announce")
+	}
+	if p.Advertise != "" {
+		parts = append(parts, "announce "+p.Advertise)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// describeBootstrap renders a bootstrap list for display.
+func describeBootstrap(nodes []string) string {
+	if len(nodes) == 0 {
+		return "the public routers"
+	}
+	return "nodes " + strings.Join(nodes, ",")
+}
+
+// bootstrapEqual compares two bootstrap lists order-sensitively: the first
+// node is the one discovery tries first.
+func bootstrapEqual(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}

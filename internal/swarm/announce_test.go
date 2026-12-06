@@ -16,11 +16,12 @@ import (
 // fakeAnnouncer records announcements so a test can assert what a node claims to
 // hold, and can be told to fail.
 type fakeAnnouncer struct {
-	mu     sync.Mutex
-	live   map[string]int
-	starts int
-	stops  int
-	fail   error
+	mu       sync.Mutex
+	live     map[string]int
+	starts   int
+	attempts int
+	stops    int
+	fail     error
 }
 
 func newFakeAnnouncer() *fakeAnnouncer {
@@ -30,6 +31,7 @@ func newFakeAnnouncer() *fakeAnnouncer {
 func (f *fakeAnnouncer) Announce(infoHash string, port int) (func(), error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.attempts++
 	if f.fail != nil {
 		return nil, f.fail
 	}
@@ -80,6 +82,10 @@ func TestAnnouncesHoldsEveryTorrent(t *testing.T) {
 	if announces.Len() != 2 {
 		t.Fatalf("Len() = %d, want 2", announces.Len())
 	}
+	// The gauge pair: everything wanted is live after successful announces.
+	if announces.Live() != 2 {
+		t.Fatalf("Live() = %d, want 2 after successful announces", announces.Live())
+	}
 }
 
 // TestAnnouncesReannouncesOnTheCadence proves a long-lived node refreshes what it
@@ -121,7 +127,10 @@ func TestAnnouncesStopsCleanly(t *testing.T) {
 }
 
 // TestAnnounceFailureIsReportedNotFatal proves §9.7: an unreachable DHT costs
-// reachability, never a publication or a download.
+// reachability, never a publication or a download. The failure is reported as
+// a warning, and the torrent stays in the desired set: a node that meant to
+// advertise "aaa" still means to, so the retry loop keeps working on it
+// instead of forgetting it because the network had a bad second.
 func TestAnnounceFailureIsReportedNotFatal(t *testing.T) {
 	announcer := newFakeAnnouncer()
 	announcer.fail = errors.New("no dht node answered")
@@ -129,26 +138,146 @@ func TestAnnounceFailureIsReportedNotFatal(t *testing.T) {
 	announces := swarm.NewAnnounces(announcer, time.Hour, func(line string) {
 		warnings = append(warnings, line)
 	})
+	defer announces.Stop()
 	announces.Hold([]string{"aaa"}, 7001)
 	if len(warnings) != 1 {
 		t.Fatalf("announce failure produced %d warnings (%v), want 1", len(warnings), warnings)
 	}
-	if announces.Len() != 0 {
-		t.Fatalf("a failed announce was recorded as held")
+	if announces.Len() != 1 {
+		t.Fatalf("a failed announce was forgotten; Len() = %d, want the desired entry retained", announces.Len())
 	}
-	// The node keeps trying: a later hold that works is announced normally.
+	// Wanted but not yet live: the retry backlog is exactly what the
+	// live-subset gauge exists to expose (item 8).
+	if announces.Live() != 0 {
+		t.Fatalf("a failed announce held a live entry; Live() = %d, want 0", announces.Live())
+	}
+	// The node keeps trying on its own: a retry that works is advertised
+	// normally, with no fresh Hold from the caller.
 	announcer.mu.Lock()
 	announcer.fail = nil
 	announcer.mu.Unlock()
-	announces.Hold([]string{"aaa"}, 7001)
-	if announces.Len() != 1 {
-		t.Fatalf("Len() = %d after a successful announce, want 1", announces.Len())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go announces.Run(ctx)
+	deadline := time.Now().Add(3 * time.Second)
+	for announcer.counts() < 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("failed announce was never retried; starts = %d", announcer.counts())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if held := announcer.held(); len(held) != 1 || held["aaa"] != 7001 {
+		t.Fatalf("held after retry = %v, want aaa on 7001", held)
 	}
 }
 
-// counts reports how many announces were started.
+// TestAnnounceFailureRetriesWithBoundedBackoff proves the retry loop never
+// turns an unreachable DHT into a busy loop: retries are bounded, not
+// free-running, so a dark network costs a slow pulse instead of a hot core.
+func TestAnnounceFailureRetriesWithBoundedBackoff(t *testing.T) {
+	announcer := newFakeAnnouncer()
+	announcer.fail = errors.New("no dht node answered")
+	announces := swarm.NewAnnounces(announcer, 30*time.Millisecond, nil)
+	defer announces.Stop()
+	announces.Hold([]string{"aaa"}, 7001)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go announces.Run(ctx)
+	time.Sleep(1 * time.Second)
+	// A tight retry loop would re-attempt hundreds of times per second. The
+	// bound is deliberately loose (the cadence, not the millisecond), but it
+	// must exist: unbounded retries are a resource bug, not a policy.
+	if got := announcer.counts(); got > 50 {
+		t.Fatalf("retry loop attempted %d announces in 1s, want a bounded backoff", got)
+	}
+	if got := announcer.counts(); got < 2 {
+		t.Fatalf("retry loop attempted %d announces in 1s, want it to keep trying", got)
+	}
+}
+
+// TestAnnounceRefreshFailureRetainsDesiredState proves a failed refresh never
+// erases what the node holds: the entry stays in the desired set and a later
+// successful refresh re-advertises it. Before item 8, rotate deleted the held
+// entry before attempting the replacement, so one bad refresh dropped the
+// torrent from discovery until a caller happened to re-hold it.
+func TestAnnounceRefreshFailureRetainsDesiredState(t *testing.T) {
+	announcer := newFakeAnnouncer()
+	announces := swarm.NewAnnounces(announcer, 20*time.Millisecond, nil)
+	defer announces.Stop()
+	announces.Hold([]string{"aaa"}, 7001)
+	if held := announcer.held(); len(held) != 1 {
+		t.Fatalf("initial announce failed: held = %v", held)
+	}
+	// The DHT goes dark exactly across one refresh tick.
+	announcer.mu.Lock()
+	announcer.fail = errors.New("dht went dark")
+	announcer.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go announces.Run(ctx)
+	deadline := time.Now().Add(2 * time.Second)
+	for announcer.counts() < 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("dark refresh never retried; starts = %d", announcer.counts())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if announces.Len() != 1 {
+		t.Fatalf("a failed refresh dropped the desired entry; Len() = %d", announces.Len())
+	}
+	// The DHT comes back: the next refresh re-advertises without a fresh Hold.
+	announcer.mu.Lock()
+	announcer.fail = nil
+	announcer.mu.Unlock()
+	deadline = time.Now().Add(3 * time.Second)
+	for {
+		if held := announcer.held(); len(held) == 1 && held["aaa"] == 7001 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("entry never re-advertised after the dht recovered; held = %v", announcer.held())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// TestAnnouncesFollowsAPortRemap proves the announce set re-queries the port
+// at every cycle: a remapping router moves the public edge without any new
+// Hold, and an announce that kept naming the old edge port advertises a peer
+// nobody can dial (item 8). The hook answers the new port, the cadence picks
+// it up, and the old announce is replaced rather than stacked.
+func TestAnnouncesFollowsAPortRemap(t *testing.T) {
+	announcer := newFakeAnnouncer()
+	announces := swarm.NewAnnounces(announcer, 20*time.Millisecond, nil)
+	defer announces.Stop()
+	port := 7001
+	announces.PortHook(func(_ string, _ int) int { return port })
+	announces.Hold([]string{"aaa"}, 7001)
+	if held := announcer.held(); held["aaa"] != 7001 {
+		t.Fatalf("initial announce used port %d, want 7001", held["aaa"])
+	}
+	// The gateway hands out a new edge port; the next refresh cycle must move
+	// the announce to it with no fresh Hold from the caller.
+	port = 7002
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go announces.Run(ctx)
+	deadline := time.Now().Add(2 * time.Second)
+	for announcer.held()["aaa"] != 7002 {
+		if time.Now().After(deadline) {
+			t.Fatalf("remapped edge never re-announced; held = %v", announcer.held())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if announces.Len() != 1 {
+		t.Fatalf("Len() = %d after the remap, want 1", announces.Len())
+	}
+}
+
+// counts reports how many announce attempts were made, including the failed
+// ones: a retry loop is invisible to a success-only counter.
 func (f *fakeAnnouncer) counts() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.starts
+	return f.attempts
 }

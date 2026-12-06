@@ -71,6 +71,17 @@ type PeerConfig struct {
 	// mounted metainfo names trackers. It is the --no-announce switch: seed
 	// silently overrides every announce carrier.
 	NoAnnounce bool
+	// NATMapper replaces the default UPnP mapping a public wildcard peer
+	// establishes so its advertised public edge is dialable. Zero value keeps
+	// the production UPnP mapper; tests inject fakes to pin the advertise
+	// ladder without touching a router.
+	NATMapper NATMapper
+	// Advertise pins the address publications announce — the operator's
+	// statement "this is the address peers reach me on" (transmission calls
+	// it announce-ip): a static public IP behind a router with a manually
+	// configured forward, where UPnP can prove nothing. It outranks every
+	// rung of the ladder; an empty value keeps the automatic ladder.
+	Advertise string
 }
 
 // Peer is one torrent client on one data directory. Unlike a throwaway download
@@ -95,8 +106,19 @@ type Peer struct {
 
 	closeOnce sync.Once
 
-	externalOnce      sync.Once
-	externalAddrValue string
+	// listenHost is the host the caller explicitly bound, or "" for a
+	// wildcard bind. Only an explicit host is announced verbatim; a wildcard
+	// bind must never reach a pointer or a magnet link.
+	listenHost string
+
+	// nat owns the router mapping behind a wildcard public bind (bugs.md
+	// §8.3): the ladder advertises the edge it proves, and Release on Close
+	// unpunches the hole. nil means the peer never asks for a mapping.
+	nat NATMapper
+
+	// advertiseOverride is the operator-pinned announce address, announced
+	// verbatim with the advertised port. Empty means the ladder decides.
+	advertiseOverride string
 }
 
 // OpenPeer starts a hybrid peer. The socket is opened before anything else so a
@@ -130,12 +152,15 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		return nil, fmt.Errorf("start torrent peer: %w", err)
 	}
 	peer := &Peer{
-		client:          client,
-		dataDir:         cfg.DataDir,
-		addrs:           listenAddrs(client),
-		trackers:        cfg.Trackers,
-		announceEnabled: !clientCfg.DisableTrackers,
-		byHash:          make(map[string]*torrent.Torrent),
+		client:            client,
+		dataDir:           cfg.DataDir,
+		addrs:             listenAddrs(client),
+		listenHost:        listenHostOf(cfg.ListenAddr),
+		trackers:          cfg.Trackers,
+		announceEnabled:   !clientCfg.DisableTrackers,
+		byHash:            make(map[string]*torrent.Torrent),
+		nat:               peerNAT(cfg),
+		advertiseOverride: cfg.Advertise,
 	}
 	if len(peer.addrs) == 0 {
 		partErr := peer.Close()
@@ -144,9 +169,71 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 	return peer, nil
 }
 
-// Addrs returns the addresses the peer is listening on. With a wildcard bind these
-// are unspecified addresses; announceAddrs is what other machines should be told.
-func (p *Peer) Addrs() []string { return append([]string(nil), p.addrs...) }
+// ListenAddrs returns the raw addresses the peer's sockets are bound to. With
+// a wildcard bind these carry unspecified hosts ("0.0.0.0:port"): useful
+// diagnostics, never peer hints. AdvertiseAddrs is what other machines get told.
+func (p *Peer) ListenAddrs() []string { return append([]string(nil), p.addrs...) }
+
+// AdvertiseAddrs returns the addresses other machines should be told, best
+// first: the explicitly bound host, the primary outbound address, or the
+// router-reported external address — always with the actual bound port, and
+// never an unspecified host. An empty result means "no dialable hint is
+// known": the caller omits x.pe and reports discovery-only operation instead
+// of inventing an address (bugs.md §8.3).
+func (p *Peer) AdvertiseAddrs() []string {
+	return p.announceAddrs(p.listenHost, p.natProver(true))
+}
+
+// AdvertiseAddrsCached is AdvertiseAddrs without the router: it answers from
+// what a previous Map proved and never knocks on the gateway. Status views
+// use it — a control RPC must not block on UPnP discovery inside its dial
+// timeout — which means the edge appears there once some announce, pointer,
+// or fetch path proved it, and honestly absent before that.
+func (p *Peer) AdvertiseAddrsCached() []string {
+	return p.announceAddrs(p.listenHost, p.natProver(false))
+}
+
+// AdvertisedPort returns the port publications must announce: the mapped
+// external port when the router proves one, else the bound port. It is the
+// same split transmission's session keeps between local_peer_port and
+// advertised_peer_port — a remapping router hands out an edge port that
+// differs from the socket's, and the announce payload names the edge.
+func (p *Peer) AdvertisedPort() int {
+	return p.advertisedPortOf(p.natProver(true))
+}
+
+// AdvertisedPortCached is AdvertisedPort without the router: the mapped
+// external port only if one is already proven, else the bound port.
+func (p *Peer) AdvertisedPortCached() int {
+	return p.advertisedPortOf(p.natProver(false))
+}
+
+// advertisedPortOf resolves the announce port through one mapper face. A nil
+// prover keeps the bound port, which is exactly what the socket got.
+func (p *Peer) advertisedPortOf(prove func(int) (string, int, bool)) int {
+	if port, err := p.Port(); err == nil && prove != nil {
+		if _, extPort, ok := prove(port); ok {
+			return extPort
+		}
+		return port
+	}
+	port, _ := p.Port()
+	return port
+}
+
+// natProver picks which mapper face the ladder uses: the blocking Map where
+// a wait is honest (pointer, magnet, announce payload), the cached TryMap
+// where an RPC must answer immediately. A nil mapper contributes nothing
+// either way.
+func (p *Peer) natProver(blocking bool) func(int) (string, int, bool) {
+	if p.nat == nil {
+		return nil
+	}
+	if blocking {
+		return p.nat.Map
+	}
+	return p.nat.TryMap
+}
 
 // DataDir returns the directory this peer holds its files in.
 func (p *Peer) DataDir() string { return p.dataDir }
@@ -521,7 +608,12 @@ func (p *Peer) FetchByInfoHash(ctx context.Context, spec FetchSpec) (artifact.In
 func (p *Peer) Close() error {
 	var err error
 	p.closeOnce.Do(func() {
+		// The client first: no inbound peer should land on a port whose
+		// forwarding is about to disappear.
 		errs := p.client.Close()
+		if p.nat != nil {
+			p.nat.Release()
+		}
 		if len(errs) > 0 {
 			err = fmt.Errorf("close torrent peer: %v", errs)
 		}

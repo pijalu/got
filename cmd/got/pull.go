@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/pijalu/got/internal/daemon"
 	"github.com/pijalu/got/internal/fetch"
 	"github.com/pijalu/got/internal/gitlocal"
 	"github.com/pijalu/got/internal/magnet"
@@ -113,7 +114,7 @@ func runPull(args []string) error {
 	reportPinnedOrigin(applied, locator, result.Snapshot)
 	// The pulled artifacts are verified cache content now: the daemon takes
 	// over the persistent seeding the in-process peer cannot keep doing.
-	registerWithDaemon(daemonSettings, cacheRoot, "pull")
+	registerWithDaemon(daemonSettings, cacheRoot, "pull", daemon.OverridesFromEnv())
 	return nil
 }
 

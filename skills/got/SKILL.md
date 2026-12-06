@@ -113,6 +113,16 @@ pin when discovery cannot answer. `Already up to date.` is a successful no-op. I
 without changing the checkout with `got resolve --packed 'gotp1:…'`; `cached true` means a verified
 local copy answered, not that a remote seeder is online.
 
+After the publisher's command-line seeding has handed over to their daemon, the repository ID alone
+is enough — no token, no pointer, no explicit peer:
+
+```sh
+got clone got1…
+```
+
+The name resolves through the DHT to the publisher's newest signed sequence. Use the share token
+for the exact pinned publication; use the repository ID for the repository's current state.
+
 After local commits, a pull can report that the branch and snapshot diverged. The pull records the
 new snapshot tip at `refs/remotes/origin/<branch>` without discarding local work. Choose one remedy:
 

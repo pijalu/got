@@ -18,6 +18,7 @@ type TerminalRecording struct {
 	Schema         int             `json:"schema"`
 	Name           string          `json:"name"`
 	Description    string          `json:"description"`
+	Environment    []string        `json:"environment"`
 	Normalizations []string        `json:"normalizations"`
 	Events         []TerminalEvent `json:"events"`
 }
@@ -32,8 +33,18 @@ type TerminalEvent struct {
 	Stdout         string   `json:"stdout"`
 	Stderr         string   `json:"stderr"`
 	Output         string   `json:"output"`
+	Capture        string   `json:"capture"`
 	Fingerprint    string   `json:"fingerprint"`
 }
+
+// Capture labels distinguish the disclosed test substitutions from ordinary
+// recorded workflows. A private-DHT capture is never presented as a
+// public-Internet capture (bugs.md item 12), and loopback/offline executions
+// are always labeled as the local/test variant they are.
+const (
+	CapturePrivateDHT = "private DHT + private tracker"
+	CaptureLoopback   = "loopback (local test)"
+)
 
 func (r TerminalRecording) Event(id string) (TerminalEvent, bool) {
 	for _, event := range r.Events {
@@ -78,6 +89,11 @@ var terminalComparisonPatterns = []struct {
 	{regexp.MustCompile(`gotp1:[A-Za-z0-9_-]+`), "<packed>"},
 	{regexp.MustCompile(`got1[a-z0-9]+`), "<repository>"},
 	{regexp.MustCompile(`magnet:\S+`), "<magnet>"},
+	// Announced and dialable addresses are host-dependent: the general
+	// captures carry the recording host's LAN address, the local variants carry
+	// loopback. Comparison normalizes every host:port pair; rendered excerpts
+	// retain the captured values.
+	{regexp.MustCompile(`(?:\d{1,3}\.){3}\d{1,3}:\d+`), "<addr>"},
 	{regexp.MustCompile(`127\.0\.0\.1:[0-9]+`), "127.0.0.1:<port>"},
 	{regexp.MustCompile(`got (v[^\\"\n]+|[0-9a-f]{7,64})`), "got <version>"},
 	{regexp.MustCompile(`\b[0-9a-f]{7,64}\b`), "<hash>"},
@@ -87,7 +103,7 @@ var terminalComparisonPatterns = []struct {
 	{regexp.MustCompile(`packs [0-9]+ bytes`), "packs <cache-bytes>"},
 	{regexp.MustCompile(`total [0-9]+ bytes`), "total <cache-bytes>"},
 	{regexp.MustCompile(` {2}bytes [0-9]+`), "  bytes <cache-bytes>"},
-	{regexp.MustCompile(`verified downloaded [^;]+; repositories [0-9]+, torrents [0-9]+, peers [0-9]+, announces [0-9]+, tracker_announcing [0-9]+`), "verified <transfer-totals>"},
+	{regexp.MustCompile(`verified downloaded [^;]+; repositories [0-9]+, torrents [0-9]+, peers [0-9]+, announces [0-9]+ \(live [0-9]+\), tracker_announcing [0-9]+`), "verified <transfer-totals>"},
 }
 
 func normalizeTerminalComparison(text string) string {
@@ -104,7 +120,11 @@ func RenderTerminalEvent(event TerminalEvent) string {
 	}
 	var out strings.Builder
 	out.WriteString(`<div class="` + class + `" data-terminal-id="` + template.HTMLEscapeString(event.ID) + `" data-expected-status="` + fmt.Sprint(event.ExpectedStatus) + `">`)
-	out.WriteString(`<div class="terminal-meta"><span><strong>` + template.HTMLEscapeString(event.Title) + `</strong> · <code>` + template.HTMLEscapeString(event.ID) + `</code> · ` + template.HTMLEscapeString(event.Directory) + `</span>`)
+	var capture string
+	if event.Capture != "" {
+		capture = ` · <span class="terminal-capture">capture: ` + template.HTMLEscapeString(event.Capture) + `</span>`
+	}
+	out.WriteString(`<div class="terminal-meta"><span><strong>` + template.HTMLEscapeString(event.Title) + `</strong> · <code>` + template.HTMLEscapeString(event.ID) + `</code> · ` + template.HTMLEscapeString(event.Directory) + capture + `</span>`)
 	out.WriteString(`<button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for ` + template.HTMLEscapeString(event.ID) + `">Copy command</button></div>`)
 	out.WriteString(`<pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal ` + template.HTMLEscapeString(event.ID) + `"><code>`)
 	renderTerminalCommand(&out, shellCommand(event.Argv))

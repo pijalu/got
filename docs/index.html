@@ -1,70 +1,64 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>got — Git Over Torrent</title>
-<meta name="description" content="Publish public Git repositories as signed snapshots and distribute them through a peer-to-peer swarm.">
-<meta name="color-scheme" content="dark light">
-<meta property="og:title" content="got — Git Over Torrent">
-<meta property="og:description" content="Signed public Git snapshots, distributed peer to peer.">
-<meta property="og:image" content="https://pijalu.github.io/got/assets/raven.svg">
-<meta property="og:image:type" content="image/svg+xml">
-<meta property="og:image:alt" content="got raven messenger logo">
-<meta name="twitter:card" content="summary">
-<link rel="icon" type="image/svg+xml" href="assets/raven.svg">
-<link rel="stylesheet" href="assets/site.css">
-<script defer src="assets/terminal.js"></script>
-</head>
-<body>
-<header class="site"><div class="wrap">
-<a class="brand" href="index.html"><img class="brand-mark" src="assets/raven.svg" alt="" width="32" height="28">got<span>_</span></a>
-<nav class="site" aria-label="Documentation">
-<a href="quickstart.md">Quick start</a>
-<a href="reference.md">Reference</a>
-<a href="documents.html">Source catalogue</a>
-</nav>
-</div></header>
-<main>
-<section class="hero"><div class="wrap">
-  <img class="hero-raven" src="assets/raven.svg" alt="Stylized raven, got's messenger mark" width="128" height="112">
-<p class="pill">Public · signed · peer-to-peer</p>
-<h1>Your repository, without a server.</h1>
-<p class="lead">got publishes a Git repository once and lets everyone clone it from each other over
-BitTorrent. ML-DSA-87 signatures, content digests, and a full Git integrity check authenticate what
-arrives—not the peer that sent it.</p>
-<div class="actions">
-<a class="btn primary" href="quickstart/new-repository.md">Create a repository</a>
-<a class="btn" href="quickstart/existing-git.md">Publish an existing Git repository</a>
-<a class="btn" href="quickstart/consumer.md">Clone a publication</a>
-</div>
-<ul class="pillrow">
-<li class="pill">Git optional for normal workflows</li>
-<li class="pill">Public read-only swarm</li>
-<li class="pill">Keyed publisher writes</li>
-<li class="pill warn">No access control</li>
-</ul>
+<section class="hero"><div class="wrap hero-grid">
+  <div class="hero-copy">
+    <p class="pill">Public · signed · peer-to-peer</p>
+    <h1>Your repository, without a server.</h1>
+    <p class="lead">got publishes a Git repository once and lets everyone clone it from each other over
+    BitTorrent. ML-DSA-87 signatures, content digests, and a full Git integrity check authenticate what
+    arrives—not the peer that sent it.</p>
+    <div class="actions">
+      <a class="btn primary" href="quickstart/new-repository.md">Create a repository</a>
+      <a class="btn" href="quickstart/existing-git.md">Publish an existing Git repository</a>
+      <a class="btn" href="quickstart/consumer.md">Clone a publication</a>
+    </div>
+    <ul class="pillrow">
+      <li class="pill">Git optional for normal workflows</li>
+      <li class="pill">Public read-only swarm</li>
+      <li class="pill">Keyed publisher writes</li>
+      <li class="pill warn">No access control</li>
+    </ul>
+  </div>
+  <div class="hero-raven-area">
+    <img class="hero-raven" src="assets/raven.svg" alt="Stylized raven, got's messenger mark" width="128" height="112">
+  </div>
 </div></section>
 
 <section><div class="wrap">
 <p class="topic-audience">A simple first publication</p>
 <h2>Work in the current directory</h2>
-<p>No routine <code>--repo</code> or <code>--user</code> flags. got uses the checkout around you and
-your existing local or global Git identity.</p>
-<!-- GOT_TERMINAL:publisher-publish -->
-<div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish and share sequence 1 (loopback recording)</strong> · <code>publisher-publish</code> · publisher</span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got publish --listen 127.0.0.1:0 --offline --no-tracker</span></span>
-<span class="terminal-line terminal-output">share gotp1:AWL_h9ZDdljUVlWuo--Q8ICgoQGse9HvYL49r4IU3zgVOStftNHn6hSlFWhF00rBJ0yTJu32p9ucwfVfAuoBEbNvYsKiGJ7uxJSDYK0VsZKfAcbg0Ifx9W_uEcsYp8uVYi0NYo3OAQR_AAAB6QM</span>
-<span class="terminal-line terminal-output">repository got1ml7ypvsdozmnivsvv2r67ehqqcqkcanmppi66yf6hwxyefg7haktsk27wti6p2quuukwqrotjlasotete3w7nj63tta7kxyc5iardm3pmlbkege653cjja3avuk3deu7</span>
+<p>No routine <code>--repo</code> or <code>--user</code> flags: got uses the checkout around you and
+your existing local or global Git identity. When a publish must run from another directory, the
+supported <code>--repo</code> form is right there in the second tab.</p>
+<!-- GOT_TABS:publish-landing=Inside a repository@publisher-publish | Outside a repository@publisher-publish-outside -->
+<div class="tabs" data-tabs="publish-landing"><div class="tablist" role="tablist" aria-label="publish-landing"><button type="button" class="tab" id="publish-landing-tab-1" role="tab" aria-selected="true" aria-controls="publish-landing-panel-1" tabindex="0">Inside a repository</button><button type="button" class="tab" id="publish-landing-tab-2" role="tab" aria-selected="false" aria-controls="publish-landing-panel-2" tabindex="-1">Outside a repository</button></div><div class="tabpanel" id="publish-landing-panel-1" role="tabpanel" aria-labelledby="publish-landing-tab-1" data-tab-label="Inside a repository"><div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish and share sequence 1</strong> · <code>publisher-publish</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got publish</span></span>
+<span class="terminal-line terminal-output">share gotp1:ARVd54GQcU0lI5DFJPZ7Ogl3H6BDoY_3NnGMjJ5sPBovsWnwaSVLKG5r8k6gGxHYzfzzkaxII375TkbeBX2p7noyMuOjKxy7Yi1UBISXCC3xAdz9zZQef1fmoYc6oQISxf8UIjKeAQTAqACJ-uA</span>
+<span class="terminal-line terminal-output">repository got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr</span>
 <span class="terminal-line terminal-output">sequence 1</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash c6e0d087f1f56fee11cb18a7cb95622d0d628dce</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:c6e0d087f1f56fee11cb18a7cb95622d0d628dce&amp;dn=got1ml7ypvsdozmnivsvv2r67ehqqcqkcanmppi66yf6hwxyefg7haktsk27wti6p2quuukwqrotjlasotete3w7nj63tta7kxyc5iardm3pmlbkege653cjja3avuk3deu7.1.snapshot.json&amp;xl=10436&amp;x.pe=127.0.0.1:59651</span>
+<span class="terminal-line terminal-output">infohash dcfdcd941e7f57e6a1873aa10212c5ff1422329e</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:dcfdcd941e7f57e6a1873aa10212c5ff1422329e&amp;dn=got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr.1.snapshot.json&amp;xl=10436&amp;x.pe=192.168.0.137:64224&amp;tr=http%3A%2F%2F127.0.0.1%3A64220%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [127.0.0.1:59651]</span>
+<span class="terminal-line terminal-output">seeders [192.168.0.137:64224]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:64220/announce</span>
+<span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
+<span class="terminal-line terminal-output">to let someone else clone this repository, send them the line above starting with &#34;share&#34;</span>
+<span class="terminal-line terminal-output">upload ddcf2735d71039304534459b69aabb2c1d02064a 245</span>
+<span class="terminal-line terminal-output">upload dcfdcd941e7f57e6a1873aa10212c5ff1422329e 10436</span>
+</code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
+</div><div class="tabpanel" id="publish-landing-panel-2" role="tabpanel" aria-labelledby="publish-landing-tab-2" data-tab-label="Outside a repository"><div class="terminal" data-terminal-id="publisher-publish-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish from outside the checkout with --repo</strong> · <code>publisher-publish-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got publish --repo /work/publisher</span></span>
+<span class="terminal-line terminal-output">share gotp1:ARVd54GQcU0lI5DFJPZ7Ogl3H6BDoY_3NnGMjJ5sPBovsWnwaSVLKG5r8k6gGxHYzfzzkaxII375TkbeBX2p7noyMuOjKxy7Yi1UBISXCC3xAqK2ZcxbNGB7L2CMUBfsKhC_6o15AQTAqACJ-yY</span>
+<span class="terminal-line terminal-output">repository got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr</span>
+<span class="terminal-line terminal-output">sequence 2</span>
+<span class="terminal-line terminal-output">chunks 1 (new 0, already staged 1)</span>
+<span class="terminal-line terminal-output">infohash a2b665cc5b34607b2f608c5017ec2a10bfea8d79</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:a2b665cc5b34607b2f608c5017ec2a10bfea8d79&amp;dn=got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr.2.snapshot.json&amp;xl=10498&amp;x.pe=192.168.0.137:64294&amp;tr=http%3A%2F%2F127.0.0.1%3A64220%2Fannounce</span>
+<span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
+<span class="terminal-line terminal-output">seeders [192.168.0.137:64294]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:64220/announce</span>
 <span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
 <span class="terminal-line terminal-output">to let someone else clone this repository, send them the line above starting with &#34;share&#34;</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
-<!-- /GOT_TERMINAL -->
+</div></div>
+<!-- /GOT_TABS -->
 <p>Send the complete <code>share gotp1:</code> line to a consumer. Keep publish running for the first
 clone; Ctrl-C hands seeding to the daemon. <a href="quickstart/new-repository.md">Open the focused
 guide</a> for identity, sharing, and updates.</p>
@@ -84,11 +78,3 @@ config. Canonical <code>git clone</code>, <code>fetch</code>, <code>pull</code>,
 interoperate through <code>git-remote-got</code>.</p></div>
 </div>
 </div></section>
-</main>
-<footer class="site"><div class="wrap">
-<p><strong>got</strong> — Git Over Torrent. Public snapshots; no account, forge, or central server.</p>
-<p><a href="../README.md#install">Install</a> · <a href="concepts.md#security-model">Security model</a> ·
-<a href="production-readiness.md">Support boundaries</a> · <a href="topics/agents.html">Contributor &amp; agent reference</a></p>
-</div></footer>
-</body>
-</html>

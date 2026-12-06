@@ -97,7 +97,7 @@ func (f *fixture) takeoverSeed(t *testing.T) string {
 			t.Fatalf("engine.Seed %s: %v", e.Name(), serr)
 		}
 	}
-	addrs := engine.Addrs()
+	addrs := engine.AdvertiseAddrs()
 	if len(addrs) == 0 {
 		t.Fatal("engine reports no addresses")
 	}
