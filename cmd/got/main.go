@@ -6,6 +6,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -162,8 +163,12 @@ func dispatch(command string, rest []string) error {
 // dispatchTable maps one command name to its runner.
 func dispatchTable() map[string]func([]string) error {
 	return map[string]func([]string) error{
-		"init":    runInit,
-		"publish": func(args []string) error { return runSeedCommand(args, publish.Publish) },
+		"init": runInit,
+		"publish": func(args []string) error {
+			return runSeedCommand(args, func(ctx context.Context, opts publish.Options) (*publish.Result, error) {
+				return runPublishWithInit(ctx, opts, publish.Publish, os.Stdin, os.Stdout)
+			})
+		},
 		"serve":   func(args []string) error { return runSeedCommand(args, publish.Resume) },
 		"seed":    runSeedCache,
 		"resolve": runResolve,
@@ -288,6 +293,35 @@ func initPublisherKey(repoPath string) (string, error) {
 	}
 	fmt.Printf("repository %s\nkey %s\n", id, publish.KeyFilePath(opened.GitDir()))
 	return opened.GitDir(), nil
+}
+
+var errPublishInitDeclined = errors.New("publish cancelled: initialization was not confirmed")
+
+// runPublishWithInit gives publish an interactive recovery from a missing
+// publisher key. The library and serve keep their original error; only publish
+// offers the equivalent of got init, and only an explicit yes retries it.
+func runPublishWithInit(ctx context.Context, opts publish.Options, run func(context.Context, publish.Options) (*publish.Result, error), in io.Reader, out io.Writer) (*publish.Result, error) {
+	result, err := run(ctx, opts)
+	if !errors.Is(err, publish.ErrNotInitialised) {
+		return result, err
+	}
+	fmt.Fprint(out, "Repository is not initialised for publishing. Run got init now? (y/N) ")
+	scanner := bufio.NewScanner(in)
+	confirmed := false
+	if scanner.Scan() {
+		answer := strings.ToLower(strings.TrimSpace(scanner.Text()))
+		confirmed = answer == "y" || answer == "yes"
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("read got init confirmation: %w", err)
+	}
+	if !confirmed {
+		return nil, errPublishInitDeclined
+	}
+	if _, err := initPublisherKey(opts.RepoPath); err != nil {
+		return nil, fmt.Errorf("initialize publisher: %w", err)
+	}
+	return run(ctx, opts)
 }
 
 // registerWithDaemon runs the automatic registration hook for one finished

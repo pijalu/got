@@ -342,3 +342,15 @@ The Go module proxy resolved `v0.1.3` from `refs/tags/v0.1.3` at commit `9c57df4
 ## 26. Release artifact upload patterns must be multiline — #64
 
 **Status: fixed in `e645eb4` and published with `v0.1.3`; final release run `47824439978` passed.** Recovery release run `47820504474` passed every Ubuntu, macOS, and native Windows gate and built and packaged all six target archives with `v0.1.3` stamps. Every build then failed at `actions/upload-artifact@v4` because `path: dist/*.tar.gz* dist/*.zip*` was one scalar pattern containing a space. The action reported that no files matched, and the publish job did not run. The workflow now uses a YAML block with one archive pattern per line. The immutable `v0.1.3` tag remains at `9c57df4`; only the default-branch recovery workflow changes. The final dispatch passed all gates, packaged and uploaded all six archives, aggregated their checksums, and created the GitHub release. Every downloaded archive passed `shasum -a 256 -c SHA256SUMS`, and the native macOS binaries report `v0.1.3` with the corrected module path.
+
+## 27. `got publish` should offer to initialize an uninitialized repository — #65
+
+**Status: fixed and locally verified for #65.** Before the change, an existing Git repository without `got init` made `got publish --repo PATH --offline --no-tracker --no-daemon` exit 1 with `repository is not initialised for publishing: no signing key at PATH/.git/got/keys/repository.mldsa87.pem`; there was no initialization offer. The command now recognizes `publish.ErrNotInitialised`, displays the default-no `got init` offer, creates the publisher key only after an explicit yes, and retries publication once. Negative, empty, and EOF responses return a cancellation error without creating publisher state. Unrelated errors and `got serve` retain their original behavior. The affirmative regression performs real loopback publications and verifies their pointers for `y`, `Y`, `yes`, and `YES`. Focused command and documentation tests pass, terminal documentation remains fresh, `make check` passed in 170.63 seconds, and `make e2e` passed in 269.61 seconds with all 53 recorded executions matching.
+
+### Acceptance
+
+1. When publication fails specifically with `publish.ErrNotInitialised`, prompt `Repository is not initialised for publishing. Run got init now? (y/N) ` on the command's output stream.
+2. Accept `y` or `yes` case-insensitively, create the existing repository's publisher key through the same initialization path as `got init`, and retry the publication once.
+3. Treat `n`, an empty response, and EOF as refusal. Do not create a key or publication, do not retry, and return a clear cancellation error so automation cannot mistake refusal for a successful publication.
+4. Read at most one response line, so closed or non-interactive standard input returns promptly. Preserve all unrelated errors and never prompt from `got serve`.
+5. Add focused command-level regression tests for acceptance, explicit refusal, the empty default, EOF, and unrelated errors; run the complete checks and end-to-end suite.

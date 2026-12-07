@@ -34,7 +34,8 @@ $ got init
 
 `got init` is additive and idempotent: running it again reuses the repository identity. It does not
 rewrite refs, replace `.git/config`, clean the worktree, or create a commit. Your normal local or
-global Git identity continues to supply later commit authorship.
+global Git identity continues to supply later commit authorship. If you skip this step and run
+`got publish`, the command offers to initialize the repository; the default answer is no.
 
 Back up `.git/got/keys/` privately. The `got1` repository ID is safe to share; the ML-DSA-87 private
 key is not.

@@ -126,13 +126,13 @@ Format 1 is the initial and only repository-authentication protocol. There is no
 command, Ed25519 snapshot verification or legacy environment override. A deliberate new key pair
 creates a new repository ID that must be shared.
 
-`got init` is idempotent-safe. Publishing without a key fails instead of minting one silently:
+`got init` is idempotent-safe. Publishing never mints a key silently. If the repository has no key, `got publish` offers to initialize it:
 
 ```console
 $ got publish --repo <repository-without-got-init> --pointer /tmp/nokey.json
 ```
 
-The error names `keys/repository.mldsa87.pem`; no key is created as a side effect of publishing.
+The offer defaults to no. Only `y` or `yes` creates `keys/repository.mldsa87.pem` and retries the publication. Entering `n`, pressing Enter, or reaching EOF leaves the repository uninitialized and creates no publication. `got serve` still reports the missing-key error without prompting.
 
 ---
 
@@ -1286,7 +1286,7 @@ Consequences for you as a publisher:
 
 | Symptom | Cause / fix |
 | --- | --- |
-| `repository is not initialised for publishing: no signing key at ...` | Run `got init --repo <repo>` once; the key pair lives in `<git-dir>/got/keys/repository.mldsa87.pem`. |
+| `got publish` offers `Run got init now? (y/N)` | Answer `y` to create the key pair and continue, or press Enter to decline. You can also run `got init --repo <repo>` separately. The key pair lives in `<git-dir>/got/keys/repository.mldsa87.pem`. |
 | `unsupported git object format: "sha256"` | SHA-256 repositories are out of scope; convert to SHA-1 or publish elsewhere. |
 | `peer address "0.0.0.0:6882" is not dialable: 0.0.0.0 names no single host` | A `--peer`/`GOT_PEERS` hint named a wildcard or multicast address. Pass the address another machine would use: `192.168.1.20:6882` or `publisher.example.net:6882`. |
 | `peer address "nas": address nas: missing port in address` / `peer address "nas:0" has no dialable port` | Hints need a real port: the seeding side printed `seeders [192.168.1.20:52413]`, use that whole value. |
