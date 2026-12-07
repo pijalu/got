@@ -17,13 +17,16 @@ concurrency:
 
 jobs:
   check:
-    name: check (${{ matrix.os }})
+    name: ${{ matrix.gate }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
-      # Both operating systems must report, so one failure never hides the other.
+      # Every gate on both operating systems must report, so one failure never
+      # hides another. Independent matrix jobs keep check and e2e off each
+      # other's critical path without dropping either platform.
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
+        gate: [check, e2e]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -45,6 +48,7 @@ jobs:
       # binaries built by an older Go cannot reliably load newer Go packages.
       # Fallback restores stay within the same toolchain for the same reason.
       - name: Cache pinned dev tools
+        if: matrix.gate == 'check'
         uses: actions/cache@v4
         with:
           path: ~/go/bin
@@ -53,10 +57,13 @@ jobs:
       # The lint tools are installed by the Makefile, not by this workflow, so
       # local runs and CI share one pin list (see `make tools` in the Makefile).
       - name: Install pinned dev tools
+        if: matrix.gate == 'check'
         run: make tools
       - name: Static analysis, license gate and unit tests
+        if: matrix.gate == 'check'
         run: make check
       - name: End-to-end clone/fetch/pull over loopback torrents
+        if: matrix.gate == 'e2e'
         run: make e2e
 
   # The proofs that need docker: a real NAT with a port forward, a UPnP gateway that installs

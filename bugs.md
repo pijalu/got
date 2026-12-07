@@ -41,3 +41,16 @@ The focused generated-site regression failed before the change on the landing pa
 2. Preserve the repository link, accessible name, visible label, hidden decorative SVG, and existing responsive sizing.
 3. Add focused rendering regressions for the exact vector and link semantics, then pass the required full gates and desktop/mobile browser checks.
 4. Commit and push the fix, require green CI/Pages, verify the live deployment, and close #68 with evidence.
+
+## 31. Split serial CI gates into parallel jobs — #69
+
+**Status: implemented for #69; final pushed timing, Pages, deployment, and live evidence are recorded on the GitHub issue.** CI run [47872341828](https://github.com/pijalu/got/actions/runs/47872341828) executed Ubuntu validation for 14m27s: `make check` took 9m50s and `make e2e` then took 4m11s. Run [47860366804](https://github.com/pijalu/got/actions/runs/47860366804) confirmed the same serial critical path on Ubuntu and macOS. The icon run's macOS job separately waited in the external runner queue and was cancelled without checkout; that wait was not executable test time.
+
+The Unix matrix now expands both `check` and `e2e` on both Ubuntu and macOS, creating four independent jobs without removing either command or platform. Only `check` installs the pinned lint/documentation toolchain because `make e2e` does not depend on it. Native Windows build/vet/unit tests, Docker NAT/UPnP/independent-client network proofs, and the Pages workflow remain unchanged. The issue records the baseline, rejected coverage-reducing alternative, local validation, and queue-separated pushed-run measurements.
+
+### Acceptance
+
+1. Run `make check` and `make e2e` independently on both Ubuntu and macOS, preserving every existing Unix gate.
+2. Preserve native Windows, Docker network, and Pages coverage without weakening any test or timeout.
+3. Pass actionlint, local `make check`, and local `make e2e` before committing and pushing with `Fixes #69`.
+4. Measure executing jobs separately from pre-checkout runner waits; require a green sub-14-minute executing critical path, green Pages, and live deployment evidence before closing #69 and updating #68.
