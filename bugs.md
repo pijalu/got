@@ -28,3 +28,16 @@ The documentation now defines both roles, recommends matching versions for compl
 2. Explain the main-CLI and remote-helper roles and provide a concise workflow/requirements matrix, including plain Git without the `got` CLI.
 3. Document helper discovery accurately and correct the agent manual, Git guide, publishing guide/troubleshooting, and push prerequisites.
 4. Add documentation regressions and complete local, browser, CI, Pages, and live verification.
+
+## 30. Replace the odd GitHub icon drawing — #68
+
+**Status: fixed and locally verified for #68.** The header's accessible repository link used an unexpected filled 16×16 drawing in `docs/layouts/partials/github-repository.html`. The canonical partial now uses the exact maintainer-supplied `<path>` with its required 24×24 viewBox. The repository URL, accessible name/title, visible GitHub label, decorative-SVG semantics, 20×20 dimensions, current-color fill, and responsive header CSS are unchanged.
+
+The focused generated-site regression failed before the change on the landing page, README, Install page, and reference topic, reporting both the old viewBox and old path on each page. It now passes, as do the complete `internal/docsgen` suite and site generation with 27 documents, 36 HTML pages, and 1,231 validated local links. `make check` passed in 168.22 seconds; `make e2e` passed in 263.25 seconds with all 53 recorded executions matching and the loopback E2E package passing in 218.973 seconds. Chromium verified exact path equality, one fully in-bounds vector, the canonical link and accessible name, hidden/non-focusable SVG semantics, and a 20×20 rendered icon at 1440px, 390px, and 320px in light and dark schemes. Desktop/mobile screenshots showed the new mark without clipping; no horizontal document overflow or console errors/warnings occurred.
+
+### Acceptance
+
+1. Use the exact maintainer-supplied path in the canonical GitHub-link partial and update its incompatible viewBox to 24×24.
+2. Preserve the repository link, accessible name, visible label, hidden decorative SVG, and existing responsive sizing.
+3. Add focused rendering regressions for the exact vector and link semantics, then pass the required full gates and desktop/mobile browser checks.
+4. Commit and push the fix, require green CI/Pages, verify the live deployment, and close #68 with evidence.
