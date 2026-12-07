@@ -109,6 +109,23 @@ func assertCatalogueRemovedAndRepositoryLinked(t *testing.T, out string) {
 	}
 }
 
+func TestPagesWorkflowChecksCurrentSiteInventory(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "pages.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(workflow), "documents.html") {
+		t.Error("Pages deployment still requires the removed source catalogue")
+	}
+	if !strings.Contains(string(workflow), "test -s dist/site/docs/install.html") {
+		t.Error("Pages deployment does not verify the focused Install page")
+	}
+}
+
 func TestGeneratedSiteUsesTopicLedNavigation(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
