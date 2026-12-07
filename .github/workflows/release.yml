@@ -6,9 +6,21 @@ name: release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing immutable release tag to verify and publish
+        required: true
+        type: string
 
 permissions:
   contents: read
+
+# A recovery dispatch uses this workflow from the default branch but checks out
+# the requested existing tag everywhere. The tag and its source never move.
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  RELEASE_REF: ${{ inputs.tag || github.ref }}
 
 jobs:
   # The release is gated on the same commands CI runs, on a second OS, before
@@ -26,6 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.RELEASE_REF }}
           # git describe needs the tag history for version stamping.
           fetch-depth: 0
       - uses: actions/setup-go@v5
@@ -40,8 +53,8 @@ jobs:
         run: make e2e
       - name: Verify the tag is stamped into a native build
         run: |
-          make build VERSION="${GITHUB_REF_NAME}"
-          test "$(./bin/got version)" = "got ${GITHUB_REF_NAME}"
+          make build VERSION="${RELEASE_TAG}"
+          test "$(./bin/got version)" = "got ${RELEASE_TAG}"
 
   # Windows cannot run the unix gate (`make check` needs GNU make and a POSIX
   # shell), so it gates the release through its own job. A Windows artifact is
@@ -55,6 +68,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_REF }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -66,7 +81,16 @@ jobs:
           go vet ./...
           go vet -tags e2e ./...
       - name: Unit tests
+        # Match main CI: long test names and repository IDs exceed legacy
+        # Windows path limits unless temporary roots stay short.
+        env:
+          TMP: D:\t
+          TEMP: D:\t
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: core.longpaths
+          GIT_CONFIG_VALUE_0: 'true'
         run: |
+          New-Item -ItemType Directory -Force -Path "$env:TMP" | Out-Null
           $pin = (Select-String -Path Makefile -Pattern '^HUGO_VERSION\s*\?=\s*(\S+)').Matches.Groups[1].Value
           if (-not $pin) { throw 'HUGO_VERSION pin not found in Makefile' }
           go install "github.com/gohugoio/hugo@$pin"
@@ -91,6 +115,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.RELEASE_REF }}
           fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
@@ -103,7 +128,7 @@ jobs:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: '0'
-        run: make build VERSION="${GITHUB_REF_NAME}"
+        run: make build VERSION="${RELEASE_TAG}"
       # Checksums are produced next to the archive on the runner that built it,
       # then concatenated into one SHA256SUMS in the release job.
       # `go build -o` writes exactly the name it is given, so the Windows pair is
@@ -116,7 +141,7 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
         run: |
           set -eu
-          name="got-${GITHUB_REF_NAME}-${GOOS}-${GOARCH}"
+          name="got-${RELEASE_TAG}-${GOOS}-${GOARCH}"
           staging="dist/${name}"
           mkdir -p "$staging"
           cp bin/got bin/git-remote-got LICENSE README.md "$staging/"
@@ -146,7 +171,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: publish (${{ github.ref_name }})
+    name: publish (${{ inputs.tag || github.ref_name }})
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -174,8 +199,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -eu
-          gh release create "${GITHUB_REF_NAME}" \
+          gh release create "${RELEASE_TAG}" \
             --verify-tag \
             --generate-notes \
-            --title "${GITHUB_REF_NAME}" \
+            --title "${RELEASE_TAG}" \
             dist/*.tar.gz dist/*.zip dist/SHA256SUMS
