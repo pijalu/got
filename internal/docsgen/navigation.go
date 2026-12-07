@@ -25,9 +25,7 @@ type navigationSection struct {
 	Contributor bool                `json:"contributor"`
 	Items       []navigationItem    `json:"items"`
 	Topics      []navigationSection `json:"topics,omitempty"`
-	Output      string              `json:"-"`
-	URL         string              `json:"-"`
-	Current     bool                `json:"-"`
+	Output      string              `json:"output"`
 }
 
 type navigationItem struct {
@@ -38,9 +36,7 @@ type navigationItem struct {
 	// Secondary marks a cross-link: the document keeps its canonical owner
 	// elsewhere, and this listing never changes that ownership.
 	Secondary bool   `json:"secondary,omitempty"`
-	Output    string `json:"-"`
-	URL       string `json:"-"`
-	Current   bool   `json:"-"`
+	Output    string `json:"output"`
 }
 
 func loadNavigation(root string, bySource map[string]document) ([]navigationSection, error) {
@@ -146,12 +142,4 @@ func requireCompleteNavigation(documents map[string]document, classified map[str
 	}
 	sort.Strings(missing)
 	return fmt.Errorf("topic navigation has no classified route for %v", missing)
-}
-
-func navigationURL(from string, item navigationItem) string {
-	target := relativePath(from, item.Output)
-	if item.Fragment != "" {
-		target += "#" + item.Fragment
-	}
-	return target
 }

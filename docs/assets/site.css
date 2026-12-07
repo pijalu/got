@@ -35,6 +35,23 @@
 
 * { box-sizing: border-box; }
 
+.skip-link { position: absolute; left: 0.75rem; top: -5rem; z-index: 1100; padding: 0.5rem 0.75rem; background: var(--bg); color: var(--fg); border: 2px solid var(--accent); }
+.skip-link:focus { top: 0.75rem; }
+.sidebar-toggle, .sidebar-heading, .sidebar-backdrop { display: none; }
+.sidebar-toggle, .sidebar-close {
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-soft);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+.sidebar-toggle:focus-visible, .sidebar-close:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.sidebar-close { padding: 0.3rem 0.65rem; }
+body.sidebar-open { overflow: hidden; }
+
 html { scroll-behavior: smooth; }
 
 body {
@@ -315,6 +332,52 @@ footer.site a { color: var(--muted); text-decoration: underline; }
   .document-layout { display: block; }
   .document-index { position: static; max-height: none; border-bottom: 1px solid var(--line); }
   .document-index ul { columns: 2; }
+
+  /* git-scm.com's off-canvas baseline, made explicit for keyboard and
+     assistive-technology users. Without JavaScript the static nav remains. */
+  .js .sidebar-toggle {
+    display: inline-flex;
+    position: sticky;
+    top: 4.5rem;
+    z-index: 20;
+    margin: 0.75rem 0 0 1.25rem;
+    padding: 0.45rem 0.8rem;
+    box-shadow: 0 2px 10px var(--bg);
+  }
+  .js .sidebar-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+  .js .sidebar-close { display: inline-flex; }
+  .js .document-index {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(22rem, 88vw);
+    max-height: none;
+    padding: 1rem 1.25rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--bg-soft);
+    border-right: 1px solid var(--line);
+    border-bottom: 0;
+    z-index: 1001;
+    transform: translateX(-105%);
+    visibility: hidden;
+  }
+  .js .document-index.is-open { transform: translateX(0); visibility: visible; }
+  .js .document-index ul { columns: initial; }
+  .js .sidebar-backdrop:not([hidden]) {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    border: 0;
+    background: rgb(0 0 0 / 55%);
+    cursor: pointer;
+  }
+  .js .document-main { padding-top: 1rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .js .document-index { transition: none; }
 }
 
 @media (max-width: 32rem) {
@@ -354,7 +417,7 @@ footer.site a { color: var(--muted); text-decoration: underline; }
   body { background: #fff; color: #000; }
   section { break-inside: avoid; }
   .document-layout { display: block; width: 100%; }
-  .document-index { display: none; }
+  .document-index, .sidebar-toggle, .sidebar-backdrop, .sidebar-heading { display: none; }
   .document-main { padding: 0; }
   .pagination { display: none; }
   .tabs .tablist { display: none; }

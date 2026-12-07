@@ -6,10 +6,11 @@
       "audience": "New users",
       "description": "Install got and choose a first task without learning the repository layout.",
       "items": [
+        {"label": "Install", "source": "docs/install.md", "description": "Install got and git-remote-got on a supported platform."},
         {"label": "Quick start", "source": "docs/quickstart.md", "description": "Choose a focused first-publication or first-clone procedure."},
         {"label": "Create a new repository", "source": "docs/quickstart/new-repository.md", "description": "Initialise, commit, publish, and share with got alone."},
-        {"label": "Install", "source": "README.md", "fragment": "install", "description": "Install got and git-remote-got on a supported platform."},
-        {"label": "Troubleshooting", "source": "docs/troubleshooting.md", "description": "Resolve identity, locator, transfer, divergence, and daemon problems."}
+        {"label": "Troubleshooting", "source": "docs/troubleshooting.md", "description": "Resolve identity, locator, transfer, divergence, and daemon problems."},
+        {"label": "Project overview", "source": "README.md", "description": "Read the complete project overview and everyday command summary."}
       ]
     },
     {

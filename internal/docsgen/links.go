@@ -81,7 +81,13 @@ func rewriteLink(raw, source, output string, documents map[string]document) (str
 		}
 		return localDocumentURL(output, doc.Output, u), nil
 	}
-	if u.IsAbs() || u.Host != "" || u.Path == "" || strings.HasPrefix(u.Path, "/") {
+	if u.IsAbs() || u.Host != "" || u.Path == "" {
+		return raw, nil
+	}
+	if target, ok := hugoLocalTarget(u.Path); ok {
+		return localDocumentURL(output, target, u), nil
+	}
+	if strings.HasPrefix(u.Path, "/") {
 		return raw, nil
 	}
 	candidate := path.Clean(path.Join(path.Dir(source), u.Path))
@@ -99,6 +105,31 @@ func localDocumentURL(fromOutput, toOutput string, original *url.URL) string {
 	}
 	local := &url.URL{Path: filepath.ToSlash(rel), RawQuery: original.RawQuery, Fragment: original.Fragment}
 	return local.String()
+}
+
+// hugoLocalTarget converts Hugo's root-relative Pages URLs back to portable
+// paths before the final artifact is validated. This keeps the same site
+// usable from a local directory and from https://pijalu.github.io/got/.
+func hugoLocalTarget(rawPath string) (string, bool) {
+	// relURL may emit /got/x, ./got/x, or ../got/x depending on the
+	// current page depth and Hugo version. Strip only traversal preceding the
+	// configured Pages base, then calculate traversal afresh below.
+	normalized := strings.TrimPrefix(rawPath, "/")
+	for strings.HasPrefix(normalized, "./") || strings.HasPrefix(normalized, "../") {
+		if strings.HasPrefix(normalized, "./") {
+			normalized = strings.TrimPrefix(normalized, "./")
+		} else {
+			normalized = strings.TrimPrefix(normalized, "../")
+		}
+	}
+	const prefix = "got/"
+	if normalized == "got" || normalized == prefix {
+		return "index.html", true
+	}
+	if strings.HasPrefix(normalized, prefix) {
+		return strings.TrimPrefix(normalized, prefix), true
+	}
+	return "", false
 }
 
 func gitHubDocumentPath(u *url.URL) (string, bool) {

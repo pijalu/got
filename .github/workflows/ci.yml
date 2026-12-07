@@ -124,4 +124,8 @@ jobs:
           GIT_CONFIG_VALUE_0: 'true'
         run: |
           New-Item -ItemType Directory -Force -Path "$env:TMP" | Out-Null
+          $pin = (Select-String -Path Makefile -Pattern '^HUGO_VERSION\s*\?=\s*(\S+)').Matches.Groups[1].Value
+          if (-not $pin) { throw 'HUGO_VERSION pin not found in Makefile' }
+          go install "github.com/gohugoio/hugo@$pin"
+          $env:GOT_HUGO = Join-Path (go env GOPATH) 'bin/hugo.exe'
           go test ./... -count=1

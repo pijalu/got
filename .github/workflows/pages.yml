@@ -1,8 +1,8 @@
 name: pages
 
-# Markdown remains canonical. The Go generator renders every project document,
-# rewrites local document links, and crawls the completed artifact before any
-# deployment step can upload it.
+# Markdown remains canonical. gotdocs stages every project document, pinned
+# Hugo renders the shared site shell, and gotdocs rewrites local document links
+# and crawls the completed artifact before any deployment step can upload it.
 on:
   push:
     branches: [main]

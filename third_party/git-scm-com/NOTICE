@@ -1,0 +1,12 @@
+git-scm.com Hugo baseline
+=========================
+
+Source: https://github.com/git/git-scm.com
+Revision: d17095c184ea53041839e71e579857ef502018b4
+License: MIT; see MIT-LICENSE.txt.
+
+The got documentation shell adapts the upstream shared base template, categorized
+reference indexes, and responsive sidebar approach. Git content, branding, command
+documentation, JavaScript dependencies, and web assets are not copied. The got
+sidebar uses a native button, explicit ARIA state, inert hidden navigation, and
+keyboard dismissal instead of upstream's focus-only disclosure control.

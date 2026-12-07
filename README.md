@@ -188,6 +188,8 @@ available for library debug logging when no explicit level is selected. See the
 
 ## Install
 
+See the [focused installation guide](docs/install.md) for releases, verification, and next steps.
+
 Requires **Go ≥ 1.27** (for ML-DSA-87 signing and TLS) and **macOS 13+** on Apple platforms
 (and **git ≥ 2.40** for the test suite and for `git clone got://…`; the `got` binary itself needs
 no git).

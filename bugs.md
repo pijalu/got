@@ -270,3 +270,31 @@ The original defect report follows unchanged, as the record of why this item exi
 3. Remove hero float/positioning overlap. Preserve the SVG's intrinsic aspect ratio with responsive width, automatic height, and `object-fit: contain`; do not solve the collision by hiding, cropping, masking, or placing another bubble over the logo.
 4. At the mobile breakpoint switch to one column with deliberate spacing and a sensible logo/content order. Test narrow screens, long headings, large text, and landscape widths so the elements cannot overlap again.
 5. Add visual regression coverage at desktop and mobile widths in both color schemes. Assert non-intersecting bounding boxes for the title pill and hero image, and inspect screenshots for a complete, unobscured raven silhouette. Verify that the smaller header brand icon and favicon remain unchanged and crisp.
+
+## 14. Clean `go install` selects a release with the old module path — #51
+
+**Status: reproduced; corrected on `main`, awaiting a corrected release.** Running `GOBIN=$(mktemp -d) go install github.com/pijalu/got/cmd/got@latest` selects `v0.1.2` and fails because that tag declares `module github.com/pijalu/gittorent` (the actual string has one “r”). Tags `v0.1.0`, `v0.1.1`, and `v0.1.2` all retain that pre-rename declaration. Current `main` and its complete import graph already declare `github.com/pijalu/got`; installing `github.com/pijalu/got/cmd/got@0f2a9fa` succeeds and reports `got v0.1.3-0.20261206104552-0f2a9fa47172`. Therefore changing the local module path again would reintroduce the defect.
+
+### Acceptance
+
+1. Keep the module path byte-equal to `github.com/pijalu/got` throughout source, imports, build stamps, and installation documentation.
+2. Run the complete required gates, then publish a new immutable semver tag from the corrected `main`; never move or overwrite an existing tag.
+3. From empty `GOBIN` and `GOMODCACHE` directories, install both `github.com/pijalu/got/cmd/got@latest` and `github.com/pijalu/got/cmd/git-remote-got@latest`, then verify their embedded module paths and `got version`.
+4. Record the released version and actual clean-install results here. Until then, the source fix is verified but `@latest` remains a release blocker.
+
+## 15. Documentation must use the Hugo/git-scm.com baseline with Install first and collapsible mobile navigation — #52
+
+**Status: fixed locally for #52; commit and Pages deployment verification pending.** The focused regression failed before the change because **Create a repository** preceded **Install**. The Hugo pipeline now renders 26 documents into 36 HTML pages and validates 1,343 local links with pinned Hugo `v0.161.1`. A real Chromium check at 390×844 confirmed Install-first ordering, hidden/inert closed navigation, contained keyboard focus, Escape/backdrop dismissal and focus restoration, no horizontal overflow, and a readable no-JavaScript fallback. The desktop sidebar, landing-topic disclosure, and complete `internal/docsgen` test suite also pass.
+
+### Required behavior and migration constraints
+
+1. Use Hugo as the site renderer, following the shared shell, categorized documentation indexes, and responsive sidebar pattern in <https://github.com/git/git-scm.com>. Keep got's own documents, raven identity, command reference, generated recordings, contributor separation, and security guidance; do not copy Git's commands or content.
+2. Make **Install** the first actionable item on the landing page and the first item in **Get started**, linking to a focused installation page with both required binaries and supported-platform prerequisites.
+3. Collapse documentation navigation on narrow screens behind a keyboard-operable button with `aria-expanded`/`aria-controls`, visible focus, Escape/outside-click dismissal, and a readable no-JavaScript fallback. The closed navigation must not consume the content area or leave hidden links in the tab order.
+4. Preserve the complete local HTML inventory, canonical topic ownership, breadcrumbs/reading order, local-link and fragment validation, terminal freshness checks, accessible tabs, command-only copying, and the three-color terminal palette.
+5. Keep source Markdown canonical. Hugo templates, navigation data, styles, scripts, pinned tool setup, and the Pages workflow must form one reproducible build; retain `make site` as the entry point and validate the final Hugo artifact before deployment.
+6. Preserve upstream license/provenance notices for reused git-scm.com code. Verify desktop/mobile layouts, keyboard and no-JavaScript behavior, the complete test suite, and the final Pages artifact.
+
+## 16. Terminal replay rejects equivalent upload byte-count deltas — #53
+
+**Status: fixed locally for #53; full `make e2e` exited 0.** `make e2e` initially stopped before the tests with `terminal replay publisher-publish differs after documented dynamic-value normalization`. The real recorder showed the first chunk upload changing from 245 to 244 bytes alongside a new content hash; hashes normalized but the upload counter did not. `TestTerminalComparisonNormalizesUploadByteCounts` failed on the captured values before the fix and now passes. Comparison normalizes `upload <hash> <bytes>`, and only the affected stored fingerprint changed—no rendered command or output was fabricated. The original `make record-terminals-check` reproduction now reports 53 matching real executions.

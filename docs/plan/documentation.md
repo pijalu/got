@@ -22,10 +22,11 @@ item 6 adds topic-led information architecture and item 7 adds an original raven
 
 ## Current evidence and constraints
 
-- `cmd/gotdocs` and `internal/docsgen` already provide deterministic pre-rendering, a document
-  catalogue, relative-link rewriting, fragment validation, and rejection of GitHub `/blob/`
-  document-content links. `.github/workflows/pages.yml` already builds, validates, uploads, and
-  deploys that artifact. Reuse these components; do not introduce a second site generator.
+- `cmd/gotdocs` and `internal/docsgen` provide deterministic source inventory and staging, terminal
+  freshness, a document catalogue, relative-link rewriting, fragment validation, and rejection of
+  GitHub `/blob/` document-content links. Hugo (`docs/hugo.yml` and `docs/layouts/`) owns the shared
+  site shell and Markdown rendering. `.github/workflows/pages.yml` builds, validates, uploads, and
+  deploys that single artifact; keep these responsibilities in one pipeline.
 - The current local generation run rendered 18 documents and 20 HTML pages and checked 656 local
   links. The tracked root file `bugs.md` is nevertheless omitted: `docsgen.Sources` walks
   `docs/**/*.md` but uses a fixed list for root and skill documents. It also cannot automatically
@@ -359,6 +360,25 @@ Keep the focused tests as permanent regression coverage after their respective f
   landing page/README image resolves to the copied raven asset.
 - Check generated metadata and all image links during the normal full-site crawl.
 - Inspect the rendered SVG at 16/32 pixels and desktop header/hero sizes in both color schemes.
+
+## 8. Use the git-scm.com Hugo baseline with task-first responsive navigation
+
+1. Pin Hugo to the git-scm.com baseline version in the Makefile. Keep canonical Markdown and the
+   existing terminal recorder; stage sources with front matter and navigation data, render through
+   Hugo, then run the existing final-link and fragment crawler. Preserve the upstream MIT notice and
+   revision in `third_party/git-scm-com/`.
+2. Lead the landing actions and **Get started** topic with a focused **Install** page containing
+   both `go install` commands, prerequisites, release/checksum guidance, and next tasks.
+3. Adapt the upstream shared base template and categorized topic indexes without copying Git's
+   content or brand. Preserve got's raven, terminal palette, tabs, source provenance, contributor
+   separation, breadcrumbs, and reading order.
+4. On narrow screens use an off-canvas documentation sidebar controlled by a native button. Set
+   `aria-expanded`, make the closed panel inert and hidden from assistive technology, contain
+   keyboard focus while open, close on Escape/backdrop, restore focus, and retain a readable static
+   no-JavaScript fallback.
+5. Run the complete document tests and `make site` with the pinned tool. Exercise desktop/mobile,
+   keyboard, and no-JavaScript paths in a real browser, including Install-first ordering and no
+   horizontal overflow. Do not claim responsive behavior from template inspection alone.
 
 ## Delivery and gates
 

@@ -14,10 +14,10 @@ import (
 )
 
 type document struct {
-	Source string
-	Output string
-	Title  string
-	Kind   string
+	Source string `json:"source"`
+	Output string `json:"output"`
+	Title  string `json:"title"`
+	Kind   string `json:"kind"`
 }
 
 // Sources returns every project-owned Markdown document plus LICENSE. Only

@@ -1,0 +1,8 @@
+{{ $topicID := .Params.topic }}
+{{ range hugo.Data.navigation.topics }}{{ if eq .id $topicID }}{{ $.Scratch.Set "breadcrumbTopic" . }}{{ end }}{{ if eq .id $.Params.parenttopic }}{{ $.Scratch.Set "breadcrumbParent" . }}{{ end }}{{ range .topics }}{{ if eq .id $topicID }}{{ $.Scratch.Set "breadcrumbTopic" . }}{{ end }}{{ end }}{{ end }}
+<nav class="breadcrumbs" aria-label="Breadcrumb"><ol>
+<li><a href="{{ relURL "" }}">Home</a></li>
+{{ with .Scratch.Get "breadcrumbParent" }}<li><a href="{{ .output | relURL }}">{{ .title }}</a></li>{{ end }}
+{{ with .Scratch.Get "breadcrumbTopic" }}<li>{{ if $.Params.generatedtopic }}<span aria-current="page">{{ .title }}</span>{{ else }}<a href="{{ .output | relURL }}">{{ .title }}</a>{{ end }}</li>{{ end }}
+{{ if not .Params.generatedtopic }}<li><span aria-current="page">{{ .Title }}</span></li>{{ end }}
+</ol></nav>

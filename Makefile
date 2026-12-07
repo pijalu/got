@@ -15,10 +15,13 @@ BIN := bin
 STATICCHECK_MOD := honnef.co/go/tools
 GOCCOGNIT_MOD := github.com/uudashr/gocognit
 GOCYCLO_MOD := github.com/fzipp/gocyclo
+HUGO_MOD := github.com/gohugoio/hugo
 
 STATICCHECK_VERSION ?= v0.8.2
 GOCCOGNIT_VERSION ?= v1.3.0
 GOCYCLO_VERSION ?= v0.6.0
+# Matches the Hugo version pinned by the git-scm.com baseline.
+HUGO_VERSION ?= v0.161.1
 
 # --- protobuf pipeline -----------------------------------------------------
 # The control protocol (proto/gotd/v1/daemon.proto) is compiled and generated
@@ -46,6 +49,7 @@ endif
 STATICCHECK := $(GOBIN)/staticcheck
 GOCCOGNIT := $(GOBIN)/gocognit
 GOCYCLO := $(GOBIN)/gocyclo
+HUGO := $(GOBIN)/hugo
 
 BUF := $(GOBIN)/buf
 PROTOC_GEN_GO := $(GOBIN)/protoc-gen-go
@@ -58,7 +62,7 @@ PROTOC_GEN_GO_GRPC := $(GOBIN)/protoc-gen-go-grpc
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo devel)
 LDFLAGS := -X github.com/pijalu/got/internal/version.stamped=$(VERSION)
 
-.PHONY: all build cross install tools test check vet lint license loc proto site terminals terminals-check record-terminals record-terminals-check e2e clean
+.PHONY: all build cross install tools hugo test check vet lint license loc proto site terminals terminals-check record-terminals record-terminals-check e2e clean
 
 all: check
 
@@ -86,13 +90,13 @@ cross:
 install:
 	$(GO) install -ldflags "$(LDFLAGS)" ./cmd/got ./cmd/git-remote-got
 
-test:
-	$(GO) test ./... -count=1
+test: hugo
+	GOT_HUGO="$(HUGO)" $(GO) test ./... -count=1
 
-# site renders every canonical project document and validates all local links
-# before producing the artifact used by local previews and GitHub Pages.
-site:
-	$(GO) run ./cmd/gotdocs -source . -output dist/site
+# site stages every canonical project document, renders it through the pinned
+# Hugo baseline, and validates all links in the completed GitHub Pages artifact.
+site: hugo
+	GOT_HUGO="$(HUGO)" $(GO) run ./cmd/gotdocs -source . -output dist/site
 
 terminals:
 	$(GO) run ./cmd/gotdocs terminals -source .
@@ -105,6 +109,17 @@ record-terminals: build
 	@work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT INT TERM; \
 	$(GO) run ./cmd/gotdocs record -work "$$work" -bin $(BIN) -output docs/terminal-recording.json
 	$(MAKE) terminals
+
+hugo:
+	@if [ -x "$(HUGO)" ] && $(GO) version -m "$(HUGO)" 2>/dev/null | awk -v mod="$(HUGO_MOD)" -v ver="$(HUGO_VERSION)" \
+		'$$1=="mod" && $$2==mod && $$3==ver {found=1} END {exit !found}'; then \
+		echo "tool $(HUGO) already at $(HUGO_MOD) $(HUGO_VERSION)"; \
+	else \
+		echo "installing $(HUGO_MOD)@$(HUGO_VERSION)"; \
+		GOBIN=$(GOBIN) $(GO) install "$(HUGO_MOD)@$(HUGO_VERSION)"; \
+	fi
+	@$(GO) version -m "$(HUGO)" | awk -v mod="$(HUGO_MOD)" -v ver="$(HUGO_VERSION)" \
+		'$$1=="mod" && $$2==mod && $$3==ver {found=1} END {if (!found) {print "tool mismatch: $(HUGO) (want " mod " " ver ")"; exit 1}}'
 
 record-terminals-check: build
 	@work=$$(mktemp -d); trap 'rm -rf "$$work"' EXIT INT TERM; \
@@ -120,7 +135,7 @@ record-terminals-check: build
 # Each spec is BIN MODULE CMD VERSION: BIN is where the binary lives, MODULE
 # the module path `go version -m` must report, CMD the package `go install`
 # builds when the binary needs (re)installing, VERSION the pin.
-tools:
+tools: hugo
 	@set -e; for spec in \
 		"$(STATICCHECK) $(STATICCHECK_MOD) $(STATICCHECK_MOD)/cmd/staticcheck $(STATICCHECK_VERSION)" \
 		"$(GOCCOGNIT) $(GOCCOGNIT_MOD) $(GOCCOGNIT_MOD)/cmd/gocognit $(GOCCOGNIT_VERSION)" \

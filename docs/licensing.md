@@ -69,6 +69,17 @@ provenance. Upstream's GPLv2 license is preserved verbatim at
 `db296f2f7f35bca3a174efb0eb392b3b17bd94b341851429a3dff411b1c2fc73`), and release archives
 include that directory. `make license` checks this digest as well as the project license.
 
+## Bundled documentation baseline
+
+The documentation shell in `docs/layouts/` adapts the shared Hugo template, categorized reference
+indexes, and responsive-sidebar approach from
+[`git/git-scm.com`](https://github.com/git/git-scm.com) at revision
+`d17095c184ea53041839e71e579857ef502018b4`. That baseline is MIT-licensed; its copyright and
+permission notice are preserved verbatim in
+[`third_party/git-scm-com/MIT-LICENSE.txt`](../third_party/git-scm-com/MIT-LICENSE.txt), with the
+adaptation scope in `NOTICE`. No Git documentation content, branding, or command material is
+copied. The notice directory is copied into the generated Pages artifact and release archives.
+
 ## Dependency audit
 
 Basis: modules whose packages actually compile into project commands (including `gotdocs`) or
@@ -195,13 +206,18 @@ tools, not linked dependencies. `make proto` re-lints (`buf lint`) and regenerat
 
 ### The documentation generator
 
-`github.com/yuin/goldmark` v1.7.13 (MIT) renders the canonical Markdown with GFM extensions and
-stable heading IDs. Its copyright and permission notice were read from the module's `LICENSE` in
-the module cache. `golang.org/x/net/html` (BSD-3-Clause), now a direct dependency, parses and renders
-HTML for link rewriting and the generated-artifact crawl. Both are pinned in `go.mod`/`go.sum`, used
-by `cmd/gotdocs` and its tests, and unmodified. They build the local documentation artifact; the
-Goldmark renderer and `x/net/html` parser are not linked into the released `got` or
-`git-remote-got` binaries.
+Hugo v0.161.1 (Apache-2.0) renders the staged Markdown and shared layouts. It is a separately
+pinned build-time tool installed by `make hugo`/`make tools`, not a project module dependency and
+not linked into released binaries. The standard build is sufficient: got's styles are plain CSS and
+do not require Hugo's extended Sass support.
+
+`github.com/yuin/goldmark` v1.7.13 (MIT) remains pinned in `go.mod`/`go.sum` for the legacy console
+Markdown test seam; Hugo performs production Markdown rendering with its own separately built
+toolchain. `golang.org/x/net/html` (BSD-3-Clause), a direct project dependency, parses and renders
+HTML for final-link rewriting and the generated-artifact crawl. Both project modules are used by
+`cmd/gotdocs` and its tests, are unmodified, and are not linked into the released `got` or
+`git-remote-got` binaries. The git-scm.com template adaptation retains its separate MIT notice as
+described above.
 
 ### No other licenses
 

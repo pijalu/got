@@ -105,4 +105,74 @@
       narrowViewport.addEventListener("change", applyTopicsState);
     }
   }
+  // Documentation sidebar: git-scm.com's mobile off-canvas pattern with
+  // native buttons, explicit accessibility state, and inert closed links.
+  const sidebarToggle = document.querySelector(".sidebar-toggle");
+  const sidebar = document.getElementById("documentation-sidebar");
+  const sidebarClose = document.querySelector(".sidebar-close");
+  const sidebarBackdrop = document.querySelector(".sidebar-backdrop");
+  if (sidebarToggle && sidebar && sidebarClose && sidebarBackdrop) {
+    const narrowViewport = window.matchMedia("(max-width: 64rem)");
+    const focusableSelector = "a[href], button:not([disabled]), [tabindex]:not([tabindex='-1'])";
+    let open = false;
+    let returnFocus = null;
+
+    const applySidebarState = (restoreFocus) => {
+      sidebarToggle.setAttribute("aria-expanded", narrowViewport.matches ? String(open) : "true");
+      sidebar.classList.toggle("is-open", open);
+      sidebarBackdrop.hidden = !open;
+      document.body.classList.toggle("sidebar-open", open);
+      if (narrowViewport.matches) {
+        sidebar.inert = !open;
+        if (open) sidebar.removeAttribute("aria-hidden");
+        else sidebar.setAttribute("aria-hidden", "true");
+      } else {
+        sidebar.inert = false;
+        sidebar.removeAttribute("aria-hidden");
+      }
+      if (open) {
+        sidebarClose.focus();
+      } else if (restoreFocus && returnFocus && narrowViewport.matches) {
+        returnFocus.focus();
+      }
+    };
+    const closeSidebar = (restoreFocus) => {
+      open = false;
+      applySidebarState(restoreFocus);
+    };
+    sidebarToggle.addEventListener("click", () => {
+      if (!open) returnFocus = document.activeElement;
+      open = !open;
+      applySidebarState(false);
+    });
+    sidebarClose.addEventListener("click", () => closeSidebar(true));
+    sidebarBackdrop.addEventListener("click", () => closeSidebar(true));
+    sidebar.querySelectorAll("a[href]").forEach((link) => {
+      link.addEventListener("click", () => {
+        if (narrowViewport.matches) closeSidebar(false);
+      });
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && open) {
+        event.preventDefault();
+        closeSidebar(true);
+        return;
+      }
+      if (event.key !== "Tab" || !open) return;
+      const focusable = Array.from(sidebar.querySelectorAll(focusableSelector))
+        .filter((element) => !element.inert && element.getClientRects().length > 0);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+    narrowViewport.addEventListener("change", () => closeSidebar(false));
+    closeSidebar(false);
+  }
 })();

@@ -1,0 +1,22 @@
+title: got — Git Over Torrent
+baseURL: https://pijalu.github.io/got/
+locale: en
+disablePathToLower: true
+relativeURLs: true
+uglyURLs: true
+disableKinds:
+  - RSS
+  - taxonomy
+  - term
+  - section
+  - sitemap
+markup:
+  goldmark:
+    renderer:
+      unsafe: true
+  highlight:
+    codeFences: false
+params:
+  description: Publish public Git repositories as signed snapshots and distribute them through a peer-to-peer swarm.
+  baseline: Adapted from git-scm.com's Hugo site shell
+  baseline_revision: d17095c184ea53041839e71e579857ef502018b4

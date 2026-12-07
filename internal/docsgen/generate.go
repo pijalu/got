@@ -4,9 +4,7 @@
 package docsgen
 
 import (
-	"bytes"
 	"fmt"
-	"html/template"
 	"io"
 	"io/fs"
 	"os"
@@ -20,8 +18,9 @@ type Report struct {
 	Links     int
 }
 
-// Generate renders the canonical document inventory into outputRoot, rewrites
-// project-document links to local HTML, and validates the complete artifact.
+// Generate stages the canonical document inventory, renders it with Hugo,
+// rewrites project-document links to portable local HTML, and validates the
+// complete artifact.
 func Generate(sourceRoot, outputRoot string) (Report, error) {
 	root, out, err := siteRoots(sourceRoot, outputRoot)
 	if err != nil {
@@ -41,19 +40,7 @@ func Generate(sourceRoot, outputRoot string) (Report, error) {
 	if err := resetOutput(out); err != nil {
 		return Report{}, err
 	}
-	if err := copyStatic(root, out); err != nil {
-		return Report{}, err
-	}
-	if err := generateLanding(root, out, bySource, navigation); err != nil {
-		return Report{}, err
-	}
-	if err := writeTopics(out, bySource, navigation); err != nil {
-		return Report{}, err
-	}
-	if err := writeDocuments(root, out, documents, bySource, navigation); err != nil {
-		return Report{}, err
-	}
-	if err := writeCatalogue(out, documents, bySource, navigation); err != nil {
+	if err := generateHugoSite(root, out, documents, bySource, navigation); err != nil {
 		return Report{}, err
 	}
 	validation, err := Validate(out)
@@ -97,50 +84,6 @@ func resetOutput(out string) error {
 	return os.MkdirAll(out, 0o755)
 }
 
-func writeDocuments(root, out string, documents []document, bySource map[string]document, navigation []navigationSection) error {
-	for _, doc := range documents {
-		page, err := renderDocument(root, doc, bySource, navigation)
-		if err != nil {
-			return err
-		}
-		if err := writePage(out, doc.Output, page); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func writeCatalogue(out string, documents []document, bySource map[string]document, navigation []navigationSection) error {
-	catalogue, content := renderCatalogue(documents)
-	page, err := renderPage(catalogue, bySource, navigation, content)
-	if err != nil {
-		return err
-	}
-	return writePage(out, catalogue.Output, page)
-}
-
-func generateLanding(root, out string, documents map[string]document, navigation []navigationSection) error {
-	fragment, err := os.ReadFile(filepath.Join(root, "docs", "index.html"))
-	if err != nil {
-		return fmt.Errorf("read landing page: %w", err)
-	}
-	marker := []byte("<!-- GOT_TOPIC_NAVIGATION -->")
-	if bytes.Count(fragment, marker) != 1 {
-		return fmt.Errorf("landing page must contain exactly one GOT_TOPIC_NAVIGATION marker")
-	}
-	content := bytes.Replace(fragment, marker, []byte(renderLandingNavigation(navigation)), 1)
-	source := document{Source: "docs/index.html", Output: "index.html"}
-	page, err := renderLanding(source, documents, template.HTML(content))
-	if err != nil {
-		return fmt.Errorf("render landing page: %w", err)
-	}
-	page, err = rewritePageLinks(page, source.Source, source.Output, documents)
-	if err != nil {
-		return fmt.Errorf("rewrite landing page: %w", err)
-	}
-	return writePage(out, source.Output, page)
-}
-
 func writePage(out, name string, data []byte) error {
 	path := filepath.Join(out, filepath.FromSlash(name))
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -148,23 +91,6 @@ func writePage(out, name string, data []byte) error {
 	}
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", name, err)
-	}
-	return nil
-}
-
-func copyStatic(root, out string) error {
-	for _, directory := range []struct{ source, target string }{
-		{"docs/assets", "assets"}, {"assets", "assets"}, {"third_party", "third_party"},
-	} {
-		if err := copyTree(root, out, directory.source, directory.target); err != nil {
-			return err
-		}
-	}
-	marker := filepath.Join(root, "docs", ".nojekyll")
-	if _, err := os.Stat(marker); err == nil {
-		return copyFile(marker, filepath.Join(out, ".nojekyll"))
-	} else if !os.IsNotExist(err) {
-		return err
 	}
 	return nil
 }

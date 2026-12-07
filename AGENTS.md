@@ -128,8 +128,10 @@ Dependency direction: `cmd` → `internal/{helper,publish,fetch}` → shared pac
 ```sh
 make build       # build ./bin/got and ./bin/git-remote-got (version stamped from git describe)
 make install     # go install both CLIs into GOBIN (default GOPATH/bin), version stamped
-make tools       # install the pinned lint toolchain into GOBIN (staticcheck, gocognit, gocyclo)
-make test        # go test ./... -count=1
+make tools       # install pinned lint/protobuf tools and Hugo into GOBIN
+make hugo        # install or verify the pinned Hugo documentation renderer
+make site        # stage canonical docs, render with Hugo, and validate dist/site
+make test        # go test ./... -count=1 with pinned Hugo
 make lint        # staticcheck + gocognit/gocyclo + file-size budget
 make loc         # file-size budget: warn > 500 lines, fail > 1000
 make license     # GPLv3 LICENSE text + SPDX headers on tracked non-research Go files
@@ -169,16 +171,18 @@ deliberate exception: they hold their peer for as long as they run.
 
 ## Dev tooling (pinned)
 
-The lint gate is only meaningful if it is the *same* gate locally and in CI, so the versions live
-in the Makefile and nowhere else. `.github/workflows/*.yml` install nothing themselves: they run
-`make tools`, and `make lint` invokes the installed binaries by absolute `$(GOBIN)` path so a
-`staticcheck` earlier on `PATH` cannot satisfy the gate.
+The lint and documentation gates are only meaningful if they are the *same* gates locally and in
+CI, so tool versions live in the Makefile and nowhere else. Unix workflows run `make tools`, and
+`make lint` invokes the installed binaries by absolute `$(GOBIN)` path so a `staticcheck` earlier on
+`PATH` cannot satisfy the gate. Windows unit-test jobs cannot use the POSIX Makefile; they read the
+same `HUGO_VERSION` pin from it and set `GOT_HUGO` to the resulting binary.
 
 | tool | pinned version | source of truth | installed as |
 | --- | --- | --- | --- |
 | `staticcheck` | `v0.8.2` | `https://github.com/dominikh/go-tools` tag `v0.8.2` | `honnef.co/go/tools/cmd/staticcheck@v0.8.2` |
 | `gocognit` | `v1.3.0` | `https://github.com/uudashr/gocognit` | `github.com/uudashr/gocognit/cmd/gocognit@v1.3.0` |
 | `gocyclo` | `v0.6.0` | `https://github.com/fzipp/gocyclo` | `github.com/fzipp/gocyclo/cmd/gocyclo@v0.6.0` |
+| `hugo` | `v0.161.1` | `https://github.com/gohugoio/hugo` | `github.com/gohugoio/hugo@v0.161.1` |
 
 Rules:
 
@@ -242,12 +246,14 @@ Release procedure (releasing *is* tagging — `.github/workflows/release.yml` ke
 
 ## Project site (GitHub Pages)
 
-The site is plain static HTML in `docs/` (`index.html` + `assets/site.css`), no Jekyll and no
-build step; `docs/.nojekyll` keeps Pages from running Jekyll over the markdown files. Deployment
-is `.github/workflows/pages.yml` on every push to `main` that touches `docs/**`: it fails if
-`docs/index.html` or `docs/assets/site.css` is missing, then uploads `docs/` as the Pages
-artifact via `actions/configure-pages` + `actions/upload-pages-artifact` + `actions/deploy-pages`
-with `pages: write`/`id-token: write`/`actions: read` and the `github-pages` environment.
+The site uses the Hugo baseline adapted from `git/git-scm.com`. Canonical Markdown stays in the
+repository; `docs/hugo.yml` and `docs/layouts/` define the shared got shell, while `gotdocs` stages
+sources, injects navigation data, preserves recordings, and validates final HTML. `make site`
+installs/verifies the pinned Hugo binary and produces `dist/site`; `docs/.nojekyll` is copied into
+that artifact. Deployment is `.github/workflows/pages.yml` on every relevant push to `main`: it
+builds and validates the complete site, checks its entry points/assets, then uploads `dist/site`
+via `actions/configure-pages` + `actions/upload-pages-artifact` + `actions/deploy-pages` with
+`pages: write`/`id-token: write`/`actions: read` and the `github-pages` environment.
 `actions: read` is not optional: the explicit `permissions` block replaces the token defaults, and
 `deploy-pages` resolves the `github-pages` artifact through the Actions API — without it the step
 fails with `Fetching artifact metadata failed` and then `No artifacts named "github-pages" were
@@ -264,10 +270,9 @@ gh api repos/pijalu/got/pages   # confirms "build_type":"workflow"
 ```
 
 `GITHUB_TOKEN` cannot do this (`enablement: true` needs admin rights), so it stays a maintainer
-action. The site then serves
-`docs/` at `https://pijalu.github.io/got/`; links to the markdown sources point at
-`github.com/pijalu/got/blob/main/docs/...` because Pages would serve `.md` files as raw
-text.
+action. The generated site is served at `https://pijalu.github.io/got/`; every project Markdown
+document has a corresponding local HTML page, and documentation links never redirect to GitHub
+repository-file views.
 
 Every code block on the site is a transcript of a real run — update the HTML when a command's
 output changes, and keep `docs/seeding.md` (the canonical publisher guide) in sync with it.

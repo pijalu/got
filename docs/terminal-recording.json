@@ -112,7 +112,7 @@
       "stderr": "",
       "output": "share gotp1:ARVd54GQcU0lI5DFJPZ7Ogl3H6BDoY_3NnGMjJ5sPBovsWnwaSVLKG5r8k6gGxHYzfzzkaxII375TkbeBX2p7noyMuOjKxy7Yi1UBISXCC3xAdz9zZQef1fmoYc6oQISxf8UIjKeAQTAqACJ-uA\nrepository got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr\nsequence 1\nchunks 1 (new 1, already staged 0)\ninfohash dcfdcd941e7f57e6a1873aa10212c5ff1422329e\nmagnet magnet:?xt=urn:btih:dcfdcd941e7f57e6a1873aa10212c5ff1422329e\u0026dn=got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr.1.snapshot.json\u0026xl=10436\u0026x.pe=192.168.0.137:64224\u0026tr=http%3A%2F%2F127.0.0.1%3A64220%2Fannounce\npointer /work/publisher/.git/got/pointer.json\nseeders [192.168.0.137:64224]\ntracker http://127.0.0.1:64220/announce\nserving; press ctrl-c to stop\nto let someone else clone this repository, send them the line above starting with \"share\"\nupload ddcf2735d71039304534459b69aabb2c1d02064a 245\nupload dcfdcd941e7f57e6a1873aa10212c5ff1422329e 10436\n",
       "capture": "private DHT + private tracker",
-      "fingerprint": "cbd05b220b842d06ce5ee0cd91b5668043ef1c23dffbe6c16793122f44a86781"
+      "fingerprint": "03f334115b6e01117bb375301cfc23330bb68e6b8e50b3349bb3da596529ea0b"
     },
     {
       "id": "consumer-clone",

@@ -55,6 +55,21 @@ func TestTerminalComparisonNormalizesBareRevisionVersion(t *testing.T) {
 	}
 }
 
+func TestTerminalComparisonNormalizesUploadByteCounts(t *testing.T) {
+	event := TerminalEvent{
+		ID: "publisher-publish", Title: "Publish", Directory: "publisher",
+		Argv:   []string{"got", "publish"},
+		Stdout: "upload ddcf2735d71039304534459b69aabb2c1d02064a 245\n",
+		Output: "upload ddcf2735d71039304534459b69aabb2c1d02064a 245\n",
+	}
+	replayed := event
+	replayed.Stdout = "upload ba1389e5ac7889b2adf9269db28239c4f3967c81 244\n"
+	replayed.Output = replayed.Stdout
+	if terminalFingerprint(event) != terminalFingerprint(replayed) {
+		t.Fatal("equivalent upload hash and byte-count delta changed comparison")
+	}
+}
+
 func TestCompareTerminalRecordingsIncludesExpectedFailures(t *testing.T) {
 	recording := TerminalRecording{Schema: 1, Name: "test", Events: []TerminalEvent{
 		{ID: "clone", Title: "Clone", Directory: "consumer", Argv: []string{"got", "clone", "gotp1:first"}},

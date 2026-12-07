@@ -1,0 +1,1 @@
+{{ if or .Params.prevurl .Params.nexturl }}<nav class="pagination" aria-label="Reading order">{{ if .Params.prevurl }}<a rel="prev" href="{{ .Params.prevurl | relURL }}">← {{ .Params.prevtitle }}</a>{{ end }}{{ if .Params.nexturl }}<a rel="next" href="{{ .Params.nexturl | relURL }}">{{ .Params.nexttitle }} →</a>{{ end }}</nav>{{ end }}

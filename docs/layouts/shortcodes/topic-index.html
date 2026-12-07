@@ -1,0 +1,14 @@
+<section class="topic-index"><div class="wrap">
+<h2>Browse by topic</h2>
+<button class="topics-toggle" type="button" aria-expanded="true" aria-controls="landing-topics-list">Toggle topic list</button>
+</div></section>
+<div class="landing-topics" id="landing-topics-list">
+{{ range hugo.Data.navigation.topics }}<section class="topic" data-topic="{{ .id }}"><div class="wrap">
+<p class="topic-audience">{{ .audience }}</p>
+<h2><a href="{{ .output | relURL }}">{{ .title }}</a></h2>
+<p>{{ .description }}</p>
+<ul class="topic-links">{{ range .items }}{{ if not .secondary }}<li><a href="{{ .output | relURL }}{{ if .fragment }}#{{ .fragment }}{{ end }}">{{ .label }}</a></li>{{ end }}{{ end }}</ul>
+{{ $related := where .items "secondary" true }}{{ if $related }}<p class="topic-related">Related elsewhere:</p><ul class="topic-links topic-secondary">{{ range $related }}<li><a href="{{ .output | relURL }}{{ if .fragment }}#{{ .fragment }}{{ end }}">{{ .label }}</a> — {{ .description }}</li>{{ end }}</ul>{{ end }}
+{{ if .topics }}<ul class="topic-links topic-children">{{ range .topics }}<li{{ if .contributor }} class="contributor"{{ end }}><a href="{{ .output | relURL }}">{{ .title }}</a> — {{ .description }}</li>{{ end }}</ul>{{ end }}
+</div></section>
+{{ end }}</div>
