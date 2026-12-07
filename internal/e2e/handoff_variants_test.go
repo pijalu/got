@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -401,8 +400,8 @@ func killDaemonAt(t *testing.T, h *harness, stateDir string) {
 // alive. After a graceful stop the PID file is the last thing the drain
 // removes; after SIGKILL no code runs at all, so the file survives the
 // crash. The kernel — not the file — is the authority on death in both
-// cases, so this polls signal 0, which does nothing but report whether
-// the process still exists (ESRCH when it is gone).
+// cases, so this polls the kernel through the platform's process API:
+// signal 0 on Unix, or a zero-time process-handle wait on Windows.
 func waitDaemonGone(t *testing.T, stateDir string) {
 	t.Helper()
 	pid, err := daemon.ReadPID(stateDir)
@@ -414,7 +413,11 @@ func waitDaemonGone(t *testing.T, stateDir string) {
 	}
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
-		if err := syscall.Kill(pid, 0); errors.Is(err, syscall.ESRCH) {
+		alive, err := daemonProcessAlive(pid)
+		if err != nil {
+			t.Fatalf("check daemon pid %d: %v", pid, err)
+		}
+		if !alive {
 			return
 		}
 		time.Sleep(100 * time.Millisecond)

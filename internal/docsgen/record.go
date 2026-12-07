@@ -322,6 +322,33 @@ func (p *recordedProcess) waitFor(text string) error {
 	return fmt.Errorf("%s never printed %q\n%s", p.event.ID, text, p.output.String())
 }
 
+// waitForUploadReports waits for at least one real foreground transfer and a
+// quiet period longer than the two-second reporting ticker. The foreground
+// publisher and its automatically registered daemon may split the artifacts,
+// so the number and order of report lines are intentionally not fixed here.
+func (p *recordedProcess) waitForUploadReports(quiet time.Duration) error {
+	deadline := time.Now().Add(90 * time.Second)
+	previous := p.output.String()
+	quietSince := time.Now()
+	for time.Now().Before(deadline) {
+		output := p.output.String()
+		if output != previous {
+			previous = output
+			quietSince = time.Now()
+		}
+		if strings.Contains(output, "upload ") && time.Since(quietSince) >= quiet {
+			return nil
+		}
+		select {
+		case err := <-p.done:
+			return fmt.Errorf("%s exited before upload reports settled: %v\n%s", p.event.ID, err, output)
+		default:
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return fmt.Errorf("%s upload reports did not settle\n%s", p.event.ID, previous)
+}
+
 func (p *recordedProcess) stop(expected int) error {
 	if p.finished {
 		return nil

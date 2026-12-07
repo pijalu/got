@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 // RecordTerminals executes the documented workflows with real got and Git
@@ -41,7 +42,7 @@ func RecordTerminals(workDir, binDir string) (TerminalRecording, error) {
 		Environment: r.disclosedEnvironment(),
 		Normalizations: []string{
 			"The recorder replaces only the temporary filesystem root with /work in displayed commands and output.",
-			"Comparison fingerprints normalize repository IDs, packed links, magnets, host:port addresses, object hashes, ports, PIDs, versions, uptime, and transfer counters; rendered excerpts retain the captured values.",
+			"Comparison fingerprints normalize repository IDs, packed links, magnets, host:port addresses, object hashes, ports, PIDs, versions, uptime, transfer counters, and the scheduler-dependent foreground/daemon upload report set; rendered excerpts retain the captured values.",
 			"The consumer clone consumes the exact share token captured from publisher-publish; no locator is handwritten.",
 		},
 		Events: r.events,
@@ -84,6 +85,11 @@ func (r *terminalRecorder) recordInitialWorkflow() error {
 	}
 	if _, err := os.Stat(filepath.Join(r.checkout, "README.md")); err != nil {
 		return fmt.Errorf("inferred consumer checkout: %w", err)
+	}
+	// The clone proves both artifacts arrived. Let the two-second upload ticker
+	// report the foreground share and settle before interrupting the server.
+	if err := publish.waitForUploadReports(3 * time.Second); err != nil {
+		return err
 	}
 	if err := publish.stop(backgroundExitStatus()); err != nil {
 		return err

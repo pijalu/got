@@ -97,7 +97,10 @@ var terminalComparisonPatterns = []struct {
 	{regexp.MustCompile(`127\.0\.0\.1:[0-9]+`), "127.0.0.1:<port>"},
 	{regexp.MustCompile(`got (v[^\\"\n]+|[0-9a-f]{7,64})`), "got <version>"},
 	{regexp.MustCompile(`\b[0-9a-f]{7,64}\b`), "<hash>"},
-	{regexp.MustCompile(`upload <hash> [0-9]+`), "upload <hash> <cache-bytes>"},
+	// Foreground and daemon seeders can split the same transfer between ticks.
+	// The recorder waits for reports to settle; comparison ignores that
+	// scheduler-dependent report set while the real excerpt retains every line.
+	{regexp.MustCompile(`upload <hash> [0-9]+(\\n|\n)?`), ""},
 	{regexp.MustCompile(`pid [0-9]+`), "pid <pid>"},
 	{regexp.MustCompile(`version [^,\n]+`), "version <version>"},
 	{regexp.MustCompile(`uptime [^,\n]+`), "uptime <uptime>"},

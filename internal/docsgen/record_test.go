@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestNormalizePathsPrefersResolvedTemporaryRoot(t *testing.T) {
@@ -55,18 +56,36 @@ func TestTerminalComparisonNormalizesBareRevisionVersion(t *testing.T) {
 	}
 }
 
-func TestTerminalComparisonNormalizesUploadByteCounts(t *testing.T) {
+func TestTerminalComparisonNormalizesUploadReports(t *testing.T) {
 	event := TerminalEvent{
 		ID: "publisher-publish", Title: "Publish", Directory: "publisher",
-		Argv:   []string{"got", "publish"},
-		Stdout: "upload ddcf2735d71039304534459b69aabb2c1d02064a 245\n",
-		Output: "upload ddcf2735d71039304534459b69aabb2c1d02064a 245\n",
+		Argv: []string{"got", "publish"},
+		Stdout: "upload ddcf2735d71039304534459b69aabb2c1d02064a 245\n" +
+			"upload dcfdcd941e7f57e6a1873aa10212c5ff1422329e 10436\n",
 	}
+	event.Output = event.Stdout
 	replayed := event
-	replayed.Stdout = "upload ba1389e5ac7889b2adf9269db28239c4f3967c81 244\n"
+	replayed.Stdout = "upload b1cc18f2c8ad35702329d50a8d72f658ca7a2576 244\n"
 	replayed.Output = replayed.Stdout
 	if terminalFingerprint(event) != terminalFingerprint(replayed) {
-		t.Fatal("equivalent upload hash and byte-count delta changed comparison")
+		t.Fatal("equivalent foreground/daemon upload report delta changed comparison")
+	}
+}
+
+func TestRecordedProcessWaitsForAllUploadReports(t *testing.T) {
+	process := recordedProcess{
+		event:  TerminalEvent{ID: "publisher-publish"},
+		output: &terminalBuffer{}, done: make(chan error, 1),
+	}
+	if _, err := process.output.Write([]byte("upload first 244\n")); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(10 * time.Millisecond)
+		_, _ = process.output.Write([]byte("upload second 10436\n"))
+	}()
+	if err := process.waitForUploadReports(20 * time.Millisecond); err != nil {
+		t.Fatalf("wait for both upload reports: %v", err)
 	}
 }
 
