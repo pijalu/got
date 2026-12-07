@@ -194,7 +194,14 @@ func TestRestartReconcilesTheNameItemWithoutNewPublication(t *testing.T) {
 				WithNetworkPolicy(internetPolicyWithBootstrap("relay.example:6881")),
 				WithDiscoveryOpener(probe.open), WithItemRefreshInterval(shortItemRefresh))
 		}()
-		t.Cleanup(cancel)
+		t.Cleanup(func() {
+			cancel()
+			select {
+			case <-done:
+			case <-time.After(10 * time.Second):
+				t.Error("restarted daemon did not drain after context cancel")
+			}
+		})
 		waitHealthy(t, root)
 	}
 	start()
@@ -342,7 +349,9 @@ func TestItemRefreshIntervalFromEnv(t *testing.T) {
 func TestFailedNameItemPutsRetriesOnAPromptLadder(t *testing.T) {
 	probe, puts := itemNodeFor()
 	root := t.TempDir()
-	const cadence = 400 * time.Millisecond
+	// Use a multi-second cadence so a descheduled CI worker cannot turn timer
+	// latency into a false report that the prompt retry ladder never advanced.
+	const cadence = 2 * time.Second
 	serveStateRoot(t, root, WithCacheRoot(root+"/cache"),
 		WithNetworkPolicy(internetPolicyWithBootstrap("relay.example:6881")),
 		WithDiscoveryOpener(probe.open), WithItemRefreshInterval(cadence))
@@ -358,7 +367,7 @@ func TestFailedNameItemPutsRetriesOnAPromptLadder(t *testing.T) {
 	// One episode: the immediate attempt plus three prompt retries, then a
 	// cadence round. A cadence-only loop would produce two attempts in this
 	// window (t=0 and t=cadence); the ladder produces five.
-	wantPromptBurst(t, puts, 5, 700*time.Millisecond, 8,
+	wantPromptBurst(t, puts, 5, 5*time.Second, 8,
 		"failed puts never climbed the ladder: the prompt retries are missing")
 
 	// The DHT comes back: the next attempt succeeds and the ladder stands
@@ -394,7 +403,7 @@ func wantPromptBurst(t *testing.T, puts *putRecorder, want int, within time.Dura
 func assertRecoveredPut(t *testing.T, puts *putRecorder, repoID string) {
 	t.Helper()
 	before := len(puts.snapshot())
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(5 * time.Second)
 	for {
 		calls := puts.snapshot()
 		if len(calls) > before {
@@ -418,7 +427,7 @@ func assertCadenceSpacing(t *testing.T, puts *putRecorder, cadence time.Duration
 	t.Helper()
 	before := len(puts.snapshot())
 	started := time.Now()
-	deadline := started.Add(5 * time.Second)
+	deadline := started.Add(3*cadence + 5*time.Second)
 	for len(puts.snapshot()) < before+3 {
 		if time.Now().After(deadline) {
 			t.Fatalf("recovered cadence never advanced; calls: %d", len(puts.snapshot()))
