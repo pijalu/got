@@ -43,8 +43,8 @@ OpenTelemetry stack) redistributable without extra grant conditions.
 
 ## Enforcing the project side
 
-```sh
-make license     # LICENSE exactness + SPDX header presence, part of `make check`
+```console
+$ make license     # LICENSE exactness + SPDX header presence, part of `make check`
 ```
 
 `scripts/license-check.sh` verifies the LICENSE digest, size, line count and first/last line
@@ -251,17 +251,17 @@ fails without it.
 
 ## Re-running the audit
 
-```sh
-# modules actually compiled into binaries and tests
-go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./... | sort -u > /tmp/builddeps.txt
+```console
+# List modules actually compiled into binaries and tests.
+$ go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./... | sort -u > /tmp/builddeps.txt
 
-# license files per module, in the module cache
-go mod download -json all | grep -E '"(Path|Dir)"' | paste - -
-# then read LICENSE*/COPYING*/LICENCE* inside each module directory
+# List license files for each module in the module cache.
+$ go mod download -json all | grep -E '"(Path|Dir)"' | paste - -
+# Then read LICENSE*/COPYING*/LICENCE* inside each module directory.
 ```
 
 For a module whose zip has no license file, check the upstream repository directly:
 
-```sh
-curl -fsS https://api.github.com/repos/<owner>/<repo>/license | grep -o '"spdx_id":"[^"]*"'
+```console
+$ curl -fsS https://api.github.com/repos/<owner>/<repo>/license | grep -o '"spdx_id":"[^"]*"'
 ```

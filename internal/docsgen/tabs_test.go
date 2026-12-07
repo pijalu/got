@@ -99,6 +99,23 @@ func TestTabsRegenerationIsIdempotentAndFillsEmptyMarkers(t *testing.T) {
 	}
 }
 
+func TestTabsRegenerationCanonicalizesCRLFCheckout(t *testing.T) {
+	recording := sampleTabsRecording()
+	source := "<!-- GOT_TABS:" + sampleTabsSpec + " -->\n<!-- /GOT_TABS -->\n"
+	canonical, err := regenerateTabsDocument(source, recording)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkout := strings.ReplaceAll(canonical, "\n", "\r\n")
+	got, err := regenerateTabsDocument(checkout, recording)
+	if err != nil {
+		t.Fatalf("CRLF checkout: %v", err)
+	}
+	if got != canonical {
+		t.Fatal("CRLF checkout did not produce LF-canonical tabs")
+	}
+}
+
 func TestTabsRegenerationRejectsUnknownEventsAndUnpairedMarkers(t *testing.T) {
 	recording := sampleTabsRecording()
 	source := "<!-- GOT_TABS:pull-context=Inside@missing-event | Outside@outside-event -->\n<!-- /GOT_TABS -->"
@@ -167,16 +184,19 @@ func TestProjectTabsBlocksAreCurrentAndAccessible(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
-		rendered, err := regenerateTabsDocument(string(data), recording)
+		// Match regenerateTerminalSource: Git for Windows may check text out
+		// with CRLF, while generated terminal markup remains LF-canonical.
+		source := strings.ReplaceAll(string(data), "\r\n", "\n")
+		rendered, err := regenerateTabsDocument(source, recording)
 		if err != nil {
 			t.Errorf("%s: tabs regeneration: %v", name, err)
 			continue
 		}
-		if rendered != string(data) {
+		if rendered != source {
 			t.Errorf("%s: tabs block stale; run 'make terminals'", name)
 			continue
 		}
-		for _, block := range tabsBlocks(string(data)) {
+		for _, block := range tabsBlocks(source) {
 			verifyTabsBlock(t, name, block)
 		}
 	}

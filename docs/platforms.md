@@ -92,11 +92,11 @@ These are real differences in what the platform can express, not bugs to be fixe
 
 ## Verifying locally
 
-```sh
-make cross        # compiles darwin/linux/windows on amd64+arm64, then vets windows (tests included)
-make check        # vet + lint + license + unit tests + cross (the gate)
-make e2e          # real git over local torrents (CI runs it on macOS, Ubuntu and Windows)
-make e2e-network  # real network: publish here, clone from a Linux container over the LAN
+```console
+$ make cross        # compiles darwin/linux/windows on amd64+arm64, then vets windows (tests included)
+$ make check        # vet + lint + license + unit tests + cross (the gate)
+$ make e2e          # real git over local torrents (CI runs it on macOS, Ubuntu and Windows)
+$ make e2e-network  # real network: publish here, clone from a Linux container over the LAN
 ```
 
 On a non-Windows host, `make cross` is the strongest local statement about Windows: it compiles the
@@ -106,8 +106,8 @@ Windows-only files and type-checks every Windows test file. Executing them requi
 A foreign-`GOARCH` Linux run is possible without a Linux machine, because Docker emulates the
 architecture rather than the OS:
 
-```sh
-docker run --rm -e GOPATH=/gomod -e GOCACHE=/gomod/cache -e GOTOOLCHAIN=auto \
+```console
+$ docker run --rm -e GOPATH=/gomod -e GOCACHE=/gomod/cache -e GOTOOLCHAIN=auto \
   -v gotmodcache:/gomod -v "$PWD":/src:ro -w /src golang:1.27 go test ./... -count=1
 ```
 
@@ -119,7 +119,7 @@ Loopback proves the protocol and hides everything that makes a network hard. The
 check available on a single machine is to publish here and clone from a container: a different
 kernel, a different network stack, a different cache, dialling the host's LAN address.
 
-```sh
+```console
 $ make e2e-network
 ```
 
@@ -134,7 +134,7 @@ What must hold, and what the script asserts:
 
 Real output, this repository at sequence 1 (paths and repository/packed identifier lines omitted):
 
-```
+```console
 $ make e2e-network
 e2e: building got and git-remote-got for the host and for linux/arm64
 e2e: publishing /Users/you/src/got
@@ -171,7 +171,7 @@ the publisher and the consumer. A home or office network is not flat, and the pu
 announcement is the first casualty — behind a NAT the address it can honestly name is its private
 one, which no stranger can dial.
 
-```sh
+```console
 $ make e2e-nat
 ```
 
@@ -186,7 +186,7 @@ drops private addresses arriving from outside, and deliberately **does not hairp
 condition behind [#12](https://github.com/pijalu/got/issues/12). Nothing on the host's
 network is touched: every interface lives inside the container's own kernel.
 
-```
+```console
 $ make e2e-nat
 nat: building got for the host (initialisation) and for linux/arm64 (the container)
 nat: preparing a bare copy of /Users/you/src/got
@@ -281,7 +281,7 @@ Every test above, and the whole suite, runs `got` on both ends — which means b
 accepted by the same library, and the test would pass. Whether this speaks BitTorrent, rather than
 a private dialect of it, needs a client nobody here wrote.
 
-```sh
+```console
 $ make e2e-interop
 ```
 

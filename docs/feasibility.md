@@ -148,25 +148,25 @@ An incremental bundle was also created and applied to a revision-one clone. `git
 
 All listed commands completed successfully. Run each upstream command from that project's directory under `research/sources/`; run the research-helper checks from `research/poc/`.
 
-```sh
-# anacrolix/torrent: loopback seeder/downloader paths
-GOWORK=off go test . -run '^(TestResponsive|TestResponsiveTcpOnly)$' -count=1
+```console
+# Exercise anacrolix/torrent loopback seeder and downloader paths.
+$ GOWORK=off go test . -run '^(TestResponsive|TestResponsiveTcpOnly)$' -count=1
 
-# anacrolix/dht: BEP-44 signatures and put/get paths
-go test . ./bep44 ./exts/getput \
+# Exercise anacrolix/dht BEP-44 signatures and put/get paths.
+$ go test . ./bep44 ./exts/getput \
   -run '^(TestPutGet|TestVectorMutable|TestVectorMutableWithSalt|TestVerifiedResultRejectsAbsentMutableValue)$' \
   -count=1
 
-# go-git: focused upload-pack checks
-go test ./plumbing/transport \
+# Run focused go-git upload-pack checks.
+$ go test ./plumbing/transport \
   -run 'TestUploadPackV2(FetchCloneNoHaves|AdvertisementCapabilities)$' -count=1 -v
 
-# Educational client
-go test ./... -count=1
+# Test the educational client.
+$ go test ./... -count=1
 
-# Research helper build/static checks
-GOWORK=off go test ./... -count=1
-GOWORK=off go vet ./...
+# Run research helper build and static checks.
+$ GOWORK=off go test ./... -count=1
+$ GOWORK=off go vet ./...
 ```
 
 These are focused checks, not full upstream test suites.

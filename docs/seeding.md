@@ -40,11 +40,8 @@ closing the terminal does not take the repository offline.
 
 ## 2. Before you start
 
-```sh
-go version && git --version
-```
-
-```
+```console
+$ go version && git --version
 go version go1.27.4 darwin/arm64
 git version 2.56.1
 ```
@@ -53,9 +50,9 @@ git version 2.56.1
 plain-git interop (`git clone got://…`) and for pushes ([§7b](#7b-the-daemon-seeding-that-outlives-your-terminal)).
 Install both binaries — `got` also needs `git-remote-got` next to it (or on `PATH`):
 
-```sh
-make build    # ./bin/got and ./bin/git-remote-got, version stamped from git describe
-make install  # into $(go env GOBIN), else $(go env GOPATH)/bin
+```console
+$ make build    # ./bin/got and ./bin/git-remote-got, version stamped from git describe
+$ make install  # into $(go env GOBIN), else $(go env GOPATH)/bin
 ```
 
 Real output of `make install` and the resulting version. The stamp is `git describe` of the built
@@ -72,8 +69,8 @@ got v0.1.2-137-g9b3762f
 
 Without a checkout:
 
-```sh
-GOBIN=/tmp/gobin-test go install github.com/pijalu/got/cmd/got@latest
+```console
+$ GOBIN=/tmp/gobin-test go install github.com/pijalu/got/cmd/got@latest
 ```
 
 ```
@@ -91,9 +88,9 @@ where the consumer is, the publication is not either
 a gateway and the consumer cloning with nothing but a share string) — a host on the same LAN, for
 example, usually cannot dial the publisher's own external address:
 
-```sh
+```console
 # If the discovered address is unreachable from this network, supply one that works:
-got pull --id <got1-repository-id> --peer 192.168.0.137:58594
+$ got pull --id <got1-repository-id> --peer 192.168.0.137:58594
 ```
 
 Peer hints are validated but no longer refused for being non-loopback: an address another machine
@@ -131,8 +128,8 @@ creates a new repository ID that must be shared.
 
 `got init` is idempotent-safe. Publishing without a key fails instead of minting one silently:
 
-```sh
-got publish --repo <repository-without-got-init> --pointer /tmp/nokey.json
+```console
+$ got publish --repo <repository-without-got-init> --pointer /tmp/nokey.json
 ```
 
 The error names `keys/repository.mldsa87.pem`; no key is created as a side effect of publishing.
@@ -143,8 +140,8 @@ The error names `keys/repository.mldsa87.pem`; no key is created as a side effec
 
 The general form runs inside the checkout and needs nothing else:
 
-```sh
-got publish
+```console
+$ got publish
 ```
 
 By default the publication listens on every interface, announces to the public DHT and the default
@@ -195,9 +192,9 @@ Reading it:
 
 Flags:
 
-```sh
-got help            # every command, in one page
-got help publish    # one command: synopsis, the notes that matter, every flag
+```console
+$ got help            # every command, in one page
+$ got help publish    # one command: synopsis, the notes that matter, every flag
 ```
 
 ```
@@ -299,28 +296,28 @@ The transcripts in this section come from a second run, with a repository at
 `/tmp/got-docs/notes`; substitute your own paths.
 The repository is created with git alone:
 
-```sh
-git init -q -b main /tmp/got-docs/notes
-cd /tmp/got-docs/notes
-git config user.name "Ada Lovelace"; git config user.email "ada@example.com"
-printf '# Notes\n\nScratch notes served over BitTorrent.\n' > README.md
-git add README.md && git commit -q -m "Initial notes"
-printf 'Design decisions\n================\n\n- chunks are content-addressed\n' > DESIGN.md
-git add DESIGN.md && git commit -q -m "Record the first design decision"
+```console
+$ git init -q -b main /tmp/got-docs/notes
+$ cd /tmp/got-docs/notes
+$ git config user.name "Ada Lovelace"; git config user.email "ada@example.com"
+$ printf '# Notes\n\nScratch notes served over BitTorrent.\n' > README.md
+$ git add README.md && git commit -q -m "Initial notes"
+$ printf 'Design decisions\n================\n\n- chunks are content-addressed\n' > DESIGN.md
+$ git add DESIGN.md && git commit -q -m "Record the first design decision"
 ```
 
 Hand the checkout to `got`. `--user` records the identity `got commit` puts on commits made from
 now on; the existing history keeps its authors:
 
-```sh
-got init --user "Ada Lovelace <ada@example.com>"
+```console
+$ got init --user "Ada Lovelace <ada@example.com>"
 ```
 
 And publish exactly as in [§4](#4-first-publication) — in the general form, from inside the
 checkout:
 
-```sh
-got publish --pointer /tmp/got-docs/notes.pointer
+```console
+$ got publish --pointer /tmp/got-docs/notes.pointer
 ```
 
 A git-made history is published like any other: one chunk, sequence 1, and consumers can clone
@@ -411,11 +408,11 @@ not thrown away either: it moves into `publications/1.json` under `.git/got`, wh
 A fork is a normal repository with its own key — and it publishes only what it added. Take the
 demo repository, clone it, add commits, and publish from the clone:
 
-```sh
-cd /tmp/got-g6
-git clone -q demo fork && cd fork && …          # add two commits
-got init --repo .
-got publish --repo . --pointer /tmp/got-g6/p2.json
+```console
+$ cd /tmp/got-g6
+$ git clone -q demo fork && cd fork && …          # add two commits
+$ got init --repo .
+$ got publish --repo . --pointer /tmp/got-g6/p2.json
 ```
 
 ```
@@ -427,7 +424,7 @@ A different repository ID means a different key and therefore a different `state
 "already staged" is 0 here — the fork writes its own copies. What matters is the info-hashes,
 which `got resolve` prints:
 
-```
+```console
 $ got resolve --pointer /tmp/got-g6/p1.json | grep artifact     # upstream
 artifact e6596ab56b04906272692d6a73ffc427b6712a46 ac52adc1cf2c8d355217e2524c9a7c9806b33c1543b4fe3497da4573e63cc7af 2001542 bytes
 artifact 3fb36a6a330b284c1478bf60c2b4a22428d3d874 1abc4826817d63ff2e0d6f6d58e7c585bc6bbddc2daa4ee787dbb849fa0d259c 400468 bytes
@@ -595,9 +592,9 @@ pointer; every earlier one is restored from the `publications/` archive
 whose staged files are gone — deleted to reclaim space, or a repository directory copied
 without its `.git/got/data` — is skipped with a warning on stderr; the rest still come back:
 
-```sh
-cd /tmp/got-docs
-got serve --repo notes --pointer /tmp/got-docs/notes.pointer
+```console
+$ cd /tmp/got-docs
+$ got serve --repo notes --pointer /tmp/got-docs/notes.pointer
 ```
 
 The `publications [1 2]` line names both sequences now being served, oldest first.
@@ -621,8 +618,8 @@ documents you resolved. It is how a consumer becomes a peer, and it is the only 
 a serverless network self-sustaining — a node that only downloads costs the swarm bandwidth and
 returns none.
 
-```sh
-got seed --cache /tmp/got-g10/cache
+```console
+$ got seed --cache /tmp/got-g10/cache
 ```
 
 ```
@@ -677,7 +674,7 @@ Only verified bytes. A chunk enters `<cache>/chunks` after its info-hash, `sha25
 checked against the signed snapshot, and its `.torrent` is stored beside it so the node can serve
 that exact torrent after the downloading process is gone:
 
-```
+```console
 $ ls /tmp/got-g10/cache/chunks
 chunk-261408a2fb05bceb788d57a2169be949424def9e305d839ded7a40e72737d4c7.pack
 chunk-261408a2fb05bceb788d57a2169be949424def9e305d839ded7a40e72737d4c7.pack.torrent
@@ -714,13 +711,13 @@ The commands below use an isolated daemon state root; substitute your own paths.
 in the general form: the daemon they start serves the internet profile. The registered source is
 the git dir, where the publisher records and signing key live:
 
-```sh
-export GOT_DAEMON_STATE_DIR=/tmp/got-daemon-state
-got daemon start
-got daemon repo add /path/to/repository/.git
-got daemon status
-got daemon repo list
-got daemon repo show <repository-id>
+```console
+$ export GOT_DAEMON_STATE_DIR=/tmp/got-daemon-state
+$ got daemon start
+$ got daemon repo add /path/to/repository/.git
+$ got daemon status
+$ got daemon repo list
+$ got daemon repo show <repository-id>
 ```
 
 Network behavior is policy, not accident. The daemon just started serves the internet profile —
@@ -1222,8 +1219,8 @@ re-verifies and re-downloads from peers.
 With a pointer or magnet, `--id <repository>` additionally pins the expected identity; a snapshot
 for a different repository is refused:
 
-```sh
-got resolve --pointer <pointer.json> --id <expected-repository-id> --offline
+```console
+$ got resolve --pointer <pointer.json> --id <expected-repository-id> --offline
 # A different snapshot identity is refused; no content is applied.
 ```
 
@@ -1238,10 +1235,10 @@ signs and publishes exactly like `got publish` does.
 
 Inputs that cannot be published honestly are refused loudly rather than published partially:
 
-```sh
-cd /tmp/sha256repo
-got init --repo .
-got publish --repo . --pointer /tmp/s256.json
+```console
+$ cd /tmp/sha256repo
+$ got init --repo .
+$ got publish --repo . --pointer /tmp/s256.json
 ```
 
 ```

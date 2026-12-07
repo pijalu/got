@@ -16,8 +16,9 @@ import (
 )
 
 type htmlPage struct {
-	ids   map[string]bool
-	links []string
+	ids              map[string]bool
+	links            []string
+	terminalExamples []error
 }
 
 // Validate crawls every generated HTML page, checks local targets and fragments,
@@ -66,6 +67,9 @@ func validateSitePages(outputRoot string, pages map[string]htmlPage, paths []str
 	for _, source := range paths {
 		rel, _ := filepath.Rel(outputRoot, source)
 		name := filepath.ToSlash(rel)
+		for _, err := range pages[name].terminalExamples {
+			failures = append(failures, fmt.Sprintf("%s: %v", name, err))
+		}
 		for _, raw := range pages[name].links {
 			checked, err := validateLink(outputRoot, name, raw, pages)
 			if err != nil {
@@ -92,22 +96,32 @@ func readHTMLPage(path string) (htmlPage, error) {
 	page := htmlPage{ids: map[string]bool{}}
 	var walk func(*html.Node)
 	walk = func(node *html.Node) {
-		if node.Type == html.ElementNode {
-			for _, attr := range node.Attr {
-				switch attr.Key {
-				case "id":
-					page.ids[attr.Val] = true
-				case "href", "src":
-					page.links = append(page.links, attr.Val)
-				}
-			}
-		}
+		inspectHTMLNode(&page, node)
 		for child := node.FirstChild; child != nil; child = child.NextSibling {
 			walk(child)
 		}
 	}
 	walk(root)
 	return page, nil
+}
+
+func inspectHTMLNode(page *htmlPage, node *html.Node) {
+	if node.Type != html.ElementNode {
+		return
+	}
+	if node.Data == "pre" {
+		if err := validateTerminalCodeBlock(node); err != nil {
+			page.terminalExamples = append(page.terminalExamples, err)
+		}
+	}
+	for _, attr := range node.Attr {
+		switch attr.Key {
+		case "id":
+			page.ids[attr.Val] = true
+		case "href", "src":
+			page.links = append(page.links, attr.Val)
+		}
+	}
 }
 
 func validateLink(root, from, raw string, pages map[string]htmlPage) (bool, error) {

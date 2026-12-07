@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/net/html"
 )
 
 func TestTerminalRendererSeparatesCommandsAndOutput(t *testing.T) {
@@ -20,7 +22,7 @@ func TestTerminalRendererSeparatesCommandsAndOutput(t *testing.T) {
 	html := string(RenderTerminalEvent(event))
 	for _, want := range []string{
 		`data-terminal-id="consumer-clone"`, `class="terminal-screen" tabindex="0"`,
-		`class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span>`,
+		`class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span>`,
 		`class="terminal-command-text">got clone &#39;gotp1:token&amp;&lt;value&gt;&#39;</span>`,
 		`class="terminal-line terminal-output">repository &lt;got1&gt;</span>`,
 		`class="terminal-line terminal-output">got: read-only</span>`,
@@ -41,17 +43,20 @@ func TestTerminalRendererSeparatesCommandsAndOutput(t *testing.T) {
 }
 
 func TestLegacyConsoleBlocksUseTheSameTerminalComponent(t *testing.T) {
-	html, err := markdownHTML("```console\n$ got status\\\n  --short\n clean\n$ got version\ngot v1\n```\n")
+	html, err := markdownHTML("```console\n# Explain the next command.\n$ got status\\\n  --short\n clean\n$ got version\ngot v1\n```\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"jon@thewall:~$", "terminal-command-text", "terminal-output", `tabindex="0"`,
-		"got status\\", "--short", "got v1",
+		"jon@thewall:~/myproject $", "terminal-command-text", "terminal-output", `tabindex="0"`,
+		"got status\\", "--short", "got v1", "terminal-comment", "data-terminal-copy", "terminal-copy-status",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("legacy terminal rendering lacks %q:\n%s", want, html)
 		}
+	}
+	if strings.Contains(html, `terminal-output"># Explain`) {
+		t.Fatal("a source comment was presented as captured command output")
 	}
 	if strings.Contains(html, "language-console") {
 		t.Fatalf("console fence was not transformed:\n%s", html)
@@ -119,6 +124,37 @@ func writeCRLFCheckout(t *testing.T, root string, names ...string) {
 	}
 }
 
+func TestTerminalCodeBlockValidationDistinguishesSessionsScriptsAndSynopses(t *testing.T) {
+	tests := []struct {
+		name    string
+		html    string
+		wantErr bool
+	}{
+		{name: "shell command", html: `<pre><code class="language-sh">go install example.com/tool@latest</code></pre>`, wantErr: true},
+		{name: "prompt in plain block", html: `<pre><code>$ got status</code></pre>`, wantErr: true},
+		{name: "terminal component", html: `<pre class="terminal-screen"><code><span class="terminal-command-text">got status</span></code></pre>`},
+		{name: "shell script", html: `<pre><code class="language-sh">#!/bin/sh\nset -eu\ngot status\n</code></pre>`},
+		{name: "command synopsis", html: `<pre><code class="language-text">got daemon status [--json]</code></pre>`},
+		{name: "captured output", html: `<pre><code>go install -ldflags "..." ./cmd/got</code></pre>`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			root, err := html.Parse(strings.NewReader(test.html))
+			if err != nil {
+				t.Fatal(err)
+			}
+			pre := findHTMLElement(root, "pre")
+			if pre == nil {
+				t.Fatal("test HTML has no pre element")
+			}
+			err = validateTerminalCodeBlock(pre)
+			if (err != nil) != test.wantErr {
+				t.Fatalf("validation error = %v, wantErr %v", err, test.wantErr)
+			}
+		})
+	}
+}
+
 func TestProjectTerminalExamplesAreCurrentAndSemantic(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
@@ -133,7 +169,7 @@ func TestProjectTerminalExamplesAreCurrentAndSemantic(t *testing.T) {
 	}
 	for _, name := range []string{"index.html", "README.html", "docs/quickstart/new-repository.html", "docs/quickstart-transcript.html"} {
 		page := readGeneratedPage(t, out, name)
-		if !strings.Contains(page, "jon@thewall:~$") || !strings.Contains(page, "terminal-command-text") || !strings.Contains(page, "terminal-output") {
+		if !strings.Contains(page, "jon@thewall:~/myproject $") || !strings.Contains(page, "terminal-command-text") || !strings.Contains(page, "terminal-output") {
 			t.Errorf("%s lacks semantic recorded terminal examples covering all three roles", name)
 		}
 		if strings.Contains(page, "language-console") {

@@ -67,10 +67,7 @@ func prepareHugoSite(root, stage string, documents []document, navigation []navi
 	if err := writeHugoTopics(stage, navigation, navigation); err != nil {
 		return err
 	}
-	if err := writeHugoCatalogue(stage, navigation); err != nil {
-		return err
-	}
-	return writeHugoData(stage, documents, navigation)
+	return writeHugoData(stage, navigation)
 }
 
 func writeHugoDocuments(root, stage string, documents []document, navigation []navigationSection) error {
@@ -132,17 +129,6 @@ func writeHugoTopics(stage string, topics, roots []navigationSection) error {
 	return nil
 }
 
-func writeHugoCatalogue(stage string, navigation []navigationSection) error {
-	doc := document{
-		Source: "documents.html", Output: "documents.html",
-		Title: "All project documents", Kind: "Generated local catalogue",
-	}
-	fields := hugoPageFields(doc)
-	fields["catalogue"] = true
-	addHugoNavigationFields(fields, doc, navigation)
-	return writeHugoContent(stage, "documents.md", "", fields)
-}
-
 func hugoPageFields(doc document) map[string]any {
 	return map[string]any{
 		"title": doc.Title, "source": doc.Source, "documentkind": doc.Kind, "output": doc.Output,
@@ -190,9 +176,8 @@ func writeHugoContent(stage, name, body string, fields map[string]any) error {
 	return writePage(stage, filepath.Join("content", filepath.FromSlash(name)), []byte(content.String()))
 }
 
-func writeHugoData(stage string, documents []document, navigation []navigationSection) error {
+func writeHugoData(stage string, navigation []navigationSection) error {
 	for name, value := range map[string]any{
-		"documents.json":  documents,
 		"navigation.json": navigationManifest{Topics: navigation},
 	} {
 		data, err := json.MarshalIndent(value, "", "  ")
@@ -257,11 +242,8 @@ func postProcessHugoSite(out string, bySource map[string]document) error {
 
 func generatedHugoDocument(output string) document {
 	doc := document{Source: "docs/navigation.json", Output: output, Title: output}
-	switch {
-	case output == "index.html":
+	if output == "index.html" {
 		doc.Source = "docs/index.html"
-	case output == "documents.html":
-		doc.Source = "documents.html"
 	}
 	return doc
 }

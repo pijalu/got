@@ -12,7 +12,7 @@ import (
 	"strings"
 )
 
-const TerminalPrompt = "jon@thewall:~$"
+const TerminalPrompt = "jon@thewall:~/myproject $"
 
 type TerminalRecording struct {
 	Schema         int             `json:"schema"`
@@ -183,7 +183,7 @@ func shellQuote(argument string) string {
 
 func renderLegacyConsole(console string) string {
 	var out strings.Builder
-	out.WriteString(`<div class="terminal historical"><div class="terminal-meta"><span>Historical captured console excerpt</span></div>`)
+	out.WriteString(`<div class="terminal historical"><div class="terminal-meta"><span>Terminal command example</span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy commands from terminal example">Copy command</button></div>`)
 	out.WriteString(`<pre class="terminal-screen" tabindex="0" aria-label="Historical terminal excerpt"><code>`)
 	continuation := false
 	for _, line := range strings.Split(strings.TrimSuffix(console, "\n"), "\n") {
@@ -194,10 +194,12 @@ func renderLegacyConsole(console string) string {
 		case continuation:
 			out.WriteString(`<span class="terminal-line terminal-command terminal-continuation"><span class="terminal-command-text">` + template.HTMLEscapeString(line) + `</span></span>` + "\n")
 			continuation = strings.HasSuffix(line, `\`)
+		case strings.HasPrefix(strings.TrimSpace(line), "#"):
+			out.WriteString(`<span class="terminal-line terminal-comment">` + template.HTMLEscapeString(line) + `</span>` + "\n")
 		default:
 			out.WriteString(`<span class="terminal-line terminal-output">` + template.HTMLEscapeString(line) + `</span>` + "\n")
 		}
 	}
-	out.WriteString(`</code></pre></div>` + "\n")
+	out.WriteString(`</code></pre><p class="terminal-status"><span class="terminal-copy-status" aria-live="polite"></span></p></div>` + "\n")
 	return out.String()
 }

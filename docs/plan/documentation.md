@@ -23,7 +23,7 @@ item 6 adds topic-led information architecture and item 7 adds an original raven
 ## Current evidence and constraints
 
 - `cmd/gotdocs` and `internal/docsgen` provide deterministic source inventory and staging, terminal
-  freshness, a document catalogue, relative-link rewriting, fragment validation, and rejection of
+  freshness, task-led navigation, relative-link rewriting, fragment validation, and rejection of
   GitHub `/blob/` document-content links. Hugo (`docs/hugo.yml` and `docs/layouts/`) owns the shared
   site shell and Markdown rendering. `.github/workflows/pages.yml` builds, validates, uploads, and
   deploys that single artifact; keep these responsibilities in one pipeline.
@@ -86,8 +86,8 @@ Keep the focused tests as permanent regression coverage after their respective f
    `bin/`, `dist/`, and other generated dependency/output directories if introduced. Do not exclude
    a Markdown file merely because it is outside `docs/`. Skip symlinks and reject unreadable or
    non-regular intended sources rather than following paths outside the checkout.
-3. Reuse `documentOutput`, Goldmark rendering, the catalogue, navigation, and `Validate`. Ensure a
-   newly discovered document appears in the catalogue and on every page's document index.
+3. Reuse `documentOutput`, Goldmark rendering, navigation, and `Validate`. Ensure a
+   newly discovered document has a classified topic route and a corresponding local HTML page.
 4. Keep project-document links local. Rewrite relative Markdown links and fragments to the generated
    `.html` target. Continue allowing external standards, issues, source code, and upstream projects;
    reject GitHub repository-file views used to serve project documentation.
@@ -101,7 +101,7 @@ Keep the focused tests as permanent regression coverage after their respective f
 - Exercise missing targets, bad fragments, path escapes, GitHub `/blob/` redirects, and a newly
   added root/nested Markdown file.
 - Generate the real checkout twice into separate directories and compare artifacts for determinism.
-- Run `make site`, inspect the generated `bugs.html` and catalogue, then require the Pages workflow
+- Run `make site`, inspect the generated `bugs.html` and topic routes, then require the Pages workflow
   to pass on the implementing commit.
 
 ## 2. Lead with the current-directory defaults — #45
@@ -111,14 +111,14 @@ Keep the focused tests as permanent regression coverage after their respective f
 1. Rewrite the ordinary publisher and consumer paths in `README.md`, `docs/index.html`, and
    `docs/quickstart.md` around working directories:
 
-   ```sh
-   mkdir demo
-   cd demo
-   got init
-   printf '# My public project\n' > README.md
-   got add README.md
-   got commit -m "first commit"
-   got publish
+   ```console
+   $ mkdir demo
+   $ cd demo
+   $ got init
+   $ printf '# My public project\n' > README.md
+   $ got add README.md
+   $ got commit -m "first commit"
+   $ got publish
    ```
 
    The identity portion works after #46; until then the executable harness must expose the missing
@@ -250,10 +250,10 @@ Keep the focused tests as permanent regression coverage after their respective f
 
 1. Add a short **Use an existing Git repository** path before advanced `got`-porcelain detail:
 
-   ```sh
-   cd existing-checkout
-   got init
-   got publish
+   ```console
+   $ cd existing-checkout
+   $ got init
+   $ got publish
    ```
 
    Explain that `got init` preserves the Git history and adds the repository's private signing key;
@@ -310,8 +310,9 @@ Keep the focused tests as permanent regression coverage after their respective f
    provenance; `AGENTS.md` and `skills/got/SKILL.md` as contributor/agent reference. Agent material
    remains rendered and reachable through **Reference → Agents & automation**, never as a primary
    user journey or an unexplained peer of getting-started guides.
-7. Keep `documents.html` as a secondary **Source catalogue** for completeness/provenance. It is not
-   the main navigation, home-page organizing principle, or primary meaning of "documentation".
+7. Do not generate a separate source catalogue. Classified task-led topics provide complete local
+   document reachability, while the header's GitHub-icon link takes readers to the canonical source
+   repository.
 8. Keep terminal rendering from #47 and complete source inventory from #44. Topic organization must
    not reintroduce GitHub `/blob/` redirects, omit Markdown sources, or duplicate command output.
 
@@ -326,8 +327,9 @@ Keep the focused tests as permanent regression coverage after their respective f
   commands.
 - Parse generated HTML and assert common topic navigation, task-led landing links, breadcrumbs, and
   the absence of the full file list from ordinary page sidebars.
-- Assert `AGENTS.html` appears only in contributor/agent reference routes, while the source catalogue
-  still contains every source required by #44.
+- Assert `AGENTS.html` appears only in contributor/agent reference routes. Verify that no
+  `documents.html` catalogue is generated and that every source required by #44 remains reachable
+  through its declared topic.
 - Crawl every generated page and verify topic navigation on narrow screens as well as desktop CSS.
 - Confirm a new reader can reach installation, first publication, first clone, existing-Git usage,
   and troubleshooting in at most two links from the landing page without recognizing a filename.

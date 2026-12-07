@@ -32,14 +32,14 @@ Run ordinary commands with the checkout as the process working directory. Do not
 `--user` unless the user explicitly needs an outside-checkout or identity override. Starting a new
 public project needs no canonical Git executable:
 
-```sh
-mkdir demo
-cd demo
-got init
-printf '# My public project\n' > README.md
-got add README.md
-got commit -m "first commit"
-got publish
+```console
+$ mkdir demo
+$ cd demo
+$ got init
+$ printf '# My public project\n' > README.md
+$ got add README.md
+$ got commit -m "first commit"
+$ got publish
 ```
 
 Resolve commit identity independently per key from an explicit author, `GIT_AUTHOR_NAME` /
@@ -49,13 +49,13 @@ optional repository-local override; it is not routine setup. Never invent an ide
 For an existing Git checkout, `got init` is additive and idempotent. Preserve its history, refs,
 remotes, config, and worktree; continue using familiar Git commands before publication:
 
-```sh
-cd existing-checkout
-got init
-printf '\nPublic release notes.\n' >> README.md
-git add .
-git commit -m "prepare public release"
-got publish
+```console
+$ cd existing-checkout
+$ got init
+$ printf '\nPublic release notes.\n' >> README.md
+$ git add .
+$ git commit -m "prepare public release"
+$ got publish
 ```
 
 Wait for `serving; press ctrl-c to stop`. Copy the complete **`share gotp1:…`** line to the consumer;
@@ -66,14 +66,14 @@ off-machine address because it contains local paths.
 
 Use a second terminal to inspect the publisher:
 
-```sh
-got daemon status
-got daemon statistics
-got daemon jobs list
-got daemon repo list
-got daemon repo show got1…
-got cache info
-got resolve --packed 'gotp1:…'
+```console
+$ got daemon status
+$ got daemon statistics
+$ got daemon jobs list
+$ got daemon repo list
+$ got daemon repo show got1…
+$ got cache info
+$ got resolve --packed 'gotp1:…'
 ```
 
 A running daemon with at least one repository and torrent is the basic health check. `peers 0` is
@@ -87,8 +87,8 @@ For authenticated push, use the focused [publisher push guide](../../docs/quicks
 requires Git 2.40+ on the client and daemon host, a running publisher daemon, and the signing key in
 its registered source. From the second publisher checkout:
 
-```sh
-got push origin main
+```console
+$ got push origin main
 ```
 
 The daemon checks the update, publishes the next signed sequence, rewrites the pointer, and seeds it.
@@ -100,11 +100,11 @@ a separate fork identity, never write permission.
 Omit the destination to use the validated `got1` repository ID, as with Git's inferred clone
 directory. Quote the locator exactly as received and enter the full directory printed by clone:
 
-```sh
-got clone 'gotp1:…'
-cd got1…
-got remote
-got pull
+```console
+$ got clone 'gotp1:…'
+$ cd got1…
+$ got remote
+$ got pull
 ```
 
 Append an explicit destination only when the user chooses one. The initial checkout is the pinned,
@@ -116,8 +116,8 @@ local copy answered, not that a remote seeder is online.
 After the publisher's command-line seeding has handed over to their daemon, the repository ID alone
 is enough — no token, no pointer, no explicit peer:
 
-```sh
-got clone got1…
+```console
+$ got clone got1…
 ```
 
 The name resolves through the DHT to the publisher's newest signed sequence. Use the share token
@@ -126,11 +126,11 @@ for the exact pinned publication; use the repository ID for the repository's cur
 After local commits, a pull can report that the branch and snapshot diverged. The pull records the
 new snapshot tip at `refs/remotes/origin/<branch>` without discarding local work. Choose one remedy:
 
-```sh
-got rebase                 # replay local commits onto the recorded origin tip
-# Or, instead of rebase:
-got pull --merge           # retain both histories with a merge commit
-got log --oneline -3
+```console
+$ got rebase                 # replay local commits onto the recorded origin tip
+# Alternatively, retain both histories with a merge commit:
+$ got pull --merge
+$ got log --oneline -3
 ```
 
 Rebase preserves authors and messages but creates new local commit IDs. File-level conflicts are
@@ -139,12 +139,12 @@ the upstream identity.
 
 Monitor the consumer and explicitly seed its verified cache in a foreground terminal:
 
-```sh
-got daemon status
-got daemon statistics
-got daemon jobs list
-got cache info
-got seed
+```console
+$ got daemon status
+$ got daemon statistics
+$ got daemon jobs list
+$ got cache info
+$ got seed
 ```
 
 `got seed` serves everything in the selected cache, not only one repository. Use a dedicated
@@ -234,7 +234,7 @@ Normal init/clone/pull/publish/serve/seed operations automatically start or reus
 `--daemon-state-dir DIR` control that policy on daemon-touching transfer commands. The daemon has no
 idle shutdown.
 
-```sh
+```text
 got daemon start [--foreground]
 got daemon status [--json]
 got daemon statistics [--json]
@@ -260,7 +260,7 @@ where the command help lists it, and parse fields rather than matching human-ali
 
 For remote administration, explicitly configure TLS and Basic authentication on the server:
 
-```sh
+```text
 got daemon start \
   --remote-listen HOST:PORT \
   --remote-tls-cert server-cert.pem \
@@ -276,13 +276,13 @@ with the platform path-list separator (`:` on Unix, `;` on Windows). `start` and
 administer the local host and refuse a selected remote endpoint. Clients select the endpoint and
 credentials with:
 
-```sh
-export GOT_DAEMON_ENDPOINT=daemon.example:7073
-export GOT_REMOTE_CA=/path/to/ca.pem          # or --remote-ca-file
-export GOT_REMOTE_USER=operator               # or --remote-basic-user
-export GOT_DAEMON_PASSWORD='use-a-secret-channel'
-got daemon status --json
-got daemon repo list --json
+```console
+$ export GOT_DAEMON_ENDPOINT=daemon.example:7073
+$ export GOT_REMOTE_CA=/path/to/ca.pem          # or --remote-ca-file
+$ export GOT_REMOTE_USER=operator               # or --remote-basic-user
+$ export GOT_DAEMON_PASSWORD='use-a-secret-channel'
+$ got daemon status --json
+$ got daemon repo list --json
 ```
 
 A terminal prompts without echo when a user is configured but no password is supplied. Prefer that
@@ -352,25 +352,25 @@ can also print `publications` when old pinned sequences are available again.
 `got resolve` reports repository, sequence, digest, head, refs, artifacts, and `cached`. A nonzero exit
 or missing expected head is not success. For a cloned result, also check:
 
-```sh
-git -C DIR fsck --strict --no-dangling --no-progress
-git -C DIR rev-parse HEAD
-got daemon status
-got daemon statistics
-got cache info
+```console
+$ git -C DIR fsck --strict --no-dangling --no-progress
+$ git -C DIR rev-parse HEAD
+$ got daemon status
+$ got daemon statistics
+$ got cache info
 ```
 
 State which locator and sequence were tested and whether an independent seeder was running. A cached
 clone alone does not demonstrate remote reachability. Reproduce documentation workflows from a source
 checkout with:
 
-```sh
-make build
-make check
-make e2e
-work=$(mktemp -d)
-sh scripts/documentation-quickstart.sh "$work" "$PWD/bin"
-make site
+```console
+$ make build
+$ make check
+$ make e2e
+$ work=$(mktemp -d)
+$ sh scripts/documentation-quickstart.sh "$work" "$PWD/bin"
+$ make site
 ```
 
 The script's successful final line is `quickstart workflow: PASS`. `make site` must render and validate

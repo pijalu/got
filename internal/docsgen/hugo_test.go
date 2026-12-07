@@ -24,16 +24,31 @@ func TestHugoSiteLeadsWithInstallAndCollapsesSidebar(t *testing.T) {
 		t.Fatalf("Get started does not lead with focused Install page:\n%s", firstItem)
 	}
 
+	if strings.Contains(landing, `class="sidebar-toggle"`) {
+		t.Error("landing page must not render a sidebar trigger without a documentation sidebar")
+	}
 	document := readGeneratedPage(t, out, "README.html")
+	header := betweenTestMarkup(t, document, `<header class="site">`, `</header>`)
 	for _, want := range []string{
 		`<button class="sidebar-toggle"`,
+		`aria-label="Open documentation table of contents"`,
 		`aria-expanded="true" aria-controls="documentation-sidebar"`,
+		`<svg class="sidebar-toggle-icon"`,
+		`aria-hidden="true" focusable="false"`,
 		`<aside class="document-index" id="documentation-sidebar"`,
 		`class="sidebar-close"`,
 	} {
 		if !strings.Contains(document, want) {
 			t.Errorf("document sidebar lacks %q", want)
 		}
+	}
+	for _, want := range []string{`<button class="sidebar-toggle"`, `<svg class="sidebar-toggle-icon"`} {
+		if !strings.Contains(header, want) {
+			t.Errorf("site title bar lacks table-of-contents trigger markup %q", want)
+		}
+	}
+	if strings.Contains(document, "Browse documentation") {
+		t.Error("sidebar trigger must use an icon instead of visible Browse documentation text")
 	}
 }
 
@@ -92,6 +107,17 @@ func TestMobileSidebarInteractionContracts(t *testing.T) {
 	} {
 		if !strings.Contains(string(css), want) {
 			t.Errorf("sidebar styles lack %q", want)
+		}
+	}
+	toggleRule := betweenTestMarkup(t, string(css), ".js .sidebar-toggle {", "}")
+	for _, want := range []string{"align-items: center", "justify-content: center", "width: 2.5rem", "height: 2.5rem", "flex: 0 0 auto"} {
+		if !strings.Contains(toggleRule, want) {
+			t.Errorf("title-bar table-of-contents button lacks %q", want)
+		}
+	}
+	for _, unwanted := range []string{"position: sticky", "position: fixed", "float:"} {
+		if strings.Contains(toggleRule, unwanted) {
+			t.Errorf("title-bar table-of-contents button must not use %q", unwanted)
 		}
 	}
 }

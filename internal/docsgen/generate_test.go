@@ -56,14 +56,14 @@ func TestGeneratedProjectSiteIncludesEveryDocument(t *testing.T) {
 	if report.Documents != len(documents) {
 		t.Fatalf("rendered %d documents, inventory has %d", report.Documents, len(documents))
 	}
-	if report.Pages < len(documents)+2 { // landing page plus catalogue
+	if report.Pages < len(documents)+1 { // landing page plus generated topic routes
 		t.Fatalf("rendered %d HTML pages for %d documents", report.Pages, len(documents))
 	}
 	if report.Links == 0 {
 		t.Fatal("link crawler checked no links")
 	}
 	assertGeneratedDocuments(t, out, documents)
-	assertDocumentCatalogue(t, out, documents)
+	assertCatalogueRemovedAndRepositoryLinked(t, out)
 }
 
 func assertGeneratedDocuments(t *testing.T, out string, documents []string) {
@@ -82,15 +82,29 @@ func assertGeneratedDocuments(t *testing.T, out string, documents []string) {
 	}
 }
 
-func assertDocumentCatalogue(t *testing.T, out string, documents []string) {
+func assertCatalogueRemovedAndRepositoryLinked(t *testing.T, out string) {
 	t.Helper()
-	catalogue, err := os.ReadFile(filepath.Join(out, "documents.html"))
-	if err != nil {
-		t.Fatalf("read document catalogue: %v", err)
+	if _, err := os.Stat(filepath.Join(out, "documents.html")); !os.IsNotExist(err) {
+		t.Errorf("generated source catalogue still exists or could not be checked: %v", err)
 	}
-	for _, source := range documents {
-		if !strings.Contains(string(catalogue), ">"+source+"<") {
-			t.Errorf("document catalogue omits %s", source)
+	for _, name := range []string{"index.html", "README.html", "docs/install.html", "topics/reference.html"} {
+		page := readGeneratedPage(t, out, name)
+		if strings.Contains(page, "documents.html") || strings.Contains(page, "Source catalogue") || strings.Contains(page, "Complete document index") {
+			t.Errorf("%s still links the source catalogue", name)
+		}
+		link := regexp.MustCompile(`(?s)<a\b[^>]*class="github-repository"[^>]*>.*?</a>`).FindString(page)
+		if link == "" {
+			t.Errorf("%s has no GitHub repository link", name)
+			continue
+		}
+		for _, want := range []string{
+			`href="https://github.com/pijalu/got"`,
+			`aria-label="got repository on GitHub"`,
+			`class="github-icon"`, `aria-hidden="true"`, ">GitHub</span>",
+		} {
+			if !strings.Contains(link, want) {
+				t.Errorf("%s GitHub repository link lacks %q: %s", name, want, link)
+			}
 		}
 	}
 }
@@ -176,7 +190,7 @@ func TestLandingDisclosureCollapsesOnlyWithScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := string(css)
+	text := strings.ReplaceAll(string(css), "\r\n", "\n")
 	for _, want := range []string{
 		".topics-toggle { display: none; }",
 		".landing-topics[hidden] { display: none; }",
@@ -292,9 +306,9 @@ func assertCurrentDirectoryQuickstart(t *testing.T, name, text string) {
 	t.Helper()
 	// Git for Windows commonly checks Markdown out with CRLF line endings.
 	text = strings.ReplaceAll(text, "\r\n", "\n")
-	blocks := regexp.MustCompile("(?ms)^```sh\\n(.*?)^```").FindAllStringSubmatch(text, -1)
+	blocks := regexp.MustCompile("(?ms)^```console\\n(.*?)^```").FindAllStringSubmatch(text, -1)
 	if len(blocks) == 0 {
-		t.Errorf("%s has no executable shell procedures", name)
+		t.Errorf("%s has no executable terminal procedures", name)
 	}
 	for _, block := range blocks {
 		for _, flag := range []string{"--repo", "--user"} {
@@ -306,7 +320,7 @@ func assertCurrentDirectoryQuickstart(t *testing.T, name, text string) {
 }
 
 func TestCurrentDirectoryQuickstartAcceptsCRLF(t *testing.T) {
-	assertCurrentDirectoryQuickstart(t, "CRLF checkout", "```sh\r\ngot init\r\ngot add .\r\n```\r\n")
+	assertCurrentDirectoryQuickstart(t, "CRLF checkout", "```console\r\n$ got init\r\n$ got add .\r\n```\r\n")
 }
 
 func TestQuickstartIsAConciseTaskIndex(t *testing.T) {

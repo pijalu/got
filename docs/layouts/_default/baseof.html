@@ -23,10 +23,10 @@
 </head>
 <body>
 <a class="skip-link" href="#content">Skip to content</a>
-<header class="site"><div class="wrap"><a class="brand" href="{{ relURL "" }}"><img class="brand-mark" src="{{ "assets/raven.svg" | relURL }}" alt="" width="32" height="28">got<span>_</span></a>
-<nav class="site" aria-label="Documentation"><a href="{{ relURL "" }}">Home</a><a href="{{ "docs/install.html" | relURL }}">Install</a><a href="{{ "docs/quickstart.html" | relURL }}">Quick start</a><a href="{{ "docs/reference.html" | relURL }}">Reference</a><a href="{{ "documents.html" | relURL }}">Source catalogue</a></nav></div></header>
+<header class="site"><div class="wrap">{{ if not .IsHome }}<button class="sidebar-toggle" type="button" aria-label="Open documentation table of contents" aria-expanded="true" aria-controls="documentation-sidebar"><svg class="sidebar-toggle-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"></path><path d="M3.5 5h2v2h-2zM3.5 11h2v2h-2zM3.5 17h2v2h-2z" fill="currentColor" stroke="none"></path></svg></button>{{ end }}<a class="brand" href="{{ relURL "" }}"><img class="brand-mark" src="{{ "assets/raven.svg" | relURL }}" alt="" width="32" height="28">got<span>_</span></a>
+<nav class="site" aria-label="Documentation"><a href="{{ relURL "" }}">Home</a><a href="{{ "docs/install.html" | relURL }}">Install</a><a href="{{ "docs/quickstart.html" | relURL }}">Quick start</a><a href="{{ "docs/reference.html" | relURL }}">Reference</a></nav>{{ partial "github-repository.html" . }}</div></header>
 {{ block "main" . }}{{ end }}
-<footer class="site"><div class="wrap"><p>Rendered locally with Hugo from the canonical project source. <a href="{{ "documents.html" | relURL }}">Complete document index</a>.</p>{{ if .IsHome }}<p><strong>got</strong> — Git Over Torrent. Public snapshots; no account, forge, or central server.</p>
+<footer class="site"><div class="wrap"><p>Rendered locally with Hugo from the canonical project source.</p>{{ if .IsHome }}<p><strong>got</strong> — Git Over Torrent. Public snapshots; no account, forge, or central server.</p>
 <p><a href="{{ "docs/install.html" | relURL }}">Install</a> · <a href="{{ "docs/concepts.html" | relURL }}#security-model">Security model</a> · <a href="{{ "docs/production-readiness.html" | relURL }}">Support boundaries</a> · <a href="{{ "topics/agents.html" | relURL }}">Contributor &amp; agent reference</a></p>{{ end }}</div></footer>
 </body>
 </html>

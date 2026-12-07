@@ -302,10 +302,10 @@ A repository `got` writes is an ordinary repository: canonical `git` opens it wi
 
 Every verified chunk stays servable, so a consumer is a peer, not a leecher:
 
-```sh
-got seed --cache ~/.cache/got        # serve and announce everything this cache holds
-got daemon start                     # the same job, kept alive past this terminal
-got clone --peer 127.0.0.1:6881 --magnet 'magnet:?xt=…' dir   # dial an explicit peer for bytes
+```console
+$ got seed --cache ~/.cache/got        # serve and announce everything this cache holds
+$ got daemon start                     # the same job, kept alive past this terminal
+$ got clone --peer 127.0.0.1:6881 --magnet 'magnet:?xt=…' dir   # dial an explicit peer for bytes
 ```
 
 `--peer ADDR[,ADDR]` adds dial hints to any clone, fetch or resolve; it supplements discovery

@@ -56,10 +56,10 @@ default.
 Run the same command with `-v` for activity, `-vv` for endpoints and daemon lifecycle detail, or `-vvv`
 for trace output:
 
-```sh
-got -vv daemon start
-got -vv daemon status
-got -vvv clone 'gotp1:…'
+```console
+$ got -vv daemon start
+$ got -vv daemon status
+$ got -vvv clone 'gotp1:…'
 ```
 
 Use the complete current share token in the last command. A debug start prints the detached child's PID
@@ -72,11 +72,11 @@ library debug output when no explicit verbosity is selected.
 
 Run:
 
-```sh
-got daemon status
-got daemon statistics
-got daemon jobs list
-got cache info
+```console
+$ got daemon status
+$ got daemon statistics
+$ got daemon jobs list
+$ got cache info
 ```
 
 A running daemon with the expected repository and at least one torrent is the basic healthy state.
@@ -93,10 +93,10 @@ the whole selected cache. `got daemon stop` deliberately stops daemon seeding. P
 With Git installed, these checks inspect the checkout rather than merely trusting a successful
 transfer message:
 
-```sh
-git status
-git rev-parse HEAD
-git fsck --strict --no-dangling --no-progress
+```console
+$ git status
+$ git rev-parse HEAD
+$ git fsck --strict --no-dangling --no-progress
 ```
 
 For deeper protocol and security failures, see [Concepts and security](concepts.md#security-model),

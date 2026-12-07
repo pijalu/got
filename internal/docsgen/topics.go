@@ -22,13 +22,6 @@ func topicFor(current document, sections []navigationSection) (*navigationSectio
 			}
 		}
 	}
-	if current.Output == "documents.html" {
-		for i := range sections {
-			if sections[i].ID == "reference" {
-				return &sections[i], nil
-			}
-		}
-	}
 	return nil, nil
 }
 

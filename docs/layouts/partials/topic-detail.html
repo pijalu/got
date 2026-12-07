@@ -7,5 +7,4 @@
 <ul class="topic-detail-list">{{ range .items }}{{ if not .secondary }}<li><a href="{{ .output | relURL }}{{ if .fragment }}#{{ .fragment }}{{ end }}">{{ .label }}</a>{{ if .description }}<p>{{ .description }}</p>{{ end }}</li>{{ end }}{{ end }}</ul>
 {{ $related := where .items "secondary" true }}{{ if $related }}<h2>Related elsewhere</h2><ul class="topic-detail-list topic-secondary">{{ range $related }}<li><a href="{{ .output | relURL }}{{ if .fragment }}#{{ .fragment }}{{ end }}">{{ .label }}</a>{{ if .description }}<p>{{ .description }}</p>{{ end }}</li>{{ end }}</ul>{{ end }}
 {{ range .topics }}<section class="subtopic" data-topic="{{ .id }}"><p class="topic-audience">{{ .audience }}</p><h2><a href="{{ .output | relURL }}">{{ .title }}</a></h2><p>{{ .description }}</p></section>{{ end }}
-{{ if eq .id "reference" }}<p><a href="{{ "documents.html" | relURL }}">Open the complete secondary source catalogue</a>.</p>{{ end }}
 </article>{{ end }}

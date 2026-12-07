@@ -131,21 +131,21 @@ func documentTitle(source, content string) string {
 func documentKind(source string) string {
 	switch {
 	case source == "docs/feasibility.md":
-		return "Research provenance; historical evidence, not the current command manual"
+		return "This is historical research evidence, not the current command manual."
 	case source == "docs/plan.md":
-		return "Normative protocol decisions and implementation history"
+		return "This document records normative protocol decisions and implementation history."
 	case strings.HasPrefix(source, "docs/plan/"):
-		return "Planning document; may record historical design decisions"
+		return "This planning document may record historical design decisions."
 	case source == "AGENTS.md":
-		return "Contributor operating instructions; not an ordinary user guide"
+		return "These are contributor operating instructions, not an ordinary user guide."
 	case source == "skills/got/SKILL.md":
-		return "Current agent operating manual"
+		return "This is the current operating manual for agents."
 	case source == "bugs.md":
-		return "Project defect and documentation acceptance requirements"
+		return "This document records project defects and documentation acceptance requirements."
 	case source == "LICENSE":
-		return "Project license"
+		return "This is the project license."
 	default:
-		return "Current project document"
+		return ""
 	}
 }
 

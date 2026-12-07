@@ -5,14 +5,14 @@ Use this path when starting a public project from scratch. These commands need `
 
 ## 1. Create the checkout
 
-```sh
-mkdir demo
-cd demo
-got init
+```console
+$ mkdir demo
+$ cd demo
+$ got init
 ```
 
 <!-- GOT_TERMINAL:publisher-init -->
-<div class="terminal" data-terminal-id="publisher-init" data-expected-status="0"><div class="terminal-meta"><span><strong>Initialise a new repository</strong> · <code>publisher-init</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-init">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-init"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got init</span></span>
+<div class="terminal" data-terminal-id="publisher-init" data-expected-status="0"><div class="terminal-meta"><span><strong>Initialise a new repository</strong> · <code>publisher-init</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-init">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-init"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got init</span></span>
 <span class="terminal-line terminal-output">repository got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr</span>
 <span class="terminal-line terminal-output">key /work/publisher/.git/got/keys/repository.mldsa87.pem</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
@@ -25,9 +25,9 @@ privately and never commit or share it.
 A commit uses `user.name` and `user.email` from repository-local or global Git config. If Git has
 never been configured on this machine, set your normal global identity once:
 
-```sh
-git config --global user.name "Your Name"
-git config --global user.email "you@example.com"
+```console
+$ git config --global user.name "Your Name"
+$ git config --global user.email "you@example.com"
 ```
 
 That setup command needs Git; the repository workflow below does not. `got init --user` and
@@ -35,14 +35,14 @@ That setup command needs Git; the repository workflow below does not. `got init 
 
 ## 2. Add and commit a file
 
-```sh
-printf '# My public project\n' > README.md
-got add README.md
-got commit -m "first commit"
+```console
+$ printf '# My public project\n' > README.md
+$ got add README.md
+$ got commit -m "first commit"
 ```
 
 <!-- GOT_TERMINAL:publisher-commit -->
-<div class="terminal" data-terminal-id="publisher-commit" data-expected-status="0"><div class="terminal-meta"><span><strong>Commit with global Git identity</strong> · <code>publisher-commit</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-commit">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-commit"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got commit -m &#39;first commit&#39;</span></span>
+<div class="terminal" data-terminal-id="publisher-commit" data-expected-status="0"><div class="terminal-meta"><span><strong>Commit with global Git identity</strong> · <code>publisher-commit</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-commit">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-commit"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got commit -m &#39;first commit&#39;</span></span>
 <span class="terminal-line terminal-output">925f7dac61a7c6f9f3ddfe88aaffce291db1d9ad</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
@@ -56,7 +56,7 @@ Publish from inside the checkout — the ordinary form — or drive the same pub
 directory with the supported `--repo` flag:
 
 <!-- GOT_TABS:publish-context=Inside a repository@publisher-publish | Outside a repository@publisher-publish-outside -->
-<div class="tabs" data-tabs="publish-context"><div class="tablist" role="tablist" aria-label="publish-context"><button type="button" class="tab" id="publish-context-tab-1" role="tab" aria-selected="true" aria-controls="publish-context-panel-1" tabindex="0">Inside a repository</button><button type="button" class="tab" id="publish-context-tab-2" role="tab" aria-selected="false" aria-controls="publish-context-panel-2" tabindex="-1">Outside a repository</button></div><div class="tabpanel" id="publish-context-panel-1" role="tabpanel" aria-labelledby="publish-context-tab-1" data-tab-label="Inside a repository"><div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish and share sequence 1</strong> · <code>publisher-publish</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got publish</span></span>
+<div class="tabs" data-tabs="publish-context"><div class="tablist" role="tablist" aria-label="publish-context"><button type="button" class="tab" id="publish-context-tab-1" role="tab" aria-selected="true" aria-controls="publish-context-panel-1" tabindex="0">Inside a repository</button><button type="button" class="tab" id="publish-context-tab-2" role="tab" aria-selected="false" aria-controls="publish-context-panel-2" tabindex="-1">Outside a repository</button></div><div class="tabpanel" id="publish-context-panel-1" role="tabpanel" aria-labelledby="publish-context-tab-1" data-tab-label="Inside a repository"><div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish and share sequence 1</strong> · <code>publisher-publish</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
 <span class="terminal-line terminal-output">share gotp1:ARVd54GQcU0lI5DFJPZ7Ogl3H6BDoY_3NnGMjJ5sPBovsWnwaSVLKG5r8k6gGxHYzfzzkaxII375TkbeBX2p7noyMuOjKxy7Yi1UBISXCC3xAdz9zZQef1fmoYc6oQISxf8UIjKeAQTAqACJ-uA</span>
 <span class="terminal-line terminal-output">repository got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr</span>
 <span class="terminal-line terminal-output">sequence 1</span>
@@ -71,7 +71,7 @@ directory with the supported `--repo` flag:
 <span class="terminal-line terminal-output">upload ddcf2735d71039304534459b69aabb2c1d02064a 245</span>
 <span class="terminal-line terminal-output">upload dcfdcd941e7f57e6a1873aa10212c5ff1422329e 10436</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
-</div><div class="tabpanel" id="publish-context-panel-2" role="tabpanel" aria-labelledby="publish-context-tab-2" data-tab-label="Outside a repository"><div class="terminal" data-terminal-id="publisher-publish-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish from outside the checkout with --repo</strong> · <code>publisher-publish-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got publish --repo /work/publisher</span></span>
+</div><div class="tabpanel" id="publish-context-panel-2" role="tabpanel" aria-labelledby="publish-context-tab-2" data-tab-label="Outside a repository"><div class="terminal" data-terminal-id="publisher-publish-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish from outside the checkout with --repo</strong> · <code>publisher-publish-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish --repo /work/publisher</span></span>
 <span class="terminal-line terminal-output">share gotp1:ARVd54GQcU0lI5DFJPZ7Ogl3H6BDoY_3NnGMjJ5sPBovsWnwaSVLKG5r8k6gGxHYzfzzkaxII375TkbeBX2p7noyMuOjKxy7Yi1UBISXCC3xAqK2ZcxbNGB7L2CMUBfsKhC_6o15AQTAqACJ-yY</span>
 <span class="terminal-line terminal-output">repository got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr</span>
 <span class="terminal-line terminal-output">sequence 2</span>
@@ -108,12 +108,12 @@ side on a single machine with no usable network — an air-gapped laptop, a CI c
 image — repeat the same `got init`, `got add`, and `got commit` steps, then confine the publish to
 loopback:
 
-```sh
-got publish --listen 127.0.0.1:0 --offline --no-tracker
+```console
+$ got publish --listen 127.0.0.1:0 --offline --no-tracker
 ```
 
 <!-- GOT_TERMINAL:local-publisher-publish -->
-<div class="terminal" data-terminal-id="local-publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish confined to loopback with discovery off</strong> · <code>local-publisher-publish</code> · local publisher · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got publish --listen 127.0.0.1:0 --offline --no-tracker</span></span>
+<div class="terminal" data-terminal-id="local-publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish confined to loopback with discovery off</strong> · <code>local-publisher-publish</code> · local publisher · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish --listen 127.0.0.1:0 --offline --no-tracker</span></span>
 <span class="terminal-line terminal-output">share gotp1:AXfEs6ICVsjwn3_Oa-BqnNk6_rF_cVIRHYAybGUViN0mdex5Yebx5zL13iRpI1RMs613rpgajqUMLIZ4Lf7whqI6eg33PhamqTTviAaOYJ5EAcyrGRq4rTzJcN8gVRNeFNGghS76AQR_AAAB--Q</span>
 <span class="terminal-line terminal-output">repository got1o7clhiqck3epbh37zzv6a2u43e5p5ml7ofjbchmagjwgkfmi3uthl3dzmhtpdzzs6xpci2jdkrglhllxv2mbvdvfbqwim6bn73yinir2pig7opqwu2utj34ia2hgbhse</span>
 <span class="terminal-line terminal-output">sequence 1</span>

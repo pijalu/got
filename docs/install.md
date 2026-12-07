@@ -1,31 +1,32 @@
 # Install
 
-`got` and `git-remote-got` are both required. The remote helper must be installed beside `got` or
-elsewhere on `PATH`: `got clone` uses it to perform the verified transfer.
+Install both `got` and `git-remote-got` before you begin. The `got clone` command uses the remote
+helper to perform the verified transfer, so the helper must be installed beside `got` or elsewhere
+on `PATH`.
 
 ## Requirements
 
-- **Go 1.27 or newer** when installing from source with `go install`.
-- **macOS 13 or newer** on Apple platforms; release archives also cover Linux and Windows on
-  amd64/arm64.
-- Canonical **Git 2.40 or newer** is optional for ordinary `got` workflows. It is required for the
-  test suite, `git clone got://…`, and the authenticated-push workflow.
+- Use **Go 1.27 or newer** when installing from source with `go install`.
+- Use **macOS 13 or newer** on Apple platforms. Release archives are also available for Linux and
+  Windows on amd64 and arm64.
+- Canonical **Git 2.40 or newer** is optional for ordinary `got` workflows. You need Git to run the
+  test suite, use `git clone got://…`, or follow the authenticated-push workflow.
 
-Torrents and peer addresses are public. Install for **public repositories only**, not private
-content.
+Got is intended for **public repositories only**. Torrents and peer addresses are public, so do not
+use got to distribute private content.
 
 ## Install with Go
 
-```sh
-go install github.com/pijalu/got/cmd/got@latest
-go install github.com/pijalu/got/cmd/git-remote-got@latest
+```console
+$ go install github.com/pijalu/got/cmd/got@latest
+$ go install github.com/pijalu/got/cmd/git-remote-got@latest
 ```
 
 Confirm that both binaries are available:
 
-```sh
-got version
-command -v git-remote-got
+```console
+$ got version
+$ command -v git-remote-got
 ```
 
 Go installs into `GOBIN` when set, otherwise into the `bin` directory under `GOPATH`. Add that
@@ -33,12 +34,13 @@ directory to `PATH` if your shell cannot find either command.
 
 ## Other installation methods
 
-Download a prebuilt archive and its `SHA256SUMS` from the
-[got releases page](https://github.com/pijalu/got/releases), verify the archive checksum, and place
-both binaries in the same directory on `PATH`.
+To use a prebuilt release, download the archive for your platform and its `SHA256SUMS` file from the
+[got releases page](https://github.com/pijalu/got/releases). Verify the archive checksum, and then
+place both binaries in the same directory on `PATH`.
 
-From a source checkout, use `make build` to create `./bin/got` and `./bin/git-remote-got`, or
-`make install` to install both through the Go toolchain.
+If you already have a source checkout, run `make build` to create `./bin/got` and
+`./bin/git-remote-got`. Alternatively, run `make install` to install both programs with the Go
+toolchain.
 
 ## Next steps
 

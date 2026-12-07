@@ -69,6 +69,7 @@ func parseTabsSpec(spec string) ([]tabVariant, string, error) {
 }
 
 func regenerateTabsDocument(source string, recording TerminalRecording) (string, error) {
+	source = strings.ReplaceAll(source, "\r\n", "\n")
 	matches := tabsMarker.FindAllStringSubmatchIndex(source, -1)
 	openers := len(tabsOpenMarker.FindAllString(source, -1))
 	closers := strings.Count(source, "<!-- /GOT_TABS -->")

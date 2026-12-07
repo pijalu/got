@@ -47,7 +47,7 @@ offline pull stays silent (a deliberate `GOT_DHT=off` is not a failure to warn a
 
 The original reproduction, kept for the record:
 
-```
+```console
 $ got clone --pointer /tmp/g/p1.json /tmp/g/clone
 $ git -C /tmp/g/clone remote -v
 origin	got::/tmp/g/p1.json (fetch)
@@ -185,7 +185,7 @@ tested: a consumer that arrives while the seeder is full connects, is dropped, a
 again. With three peers allowed per torrent and four consumers, one clone waited until its
 context expired — and a `got clone` with no timeout waits forever:
 
-```
+```console
 $ go test -tags e2e ./internal/e2e -run TestE2ESwarmServesManyLeechersAtOnce
     seeders [192.168.0.137:59651], cap 3/torrent, 4 consumers
 panic: test timed out after 2m0s

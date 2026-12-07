@@ -125,20 +125,20 @@ Dependency direction: `cmd` → `internal/{helper,publish,fetch}` → shared pac
 
 ## Commands
 
-```sh
-make build       # build ./bin/got and ./bin/git-remote-got (version stamped from git describe)
-make install     # go install both CLIs into GOBIN (default GOPATH/bin), version stamped
-make tools       # install pinned lint/protobuf tools and Hugo into GOBIN
-make hugo        # install or verify the pinned Hugo documentation renderer
-make site        # stage canonical docs, render with Hugo, and validate dist/site
-make test        # go test ./... -count=1 with pinned Hugo
-make lint        # staticcheck + gocognit/gocyclo + file-size budget
-make loc         # file-size budget: warn > 500 lines, fail > 1000
-make license     # GPLv3 LICENSE text + SPDX headers on tracked non-research Go files
-make check       # vet + lint + license + tests + cross (must be green before commit)
-make cross       # cross-compile darwin/linux/windows on amd64+arm64, then vet windows (tests too)
-make e2e         # end-to-end clone/fetch/pull tests against real git (loopback torrents),
-                 # including the ID-only multi-seeder clone over a private DHT
+```console
+$ make build       # build ./bin/got and ./bin/git-remote-got (version stamped from git describe)
+$ make install     # go install both CLIs into GOBIN (default GOPATH/bin), version stamped
+$ make tools       # install pinned lint/protobuf tools and Hugo into GOBIN
+$ make hugo        # install or verify the pinned Hugo documentation renderer
+$ make site        # stage canonical docs, render with Hugo, and validate dist/site
+$ make test        # go test ./... -count=1 with pinned Hugo
+$ make lint        # staticcheck + gocognit/gocyclo + file-size budget
+$ make loc         # file-size budget: warn > 500 lines, fail > 1000
+$ make license     # GPLv3 LICENSE text + SPDX headers on tracked non-research Go files
+$ make check       # vet + lint + license + tests + cross (must be green before commit)
+$ make cross       # cross-compile darwin/linux/windows on amd64+arm64, then vet windows (tests too)
+$ make e2e         # end-to-end clone/fetch/pull tests against real git (loopback torrents),
+                   # including the ID-only multi-seeder clone over a private DHT
 ```
 
 Requires: `go` ≥ 1.27 and `git` ≥ 2.40 on `PATH` **for the test suite and the interop gate**, not for
@@ -209,9 +209,9 @@ the module is `v0`/`v1`; a `v2`+ tag requires a `/v2` module path change.
 
 Users install without a checkout:
 
-```sh
-go install github.com/pijalu/got/cmd/got@latest
-go install github.com/pijalu/got/cmd/git-remote-got@latest
+```console
+$ go install github.com/pijalu/got/cmd/got@latest
+$ go install github.com/pijalu/got/cmd/git-remote-got@latest
 ```
 
 That only works when a **semver tag exists on the pushed default branch**. With no tag, `@latest`
@@ -230,9 +230,9 @@ Release procedure (releasing *is* tagging — `.github/workflows/release.yml` ke
    nothing.
 4. Verify the module proxy picked the tag up:
 
-   ```sh
-   curl -fsS https://proxy.golang.org/github.com/pijalu/got/@latest   # {"Version":"vX.Y.Z",...}
-   GOBIN=$(mktemp -d) GOMODCACHE=$(mktemp -d) go install github.com/pijalu/got/cmd/got@latest
+   ```console
+   $ curl -fsS https://proxy.golang.org/github.com/pijalu/got/@latest   # {"Version":"vX.Y.Z",...}
+   $ GOBIN=$(mktemp -d) GOMODCACHE=$(mktemp -d) go install github.com/pijalu/got/cmd/got@latest
    ```
 
    The proxy resolves a new tag within minutes. Caveat: querying `@latest` before the first tag
@@ -264,9 +264,9 @@ One repository setting is not code: **Settings → Pages → Build and deploymen
 must also be enabled once for the `github-pages` environment to exist; enabling it is a single
 API call, and `configure-pages` fails with `Get Pages site failed … HTTP 404` until it is done:
 
-```sh
-gh api -X POST repos/pijalu/got/pages -f build_type=workflow
-gh api repos/pijalu/got/pages   # confirms "build_type":"workflow"
+```console
+$ gh api -X POST repos/pijalu/got/pages -f build_type=workflow
+$ gh api repos/pijalu/got/pages   # confirms "build_type":"workflow"
 ```
 
 `GITHUB_TOKEN` cannot do this (`enablement: true` needs admin rights), so it stays a maintainer

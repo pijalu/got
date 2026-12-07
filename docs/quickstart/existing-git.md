@@ -5,28 +5,28 @@ publication state; it does not replace the repository with another format.
 
 ## 1. Open an existing checkout
 
-```sh
-cd existing-checkout
+```console
+$ cd existing-checkout
 ```
 
 To create a realistic practice checkout with Git first, use this setup instead:
 
-```sh
-git init -b trunk existing-checkout
-cd existing-checkout
-printf '# Public project\n' > README.md
-git add README.md
-git commit -m "initial Git commit"
+```console
+$ git init -b trunk existing-checkout
+$ cd existing-checkout
+$ printf '# Public project\n' > README.md
+$ git add README.md
+$ git commit -m "initial Git commit"
 ```
 
 ## 2. Add got without replacing Git
 
-```sh
-got init
+```console
+$ got init
 ```
 
 <!-- GOT_TERMINAL:existing-git-init -->
-<div class="terminal" data-terminal-id="existing-git-init" data-expected-status="0"><div class="terminal-meta"><span><strong>Add got to the existing Git checkout</strong> · <code>existing-git-init</code> · existing Git publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-init">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-init"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got init</span></span>
+<div class="terminal" data-terminal-id="existing-git-init" data-expected-status="0"><div class="terminal-meta"><span><strong>Add got to the existing Git checkout</strong> · <code>existing-git-init</code> · existing Git publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-init">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-init"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got init</span></span>
 <span class="terminal-line terminal-output">repository got1vk7lnbykjb5vgkijtgffvl4poms3dxoexo3w4xueucikouxlbrdeq6mqpwfvd37h5ql6n3jw7qjpqycugxylhpn7ikhdbs353btdemhzufta5l5ofgx6tee6flizxwux</span>
 <span class="terminal-line terminal-output">key /work/existing/.git/got/keys/repository.mldsa87.pem</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
@@ -41,15 +41,15 @@ key is not.
 
 ## 3. Continue using Git, then publish
 
-```sh
-printf '\nPublic release notes.\n' >> README.md
-git add .
-git commit -m "prepare public release"
-got publish
+```console
+$ printf '\nPublic release notes.\n' >> README.md
+$ git add .
+$ git commit -m "prepare public release"
+$ got publish
 ```
 
 <!-- GOT_TERMINAL:existing-git-publish -->
-<div class="terminal" data-terminal-id="existing-git-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish the existing Git repository</strong> · <code>existing-git-publish</code> · existing Git publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got publish</span></span>
+<div class="terminal" data-terminal-id="existing-git-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish the existing Git repository</strong> · <code>existing-git-publish</code> · existing Git publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
 <span class="terminal-line terminal-output">share gotp1:Aaq-tocKSHtTKQmZilqvj3Mlsd3Eu7duXoSgkKdS6wxGSHmQfYtR7-fsF-btNvwS-GBUNfCzvb9CjjDLfdhmMjD5oWYOr64pr-mQnirRm9qXATpIGrDb_vDLhAZ8hL8zMBr2zOPfAQTAqACJ-_g</span>
 <span class="terminal-line terminal-output">repository got1vk7lnbykjb5vgkijtgffvl4poms3dxoexo3w4xueucikouxlbrdeq6mqpwfvd37h5ql6n3jw7qjpqycugxylhpn7ikhdbs353btdemhzufta5l5ofgx6tee6flizxwux</span>
 <span class="terminal-line terminal-output">sequence 1</span>
@@ -73,7 +73,7 @@ For later updates, use Git exactly as usual and run `got publish` again. Publish
 checkout, or drive it from another directory with `--repo`:
 
 <!-- GOT_TABS:publish-existing=Inside a repository@existing-git-publish | Outside a repository@existing-git-publish-outside -->
-<div class="tabs" data-tabs="publish-existing"><div class="tablist" role="tablist" aria-label="publish-existing"><button type="button" class="tab" id="publish-existing-tab-1" role="tab" aria-selected="true" aria-controls="publish-existing-panel-1" tabindex="0">Inside a repository</button><button type="button" class="tab" id="publish-existing-tab-2" role="tab" aria-selected="false" aria-controls="publish-existing-panel-2" tabindex="-1">Outside a repository</button></div><div class="tabpanel" id="publish-existing-panel-1" role="tabpanel" aria-labelledby="publish-existing-tab-1" data-tab-label="Inside a repository"><div class="terminal" data-terminal-id="existing-git-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish the existing Git repository</strong> · <code>existing-git-publish</code> · existing Git publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got publish</span></span>
+<div class="tabs" data-tabs="publish-existing"><div class="tablist" role="tablist" aria-label="publish-existing"><button type="button" class="tab" id="publish-existing-tab-1" role="tab" aria-selected="true" aria-controls="publish-existing-panel-1" tabindex="0">Inside a repository</button><button type="button" class="tab" id="publish-existing-tab-2" role="tab" aria-selected="false" aria-controls="publish-existing-panel-2" tabindex="-1">Outside a repository</button></div><div class="tabpanel" id="publish-existing-panel-1" role="tabpanel" aria-labelledby="publish-existing-tab-1" data-tab-label="Inside a repository"><div class="terminal" data-terminal-id="existing-git-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish the existing Git repository</strong> · <code>existing-git-publish</code> · existing Git publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
 <span class="terminal-line terminal-output">share gotp1:Aaq-tocKSHtTKQmZilqvj3Mlsd3Eu7duXoSgkKdS6wxGSHmQfYtR7-fsF-btNvwS-GBUNfCzvb9CjjDLfdhmMjD5oWYOr64pr-mQnirRm9qXATpIGrDb_vDLhAZ8hL8zMBr2zOPfAQTAqACJ-_g</span>
 <span class="terminal-line terminal-output">repository got1vk7lnbykjb5vgkijtgffvl4poms3dxoexo3w4xueucikouxlbrdeq6mqpwfvd37h5ql6n3jw7qjpqycugxylhpn7ikhdbs353btdemhzufta5l5ofgx6tee6flizxwux</span>
 <span class="terminal-line terminal-output">sequence 1</span>
@@ -86,7 +86,7 @@ checkout, or drive it from another directory with `--repo`:
 <span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
 <span class="terminal-line terminal-output">to let someone else clone this repository, send them the line above starting with &#34;share&#34;</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
-</div><div class="tabpanel" id="publish-existing-panel-2" role="tabpanel" aria-labelledby="publish-existing-tab-2" data-tab-label="Outside a repository"><div class="terminal" data-terminal-id="existing-git-publish-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish the existing Git checkout from outside with --repo</strong> · <code>existing-git-publish-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-publish-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-publish-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got publish --repo /work/existing</span></span>
+</div><div class="tabpanel" id="publish-existing-panel-2" role="tabpanel" aria-labelledby="publish-existing-tab-2" data-tab-label="Outside a repository"><div class="terminal" data-terminal-id="existing-git-publish-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish the existing Git checkout from outside with --repo</strong> · <code>existing-git-publish-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-publish-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-publish-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish --repo /work/existing</span></span>
 <span class="terminal-line terminal-output">share gotp1:Aaq-tocKSHtTKQmZilqvj3Mlsd3Eu7duXoSgkKdS6wxGSHmQfYtR7-fsF-btNvwS-GBUNfCzvb9CjjDLfdhmMjD5oWYOr64pr-mQnirRm9qXAvoCGABTwErQq3o8rYQfno9HnV2OAQTAqACJ_Bk</span>
 <span class="terminal-line terminal-output">repository got1vk7lnbykjb5vgkijtgffvl4poms3dxoexo3w4xueucikouxlbrdeq6mqpwfvd37h5ql6n3jw7qjpqycugxylhpn7ikhdbs353btdemhzufta5l5ofgx6tee6flizxwux</span>
 <span class="terminal-line terminal-output">sequence 2</span>
@@ -108,12 +108,12 @@ Existing consumers can pull the new sequence; new consumers need the current `sh
 
 On the same machine or shared filesystem, the default pointer provides a direct `got::` remote:
 
-```sh
-git clone 'got::/absolute/path/to/existing-checkout/.git/got/pointer.json' consumer
-cd consumer
-git fetch origin
-git pull --ff-only
-git fsck --strict
+```console
+$ git clone 'got::/absolute/path/to/existing-checkout/.git/got/pointer.json' consumer
+$ cd consumer
+$ git fetch origin
+$ git pull --ff-only
+$ git fsck --strict
 ```
 
 Between machines, prefer the publisher's complete `share gotp1:` line and use

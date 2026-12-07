@@ -1,3 +1,0 @@
-<article class="document-content"><h1>Complete project document index</h1>
-<p>Every canonical project document is rendered locally. Planning and research entries carry their provenance labels.</p>
-<dl>{{ range hugo.Data.documents }}<dt><a href="{{ .output | relURL }}"><code>{{ .source }}</code></a></dt><dd><strong>{{ .title }}</strong> — {{ .kind }}</dd>{{ end }}</dl></article>

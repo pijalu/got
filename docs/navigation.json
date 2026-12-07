@@ -82,7 +82,7 @@
           "id": "agents",
           "title": "Agents & automation",
           "audience": "Contributors and automation",
-          "description": "Contributor instructions, agent operation, design provenance, and project defects.",
+          "description": "Read contributor and agent instructions, design provenance, and project defect records.",
           "contributor": true,
           "items": [
             {"label": "Contributor instructions", "source": "AGENTS.md", "description": "Follow repository ground rules, layout, testing, and toolchain policy."},

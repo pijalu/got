@@ -135,20 +135,20 @@ difference:
 
 Shipped today:
 
-```sh
-got publish --repo .   # prints repository, magnet, pointer, and the share line
-got clone --magnet 'magnet:?xt=urn:btih:...&x.pe=<publisher-address>' work
-got clone --pointer /tmp/p.json work
+```console
+$ got publish --repo .   # prints repository, magnet, pointer, and the share line
+$ got clone --magnet 'magnet:?xt=urn:btih:...&x.pe=<publisher-address>' work
+$ got clone --pointer /tmp/p.json work
 ```
 
 Name-only discovery is shipped too — the repository-ID clone works once the publisher's daemon
 holds the publication (the CLI hands seeding over automatically):
 
-```sh
-# on the publisher: copy the got1 repository ID it prints
-got publish --repo .
-# on the consumer
-git clone got::<got1-repository-id> work   # or: got clone got1… work
+```console
+# On the publisher, copy the got1 repository ID printed by this command:
+$ got publish --repo .
+# On the consumer, use that repository ID:
+$ git clone got::<got1-repository-id> work   # or: got clone got1… work
 ```
 
 The difference between the two is the whole point: a magnet or a pointer is a *thing you hand

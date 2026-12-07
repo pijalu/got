@@ -31,18 +31,18 @@ below run in the current checkout; got discovers it just as Git does. Publish **
 
 Starting a new project needs `got`, but not a `git` executable:
 
-```sh
-mkdir demo
-cd demo
-got init
-printf '# My public project\n' > README.md
-got add README.md
-got commit -m "first commit"
-got publish
+```console
+$ mkdir demo
+$ cd demo
+$ got init
+$ printf '# My public project\n' > README.md
+$ got add README.md
+$ got commit -m "first commit"
+$ got publish
 ```
 
 <!-- GOT_TABS:publish-readme=Inside a repository@publisher-publish | Outside a repository@publisher-publish-outside -->
-<div class="tabs" data-tabs="publish-readme"><div class="tablist" role="tablist" aria-label="publish-readme"><button type="button" class="tab" id="publish-readme-tab-1" role="tab" aria-selected="true" aria-controls="publish-readme-panel-1" tabindex="0">Inside a repository</button><button type="button" class="tab" id="publish-readme-tab-2" role="tab" aria-selected="false" aria-controls="publish-readme-panel-2" tabindex="-1">Outside a repository</button></div><div class="tabpanel" id="publish-readme-panel-1" role="tabpanel" aria-labelledby="publish-readme-tab-1" data-tab-label="Inside a repository"><div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish and share sequence 1</strong> · <code>publisher-publish</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got publish</span></span>
+<div class="tabs" data-tabs="publish-readme"><div class="tablist" role="tablist" aria-label="publish-readme"><button type="button" class="tab" id="publish-readme-tab-1" role="tab" aria-selected="true" aria-controls="publish-readme-panel-1" tabindex="0">Inside a repository</button><button type="button" class="tab" id="publish-readme-tab-2" role="tab" aria-selected="false" aria-controls="publish-readme-panel-2" tabindex="-1">Outside a repository</button></div><div class="tabpanel" id="publish-readme-panel-1" role="tabpanel" aria-labelledby="publish-readme-tab-1" data-tab-label="Inside a repository"><div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish and share sequence 1</strong> · <code>publisher-publish</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
 <span class="terminal-line terminal-output">share gotp1:ARVd54GQcU0lI5DFJPZ7Ogl3H6BDoY_3NnGMjJ5sPBovsWnwaSVLKG5r8k6gGxHYzfzzkaxII375TkbeBX2p7noyMuOjKxy7Yi1UBISXCC3xAdz9zZQef1fmoYc6oQISxf8UIjKeAQTAqACJ-uA</span>
 <span class="terminal-line terminal-output">repository got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr</span>
 <span class="terminal-line terminal-output">sequence 1</span>
@@ -57,7 +57,7 @@ got publish
 <span class="terminal-line terminal-output">upload ddcf2735d71039304534459b69aabb2c1d02064a 245</span>
 <span class="terminal-line terminal-output">upload dcfdcd941e7f57e6a1873aa10212c5ff1422329e 10436</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
-</div><div class="tabpanel" id="publish-readme-panel-2" role="tabpanel" aria-labelledby="publish-readme-tab-2" data-tab-label="Outside a repository"><div class="terminal" data-terminal-id="publisher-publish-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish from outside the checkout with --repo</strong> · <code>publisher-publish-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got publish --repo /work/publisher</span></span>
+</div><div class="tabpanel" id="publish-readme-panel-2" role="tabpanel" aria-labelledby="publish-readme-tab-2" data-tab-label="Outside a repository"><div class="terminal" data-terminal-id="publisher-publish-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish from outside the checkout with --repo</strong> · <code>publisher-publish-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish --repo /work/publisher</span></span>
 <span class="terminal-line terminal-output">share gotp1:ARVd54GQcU0lI5DFJPZ7Ogl3H6BDoY_3NnGMjJ5sPBovsWnwaSVLKG5r8k6gGxHYzfzzkaxII375TkbeBX2p7noyMuOjKxy7Yi1UBISXCC3xAqK2ZcxbNGB7L2CMUBfsKhC_6o15AQTAqACJ-yY</span>
 <span class="terminal-line terminal-output">repository got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr</span>
 <span class="terminal-line terminal-output">sequence 2</span>
@@ -84,13 +84,13 @@ they copy only the untruncated `gotp1:` token. Never share `.git/got/keys/` or d
 For an existing checkout, got adds publication state without replacing Git history, refs, remotes,
 config, or the worktree:
 
-```sh
-cd existing-checkout
-got init
-printf '\nPublic release notes.\n' >> README.md
-git add .
-git commit -m "prepare public release"
-got publish
+```console
+$ cd existing-checkout
+$ got init
+$ printf '\nPublic release notes.\n' >> README.md
+$ git add .
+$ git commit -m "prepare public release"
+$ got publish
 ```
 
 See [Create a new repository](docs/quickstart/new-repository.md) or
@@ -101,23 +101,23 @@ See [Create a new repository](docs/quickstart/new-repository.md) or
 Copy the `gotp1:` token from the publisher's complete share line. As with Git, the destination is
 optional; got infers the canonical `got1` repository-ID directory and prints it:
 
-```sh
-got clone 'gotp1:…'
-cd got1… # use the full directory printed by clone
-got remote
-got pull
+```console
+$ got clone 'gotp1:…'
+$ cd got1… # use the full directory printed by clone
+$ got remote
+$ got pull
 ```
 
 Once the publisher's command-line seeding has handed over to their daemon, the repository ID alone
 works too — no token, no pointer, no explicit peer. The name resolves through the DHT to the
 publisher's newest signed sequence:
 
-```sh
-got clone got1…
+```console
+$ got clone got1…
 ```
 
 <!-- GOT_TERMINAL:consumer-clone -->
-<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone the exact shared token with an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got clone gotp1:ARVd54GQcU0lI5DFJPZ7Ogl3H6BDoY_3NnGMjJ5sPBovsWnwaSVLKG5r8k6gGxHYzfzzkaxII375TkbeBX2p7noyMuOjKxy7Yi1UBISXCC3xAdz9zZQef1fmoYc6oQISxf8UIjKeAQTAqACJ-uA</span></span>
+<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone the exact shared token with an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone gotp1:ARVd54GQcU0lI5DFJPZ7Ogl3H6BDoY_3NnGMjJ5sPBovsWnwaSVLKG5r8k6gGxHYzfzzkaxII375TkbeBX2p7noyMuOjKxy7Yi1UBISXCC3xAdz9zZQef1fmoYc6oQISxf8UIjKeAQTAqACJ-uA</span></span>
 <span class="terminal-line terminal-output">Cloning into &#39;got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr&#39;...</span>
 <span class="terminal-line terminal-output">remote origin got::follow:gotp1:ARVd54GQcU0lI5DFJPZ7Ogl3H6BDoY_3NnGMjJ5sPBovsWnwaSVLKG5r8k6gGxHYzfzzkaxII375TkbeBX2p7noyMuOjKxy7Yi1UBISXCC3xAdz9zZQef1fmoYc6oQISxf8UIjKeAQTAqACJ-uA</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
@@ -151,10 +151,10 @@ Successful commands stay quiet apart from their normal results. Add `-v` before 
 connection, transfer, and daemon-start activity; `-vv` adds endpoints, readiness, PIDs, and snapshot
 metadata; `-vvv` adds trace detail. `--verbose` is repeatable and equivalent to `-v`:
 
-```sh
-got -v daemon start
-got -vv daemon status
-got -vvv clone 'gotp1:…'
+```console
+$ got -v daemon start
+$ got -vv daemon status
+$ got -vvv clone 'gotp1:…'
 ```
 
 Detached daemons and Git helpers inherit the selected level. Diagnostics go to stderr and must not
@@ -190,13 +190,13 @@ available for library debug logging when no explicit level is selected. See the
 
 See the [focused installation guide](docs/install.md) for releases, verification, and next steps.
 
-Requires **Go ≥ 1.27** (for ML-DSA-87 signing and TLS) and **macOS 13+** on Apple platforms
-(and **git ≥ 2.40** for the test suite and for `git clone got://…`; the `got` binary itself needs
-no git).
+Installing from source requires **Go 1.27 or newer** for ML-DSA-87 signing and TLS. Apple platforms
+require **macOS 13 or newer**. The `got` binary does not need Git for ordinary workflows, but the
+test suite and `git clone got://…` require **Git 2.40 or newer**.
 
-```sh
-go install github.com/pijalu/got/cmd/got@latest
-go install github.com/pijalu/got/cmd/git-remote-got@latest
+```console
+$ go install github.com/pijalu/got/cmd/got@latest
+$ go install github.com/pijalu/got/cmd/git-remote-got@latest
 ```
 
 Both binaries are needed: `got clone` drives `git-remote-got`, which must sit next to `got` or on
@@ -204,7 +204,7 @@ Both binaries are needed: `got clone` drives `git-remote-got`, which must sit ne
 macOS, Linux and Windows on amd64/arm64 with `SHA256SUMS` are attached to every release.
 
 <!-- GOT_TERMINAL:publisher-version -->
-<div class="terminal" data-terminal-id="publisher-version" data-expected-status="0"><div class="terminal-meta"><span><strong>Print the got version</strong> · <code>publisher-version</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-version">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-version"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~$</span> <span class="terminal-command-text">got version</span></span>
+<div class="terminal" data-terminal-id="publisher-version" data-expected-status="0"><div class="terminal-meta"><span><strong>Print the got version</strong> · <code>publisher-version</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-version">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-version"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got version</span></span>
 <span class="terminal-line terminal-output">got v0.1.3-0.20261205180945-1a9747f5829c+dirty</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
@@ -291,11 +291,11 @@ the two behaviours behind build tags and the per-target test matrix:
 
 Read [`AGENTS.md`](AGENTS.md) first, then:
 
-```sh
-make tools    # pinned lint toolchain
-make check    # vet + lint + license + unit tests + cross-build + site validation
-make e2e      # clone/fetch/pull against real git over torrent
-make site     # render every document and crawl the local GitHub Pages artifact
+```console
+$ make tools    # pinned lint toolchain
+$ make check    # vet + lint + license + unit tests + cross-build + site validation
+$ make e2e      # clone/fetch/pull against real git over torrent
+$ make site     # render every document and crawl the local GitHub Pages artifact
 ```
 
 Both must be green before a commit is proposed; CI runs exactly those commands on

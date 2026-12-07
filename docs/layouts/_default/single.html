@@ -3,8 +3,8 @@
 {{ partial "sidebar.html" . }}
 <main class="document-main" id="content">
 {{ partial "breadcrumbs.html" . }}
-<p class="document-provenance">{{ .Params.documentkind }}<br>Source: <code>{{ .Params.source }}</code></p>
-{{ if .Params.generatedtopic }}{{ partial "topic-detail.html" . }}{{ else if .Params.catalogue }}{{ partial "catalogue.html" . }}{{ else }}<article class="document-content">{{ .Content }}</article>{{ end }}
+<p class="document-provenance">Source: <code>{{ .Params.source }}</code>{{ if .Params.documentkind }}<br>{{ .Params.documentkind }}{{ end }}</p>
+{{ if .Params.generatedtopic }}{{ partial "topic-detail.html" . }}{{ else }}<article class="document-content">{{ .Content }}</article>{{ end }}
 {{ partial "pagination.html" . }}
 </main>
 </div>

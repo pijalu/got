@@ -108,7 +108,7 @@ func TestAgentDocumentsAreConfinedToContributorRoutes(t *testing.T) {
 	if !ok {
 		t.Fatal("navigation has no contributor/agent topic")
 	}
-	allowed := map[string]bool{agentTopic.Output: true, "documents.html": true}
+	allowed := map[string]bool{agentTopic.Output: true}
 	for _, item := range agentTopic.Items {
 		allowed[item.Output] = true
 	}
