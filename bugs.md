@@ -15,3 +15,16 @@ The reading-order regression failed before the change on all six affected source
 2. Move outside-checkout `--repo` examples and optional identity overrides into explicitly labelled advanced sections after the ordinary workflow; retain required identity setup in the basic path.
 3. Apply the same reading order to the README and agent manual without removing advanced/reference material, real recordings, links, or security guidance.
 4. Add reading-order regressions and require documentation checks, full gates, browser review, green CI/Pages, and live-site verification.
+
+## 29. Clarify when `got` and `git-remote-got` are required — #67
+
+**Status: fixed for #67; see the GitHub issue for commit, CI, Pages, and live-deployment evidence.** The Install page and agent manual said both binaries were required unconditionally, while the Git integration guide said even plain Git needed both. The implementation instead uses `got` alone for got-only local/publish/pull operations and no-Git clones. `git-remote-got` is the remote helper for plain Git `got::` operations, Git-backed `got clone`, and `got push`; plain Git does not invoke the `got` CLI.
+
+The documentation now defines both roles, recommends matching versions for complete interoperability, and provides a five-row workflow matrix. The agent manual, Git guide, publishing guide/troubleshooting, push prerequisites, and command help now use the same workflow-specific requirements. New documentation and CLI-help regressions passed, as did got-only/no-Git command tests, site generation (27 documents, 36 pages, 1,231 local links), and terminal freshness. Desktop and 390/320-pixel browser checks found all five matrix rows and the role/prerequisite text, with no page overflow or console errors. `make check` passed in 173.07s; `make e2e` passed in 266.12s with all 53 terminal recordings matching and the loopback E2E package passing.
+
+### Acceptance
+
+1. Recommend installing matching versions of both for complete interoperability, but state that both are not required for every workflow.
+2. Explain the main-CLI and remote-helper roles and provide a concise workflow/requirements matrix, including plain Git without the `got` CLI.
+3. Document helper discovery accurately and correct the agent manual, Git guide, publishing guide/troubleshooting, and push prerequisites.
+4. Add documentation regressions and complete local, browser, CI, Pages, and live verification.

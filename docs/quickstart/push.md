@@ -6,6 +6,7 @@ path is to commit in the registered source checkout and run `got publish` there.
 Authenticated push requires all of the following:
 
 - Git 2.40 or newer on the pushing machine and the publisher daemon host;
+- `git-remote-got` beside `got` or on `PATH` on the pushing machine;
 - a running publisher daemon registered with the source checkout;
 - the repository's ML-DSA-87 private key in that registered source, never in the consumer checkout.
 

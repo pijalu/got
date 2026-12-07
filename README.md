@@ -22,6 +22,11 @@ not — as long as someone, anywhere, still seeds.
 
 Project site: <https://pijalu.github.io/got/>
 
+`got` is the main CLI; `git-remote-got` is the helper for Git-backed `got clone`, `got push`, and
+plain Git operations on `got::` remotes. Got-only workflows and clones without Git need only `got`;
+plain Git needs Git and `git-remote-got`, not the `got` CLI. See [Install](docs/install.md) for the
+workflow matrix and recommended matching-version installation.
+
 ## Quick start
 
 Choose the [focused quickstart](docs/quickstart.md) for your starting point. All ordinary commands

@@ -1,16 +1,33 @@
 # Install
 
-Install both `got` and `git-remote-got` before you begin. The `got clone` command uses the remote
-helper to perform the verified transfer, so the helper must be installed beside `got` or elsewhere
-on `PATH`.
+`got` is the main command-line interface for local repository work, publishing, seeding, and
+transfers. `git-remote-got` is Git's remote helper for `got::` URLs; you normally do not run it
+directly.
+
+The two programs are **not both required for every workflow**. Install matching versions of both for
+complete Git interoperability, or use the matrix below to install only what your workflow needs.
 
 ## Requirements
 
 - Use **Go 1.27 or newer** when installing from source with `go install`.
 - Use **macOS 13 or newer** on Apple platforms. Release archives are also available for Linux and
   Windows on amd64 and arm64.
-- Canonical **Git 2.40 or newer** is optional for ordinary `got` workflows. You need Git to run the
-  test suite, use `git clone got://…`, or follow the authenticated-push workflow.
+- Canonical **Git 2.40 or newer** is optional for got-only workflows. You need Git to run the test
+  suite, use plain Git with `got::` URLs, or follow the authenticated-push workflow.
+
+### Workflow requirements
+
+| Workflow | Programs required |
+| --- | --- |
+| Got-only local commands, `got publish`, `got serve`, `got seed`, `got resolve`, and `got pull` | `got` only; these commands use the built-in repository and transfer engines |
+| `got clone` with no `git` on `PATH` | `got` only; its built-in engine verifies the transfer and creates the checkout |
+| `got clone` when `git` is available | `got`, Git 2.40 or newer, and `git-remote-got` |
+| `got push` | `got`, Git 2.40 or newer, and `git-remote-got`; the publisher daemon and key requirements are in the [push guide](quickstart/push.md) |
+| Plain `git clone`, `fetch`, `pull`, or `ls-remote` with a `got::` URL | Git 2.40 or newer and `git-remote-got`; `got` is optional for this client |
+
+For Git-backed `got clone` and `got push`, got looks for `git-remote-got` beside `got` first, then on
+`PATH`; plain Git finds the helper only on `PATH`. Keep both programs from the same version rather
+than mixing a CLI and helper from different builds.
 
 Got is intended for **public repositories only**. Torrents and peer addresses are public, so do not
 use got to distribute private content.

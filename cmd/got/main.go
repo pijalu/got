@@ -50,7 +50,7 @@ Usage:
   got resolve --torrent FILE.torrent              same, from a .torrent file
   got resolve --id got1…                          same, resolving a repository name only
   got resolve … [--peer ADDRS]                    dial explicit peers instead of discovering
-  got clone   --pointer PATH [--] [DIRECTORY]     clone through the got remote helper
+  got clone   --pointer PATH [--] [DIRECTORY]     clone with Git or the built-in engine
   got clone   --magnet URI [--] [DIRECTORY]       same, from a magnet link
   got clone   gotp1:… [DIRECTORY]                 same, from a short link (paste-friendly)
   got clone   --torrent FILE.torrent [DIRECTORY]  same, from a .torrent file
@@ -90,7 +90,8 @@ Help:
   got help COMMAND        what one command does, its flags and its arguments
   got COMMAND --help      the same, without the help subcommand
 
-A normal Git workflow needs nothing but this binary and your existing Git identity:
+Most got workflows need only this binary and your existing Git identity.
+Git-backed clone and push also need git-remote-got beside got or on PATH; no-Git clone does not:
   got init
   got add . && got commit -m "first commit"
   got branch topic && got checkout topic && got log --oneline && got diff

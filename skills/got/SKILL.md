@@ -14,7 +14,7 @@ when_to_use: >
 # got agent operating manual
 
 `got` publishes verified Git snapshots over BitTorrent. `git-remote-got` is the helper used by
-`got clone`, `got push`, and plain Git with `got::` URLs. ML-DSA-87 authenticates repositories and
+Git-backed `got clone`, `got push`, and plain Git with `got::` URLs. ML-DSA-87 authenticates repositories and
 snapshots; Ed25519 is used only to sign BEP-44 discovery records. There is no legacy repository
 authentication mode and no anonymous write path.
 
@@ -22,9 +22,12 @@ Treat publications as **public**: torrents expose peer addresses and provide no 
 Never send `.git/got/keys/`, an ML-DSA-87 private key, or daemon credentials. Back up the publisher's
 key privately; losing it means a new repository identity.
 
-Start with `got version`, `got help`, and `got help COMMAND`. Both executables must be installed;
-`got clone` looks for `git-remote-got` next to `got` and then on `PATH`. Keep `GOT_CACHE` and, for
-isolated tests, `GOT_DAEMON_STATE_DIR` explicit.
+Start with `got version`, `got help`, and `got help COMMAND`. Install matching versions of both
+programs for complete Git interoperability. However, got-only local, publish, serve, pull, and
+no-Git clone operations need only `got`. Git-backed `got clone` and `got push` also need Git 2.40+
+and the helper; plain Git needs Git and the helper on `PATH`, not the `got` CLI. `got clone` looks for
+`git-remote-got` next to `got` and then on `PATH`. Keep `GOT_CACHE` and, for isolated tests,
+`GOT_DAEMON_STATE_DIR` explicit.
 
 ## Publisher quickstart
 

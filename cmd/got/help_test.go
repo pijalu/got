@@ -159,6 +159,28 @@ func TestNoAnnounceIsARealFlag(t *testing.T) {
 	}
 }
 
+func TestHelpExplainsWhenRemoteHelperIsNeeded(t *testing.T) {
+	cloneHelp := captureRun(t, "help", "clone")
+	for _, want := range []string{
+		"clone a published repository with Git or the built-in engine",
+		"With canonical Git available",
+		"`git-remote-got` beside `got` or on `PATH`",
+		"Without Git, the built-in engine",
+		"needs neither Git nor the helper",
+	} {
+		if !strings.Contains(cloneHelp, want) {
+			t.Errorf("got help clone omits %q:\n%s", want, cloneHelp)
+		}
+	}
+	if strings.Contains(cloneHelp, "clone a published repository through the got remote helper") {
+		t.Errorf("clone help still makes the helper unconditional:\n%s", cloneHelp)
+	}
+	if !strings.Contains(usage, "Most got workflows need only this binary") ||
+		!strings.Contains(usage, "Git-backed clone and push also need git-remote-got") {
+		t.Errorf("global help does not qualify the helper requirement:\n%s", usage)
+	}
+}
+
 // firstLine abbreviates output for a failure message.
 func firstLine(text string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")

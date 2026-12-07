@@ -188,7 +188,7 @@ var helpTopics = map[string]helpEntry{
 		},
 	},
 	"clone": {
-		summary: "clone a published repository through the got remote helper",
+		summary: "clone a published repository with Git or the built-in engine",
 		usage: []string{
 			"got clone --pointer PATH [--] [DIRECTORY]",
 			"got clone --magnet URI [--] [DIRECTORY]",
@@ -199,10 +199,11 @@ var helpTopics = map[string]helpEntry{
 			"got clone POINTER.json [DIRECTORY]",
 		},
 		notes: []string{
-			"Runs `git clone` with the got remote helper in front of it, so what lands on disk is an",
-			"ordinary Git clone: a verified bare mirror in the cache serves as the source, and the",
-			"worktree is checked out with canonical git. Re-running it on an existing clone fetches",
-			"the next snapshot instead of failing.",
+			"With canonical Git available, runs `git clone` using `git-remote-got` beside `got` or on `PATH`.",
+			"Without Git, the built-in engine verifies the transfer and creates the checkout itself, so it",
+			"needs neither Git nor the helper. Both paths produce an ordinary Git repository from a",
+			"verified bare mirror in the cache. Re-running clone on an existing clone fetches the next",
+			"snapshot instead of failing.",
 			"",
 			"Give exactly one locator and an optional target directory. Without a target, got uses the",
 			"canonical got1 repository ID. If the locator cannot supply a valid ID, name a target explicitly.",

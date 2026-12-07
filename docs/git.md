@@ -13,7 +13,7 @@ This page is about that integration. For publishing, sharing and the protocol it
 > not output asserted against the current build. The [real terminal recording](quickstart-transcript.md)
 > contains current named executions; command-only blocks remain syntax to adapt.
 
-## Install the two binaries
+## Install Git integration
 
 ```console
 $ go install github.com/pijalu/got/cmd/got@latest
@@ -21,9 +21,10 @@ $ go install github.com/pijalu/got/cmd/git-remote-got@latest
 ```
 
 Git finds a remote helper by name: a URL starting with `got::` is handled by a program called
-`git-remote-got`. `got clone` looks next to itself first, then on `PATH`; plain `git clone` only
-looks on `PATH`, so both binaries must be installed (or `./bin` must be on `PATH` after
-`make build`).
+`git-remote-got`. Plain Git needs Git and `git-remote-got` on `PATH`; it does not need the `got` CLI.
+For Git-backed `got clone` and `got push`, got looks next to itself first, then on `PATH`. If Git is
+absent, `got clone` uses the built-in engine and needs neither Git nor the helper. Install matching
+versions for complete interoperability (or put `./bin` on `PATH` after `make build`).
 
 ```console
 $ git --version

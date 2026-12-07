@@ -48,7 +48,11 @@ git version 2.56.1
 
 `got` requires Go ≥ 1.27 (`go.mod`); git ≥ 2.40 (`internal/gitx.MinVersion`) is only needed for
 plain-git interop (`git clone got://…`) and for pushes ([§7b](#7b-the-daemon-seeding-that-outlives-your-terminal)).
-Install both binaries — `got` also needs `git-remote-got` next to it (or on `PATH`):
+Install `got` for publishing and seeding. Only Git-backed `got clone` and `got push` use
+`git-remote-got` among `got`'s own commands; plain Git with `got::` URLs also invokes it. Got-only
+local/publish/pull commands and no-Git clones do not invoke it. For those
+Git-backed operations, install the helper beside `got` or on `PATH`. Installing matching versions of
+both programs covers every workflow:
 
 ```console
 $ make build    # ./bin/got and ./bin/git-remote-got, version stamped from git describe
@@ -1305,7 +1309,7 @@ Consequences for you as a publisher:
 | The cache keeps growing | It does, by design: every verified snapshot stays. Bound it with `got cache prune --keep 2` (see [`concepts.md`](concepts.md#the-consumer-cache)); `got cache info` shows what is there first, `--dry-run` shows what would go. |
 | Output is noisier than expected, or you want the libraries' own detail in a bug report | Run the same command with `GOT_DEBUG=1`. The torrent libraries are silent by default, so anything they print then is theirs, not `got`'s. |
 | `parameter "ws" is not supported in magnet v1` | This build honours `tr=` (trackers, [§8](#trackers)) but has no webseed or discovery service; remove `ws`/`as`/`xs` rather than expecting them to be ignored. |
-| `git-remote-got not found next to got in ...; run make build first` | `got clone` needs `git-remote-got` on `PATH` or beside `got`. Use `make build`/`make install`, not a bare `go build ./cmd/got`. |
+| `git-remote-got not found next to got in ...; run make build first` | This error applies to `got clone` when Git is available: that path uses the remote helper. Install `git-remote-got` beside `got` or on `PATH` with `make build`/`make install`, not a bare `go build ./cmd/got`. Without Git, `got clone` uses its built-in engine instead. |
 
 ---
 
