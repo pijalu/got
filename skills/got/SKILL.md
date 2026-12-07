@@ -28,9 +28,8 @@ isolated tests, `GOT_DAEMON_STATE_DIR` explicit.
 
 ## Publisher quickstart
 
-Run ordinary commands with the checkout as the process working directory. Do not add `--repo` or
-`--user` unless the user explicitly needs an outside-checkout or identity override. Starting a new
-public project needs no canonical Git executable:
+Run ordinary commands with the checkout as the process working directory. Starting a new public
+project needs no canonical Git executable:
 
 ```console
 $ mkdir demo
@@ -42,9 +41,8 @@ $ got commit -m "first commit"
 $ got publish
 ```
 
-Resolve commit identity independently per key from an explicit author, `GIT_AUTHOR_NAME` /
-`GIT_AUTHOR_EMAIL`, repository-local config, then global Git config. `got init --user` writes an
-optional repository-local override; it is not routine setup. Never invent an identity or output.
+Commits use the existing Git identity configuration. If no identity is configured, report the
+resulting actionable error; never invent an identity or output.
 
 For an existing Git checkout, `got init` is additive and idempotent. Preserve its history, refs,
 remotes, config, and worktree; continue using familiar Git commands before publication:
@@ -158,6 +156,16 @@ Use the focused guides for [new repositories](../../docs/quickstart/new-reposito
 output; the [troubleshooting guide](../../docs/troubleshooting.md) collects ordinary remedies. Never
 invent output when reporting a run.
 
+## Advanced repository and identity overrides
+
+When working outside a checkout, select it explicitly with commands such as
+`got publish --repo /path/to/checkout` and `got pull --repo /path/to/checkout`. Use this modifier only
+when the process working directory cannot select the intended repository.
+
+Resolve commit identity independently per key from an explicit author, `GIT_AUTHOR_NAME` /
+`GIT_AUTHOR_EMAIL`, repository-local config, then global Git config. `got init --user` writes a
+repository-local override. `got commit --author` overrides the author for one commit. Never invent an
+identity or output.
 
 ## Diagnostic verbosity
 

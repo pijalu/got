@@ -70,38 +70,7 @@ Leave `got publish` running while a consumer clones. It publishes the allowed `r
 default branch, other branches, and annotated tags remain ordinary Git refs. Ctrl-C hands seeding to
 the publisher daemon.
 
-For later updates, use Git exactly as usual and run `got publish` again. Publish inside the
-checkout, or drive it from another directory with `--repo`:
-
-<!-- GOT_TABS:publish-existing=Inside a repository@existing-git-publish | Outside a repository@existing-git-publish-outside -->
-<div class="tabs" data-tabs="publish-existing"><div class="tablist" role="tablist" aria-label="publish-existing"><button type="button" class="tab" id="publish-existing-tab-1" role="tab" aria-selected="true" aria-controls="publish-existing-panel-1" tabindex="0">Inside a repository</button><button type="button" class="tab" id="publish-existing-tab-2" role="tab" aria-selected="false" aria-controls="publish-existing-panel-2" tabindex="-1">Outside a repository</button></div><div class="tabpanel" id="publish-existing-panel-1" role="tabpanel" aria-labelledby="publish-existing-tab-1" data-tab-label="Inside a repository"><div class="terminal" data-terminal-id="existing-git-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish the existing Git repository</strong> · <code>existing-git-publish</code> · existing Git publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
-<span class="terminal-line terminal-output">share gotp1:Aaq-tocKSHtTKQmZilqvj3Mlsd3Eu7duXoSgkKdS6wxGSHmQfYtR7-fsF-btNvwS-GBUNfCzvb9CjjDLfdhmMjD5oWYOr64pr-mQnirRm9qXATpIGrDb_vDLhAZ8hL8zMBr2zOPfAQTAqACJ-_g</span>
-<span class="terminal-line terminal-output">repository got1vk7lnbykjb5vgkijtgffvl4poms3dxoexo3w4xueucikouxlbrdeq6mqpwfvd37h5ql6n3jw7qjpqycugxylhpn7ikhdbs353btdemhzufta5l5ofgx6tee6flizxwux</span>
-<span class="terminal-line terminal-output">sequence 1</span>
-<span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash 3a481ab0dbfef0cb84067c84bf33301af6cce3df</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:3a481ab0dbfef0cb84067c84bf33301af6cce3df&amp;dn=got1vk7lnbykjb5vgkijtgffvl4poms3dxoexo3w4xueucikouxlbrdeq6mqpwfvd37h5ql6n3jw7qjpqycugxylhpn7ikhdbs353btdemhzufta5l5ofgx6tee6flizxwux.1.snapshot.json&amp;xl=10438&amp;x.pe=192.168.0.137:64504&amp;tr=http%3A%2F%2F127.0.0.1%3A64220%2Fannounce</span>
-<span class="terminal-line terminal-output">pointer /work/existing/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:64504]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:64220/announce</span>
-<span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
-<span class="terminal-line terminal-output">to let someone else clone this repository, send them the line above starting with &#34;share&#34;</span>
-</code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
-</div><div class="tabpanel" id="publish-existing-panel-2" role="tabpanel" aria-labelledby="publish-existing-tab-2" data-tab-label="Outside a repository"><div class="terminal" data-terminal-id="existing-git-publish-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish the existing Git checkout from outside with --repo</strong> · <code>existing-git-publish-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-publish-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-publish-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish --repo /work/existing</span></span>
-<span class="terminal-line terminal-output">share gotp1:Aaq-tocKSHtTKQmZilqvj3Mlsd3Eu7duXoSgkKdS6wxGSHmQfYtR7-fsF-btNvwS-GBUNfCzvb9CjjDLfdhmMjD5oWYOr64pr-mQnirRm9qXAvoCGABTwErQq3o8rYQfno9HnV2OAQTAqACJ_Bk</span>
-<span class="terminal-line terminal-output">repository got1vk7lnbykjb5vgkijtgffvl4poms3dxoexo3w4xueucikouxlbrdeq6mqpwfvd37h5ql6n3jw7qjpqycugxylhpn7ikhdbs353btdemhzufta5l5ofgx6tee6flizxwux</span>
-<span class="terminal-line terminal-output">sequence 2</span>
-<span class="terminal-line terminal-output">chunks 1 (new 0, already staged 1)</span>
-<span class="terminal-line terminal-output">infohash fa02180053c04ad0ab7a3cad841f9e8f479d5d8e</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:fa02180053c04ad0ab7a3cad841f9e8f479d5d8e&amp;dn=got1vk7lnbykjb5vgkijtgffvl4poms3dxoexo3w4xueucikouxlbrdeq6mqpwfvd37h5ql6n3jw7qjpqycugxylhpn7ikhdbs353btdemhzufta5l5ofgx6tee6flizxwux.2.snapshot.json&amp;xl=10500&amp;x.pe=192.168.0.137:64537&amp;tr=http%3A%2F%2F127.0.0.1%3A64220%2Fannounce</span>
-<span class="terminal-line terminal-output">pointer /work/existing/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:64537]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:64220/announce</span>
-<span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
-<span class="terminal-line terminal-output">to let someone else clone this repository, send them the line above starting with &#34;share&#34;</span>
-</code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
-</div></div>
-<!-- /GOT_TABS -->
+For later updates, use Git exactly as usual and run `got publish` again from the checkout.
 
 Existing consumers can pull the new sequence; new consumers need the current `share gotp1:` line.
 
@@ -128,3 +97,24 @@ creates a separate fork identity.
 
 See [Git interoperability](../git.md) for remote syntax and environment controls, and the
 [publishing guide](../seeding.md) for advanced listener, discovery, and cache settings.
+
+## Advanced: publish from another directory
+
+To publish the existing checkout while working elsewhere, select it with
+`got publish --repo /path/to/existing-checkout`:
+
+<!-- GOT_TERMINAL:existing-git-publish-outside -->
+<div class="terminal" data-terminal-id="existing-git-publish-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish the existing Git checkout from outside with --repo</strong> · <code>existing-git-publish-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-publish-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-publish-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish --repo /work/existing</span></span>
+<span class="terminal-line terminal-output">share gotp1:Aaq-tocKSHtTKQmZilqvj3Mlsd3Eu7duXoSgkKdS6wxGSHmQfYtR7-fsF-btNvwS-GBUNfCzvb9CjjDLfdhmMjD5oWYOr64pr-mQnirRm9qXAvoCGABTwErQq3o8rYQfno9HnV2OAQTAqACJ_Bk</span>
+<span class="terminal-line terminal-output">repository got1vk7lnbykjb5vgkijtgffvl4poms3dxoexo3w4xueucikouxlbrdeq6mqpwfvd37h5ql6n3jw7qjpqycugxylhpn7ikhdbs353btdemhzufta5l5ofgx6tee6flizxwux</span>
+<span class="terminal-line terminal-output">sequence 2</span>
+<span class="terminal-line terminal-output">chunks 1 (new 0, already staged 1)</span>
+<span class="terminal-line terminal-output">infohash fa02180053c04ad0ab7a3cad841f9e8f479d5d8e</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:fa02180053c04ad0ab7a3cad841f9e8f479d5d8e&amp;dn=got1vk7lnbykjb5vgkijtgffvl4poms3dxoexo3w4xueucikouxlbrdeq6mqpwfvd37h5ql6n3jw7qjpqycugxylhpn7ikhdbs353btdemhzufta5l5ofgx6tee6flizxwux.2.snapshot.json&amp;xl=10500&amp;x.pe=192.168.0.137:64537&amp;tr=http%3A%2F%2F127.0.0.1%3A64220%2Fannounce</span>
+<span class="terminal-line terminal-output">pointer /work/existing/.git/got/pointer.json</span>
+<span class="terminal-line terminal-output">seeders [192.168.0.137:64537]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:64220/announce</span>
+<span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
+<span class="terminal-line terminal-output">to let someone else clone this repository, send them the line above starting with &#34;share&#34;</span>
+</code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
+<!-- /GOT_TERMINAL -->

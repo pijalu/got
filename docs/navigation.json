@@ -92,6 +92,7 @@
             {"label": "Tracker design", "source": "docs/plan/tracker.md", "description": "Review tracker tiers, refresh policy, and acceptance gates."},
             {"label": "Documentation workstream", "source": "docs/plan/documentation.md", "description": "Track the documentation implementation and acceptance plan."},
             {"label": "Documentation defects", "source": "bugs.md", "description": "Review the source requirements behind the documentation fixes."},
+            {"label": "Resolved bug archive", "source": "docs/bugs-archive.md", "description": "Find resolved defect records and the immutable original bug log."},
             {"label": "Research evidence", "source": "docs/feasibility.md", "description": "Read historical research provenance rather than current command guidance."}
           ]
         }

@@ -27,23 +27,19 @@ var terminalSourceDocuments = []string{
 // local/test variants to appear on the same task pages as the Internet
 // workflows they contrast with (bugs.md item 12).
 var requiredTerminalExamples = map[string][]string{
-	"README.md":                         {"consumer-clone"},
-	"docs/quickstart/new-repository.md": {"publisher-init", "publisher-commit", "local-publisher-publish"},
-	"docs/quickstart/existing-git.md":   {"existing-git-init"},
-	"docs/quickstart/consumer.md":       {"consumer-clone", "consumer-diverged", "local-consumer-clone", "local-consumer-pull"},
+	"README.md":                         {"publisher-publish", "consumer-clone"},
+	"docs/index.html":                   {"publisher-publish"},
+	"docs/quickstart/new-repository.md": {"publisher-init", "publisher-commit", "publisher-publish", "publisher-publish-outside", "local-publisher-publish"},
+	"docs/quickstart/existing-git.md":   {"existing-git-init", "existing-git-publish", "existing-git-publish-outside"},
+	"docs/quickstart/consumer.md":       {"consumer-clone", "consumer-pull", "consumer-pull-outside", "consumer-diverged", "local-consumer-clone", "local-consumer-pull"},
 }
 
-// requiredTabsExamples pins the repository-scoped variant component
-// (bugs.md item 12 point 4): every page that presents a repository-scoped
-// command must offer the in-repository form first and a supported outside
-// form second.
+// requiredTabsExamples pins tabs where comparing two forms is itself the
+// advanced task. Ordinary task pages use requiredTerminalExamples instead:
+// their basic command comes first and their outside-checkout form follows in
+// an explicitly labelled advanced section.
 var requiredTabsExamples = map[string]string{
-	"README.md":                         "publish-readme",
-	"docs/index.html":                   "publish-landing",
-	"docs/quickstart/new-repository.md": "publish-context",
-	"docs/quickstart/existing-git.md":   "publish-existing",
-	"docs/quickstart/consumer.md":       "pull-context",
-	"docs/quickstart/push.md":           "push-context",
+	"docs/quickstart/push.md": "push-context",
 }
 
 func ReadTerminalRecording(path string) (TerminalRecording, error) {

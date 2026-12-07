@@ -41,8 +41,8 @@ $ got commit -m "first commit"
 $ got publish
 ```
 
-<!-- GOT_TABS:publish-readme=Inside a repository@publisher-publish | Outside a repository@publisher-publish-outside -->
-<div class="tabs" data-tabs="publish-readme"><div class="tablist" role="tablist" aria-label="publish-readme"><button type="button" class="tab" id="publish-readme-tab-1" role="tab" aria-selected="true" aria-controls="publish-readme-panel-1" tabindex="0">Inside a repository</button><button type="button" class="tab" id="publish-readme-tab-2" role="tab" aria-selected="false" aria-controls="publish-readme-panel-2" tabindex="-1">Outside a repository</button></div><div class="tabpanel" id="publish-readme-panel-1" role="tabpanel" aria-labelledby="publish-readme-tab-1" data-tab-label="Inside a repository"><div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish and share sequence 1</strong> · <code>publisher-publish</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
+<!-- GOT_TERMINAL:publisher-publish -->
+<div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish and share sequence 1</strong> · <code>publisher-publish</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
 <span class="terminal-line terminal-output">share gotp1:ARVd54GQcU0lI5DFJPZ7Ogl3H6BDoY_3NnGMjJ5sPBovsWnwaSVLKG5r8k6gGxHYzfzzkaxII375TkbeBX2p7noyMuOjKxy7Yi1UBISXCC3xAdz9zZQef1fmoYc6oQISxf8UIjKeAQTAqACJ-uA</span>
 <span class="terminal-line terminal-output">repository got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr</span>
 <span class="terminal-line terminal-output">sequence 1</span>
@@ -57,24 +57,7 @@ $ got publish
 <span class="terminal-line terminal-output">upload ddcf2735d71039304534459b69aabb2c1d02064a 245</span>
 <span class="terminal-line terminal-output">upload dcfdcd941e7f57e6a1873aa10212c5ff1422329e 10436</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
-</div><div class="tabpanel" id="publish-readme-panel-2" role="tabpanel" aria-labelledby="publish-readme-tab-2" data-tab-label="Outside a repository"><div class="terminal" data-terminal-id="publisher-publish-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish from outside the checkout with --repo</strong> · <code>publisher-publish-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish --repo /work/publisher</span></span>
-<span class="terminal-line terminal-output">share gotp1:ARVd54GQcU0lI5DFJPZ7Ogl3H6BDoY_3NnGMjJ5sPBovsWnwaSVLKG5r8k6gGxHYzfzzkaxII375TkbeBX2p7noyMuOjKxy7Yi1UBISXCC3xAqK2ZcxbNGB7L2CMUBfsKhC_6o15AQTAqACJ-yY</span>
-<span class="terminal-line terminal-output">repository got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr</span>
-<span class="terminal-line terminal-output">sequence 2</span>
-<span class="terminal-line terminal-output">chunks 1 (new 0, already staged 1)</span>
-<span class="terminal-line terminal-output">infohash a2b665cc5b34607b2f608c5017ec2a10bfea8d79</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:a2b665cc5b34607b2f608c5017ec2a10bfea8d79&amp;dn=got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr.2.snapshot.json&amp;xl=10498&amp;x.pe=192.168.0.137:64294&amp;tr=http%3A%2F%2F127.0.0.1%3A64220%2Fannounce</span>
-<span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:64294]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:64220/announce</span>
-<span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
-<span class="terminal-line terminal-output">to let someone else clone this repository, send them the line above starting with &#34;share&#34;</span>
-</code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
-</div></div>
-<!-- /GOT_TABS -->
-
-Commits use `user.name` and `user.email` from environment, repository-local, or global Git config.
-`got init --user` and `got commit --author` are optional overrides, not setup requirements.
+<!-- /GOT_TERMINAL -->
 
 Leave `got publish` running while the first consumer clones. It signs sequence 1, writes
 `.git/got/pointer.json`, prints a **`share gotp1:`** line, and seeds in the foreground. Ctrl-C hands
@@ -139,6 +122,12 @@ After local commits, a divergent pull records the new origin tip without discard
 It needs Git 2.40+ on the client and daemon host and the writable publisher daemon holding the key.
 Follow the [authenticated push guide](docs/quickstart/push.md). A consumer without that key receives
 a read-only refusal; running `got init` there creates a separate fork identity.
+
+To operate on a checkout from another directory, pass its path with `--repo`, for example
+`got publish --repo /path/to/checkout`. Commits use `user.name` and `user.email` from environment,
+repository-local, or global Git config. `got init --user "Your Name <you@example.com>"` writes a
+repository-local identity override; `got commit --author "Your Name <you@example.com>"` overrides one
+commit.
 
 Run `got serve` in the publisher checkout to re-seed recorded publications without minting a new
 sequence. `got daemon stop` deliberately stops daemon seeding. Explicit repository, pointer,

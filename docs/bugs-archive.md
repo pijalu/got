@@ -1,0 +1,38 @@
+# Resolved bug archive
+
+Items 1–27 have been moved out of the active `bugs.md` log. Their complete original text, including the
+acceptance evidence and section references such as §8.5, is preserved verbatim at commit
+`d69d2c6b4188fae2be50e8ef78a8e0486d84e514`.
+
+From any clone containing that commit, read the original file with
+`git show d69d2c6b4188fae2be50e8ef78a8e0486d84e514:bugs.md`.
+
+## Archived items
+
+1. GitHub Pages must contain the complete pre-rendered documentation.
+2. Documentation must teach the simple default workflow first.
+3. The quickstart must be simpler and follow familiar Git conventions.
+4. Documentation examples must clearly distinguish commands from output.
+5. The quickstart must cover Git interoperability and existing repositories.
+6. The website must be organized around topics, not repository files.
+7. Give got a recognizable raven icon.
+8. Persistent publication is not Internet-public after daemon handoff.
+9. Every terminal example must use the shared terminal renderer.
+10. Terminal prompt, command, and output need three distinct colors.
+11. Use one responsive site shell and canonical, sensible navigation.
+12. Lead with general Internet workflows; put deep and local variants second.
+13. Keep the hero raven clear of the title pill and never clip it.
+14. Clean `go install` selects a release with the old module path — #51.
+15. Documentation must use the Hugo/git-scm.com baseline with Install first and collapsible mobile navigation — #52.
+16. Terminal replay rejects equivalent upload byte-count deltas — #53.
+17. Windows e2e vet fails on Unix-only signal probing — #54.
+18. Windows documentation tests assume LF checkout bytes — #56.
+19. Mobile navigation trigger must be a title-bar table-of-contents icon — #57.
+20. Documentation prompt does not show a project working directory — #58.
+21. User documentation must use clear normal prose — #59.
+22. Interactive CLI examples must all use the terminal component — #60.
+23. Replace source-catalogue navigation with a GitHub repository link — #61.
+24. Daemon name-item tests need scheduler headroom and drained restart cleanup — #62.
+25. Release Windows gate needs short temporary paths and immutable-tag recovery — #63.
+26. Release artifact upload patterns must be multiline — #64.
+27. `got publish` should offer to initialize an uninitialized repository — #65.

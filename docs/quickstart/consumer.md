@@ -54,18 +54,13 @@ key is transferred, so this checkout cannot publish over the publisher's identit
 
 ## 4. Pull later publications
 
-Pull from inside the checkout — the ordinary form — or from another directory with the supported
-`--repo` flag:
+From inside the checkout, run `got pull`:
 
-<!-- GOT_TABS:pull-context=Inside a repository@consumer-pull | Outside a repository@consumer-pull-outside -->
-<div class="tabs" data-tabs="pull-context"><div class="tablist" role="tablist" aria-label="pull-context"><button type="button" class="tab" id="pull-context-tab-1" role="tab" aria-selected="true" aria-controls="pull-context-panel-1" tabindex="0">Inside a repository</button><button type="button" class="tab" id="pull-context-tab-2" role="tab" aria-selected="false" aria-controls="pull-context-panel-2" tabindex="-1">Outside a repository</button></div><div class="tabpanel" id="pull-context-panel-1" role="tabpanel" aria-labelledby="pull-context-tab-1" data-tab-label="Inside a repository"><div class="terminal" data-terminal-id="consumer-pull" data-expected-status="0"><div class="terminal-meta"><span><strong>Pull in the inferred current checkout</strong> · <code>consumer-pull</code> · consumer · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-pull">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-pull"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got pull</span></span>
+<!-- GOT_TERMINAL:consumer-pull -->
+<div class="terminal" data-terminal-id="consumer-pull" data-expected-status="0"><div class="terminal-meta"><span><strong>Pull in the inferred current checkout</strong> · <code>consumer-pull</code> · consumer · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-pull">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-pull"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got pull</span></span>
 <span class="terminal-line terminal-output">Already up to date.</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
-</div><div class="tabpanel" id="pull-context-panel-2" role="tabpanel" aria-labelledby="pull-context-tab-2" data-tab-label="Outside a repository"><div class="terminal" data-terminal-id="consumer-pull-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Pull from outside the checkout with --repo</strong> · <code>consumer-pull-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-pull-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-pull-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got pull --repo /work/consumer-root/got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr</span></span>
-<span class="terminal-line terminal-output">Already up to date.</span>
-</code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
-</div></div>
-<!-- /GOT_TABS -->
+<!-- /GOT_TERMINAL -->
 
 `Already up to date.` is a successful no-op. If your local commits and the publisher have diverged,
 `got pull` records the new origin tip without discarding your work. Choose one reconciliation:
@@ -100,6 +95,17 @@ Zero peers while idle is healthy. `got seed` explicitly serves everything in the
 Ctrl-C hands that work to the daemon. If no peer is reachable, ask the publisher to run `got serve`
 and send a fresh share line. Advanced peer, discovery, and tracker overrides are documented in the
 [publishing guide](../seeding.md).
+
+## Advanced: pull from another directory
+
+To update this checkout while working elsewhere, select it with
+`got pull --repo /path/to/checkout`:
+
+<!-- GOT_TERMINAL:consumer-pull-outside -->
+<div class="terminal" data-terminal-id="consumer-pull-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Pull from outside the checkout with --repo</strong> · <code>consumer-pull-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-pull-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-pull-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got pull --repo /work/consumer-root/got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr</span></span>
+<span class="terminal-line terminal-output">Already up to date.</span>
+</code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
+<!-- /GOT_TERMINAL -->
 
 ## Local test variant: cloning from a loopback publisher
 
