@@ -89,9 +89,9 @@ func (r *terminalRecorder) recordInitialWorkflow() error {
 	if _, err := os.Stat(filepath.Join(r.checkout, "README.md")); err != nil {
 		return fmt.Errorf("inferred consumer checkout: %w", err)
 	}
-	// The clone proves both artifacts arrived. Let the two-second upload ticker
-	// report the foreground upload totals and settle before interrupting the server.
-	if err := publish.waitForUploadReports(3 * time.Second); err != nil {
+	// The clone proves both artifacts arrived. Let any foreground upload reports
+	// settle before interrupting the server; its daemon may have served everything.
+	if err := publish.waitForUploadReports(3*time.Second, 90*time.Second); err != nil {
 		return err
 	}
 	if err := publish.stop(backgroundExitStatus()); err != nil {

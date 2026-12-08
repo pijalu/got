@@ -321,12 +321,12 @@ func (p *recordedProcess) waitFor(text string) error {
 	return fmt.Errorf("%s never printed %q\n%s", p.event.ID, text, p.output.String())
 }
 
-// waitForUploadReports waits for at least one real foreground transfer and a
-// quiet period longer than the two-second reporting ticker. The foreground
-// publisher and its automatically registered daemon may split the artifacts,
-// so the number and order of report lines are intentionally not fixed here.
-func (p *recordedProcess) waitForUploadReports(quiet time.Duration) error {
-	deadline := time.Now().Add(90 * time.Second)
+// waitForUploadReports waits through a quiet period longer than the two-second
+// reporting ticker. The foreground publisher and its automatically registered
+// daemon may split the artifacts, and the daemon may serve all of them. Clone
+// completion proves the transfer; zero or more foreground reports are valid.
+func (p *recordedProcess) waitForUploadReports(quiet, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
 	previous := p.output.String()
 	quietSince := time.Now()
 	for time.Now().Before(deadline) {
@@ -335,7 +335,7 @@ func (p *recordedProcess) waitForUploadReports(quiet time.Duration) error {
 			previous = output
 			quietSince = time.Now()
 		}
-		if strings.Contains(output, "upload ") && time.Since(quietSince) >= quiet {
+		if time.Since(quietSince) >= quiet {
 			return nil
 		}
 		select {
