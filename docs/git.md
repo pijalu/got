@@ -47,10 +47,10 @@ command that takes a remote:
 | `got::magnet:?xt=urn:btih:…` | one publication, by snapshot info-hash (`x.pe` peer hints optional) | reachable peers, or discovery when the link names none |
 | `got::gotp1:…` | the same publication in ~160 characters (ML-DSA-87 identity payload only) | reachable peers |
 | `got::/path/repo.torrent` | the same publication as a BitTorrent document, with the publisher's addresses | reachable peers |
-| `got::got1…` | the normal stable share key, always resolving to the newest publication | discovery (see below) |
+| `got::got1…` | the normal stable repository beacon, always resolving to the newest publication | discovery (see below) |
 | `got::follow:gotp1:…` | follow the newest publication, falling back to the pinned one | discovery, optionally |
 
-`got publish` prints the stable `got1…` key as its normal `share` line. Cloning that key records it
+`got publish` prints the stable `got1…` repository key as its normal `beacon` line. Cloning that key records it
 directly as `origin`; no new token is needed after later commits. Packed and other pinned forms keep
 their explicit `follow:` compatibility behavior.
 

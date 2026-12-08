@@ -125,7 +125,7 @@ Keep the focused tests as permanent regression coverage after their respective f
    global-identity behavior as RED rather than hiding it with `--user`.
 2. Show consumer commands from the inferred clone directory after #46: `got clone 'got1…'`, `cd`
    into the reported directory, `got pull`, and the relevant monitoring commands. Explain the short
-   `got1` repository identity, sequence, and stable `share got1…` line without requiring Git-object,
+   `got1` repository identity, sequence, and stable `beacon got1…` line without requiring Git-object,
    torrent, DHT, or daemon-IPC knowledge.
 3. Move repository selection and identity overrides into an advanced/second-checkout subsection.
    An explicit `--repo` is appropriate when demonstrating control of a checkout from elsewhere, not
@@ -145,7 +145,7 @@ Keep the focused tests as permanent regression coverage after their respective f
   repository and equivalent user-visible outcome.
 - Add documentation checks that reject `--repo` and `--user` in designated beginner blocks while
   retaining them in advanced/reference blocks.
-- Verify the recorded share line is the one consumed by the clone and that the retained checkout
+- Verify the recorded beacon line is the one consumed by the clone and that the retained checkout
   passes canonical `git fsck --strict`.
 
 ## 3. Match Git identity and clone conventions — #46
@@ -212,7 +212,7 @@ Keep the focused tests as permanent regression coverage after their respective f
   example ID, working-directory role, argv/command display, exit status, stdout/stderr, and output.
   A command and its output must be emitted by the same execution wrapper, not assembled in separate
   documentation steps.
-2. Reuse captured values across events. For example, the exact stable `share got1…` key printed by the
+2. Reuse captured values across events. For example, the exact stable `beacon got1…` key printed by the
   publisher must be the token passed to the consumer. Dynamic repository IDs, hashes, ports, PIDs,
   and temporary paths need explicit recorder normalization/capture rules; never manually replace an
   excerpt with plausible output.

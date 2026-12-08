@@ -68,7 +68,7 @@ func TestTerminalRegenerationDetectsStaleAndMisattachedOutput(t *testing.T) {
 		Schema: 1, Name: "test",
 		Events: []TerminalEvent{{
 			ID: "publisher-init", Title: "Initialise", Directory: "publisher",
-			Argv: []string{"got", "init"}, Output: "repository got1abc\n", Stdout: "repository got1abc\n",
+			Argv: []string{"got", "init"}, Output: "beacon got1abc\n", Stdout: "beacon got1abc\n",
 		}},
 	}
 	root := t.TempDir()
@@ -95,7 +95,7 @@ func TestTerminalRegenerationDetectsStaleAndMisattachedOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stale := strings.Replace(string(readme), "repository got1abc", "invented output", 1)
+	stale := strings.Replace(string(readme), "beacon got1abc", "invented output", 1)
 	writeTestFile(t, filepath.Join(root, "README.md"), stale)
 	if err := RegenerateTerminalDocuments(root, true); err == nil || !strings.Contains(err.Error(), "README.md") {
 		t.Fatalf("stale output check = %v, want README.md failure", err)

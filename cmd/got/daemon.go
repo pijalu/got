@@ -158,7 +158,7 @@ func runDaemonRepoShow(ctx context.Context, c *daemon.Client, args []string) err
 		return err
 	}
 	if fs.NArg() != 1 {
-		return errors.New("usage: got daemon repo show REPOSITORY")
+		return errors.New("usage: got daemon repo show BEACON")
 	}
 	rec, err := c.ShowRepository(ctx, fs.Arg(0))
 	if err != nil {
@@ -169,7 +169,7 @@ func runDaemonRepoShow(ctx context.Context, c *daemon.Client, args []string) err
 		enc.SetIndent("", "  ")
 		return enc.Encode(rec)
 	}
-	fmt.Printf("repository %s\n  uri:      %s\n  kind:     %s\n  source:   %s\n  enabled:  %t\n  degraded: %t\n",
+	fmt.Printf("beacon %s\n  uri:      %s\n  kind:     %s\n  source:   %s\n  enabled:  %t\n  degraded: %t\n",
 		rec.GetRepositoryId(), rec.GetUri(), rec.GetKind(), rec.GetSource(), rec.GetEnabled(), rec.GetDegraded())
 	if rec.GetLastError() != "" {
 		fmt.Printf("  error:    %s\n", rec.GetLastError())
@@ -183,7 +183,7 @@ func runDaemonRepoRemove(ctx context.Context, c *daemon.Client, args []string) e
 		return err
 	}
 	if fs.NArg() != 1 {
-		return errors.New("usage: got daemon repo remove REPOSITORY")
+		return errors.New("usage: got daemon repo remove BEACON")
 	}
 	reply, err := c.RemoveRepository(ctx, fs.Arg(0))
 	if err != nil {
@@ -205,7 +205,7 @@ func runDaemonRepoRescan(ctx context.Context, c *daemon.Client, args []string) e
 	if fs.NArg() == 1 {
 		id = fs.Arg(0)
 	} else if fs.NArg() > 1 {
-		return errors.New("usage: got daemon repo rescan [REPOSITORY]")
+		return errors.New("usage: got daemon repo rescan [BEACON]")
 	}
 	reply, err := c.RescanRepository(ctx, id)
 	if err != nil {

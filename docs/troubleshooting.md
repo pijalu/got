@@ -16,24 +16,25 @@ Set `user.name` and `user.email` in repository-local or global Git config. got r
 from an explicit author, `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL`, local config, then global config.
 `got init --user "Name <email>"` is an optional local override, not a requirement for every clone.
 
-## A repository key or packed link is invalid
+## A beacon or packed link is invalid
 
-For the normal workflow, ask the publisher for the complete `share got1…` line and copy the unchanged
-key into `got clone`. For an immutable pin or offline transfer, use the separate `packed gotp1:…`
+For the normal workflow, ask the publisher for the complete `beacon got1…` line and copy the unchanged
+key into `got clone` without the word `beacon`. For an immutable pin or offline transfer, use the
+separate `packed gotp1:…`
 line instead. Do not include the field name, truncate the token, or paste the documentary ellipsis
 `…`. Inspect a packed token with `got resolve --packed`.
 
 ## Clone or pull cannot find peers
 
 Keep the publisher's foreground `got publish` process running, or ask the publisher to run `got serve`.
-The stable `share got1…` key remains unchanged; if you deliberately use packed pins, ask for the
+The stable `beacon got1…` key remains unchanged; if you deliberately use packed pins, ask for the
 fresh `packed` line for the desired sequence. Check that the printed seeder address is reachable from
 the consumer.
 A loopback address works only on the same machine. For an isolated direct test, advanced
 `--peer HOST:PORT`, `--listen`, `--offline`, and `--no-tracker` controls are documented in the
 [publishing guide](seeding.md).
 
-A bare `got1` identity or a peer-less magnet needs discovery. Do not use `--offline` unless the
+A bare `got1` beacon or a peer-less magnet needs discovery. Do not use `--offline` unless the
 locator and cache already contain all required routing information. No locator can retrieve bytes
 when nobody reachable seeds them.
 
@@ -65,7 +66,7 @@ $ got -vv daemon status
 $ got -vvv clone 'gotp1:…'
 ```
 
-Use the complete current share token in the last command. A debug start prints the detached child's PID
+Use the complete current packed locator in the last command. A debug start prints the detached child's PID
 and startup-log path; the child inherits the selected level. Git remote helpers inherit it too. Normal
 stdout stays machine/consumer readable; diagnostics use stderr. Passwords, Basic credentials,
 authorization headers, and private keys must never be logged. `GOT_DEBUG=1` is still accepted for

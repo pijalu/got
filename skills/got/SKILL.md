@@ -59,8 +59,10 @@ $ git commit -m "prepare public release"
 $ got publish
 ```
 
-Wait for `serving; press ctrl-c to stop`. Copy the complete **`share got1…`** line to the consumer;
-the consumer uses the untruncated stable repository key as the locator. The same key clones the newest
+Wait for `serving; press ctrl-c to stop`. Copy the complete **`beacon got1…`** line to the consumer.
+A beacon is the stable, unique, public key identifying one repository, not the private signing key,
+a peer address, a packed pin, or the DHT announcement. Copy the key without the word `beacon`;
+the consumer uses the untruncated beacon as the locator. The same beacon clones the newest
 publication and remains the origin for later pulls. Registered daemons automatically publish changed
 commits, branches, and tags; a foreground `--no-daemon` publisher does so while it keeps running. The
 `packed gotp1:…` diagnostic remains available when an immutable publication pin or an offline locator
@@ -116,15 +118,15 @@ pin when discovery cannot answer. `Already up to date.` is a successful no-op. I
 without changing the checkout with `got resolve --packed 'gotp1:…'`; `cached true` means a verified
 local copy answered, not that a remote seeder is online.
 
-After the publisher's command-line seeding has handed over to their daemon, the repository ID alone
-is enough — no token, no pointer, no explicit peer:
+After the publisher's command-line seeding has handed over to their daemon, the beacon alone
+is enough — no packed locator, no pointer, no explicit peer:
 
 ```console
 $ got clone got1…
 ```
 
-The name resolves through the DHT to the publisher's newest signed sequence. Use the share token
-for the exact pinned publication; use the repository ID for the repository's current state.
+The beacon resolves through its DHT announcement to the publisher's newest signed sequence. Use the
+packed locator for the exact pinned publication; use the beacon for the repository's current state.
 
 After local commits, a pull can report that the branch and snapshot diverged. The pull records the
 new snapshot tip at `refs/remotes/origin/<branch>` without discarding local work. Choose one remedy:
@@ -358,12 +360,13 @@ configuration through the environment because canonical Git cannot pass CLI flag
 
 ## Reading output and proving a result
 
-`got publish`/`got serve` print `share`, `repository`, `sequence`, chunk counts, `infohash`, `magnet`,
-`pointer`, and `seeders`. The `share` line is what a new consumer needs. `repository` is the `got1`
-identity; `sequence` must increase; `seeders` must be dialable by the intended consumer. `got serve`
+`got publish`/`got serve` print `beacon`, `sequence`, chunk counts, `infohash`, `magnet`,
+`pointer`, and `seeders`. The `beacon` line is what a new consumer needs; it contains the stable,
+unique public `got1` repository key. `sequence` must increase; `seeders` must be dialable by the
+intended consumer. `got serve`
 can also print `publications` when old pinned sequences are available again.
 
-`got resolve` reports repository, sequence, digest, head, refs, artifacts, and `cached`. A nonzero exit
+`got resolve` reports beacon, sequence, digest, head, refs, artifacts, and `cached`. A nonzero exit
 or missing expected head is not success. For a cloned result, also check:
 
 ```console

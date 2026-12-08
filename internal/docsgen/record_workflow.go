@@ -43,7 +43,7 @@ func RecordTerminals(workDir, binDir string) (TerminalRecording, error) {
 		Normalizations: []string{
 			"The recorder replaces only the temporary filesystem root with /work in displayed commands and output.",
 			"Comparison fingerprints normalize repository IDs, packed links, magnets, host:port addresses, object hashes, ports, PIDs, versions, uptime, transfer counters, and the scheduler-dependent foreground/daemon upload report set; rendered excerpts retain the captured values.",
-			"The consumer clone consumes the exact share token captured from publisher-publish; no locator is handwritten.",
+			"The consumer clone consumes the exact beacon captured from publisher-publish; no locator is handwritten.",
 		},
 		Events: r.events,
 	}
@@ -60,19 +60,18 @@ func (r *terminalRecorder) recordInitialWorkflow() error {
 	if err := r.recordFirstPublication(); err != nil {
 		return err
 	}
-	publish, err := r.servePublish(r.pubEnv, CapturePrivateDHT, "publisher-publish", "Publish and share sequence 1", "publisher", r.publisher)
+	publish, err := r.servePublish(r.pubEnv, CapturePrivateDHT, "publisher-publish", "Publish sequence 1 and print its beacon", "publisher", r.publisher)
 	if err != nil {
 		return err
 	}
-	r.share = capturedLine(publish.output.String(), "share ")
-	r.repository = capturedLine(publish.output.String(), "repository ")
-	if !strings.HasPrefix(r.share, "got1") || r.share != r.repository {
-		return fmt.Errorf("publication did not share its stable repository key:\n%s", publish.output.String())
+	r.beacon = capturedLine(publish.output.String(), "beacon ")
+	if !strings.HasPrefix(r.beacon, "got1") {
+		return fmt.Errorf("publication did not print its stable repository beacon:\n%s", publish.output.String())
 	}
 	r.checkout = filepath.Join(r.consumer, filepath.Base(r.publisher))
 	if err := runTerminalSteps(
 		func() error {
-			return r.run(r.conEnv, CapturePrivateDHT, "consumer-clone", "Clone the exact shared token with an inferred destination", "consumer root", r.consumer, 0, r.got(), "clone", r.share)
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-clone", "Clone with the stable beacon and an inferred destination", "consumer root", r.consumer, 0, r.got(), "clone", r.beacon)
 		},
 		func() error {
 			return r.run(r.conEnv, CapturePrivateDHT, "consumer-remote", "Inspect the follow origin", "consumer", r.checkout, 0, r.got(), "remote")
@@ -87,7 +86,7 @@ func (r *terminalRecorder) recordInitialWorkflow() error {
 		return fmt.Errorf("inferred consumer checkout: %w", err)
 	}
 	// The clone proves both artifacts arrived. Let the two-second upload ticker
-	// report the foreground share and settle before interrupting the server.
+	// report the foreground upload totals and settle before interrupting the server.
 	if err := publish.waitForUploadReports(3 * time.Second); err != nil {
 		return err
 	}
@@ -145,7 +144,7 @@ func (r *terminalRecorder) handoffToDaemonAndCloneByID() error {
 		func() error {
 			// bugs.md item 12: the general consumption example must show the
 			// repository-ID clone working after the publisher CLI handed
-			// seeding to the daemon — no share token, no explicit peer hint.
+			// seeding to the daemon — no beacon, no explicit peer hint.
 			if err := r.waitForAnnounces(r.pubEnv); err != nil {
 				return err
 			}
@@ -153,7 +152,7 @@ func (r *terminalRecorder) handoffToDaemonAndCloneByID() error {
 			if err := os.MkdirAll(byID, 0o755); err != nil {
 				return err
 			}
-			return r.run(r.conEnv, CapturePrivateDHT, "consumer-clone-id", "Clone by repository ID alone after the daemon handoff", "consumer root", byID, 0, r.got(), "clone", r.repository)
+			return r.run(r.conEnv, CapturePrivateDHT, "consumer-clone-id", "Clone by beacon alone after the daemon handoff", "consumer root", byID, 0, r.got(), "clone", r.beacon)
 		},
 	)
 }
@@ -331,16 +330,16 @@ func (r *terminalRecorder) recordLocalVariants() error {
 	}
 	// Offline mode cannot resolve a bare repository key through the DHT, so
 	// this variant deliberately uses the printed immutable packed locator.
-	share := capturedLine(publish.output.String(), "packed ")
-	repository := capturedLine(publish.output.String(), "repository ")
+	packed := capturedLine(publish.output.String(), "packed ")
+	beacon := capturedLine(publish.output.String(), "beacon ")
 	peer := capturedLoopbackPeer(publish.output.String())
-	if !strings.HasPrefix(share, "gotp1:") || !strings.HasPrefix(repository, "got1") || peer == "" {
-		return fmt.Errorf("local publication did not produce a token, repository, and loopback peer:\n%s", publish.output.String())
+	if !strings.HasPrefix(packed, "gotp1:") || !strings.HasPrefix(beacon, "got1") || peer == "" {
+		return fmt.Errorf("local publication did not produce a packed locator, beacon, and loopback peer:\n%s", publish.output.String())
 	}
 	localCheckout := filepath.Join(localConsumer, filepath.Base(localPublisher))
 	if err := runTerminalSteps(
 		func() error {
-			return r.run(r.localEnv, CaptureLoopback, "local-consumer-clone", "Clone offline with an explicit loopback peer hint", "local consumer root", localConsumer, 0, r.got(), "clone", "--offline", "--no-tracker", "--peer", peer, share)
+			return r.run(r.localEnv, CaptureLoopback, "local-consumer-clone", "Clone offline with an explicit loopback peer hint", "local consumer root", localConsumer, 0, r.got(), "clone", "--offline", "--no-tracker", "--peer", peer, packed)
 		},
 		func() error {
 			return r.run(r.localEnv, CaptureLoopback, "local-consumer-pull", "Pull offline through explicit pointer and peer hints", "local consumer", localCheckout, 0, r.got(), "pull", "--pointer", filepath.Join(localPublisher, ".git", "got", "pointer.json"), "--peer", peer, "--offline", "--no-tracker")

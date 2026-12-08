@@ -30,7 +30,7 @@
       "audience": "Readers and mirror operators",
       "description": "Clone a signed publication, follow updates, and re-seed verified content.",
       "items": [
-        {"label": "Clone and update", "source": "docs/quickstart/consumer.md", "description": "Use a share line, infer the clone directory, and pull later sequences."},
+        {"label": "Clone and update", "source": "docs/quickstart/consumer.md", "description": "Use a repository beacon, infer the clone directory, and pull later sequences."},
         {"label": "Monitor and re-seed a clone", "source": "docs/quickstart/consumer.md", "fragment": "5-monitor-or-re-seed-verified-content", "description": "Inspect daemon health and serve the verified cache."}
       ]
     },

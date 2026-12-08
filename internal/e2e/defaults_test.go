@@ -63,9 +63,9 @@ func testDefaultCurrentDirectoryWorkflow(t *testing.T, withoutGit bool) {
 	})
 
 	initialized := mustDefaultGot(t, publisherEnv, publisher, "init")
-	repository := defaultOutputValue(initialized, "repository ")
-	if !strings.HasPrefix(repository, "got1") {
-		t.Fatalf("default init did not print a repository identity:\n%s", initialized)
+	beacon := defaultOutputValue(initialized, "beacon ")
+	if !strings.HasPrefix(beacon, "got1") {
+		t.Fatalf("default init did not print a repository beacon:\n%s", initialized)
 	}
 	if err := os.WriteFile(filepath.Join(publisher, "README.md"), []byte("# ordinary defaults\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -90,17 +90,17 @@ func verifyDefaultPublication(t *testing.T, publisherEnv, consumerEnv, base []st
 		t.Fatalf("default got publish: %v\n%s", err, publication.output())
 	}
 	// This workflow explicitly disables DHT, so it consumes the immutable
-	// packed diagnostic; the normal stable share key needs name discovery.
-	share := defaultOutputValue(publication.output(), "packed ")
-	if !strings.HasPrefix(share, "gotp1:") {
+	// packed diagnostic; the normal stable beacon needs name discovery.
+	packed := defaultOutputValue(publication.output(), "packed ")
+	if !strings.HasPrefix(packed, "gotp1:") {
 		t.Fatalf("default publish did not print its packed offline locator:\n%s", publication.output())
 	}
-	mustDefaultGot(t, consumerEnv, consumers, "clone", share)
+	mustDefaultGot(t, consumerEnv, consumers, "clone", packed)
 	clone := filepath.Join(consumers, filepath.Base(publisher))
 	if data, err := os.ReadFile(filepath.Join(clone, "README.md")); err != nil || !strings.Contains(string(data), "ordinary defaults") {
 		t.Fatalf("inferred default clone %s: %v\n%s", clone, err, data)
 	}
-	if remote := mustDefaultGot(t, consumerEnv, clone, "remote"); !strings.Contains(remote, share) {
+	if remote := mustDefaultGot(t, consumerEnv, clone, "remote"); !strings.Contains(remote, packed) {
 		t.Fatalf("clone did not retain the exact shared token:\n%s", remote)
 	}
 	mustDefaultGot(t, consumerEnv, clone, "pull")

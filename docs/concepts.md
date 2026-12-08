@@ -15,7 +15,7 @@ Git rather than the `got` CLI is [`git.md`](git.md).
 
 ```
 publisher:  plan objects → chunk packs → verify → torrent per chunk → sign snapshot
-            → snapshot torrent → seed all → stable got1 share key + pointer/packed diagnostics
+            → snapshot torrent → seed all → stable got1 beacon + pointer/packed diagnostics
 consumer:   pointer | magnet | name → verify signature → download missing chunks → verify
             → index-pack → mirror → upload-pack
 ```
@@ -37,9 +37,14 @@ Consumers apply the snapshot to a verified bare mirror and serve that mirror to
 `git upload-pack` through `cmd/git-remote-got`, which is why clones and pulls behave like any
 other remote.
 
-## Identity
+## Beacon and private keys
 
-`got init` creates two independent keys per repository: an ML-DSA-87 key that authenticates
+A **beacon** is the stable, unique, public `got1…` key identifying one repository. `got init`,
+`got publish`, and `got resolve` print that same beacon; later commits and publications change the
+sequence, never the beacon. Cloning a beacon asks its BEP-44 DHT announcement for the newest signed
+publication. The beacon is neither that announcement nor a peer address.
+
+`got init` creates two independent private keys per repository: an ML-DSA-87 key that authenticates
 snapshots and an Ed25519 key used only for BEP-44 discovery routing. The PKCS#8 key pair lives at
 `<git-dir>/got/keys/repository.mldsa87.pem` (mode `0600`). Its public name is `got1` plus lowercase
 base32 of the 32-byte discovery public key followed by the 48-byte SHA-384 digest of the ML-DSA-87
@@ -73,19 +78,21 @@ remains: a fork seeds its upstream's chunks only when it publishes with the same
 
 | locator | what it is | why you would use it |
 | --- | --- | --- |
-| **repository key** | `got1…`, resolved through a BEP-44 DHT item signed by the discovery key | the normal `share` line: one stable key for cloning and following the newest publication |
+| **beacon** | the stable, unique public `got1…` repository key, resolved through a BEP-44 DHT item signed by the discovery key | the normal handoff: one stable key for cloning and following the newest publication |
 | **packed link** | `gotp1:…`, ~160 characters: got1 identity payload, sequence, snapshot info-hash, peers | an explicit immutable pin or offline handoff with peer hints |
 | **pointer file** | a small JSON file naming the newest snapshot and the peers serving it | local convenience, CI, a hand-off that is not public |
 | **magnet link** | `magnet:?xt=urn:btih:…` — the info-hash of the signed snapshot torrent, with optional `x.pe` peer hints | self-contained sharing; nothing mutable is transmitted |
 | **torrent file** | `…torrent` — the standard BitTorrent document for the snapshot torrent, with the publisher's addresses under `nodes` | a file can travel where a message cannot: an attachment, a USB stick, a download directory, a script |
 
-All five are **hints, never trust roots**. A locator decides *where* bytes are; the signature and
+Apart from the beacon, these locators are **hints, never trust roots**. A beacon additionally pins
+the repository identity that the snapshot signature must match. A locator decides *where* bytes are;
+the signature and
 the signed digests decide *what* they are. A hostile pointer, magnet, torrent file or packed link
 can therefore only make a client fetch bytes that fail verification.
 
 ### What a packed pin is made of
 
-The normal share key is just the repository identity; the signed DHT item supplies the newest
+The normal beacon is just the stable repository identity; the signed DHT item supplies the newest
 sequence and snapshot info-hash. A packed pin instead carries the routing facts directly.
 
 A packed pin has four facts a remote consumer cannot derive: the repository identity payload,
@@ -106,7 +113,7 @@ while a bare repository name follows the newest one.
 
 ### Following, with a stable key or an explicit pin
 
-The normal workflow is direct: `got publish` prints `share got1…`, and cloning that key records
+The normal workflow is direct: `got publish` prints `beacon got1…`, and cloning that key records
 `got::got1…` as `origin`. Every later `got pull`, `git fetch`, or `git pull` resolves the newest
 signed sequence through the DHT, including new branches and tags.
 

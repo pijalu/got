@@ -112,7 +112,10 @@ integrity.
 
 ---
 
-## 3. One-time: create the repository identity
+## 3. One-time: create the repository beacon and keys
+
+Current output calls the stable, unique, public `got1…` repository key the **beacon**. The historical
+captures below retain their old `repository`/`share` labels verbatim; those labels name this same key.
 
 ```console
 $ got init --repo /tmp/got-v1-docs.Q2zIWL/demo --user "You <you@example.com>"
@@ -152,7 +155,7 @@ $ got publish
 ```
 
 By default the publication listens on every interface, announces to the public DHT and the default
-tracker list, and prints a stable `share got1…` key plus packed/magnet locators ([§8](#8-sharing-what-you-published)). The captured
+tracker list, and prints a stable `beacon got1…` key plus packed/magnet locators ([§8](#8-sharing-what-you-published)). The captured
 walkthrough below was recorded in the deterministic local/test configuration — its first line shows
 the confinement flags and throwaway paths, and its `seeders` line names loopback for that reason. A
 default run prints a routable address instead:
@@ -328,7 +331,7 @@ $ got publish --pointer /tmp/got-docs/notes.pointer
 ```
 
 A git-made history is published like any other: one chunk, sequence 1, and consumers can clone
-from the `share` line alone ([§6b](#6b-updating-a-clone-fast-forwards-merges-rebases)). From here
+from the `beacon` line alone ([§6b](#6b-updating-a-clone-fast-forwards-merges-rebases)). From here
 on the publisher needs no git binary either.
 
 ### The next update needs no git
@@ -383,7 +386,7 @@ publication is recorded.
 
 Commit as usual — with git, or with `got add`/`got commit` alone. The registered daemon
 automatically notices changes to every public branch and tag, publishes the next signed sequence,
-seeds it, and advances the DHT name and pointer. No fresh share key is needed. With `--no-daemon`,
+seeds it, and advances the DHT name and pointer. No fresh beacon is needed. With `--no-daemon`,
 keep the foreground `got publish` or `got serve` process running; it watches on the same cadence
 and reuses its listener. The default poll interval is two seconds; set `GOT_SOURCE_POLL_INTERVAL`
 to a Go duration such as `500ms` or `10s` to override it (invalid or non-positive values keep the
@@ -922,7 +925,7 @@ point, policy, crash recovery, and the acceptance evidence — is
 
 ## 8. Sharing what you published
 
-Share the stable **`share got1…` line** `got publish` / `got serve` prints. The same 132-character
+Share the stable **`beacon got1…` line** `got publish` / `got serve` prints. The same 132-character
 repository key clones the newest signed publication and remains the origin for every later pull:
 
 ```console
@@ -932,7 +935,8 @@ remote origin got::got1…
 $ got pull
 ```
 
-The key resolves through the signed BEP-44 DHT item. Registered seeders automatically advance that
+The beacon resolves through its signed BEP-44 DHT announcement; the announcement is not the beacon
+itself. Registered seeders automatically advance that
 item after new commits, branches, and tags are staged, verified, seeded, and finalized. Consumers
 use the same key; there is no fresh token to redistribute.
 
@@ -1038,7 +1042,7 @@ got: invalid magnet link: x.pe "0.0.0.0:6882": peer address "0.0.0.0:6882" is no
 
 | you want | send |
 | --- | --- |
-| one stable key for cloning and following | the `share got1…` line |
+| one stable key for cloning and following | the `beacon got1…` line |
 | an immutable or offline sequence pin | the `packed gotp1:…` line |
 | a link a BitTorrent-minded reader will recognise | the `magnet:` line |
 | a file, for a script or a machine you control | the pointer file |
@@ -1158,7 +1162,7 @@ tracker announces but leaves publication carrier lists intact on disk.
 - A snapshot resolved once is cached by info-hash and re-reported as `cached true` when the
   publisher is gone — that is a cache hit, never a freshness claim.
 - A packed link pins one publication. If its peers have all gone and the repository cannot be
-  resolved by name either, the link is as dead as the seeding: get a fresh `share` line from the
+  resolved by name either, the link is as dead as the seeding: get the stable `beacon` line from the
   publisher (`got serve` prints one again).
 - Public-swarm scale, carrier-grade NAT traversal and magnet/DHT-only clients remain untested. What
   is proven — NAT traversal through a forwarded port, UPnP port mapping, a mainstream third-party
