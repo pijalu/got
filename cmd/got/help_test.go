@@ -133,6 +133,24 @@ func TestHelpIndentsMultilineFlags(t *testing.T) {
 	}
 }
 
+// TestPullFollowHelpNamesTheSelectedRemote keeps `--follow` described in terms
+// of the selected remote: it follows `got pull upstream` as much as origin, so
+// a help text naming only the origin repository contradicts named sources.
+func TestPullFollowHelpNamesTheSelectedRemote(t *testing.T) {
+	for _, args := range [][]string{{"help", "pull"}, {"pull", "--help"}} {
+		out := captureRun(t, args...)
+		line := ""
+		for _, l := range strings.Split(out, "\n") {
+			if strings.HasPrefix(strings.TrimSpace(l), "--follow") {
+				line = l
+			}
+		}
+		if !strings.Contains(line, "selected remote") || strings.Contains(line, "origin repository") {
+			t.Errorf("got %s describes --follow as %q, want the selected remote", strings.Join(args, " "), strings.TrimSpace(line))
+		}
+	}
+}
+
 // TestNoAnnounceIsARealFlag covers the usage text that promised --no-announce
 // while only --announce=false parsed.
 func TestNoAnnounceIsARealFlag(t *testing.T) {

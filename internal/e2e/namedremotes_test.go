@@ -64,6 +64,95 @@ func TestE2ENamedBeaconRemoteFetchAndPull(t *testing.T) {
 	h.mustGit(gitClone, "fsck", "--strict", "--no-dangling", "--no-progress")
 }
 
+// TestE2ENamedBeaconTagRefusal publishes the same tag name from two beacons
+// with different targets. A pull from the second beacon must refuse before
+// any ref moves and name the remedy; once the local tag is dropped, the same
+// pull records the selected beacon's tag and head.
+func TestE2ENamedBeaconTagRefusal(t *testing.T) {
+	h := newHarness(t)
+	upstreamHead := gittest.Commit(t, h.repoDir, "upstream.txt", "upstream\n", "upstream commit")
+	gittest.Git(t, h.repoDir, "tag", "v1")
+	relay := dhtRelay(t)
+	upstreamPublisher := startProcess(t, envWith(h.gitEnv(), "GOT_DHT=on"), filepath.Join(binaries, "got"),
+		"publish", "--repo", h.repoDir, "--pointer", h.pointer, "--bootstrap", relay.Addr())
+	if err := h.waitForSequence(1, 90*time.Second); err != nil {
+		t.Fatalf("upstream publish: %v\n%s", err, upstreamPublisher.output())
+	}
+	waitForItem(t, relay.Addr(), h.pubKey, 1)
+	forkDir, forkKey, forkPublisher := publishTaggedFork(t, h, relay.Addr())
+	forkHead := strings.TrimSpace(gittest.Git(t, forkDir, "rev-parse", "refs/tags/v1^{}"))
+
+	gotCache := filepath.Join(h.root, "tag-client-cache")
+	clone := cloneBeaconForRemoteTest(t, h, relay.Addr(), gotCache, "tag-client")
+	addBeaconRemote(t, h, clone, "fork", forkKey)
+	gotEnv := envWith(gotOnlyEnv(gotCache), "GOT_DHT=on", "GOT_DHT_BOOTSTRAP="+relay.Addr())
+	refused := startProcess(t, gotEnv, filepath.Join(binaries, "got"), "pull", "--repo", clone, "fork")
+	if err := refused.wait(); err == nil {
+		t.Fatalf("got pull fork moved the tag the upstream signed:\n%s", refused.output())
+	}
+	for _, want := range []string{"refs/tags/v1", "got tag -d v1"} {
+		if !strings.Contains(refused.output(), want) {
+			t.Fatalf("got pull fork output lacks %q:\n%s", want, refused.output())
+		}
+	}
+	if got := strings.TrimSpace(gittest.Git(t, clone, "rev-parse", "refs/tags/v1")); got != upstreamHead {
+		t.Fatalf("refs/tags/v1 = %s after the refusal, want the upstream's %s", got, upstreamHead)
+	}
+	if _, err := gittest.GitOutput(clone, "rev-parse", "--verify", "-q", "refs/remotes/fork/main"); err == nil {
+		t.Fatal("the refused pull recorded the fork's head anyway")
+	}
+
+	if out, err := runGot(t, h.gitEnv(), "tag", "--repo", clone, "-d", "v1"); err != nil {
+		t.Fatalf("drop the local tag: %v\n%s", err, out)
+	}
+	pull := startProcess(t, gotEnv, filepath.Join(binaries, "got"), "pull", "--repo", clone, "fork")
+	if err := pull.wait(); err != nil {
+		t.Fatalf("got pull fork after dropping the tag: %v\n%s\nfork publisher:\n%s", err, pull.output(), forkPublisher.output())
+	}
+	for ref, want := range map[string]string{
+		"refs/tags/v1":             forkHead,
+		"refs/remotes/fork/main":   forkHead,
+		"refs/remotes/origin/main": upstreamHead,
+	} {
+		if got := strings.TrimSpace(gittest.Git(t, clone, "rev-parse", ref)); got != want {
+			t.Errorf("%s = %s, want %s", ref, got, want)
+		}
+	}
+	h.mustGit(clone, "fsck", "--strict", "--no-dangling", "--no-progress")
+}
+
+// publishTaggedFork turns a read-only beacon clone into a fork whose first
+// publication already carries a v1 tag, through real got processes.
+func publishTaggedFork(t *testing.T, h *harness, relay string) (dir, key string, publisher *process) {
+	t.Helper()
+	dir = filepath.Join(h.root, "tagged-fork")
+	got := filepath.Join(binaries, "got")
+	clone := startProcess(t, h.dhtEnv(relay), got, "clone", "--bootstrap", relay, h.pubKey, dir)
+	if err := clone.wait(); err != nil {
+		t.Fatalf("read-only beacon clone for the tagged fork: %v\n%s", err, clone.output())
+	}
+	init := startProcess(t, h.dhtEnv(relay), got, "init", "--repo", dir, "--user", "Fork Maintainer <fork@example.com>")
+	if err := init.wait(); err != nil {
+		t.Fatalf("create the tagged fork's beacon: %v\n%s", err, init.output())
+	}
+	commitRange(t, dir, "fork", 0, 1, 90*1024)
+	// The clone inherited the upstream's v1; the fork maintainer deliberately
+	// re-tags it on the fork's own commit, which is the conflict under test.
+	gittest.Git(t, dir, "tag", "-f", "v1")
+	pointerPath := filepath.Join(h.root, "tagged-fork-pointer.json")
+	publisher = startProcess(t, envWith(h.gitEnv(), "GOT_DHT=on"), got,
+		"publish", "--repo", dir, "--pointer", pointerPath, "--bootstrap", relay)
+	if err := publisher.waitForOutput("serving; press ctrl-c", 120*time.Second); err != nil {
+		t.Fatalf("tagged fork publish: %v\n%s", err, publisher.output())
+	}
+	doc := readPointer(t, pointerPath)
+	if doc.Repository == h.pubKey {
+		t.Fatal("the tagged fork reused the upstream beacon")
+	}
+	waitForItem(t, relay, doc.Repository, 1)
+	return dir, doc.Repository, publisher
+}
+
 func cloneBeaconForRemoteTest(t *testing.T, h *harness, relay, cache, name string) string {
 	t.Helper()
 	dir := filepath.Join(h.root, name)

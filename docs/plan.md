@@ -225,8 +225,20 @@ locator flag, extra names are refused, and an unknown name is an error rather th
 `origin`. Published heads from REMOTE are recorded under `refs/remotes/REMOTE/*`, never another
 remote's namespace. Canonical `git fetch REMOTE` and `git pull REMOTE` use the same URL through the
 remote helper; `got pull REMOTE` provides the no-Git integration path. Explicit locator flags retain
-their historical `origin` tracking behavior. `got remote set-url NAME URL` updates the retained
-locator without replacing its fetch refspec.
+their historical `origin` tracking behavior. `got remote set-url NAME URL` rewrites the remote's first
+fetch URL in place: further fetch URLs, push URLs and the fetch refspec stay as they are, as `git remote
+set-url` does without `--all`. A remote name is held to `git remote add`'s rules — not empty, `.`, `..`,
+a leading `-`, or anything that cannot form `refs/remotes/NAME/HEAD` — at `got remote add`, and again
+at `got pull NAME` before anything is resolved, so a hand-edited config fails before the network.
+
+Two rules keep the namespaces honest when one checkout tracks several beacons. Heads are pruned: a
+`refs/remotes/REMOTE/*` entry whose `refs/heads/*` is absent from the selected beacon's snapshot is
+removed on that pull, because a snapshot is the beacon's complete ref set and a tracking ref outside it
+is stale, not a hint; the symbolic `REMOTE/HEAD` and every other remote stay untouched. Tags are
+owned by reachability: tags share `refs/tags/*`, so a pull refuses to move a tag whose current target
+is a commit inside **another** remote's recorded history, before any ref is written, naming `got tag -d
+NAME` as the remedy; a tag inside the selected remote's own history, a new tag, or a local tag no other
+remote reaches is recorded as before. With a single remote the second rule never fires.
 
 A read-only clone has no publisher private key. Running `got init` in that clone creates a fresh,
 independent key pair and beacon, starts its publisher sequence at 1, and leaves `origin` unchanged.

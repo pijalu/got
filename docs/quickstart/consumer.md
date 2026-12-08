@@ -185,10 +185,20 @@ origin pull:
 <!-- /GOT_TERMINAL -->
 
 With no remote argument, `got pull` still chooses `origin`. Unknown names, extra names, and a remote name
-combined with an explicit locator are refused rather than silently selecting another source. Change a
-retained URL with `got remote set-url fork 'got::got1…'`, or remove it with `got remote remove fork`.
-Remote names and source relationships are local configuration, not fields automatically trusted from a
-signed snapshot.
+combined with an explicit locator are refused rather than silently selecting another source. Change the
+first URL of a retained remote with `got remote set-url fork 'got::got1…'`, or remove it with `got remote
+remove fork`. Remote names and source relationships are local configuration, not fields automatically
+trusted from a signed snapshot.
+
+This is the whole collaboration loop. When both sides have published, the upstream's `got pull fork`
+reports divergence and records `refs/remotes/fork/main`; `got pull fork --merge` or `got rebase
+refs/remotes/fork/main` reconciles the histories, and the next `got publish` signs the result under the
+checkout's own beacon. Only the new chunks are published: every boundary is derived from the objects
+themselves, so the chunks both beacons share keep their names and every clone that holds one already
+holds the other's. A pull forgets heads the selected beacon stopped publishing, and it never moves a tag
+that lies inside another remote's history — that pull is refused with `got tag -d NAME` as the remedy,
+before any ref is written. [Collaborating through pull](../concepts.md#collaborating-through-pull) walks
+through the exchange step by step.
 
 ## 7. Monitor or re-seed verified content
 

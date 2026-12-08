@@ -49,7 +49,7 @@ func runPull(args []string) error {
 	fs.StringVar(&opts.repo, "repo", ".", "path inside the working copy to update")
 	opts.loc.register(fs)
 	fs.BoolVar(&opts.follow, "follow", false,
-		"follow the newest publication of the origin repository instead of the one it pins")
+		"follow the newest publication of the selected remote instead of the one it pins")
 	fs.BoolVar(&opts.merge, "merge", false,
 		"merge the snapshot into a diverged branch instead of refusing it (a merge commit the next publish distributes)")
 	fs.DurationVar(&opts.timeout, "timeout", 0, "bound on discovery and transfer (default 5m)")
@@ -199,6 +199,9 @@ func pullLocator(repo *gitlocal.Repo, opts *pullFlags) (string, string, error) {
 	selected := opts.remote
 	if selected == "" {
 		selected = "origin"
+	}
+	if err := gitlocal.ValidateRemoteName(selected); err != nil {
+		return "", "", fmt.Errorf("pull: %w", err)
 	}
 	if opts.loc.count() > 0 {
 		locator, err := opts.loc.location()

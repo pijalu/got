@@ -40,9 +40,19 @@ when nobody reachable seeds them.
 
 ## Pull reports divergence
 
-The fetched tip is recorded under `refs/remotes/origin/`; local commits remain intact. Run `got
-rebase` to replay local commits, or `got pull --merge` to retain both histories. Rebase creates new
-local commit IDs. Neither remedy grants publish permission for the upstream repository.
+The fetched tip is recorded under `refs/remotes/REMOTE/` (`origin` by default); local commits remain
+intact. Run `got rebase`, or `got rebase refs/remotes/REMOTE/<branch>` for a named source, to replay
+local commits, or `got pull --merge` / `got pull REMOTE --merge` to retain both histories. Rebase creates
+new local commit IDs. Neither remedy grants publish permission for the upstream repository.
+
+## Pull is refused over a tag
+
+`refs/tags/v1 points at … inside the … remote's history; a pull from "…" must not move it`. Two beacons
+in one checkout published the same tag name with different targets, and the selected one would have
+overwritten the tag the other signed. Tags share one namespace, so got refuses before writing any ref.
+Decide which target the name should carry: keep the current one and do not pull that tag, or drop the
+local tag with `got tag -d NAME` and pull again so the selected beacon's target is recorded. Nothing
+else in the checkout changed.
 
 ## Push is refused
 

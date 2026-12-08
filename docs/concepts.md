@@ -66,8 +66,13 @@ as `got::got1…`; for example, `got remote add upstream got::got1…` retains a
 `upstream`. `got pull` continues to select `origin`, while `got pull upstream` selects only that named
 source. With Git and the remote helper installed, `git fetch upstream` verifies and downloads the same
 source without integrating it. Heads are kept under `refs/remotes/upstream/`, not written over origin's
-refs. Unknown or ambiguous selections are errors. Use `got remote set-url` to replace a retained locator
-and `got remote remove` to forget it.
+refs, and a head that source stops publishing is forgotten from its namespace on the next pull, because
+a snapshot is the beacon's complete ref set. Tags are the one namespace every remote shares: a pull
+never moves a tag whose current target lies inside **another** remote's recorded history. It stops before
+writing any ref and names the remedy, `got tag -d NAME` followed by the pull again; inside the selected
+remote's own history, and for new tags, recording works as it always did. Unknown or ambiguous selections
+are errors, and so is a name `git remote add` would refuse. Use `got remote set-url` to replace a
+retained locator's first URL and `got remote remove` to forget it.
 
 These relationships are **local configuration, not signed snapshot metadata**. A publisher can
 authenticate its own repository, but cannot choose which additional identities a consumer should trust.
@@ -82,6 +87,35 @@ separate remotes. No central fork registry or write permission on the upstream i
 
 The [consumer quickstart](quickstart/consumer.md) contains the complete recorded fork and named-remote
 workflow. The normative storage and compatibility decisions are in [`plan.md`](plan.md).
+
+### Collaborating through pull
+
+Nothing in got grants write access to somebody else's repository, and nothing needs to: collaboration is
+the Git flow it always was, with publication instead of push. Two people, Ada and Ben, work on one
+project:
+
+1. Ada publishes. Ben clones her beacon. The clone is read-only and already a seeder: while it runs it
+   serves the chunks it verified, so every reader adds availability for the next one.
+2. Ben wants to change something. `got init` in the clone creates his own key pair and beacon and leaves
+   `origin` pointing at Ada. He commits and runs `got publish`; his sequence 1 is signed by his beacon.
+   Only the chunks his commits introduced are published: every chunk boundary is derived from the
+   objects themselves, so the chunks he shares with Ada keep their names, and the clones that already
+   hold hers need none of them again.
+3. Ben sends Ada his beacon line. Ada retains it as a second source, `got remote add ben got::got1…`,
+   and looks at it without changing anything: `git fetch ben`, or `got pull ben` when she wants it in
+   her checked-out branch. The heads land under `refs/remotes/ben/`; her own `origin` namespace and
+   tags are untouched.
+4. Ada's branch and Ben's have diverged, so `got pull ben` refuses and records his tip. She chooses
+   `got pull ben --merge` for a merge commit, or `got rebase refs/remotes/ben/main` to replay her own
+   commits on top of his. Both results are ordinary commits she can publish.
+5. Ada runs `got publish`: her sequence 2 carries the merged history, and again only the new chunks —
+   the merge commit, its tree, and whatever Ben added that her earlier chunks did not hold.
+6. Ben runs `got pull` (origin, Ada) and gets the merged result; anyone cloning either beacon pulls
+   from whichever of them is online, because both seed the chunks they share.
+
+Steps 3–6 repeat for every exchange. Each side publishes under its own beacon, each consumer names the
+beacons it trusts as remotes, and the only thing that ever moves is a signed snapshot. The fork is not a
+special object: it is a second repository that happens to share most of its chunks with the first.
 
 ## Chunks, and why forks are cheap
 

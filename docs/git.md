@@ -95,7 +95,9 @@ announces the chunks it verified, so the next consumer can get them from you. Na
 selected explicitly: `git fetch upstream` updates `refs/remotes/upstream/*` without moving the
 worktree or overwriting `origin/*`. `got pull upstream` is the no-Git integration path for that same
 retained beacon. Unknown names never fall back to origin, and no command implicitly merges every
-configured source.
+configured source. A pull forgets the heads the selected beacon stopped publishing and never moves a
+tag that lies inside another remote's history: that pull is refused with the remedy instead, as `git
+fetch` refuses to clobber a tag.
 
 ## A tour: publish with got, consume with git
 

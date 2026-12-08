@@ -123,6 +123,70 @@ func TestRemoteSetURLCommandPreservesNamedRemote(t *testing.T) {
 	}
 }
 
+// TestApplyMirrorRefusesTagOwnedByAnotherRemote drives the pull apply path
+// with a second source whose v1 tag points into its own history while the
+// checkout's v1 comes from origin: the update must stop before any ref moves,
+// name the tag, and print the remedy.
+func TestApplyMirrorRefusesTagOwnedByAnotherRemote(t *testing.T) {
+	root := t.TempDir()
+	sourceDir := filepath.Join(root, "source")
+	cloneDir := filepath.Join(root, "clone")
+	forkDir := filepath.Join(root, "fork")
+	gittest.InitWorktree(t, sourceDir, "main")
+	first := gittest.Commit(t, sourceDir, "a.txt", "a\n", "first commit")
+	gittest.Git(t, sourceDir, "tag", "v1")
+	second := gittest.Commit(t, sourceDir, "b.txt", "b\n", "second commit")
+	gittest.Clone(t, sourceDir, cloneDir)
+	gittest.InitWorktree(t, forkDir, "main")
+	gittest.Commit(t, forkDir, "fork.txt", "fork\n", "fork commit")
+	gittest.Git(t, forkDir, "tag", "v1")
+	mirrorDir := filepath.Join(root, "mirror.git")
+	gittest.Git(t, "", "clone", "-q", "--mirror", forkDir, mirrorDir)
+
+	_, err := applyMirror(context.Background(), mirrorDir, cloneDir, "fork", false)
+	if err == nil || !strings.Contains(err.Error(), "refs/tags/v1") || !strings.Contains(err.Error(), "got tag -d v1") {
+		t.Fatalf("pull from the fork error = %v, want the tag ownership refusal with its remedy", err)
+	}
+	assertCurrentTestGitRefs(t, cloneDir, map[string]string{
+		"refs/tags/v1":             first,
+		"refs/remotes/origin/main": second,
+		"refs/heads/main":          second,
+	})
+	if _, err := gittest.GitOutput(cloneDir, "rev-parse", "--verify", "-q", "refs/remotes/fork/main"); err == nil {
+		t.Fatal("the refused pull recorded the fork's head anyway")
+	}
+}
+
+// TestRemoteAddRefusesInvalidRemoteName keeps an unusable nickname out of the
+// configuration at the command that creates it.
+func TestRemoteAddRefusesInvalidRemoteName(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "checkout")
+	if _, err := gitlocal.Init(dir, gitlocal.InitOptions{DefaultBranch: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"..", "bad name"} {
+		if err := runRemote([]string{"--repo", dir, "add", name, "got::got1example"}); err == nil ||
+			!strings.Contains(err.Error(), "not a valid remote name") {
+			t.Errorf("got remote add %q error = %v, want a remote name refusal", name, err)
+		}
+	}
+}
+
+// TestRunPullRejectsInvalidRemoteNameBeforeResolving configures an unusable
+// nickname the way a hand-edited config would and checks that pull refuses it
+// before it resolves anything, whatever the locator would have said.
+func TestRunPullRejectsInvalidRemoteNameBeforeResolving(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "checkout")
+	if _, err := gitlocal.Init(dir, gitlocal.InitOptions{DefaultBranch: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	gittest.Git(t, dir, "config", "--local", "remote.bad name.url", "got::"+testRepositoryID(t))
+	err := runPull([]string{"--repo", dir, "--offline", "--no-daemon", "bad name"})
+	if err == nil || !strings.Contains(err.Error(), "not a valid remote name") {
+		t.Fatalf("got pull with an invalid remote name error = %v, want the name refusal before any resolution", err)
+	}
+}
+
 func TestRunPullRejectsAmbiguousSelection(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "checkout")
 	if _, err := gitlocal.Init(dir, gitlocal.InitOptions{DefaultBranch: "main"}); err != nil {

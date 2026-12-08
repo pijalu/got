@@ -130,9 +130,17 @@ packed locator for the exact pinned publication; use the beacon for the reposito
 
 Retain a related source with `got remote add upstream got::got1…`. `got pull upstream` selects and
 integrates it; `git fetch upstream` uses the same beacon through the helper without moving the
-worktree. Each source has its own `refs/remotes/NAME/` namespace, and no-argument pull still means
-`origin`. Use `got remote set-url NAME got::got1…` to change a retained source. Remote relationships
-are local configuration, not trusted signed metadata.
+worktree. Each source has its own `refs/remotes/NAME/` namespace, a pull forgets the heads that source
+stopped publishing, and no-argument pull still means `origin`. Tags are shared: a pull never moves a tag
+that lies inside another remote's history — it is refused with `got tag -d NAME` as the remedy. Use
+`got remote set-url NAME got::got1…` to change the first URL of a retained source; other URLs and the
+refspec stay. A name `git remote add` would refuse (`..`, a leading `-`, an invalid ref) is refused at
+`got remote add` and again by `got pull NAME`. Remote relationships are local configuration, not
+trusted signed metadata.
+
+Collaboration is pull-based: retain the other side's beacon, `got pull NAME --merge` (or `got rebase
+refs/remotes/NAME/<branch>`), then `got publish` under your own beacon. Only the new chunks are
+published because chunk boundaries derive from the objects themselves.
 
 A read-only consumer can run `got init` in its clone to create an independent fork key and beacon,
 then commit and publish without the upstream private key. The upstream `origin` remains configured.
@@ -427,7 +435,9 @@ re-run its gates, stamp binaries, package archives, and publish checksums.
 | Wildcard peer `0.0.0.0` is not dialable | The publisher advertised a bind address, not a routable host. It must publish with a reachable listener/address. |
 | Snapshot is for a different repository | The supplied `--id got1…` expectation does not match the signed repository; do not bypass it. |
 | Rollback/sequence refusal | Cache state already verified a newer sequence. Preserve state and investigate the stale publication; never delete `state.json` as a fix. |
-| Divergent pull | Choose `got rebase` or `got pull --merge`; the fetched tip is recorded under `refs/remotes/origin/`. |
+| Divergent pull | Choose `got rebase` or `got pull --merge`; the fetched tip is recorded under `refs/remotes/REMOTE/` (`origin` by default; name the ref for `got rebase refs/remotes/NAME/<branch>`). |
+| Pull refused: tag points inside another remote's history | Two beacons published one tag name with different targets. Keep the current tag or drop it with `got tag -d NAME` and pull again; no ref was written. |
+| `got remote add` refuses the name | Same rules as git: not empty, `.`, `..`, a leading `-`, or an invalid ref namespace. `got pull NAME` refuses such a hand-edited name before resolving anything. |
 | Key requires mode `0600` | On Unix, restrict `.git/got/keys/repository.mldsa87.pem` with `chmod 600`; never weaken key handling. |
 | Push needs a running/registered daemon | Run `got daemon start`, inspect `got daemon repo list`, and use the daemon host holding the signing key. `GOT_NO_DAEMON=1` intentionally disables this path. |
 | Remote is read-only | Expected for a stranger or a daemon without the writable registration/key. Publish a separate fork identity instead of bypassing authentication. |

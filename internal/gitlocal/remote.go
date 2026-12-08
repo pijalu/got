@@ -42,9 +42,14 @@ func (r *Repo) Remotes() ([]Remote, error) {
 }
 
 // RecordRemoteRefs records every published head under the selected remote and
-// every published tag in the ordinary tag namespace. Local branches and refs of
-// other remotes are left untouched; all objects must be installed before calling.
+// every published tag in the ordinary tag namespace, and forgets the heads that
+// remote no longer publishes. Local branches and refs of other remotes are left
+// untouched, and a tag another remote's history holds is never moved; all
+// objects must be installed before calling.
 func (r *Repo) RecordRemoteRefs(remote string, published map[string]string) error {
+	if err := r.refuseForeignTags(remote, published); err != nil {
+		return err
+	}
 	names := make([]string, 0, len(published))
 	for name := range published {
 		names = append(names, name)
@@ -52,7 +57,7 @@ func (r *Repo) RecordRemoteRefs(remote string, published map[string]string) erro
 	sort.Strings(names)
 	for _, name := range names {
 		if !refs.IsPublic(name) {
-			return fmt.Errorf("record origin refs in %s: %q is outside the published namespaces", r.path, name)
+			return fmt.Errorf("record remote refs in %s: %q is outside the published namespaces", r.path, name)
 		}
 		target := plumbing.ReferenceName(name)
 		if strings.HasPrefix(name, "refs/heads/") {
@@ -69,12 +74,16 @@ func (r *Repo) RecordRemoteRefs(remote string, published map[string]string) erro
 			return fmt.Errorf("record remote ref %q in %s: %w", target, r.path, err)
 		}
 	}
-	return nil
+	return r.pruneRemoteHeads(remote, published)
 }
 
 // AddRemote configures a remote with the same fetch refspec `git remote add`
-// writes, so a repository go-git configured fetches like any other.
+// writes, so a repository go-git configured fetches like any other. The name
+// is held to git's own nickname rules before anything is written.
 func (r *Repo) AddRemote(name, url string) error {
+	if err := ValidateRemoteName(name); err != nil {
+		return fmt.Errorf("add remote to %s: %w", r.path, err)
+	}
 	cfg := &config.RemoteConfig{
 		Name:  name,
 		URLs:  []string{url},
@@ -86,25 +95,17 @@ func (r *Repo) AddRemote(name, url string) error {
 	return nil
 }
 
-// SetRemoteURL replaces a configured remote's URLs while preserving its fetch
-// refspecs and name. It is the got-only equivalent of git remote set-url.
-func (r *Repo) SetRemoteURL(name, url string) error {
-	cfg, err := r.repo.Config()
-	if err != nil {
-		return fmt.Errorf("read config of %s: %w", r.path, err)
+// ValidateRemoteName holds a remote nickname to the rules `git remote add`
+// applies: not empty, "." or "..", not a leading "-" (it would be read as a
+// flag), and a valid remote-tracking ref namespace. It is exported so a pull
+// can refuse a hand-edited name before it resolves anything.
+func ValidateRemoteName(name string) error {
+	invalid := fmt.Errorf("%q is not a valid remote name", name)
+	if name == "" || name == "." || name == ".." || strings.HasPrefix(name, "-") {
+		return invalid
 	}
-	remote, ok := cfg.Remotes[name]
-	if !ok {
-		return fmt.Errorf("set URL of remote %q in %s: remote does not exist", name, r.path)
-	}
-	updated := *remote
-	updated.URLs = []string{url}
-	if err := updated.Validate(); err != nil {
-		return fmt.Errorf("set URL of remote %q in %s: %w", name, r.path, err)
-	}
-	cfg.Remotes[name] = &updated
-	if err := r.repo.SetConfig(cfg); err != nil {
-		return fmt.Errorf("set URL of remote %q in %s: %w", name, r.path, err)
+	if err := plumbing.NewRemoteReferenceName(name, "HEAD").Validate(); err != nil {
+		return invalid
 	}
 	return nil
 }

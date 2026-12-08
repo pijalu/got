@@ -103,7 +103,10 @@ $ got pull
 
 That same key remains the origin: `got pull` and ordinary Git fetches resolve the newest publication
 through the DHT. Add a related source with `got remote add upstream got::got1…`; `got pull upstream`
-integrates it and `git fetch upstream` only updates its separate remote-tracking refs. Use the separate
+integrates it and `git fetch upstream` only updates its separate remote-tracking refs. Collaboration is
+pull-based: pull the other beacon, `--merge` or rebase, publish under your own beacon — only the new
+chunks are published, because chunk boundaries derive from the objects themselves. The
+[walkthrough](docs/concepts.md#collaborating-through-pull) shows the exchange end to end. Use the separate
 `packed gotp1:…` line only when deliberately pinning one publication or transferring offline with peer hints.
 
 <!-- GOT_TERMINAL:consumer-clone -->
