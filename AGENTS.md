@@ -132,6 +132,7 @@ $ make tools       # install pinned lint/protobuf tools and Hugo into GOBIN
 $ make hugo        # install or verify the pinned Hugo documentation renderer
 $ make site        # stage canonical docs, render with Hugo, and validate dist/site
 $ make test        # go test ./... -count=1 with pinned Hugo
+$ make release-tag-test  # main release trigger + automatic patch version allocation
 $ make lint        # staticcheck + gocognit/gocyclo + file-size budget
 $ make loc         # file-size budget: warn > 500 lines, fail > 1000
 $ make license     # GPLv3 LICENSE text + SPDX headers on tracked non-research Go files
@@ -218,17 +219,23 @@ That only works when a **semver tag exists on the pushed default branch**. With 
 fails with `no matching versions for query "latest"`; only an explicit pseudo-version resolves,
 and only after the proxy has fetched the commit once.
 
-Release procedure (releasing *is* tagging — `.github/workflows/release.yml` keys off the tag):
+Release procedure (`.github/workflows/release.yml` runs on every push to `main`):
 
-1. `make check` and `make e2e` green on `main`, working tree clean, `main` pushed.
-2. Annotated tag on `main`: `git tag -a vX.Y.Z -m "got vX.Y.Z: <headline>"`.
-3. `git push origin main vX.Y.Z`. The `release` workflow then runs the gates on `ubuntu-latest`
-   and `macos-latest` plus a native `windows-latest` gate (build, vet, unit tests), cross-builds
-   `got`/`git-remote-got` for linux, darwin and windows on amd64 and arm64 with the tag stamped in,
-   publishes `got-vX.Y.Z-<os>-<arch>.tar.gz` (`.zip` with `.exe` binaries for windows) plus a
-   `SHA256SUMS` file, and creates the GitHub release with generated notes. A red gate publishes
-   nothing.
-4. Verify the module proxy picked the tag up:
+1. Keep the working tree clean and run `make check` and `make e2e` on `main`.
+2. `git push origin main`. The preparation job finds the highest stable semver tag reachable from
+   the exact triggering commit and adds the number of subsequent commits to its patch component.
+   This gives concurrent pushes unique, history-ordered tags without a queue that could discard
+   pending runs. The job pushes an annotated `vX.Y.Z` tag, or reuses a stable tag already on the
+   triggering commit. Every push gets its own tag; no manual version bump or release PR is needed.
+   An explicit `v*` tag push still uses the same pipeline for minor/major releases.
+3. The workflow runs the gates on `ubuntu-latest` and `macos-latest` plus a native
+   `windows-latest` gate (build, vet, unit tests), cross-builds `got`/`git-remote-got` for linux,
+   darwin and windows on amd64 and arm64 with the tag stamped in, publishes
+   `got-vX.Y.Z-<os>-<arch>.tar.gz` (`.zip` with `.exe` binaries for windows) plus a `SHA256SUMS`
+   file, and creates the GitHub release with generated notes. A red gate publishes nothing.
+4. To recover publication for an existing immutable tag, dispatch the `release` workflow with
+   that tag. Recovery checks out the tag everywhere; never move a published tag to another commit.
+5. Verify the module proxy picked the tag up:
 
    ```console
    $ curl -fsS https://proxy.golang.org/github.com/pijalu/got/@latest   # {"Version":"vX.Y.Z",...}
@@ -240,7 +247,7 @@ Release procedure (releasing *is* tagging — `.github/workflows/release.yml` ke
    the tag appears; `@v/list` and `@v/vX.Y.Z.info` turning 200 is the signal to retry `@latest`.
    Never "fix" a slow `@latest` by re-tagging — a published tag is immutable, publish a new patch
    version instead.
-5. `got version` reports the linker stamp, else the module version the go command embeds for
+6. `got version` reports the linker stamp, else the module version the go command embeds for
    `go install module@version`, else `devel` (plain source build). The stamp is verified by
    `internal/version` tests and by the release workflow's stamp assertion.
 

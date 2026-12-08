@@ -62,7 +62,7 @@ PROTOC_GEN_GO_GRPC := $(GOBIN)/protoc-gen-go-grpc
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo devel)
 LDFLAGS := -X github.com/pijalu/got/internal/version.stamped=$(VERSION)
 
-.PHONY: all build cross install tools hugo test check vet lint license loc proto site terminals terminals-check record-terminals record-terminals-check e2e clean
+.PHONY: all build cross install tools hugo test release-tag-test check vet lint license loc proto site terminals terminals-check record-terminals record-terminals-check e2e clean
 
 all: check
 
@@ -92,6 +92,9 @@ install:
 
 test: hugo
 	GOT_HUGO="$(HUGO)" $(GO) test ./... -count=1
+
+release-tag-test:
+	sh scripts/release-tag-test.sh
 
 # site stages every canonical project document, renders it through the pinned
 # Hugo baseline, and validates all links in the completed GitHub Pages artifact.
@@ -200,7 +203,7 @@ loc:
 license:
 	@sh scripts/license-check.sh
 
-check: vet lint license test cross terminals-check site
+check: vet lint license test release-tag-test cross terminals-check site
 
 # proto lints and regenerates the control protocol from proto/gotd/v1. It
 # uses the pinned tools from `make tools` and prepends the SPDX header to the
