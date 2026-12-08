@@ -221,9 +221,12 @@ and only after the proxy has fetched the commit once.
 
 Release procedure (`.github/workflows/release.yml` runs on every push to `main`):
 
-1. Keep the working tree clean and run `make check` and `make e2e` on `main`.
-2. `git push origin main`. The preparation job finds the highest stable semver tag reachable from
-   the exact triggering commit and adds the number of subsequent commits to its patch component.
+1. Keep the working tree clean and run `make check` and `make e2e` on the dedicated feature branch
+   before opening its pull request.
+2. Merge the pull request into `main` through GitHub after the work is correct and its required
+   checks are green; never push directly to `main`. The preparation job finds the highest stable
+   semver tag reachable from the exact triggering commit and adds the number of subsequent commits
+   to its patch component.
    This gives concurrent pushes unique, history-ordered tags without a queue that could discard
    pending runs. The job pushes an annotated `vX.Y.Z` tag, or reuses a stable tag already on the
    triggering commit. Every push gets its own tag; no manual version bump or release PR is needed.
@@ -381,6 +384,10 @@ document a defect away, and never leave a TODO where an issue belongs.
 
 ## Repository hygiene
 
+- **Dedicated feature branches and pull requests are mandatory.** Do all work on a dedicated feature
+  branch; never commit or push directly to `main`. When the work is correct and the required gates
+  are green, push the feature branch and open a pull request. Use that pull request—not a direct
+  push—to merge the completed work into `main`.
 - `research/` holds feasibility evidence (`sources/`, `poc/`, `work/`). `research/sources/` and `research/poc/work|bin/` are **git-ignored** (92 MB / large binaries). `research/poc/*.go` + `go.mod` are tracked as provenance; do not "fix up" the PoC — it is a snapshot of a completed experiment.
 - Commits: imperative subject ≤ 72 chars, body explains *why*, one logical change per commit.
   Reference the `docs/plan.md` milestone (e.g. `M3`) in the *commit message* when implementing
