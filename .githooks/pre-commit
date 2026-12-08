@@ -1,0 +1,17 @@
+#!/bin/sh
+# Refuse a direct commit on main: every change reaches main through a pull
+# request (#75), and a commit made on main is one a push would land there
+# without review. --no-verify is the visible, deliberate override for the rare
+# sanctioned case.
+
+branch="$(git symbolic-ref --quiet --short HEAD 2>/dev/null)"
+case "$branch" in
+main)
+	echo "refused: commit on main." >&2
+	echo "Every change reaches main through a pull request (#75)." >&2
+	echo "Move the work to a branch: git switch -c fix/your-change" >&2
+	echo "For a sanctioned direct commit only: git commit --no-verify" >&2
+	exit 1
+	;;
+esac
+exit 0

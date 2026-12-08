@@ -1,0 +1,19 @@
+#!/bin/sh
+# Refuse a push that updates refs/heads/main: every change reaches main
+# through a pull request (#75). The check is on the remote ref, not the local
+# branch name, because a misconfigured upstream once pushed a feature
+# branch's commits straight to main. --no-verify is the visible, deliberate
+# override for the rare sanctioned case.
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+	case "$remote_ref" in
+	refs/heads/main)
+		echo "refused: push to main ($local_ref -> $remote_ref)." >&2
+		echo "Every change reaches main through a pull request (#75)." >&2
+		echo "Push the branch to its own name: git push -u origin HEAD" >&2
+		echo "For a sanctioned direct push only: git push --no-verify ..." >&2
+		exit 1
+		;;
+	esac
+done
+exit 0

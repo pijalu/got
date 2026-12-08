@@ -46,3 +46,26 @@ failing before the change.
    and integrates the checked-out branch, with `--merge` behaving as for beacons.
 2. Beacon locators — including a bare pointer path — never take the plain-Git path.
 3. Without git on PATH the error names both remedies: install Git, or re-point the remote at a beacon.
+
+## 44. Nothing stops a misconfigured upstream from pushing to main — #88
+
+**Status: fixed and locally verified.** #75 made pull requests mandatory with no direct commits or
+pushes to `main`, but nothing enforced it in the clone: `branch.fix/X.merge=refs/heads/main` (set by
+`git branch --set-upstream-to` or inherited) combined with `push.default=tracking` made
+`git push -u origin fix/X` land the branch's commits on `main` directly — which is exactly how
+d64ce68, 8f27451 and cc34b6e reached `main` without a pull request. The versioned hooks in
+`.githooks/` now refuse it twice: `pre-commit` refuses a commit made on `main`, and `pre-push` refuses
+any push updating `refs/heads/main` — checked on the **remote ref**, not the local branch name, so the
+upstream misconfiguration cannot slip past. `--no-verify` stays as the visible, deliberate override.
+`make hooks` installs them (`git config core.hooksPath .githooks`); GitHub Actions pushes tags and
+merges server-side, unaffected. `internal/githooks` pins all three behaviours against throwaway
+repositories, including the exact misconfigured-upstream push that caused the accident, and failed
+before the hooks existed. Main remains unprotected server-side; the recommended complement is a
+GitHub branch-protection rule requiring pull requests.
+
+### Acceptance
+
+1. `git commit` on `main` is refused with the branch remedy named; the same commit on a branch passes.
+2. `git push` that updates `refs/heads/main` — from any local branch, including one whose upstream is
+   `main` under `push.default=tracking` — is refused; the same branch pushed to its own name passes.
+3. `--no-verify` bypasses both, visibly and deliberately.

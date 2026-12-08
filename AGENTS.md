@@ -132,6 +132,7 @@ $ make tools       # install pinned lint/protobuf tools and Hugo into GOBIN
 $ make hugo        # install or verify the pinned Hugo documentation renderer
 $ make site        # stage canonical docs, render with Hugo, and validate dist/site
 $ make test        # go test ./... -count=1 with pinned Hugo
+$ make hooks        # install the versioned hooks: refuse direct commits/pushes to main (#75)
 $ make release-tag-test  # main release trigger + automatic patch version allocation
 $ make lint        # staticcheck + gocognit/gocyclo + file-size budget
 $ make loc         # file-size budget: warn > 500 lines, fail > 1000
@@ -224,7 +225,12 @@ Release procedure (`.github/workflows/release.yml` runs on every push to `main`)
 1. Keep the working tree clean and run `make check` and `make e2e` on the dedicated feature branch
    before opening its pull request.
 2. Merge the pull request into `main` through GitHub after the work is correct and its required
-   checks are green; never push directly to `main`. The preparation job finds the highest stable
+   checks are green; never push directly to `main`. `make hooks` installs `.githooks` (pre-commit and
+   pre-push) into a clone: they refuse a commit made on `main` and a push updating `refs/heads/main` —
+   checked on the remote ref, so a misconfigured upstream (`branch.X.merge=main` plus
+   `push.default=tracking`) cannot land a branch's commits on `main` by accident. `--no-verify` is the
+   visible override for a sanctioned correction only. The release workflow pushes tags, not branches,
+   and is unaffected. The preparation job finds the highest stable
    semver tag reachable from the exact triggering commit and adds the number of subsequent commits
    to its patch component.
    This gives concurrent pushes unique, history-ordered tags without a queue that could discard
