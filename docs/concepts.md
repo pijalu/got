@@ -59,12 +59,41 @@ There is no legacy repository-authentication mode: format 1, got1 identities and
 always require ML-DSA-87. A lost key pair cannot be recovered or migrated; a deliberate new key
 pair creates a new repository ID that must be shared.
 
+## Named sources and independent forks
+
+A checkout can retain several source beacons as ordinary named Git remotes. A stable source is written
+as `got::got1…`; for example, `got remote add upstream got::got1…` retains a second source named
+`upstream`. `got pull` continues to select `origin`, while `got pull upstream` selects only that named
+source. With Git and the remote helper installed, `git fetch upstream` verifies and downloads the same
+source without integrating it. Heads are kept under `refs/remotes/upstream/`, not written over origin's
+refs. Unknown or ambiguous selections are errors. Use `got remote set-url` to replace a retained locator
+and `got remote remove` to forget it.
+
+These relationships are **local configuration, not signed snapshot metadata**. A publisher can
+authenticate its own repository, but cannot choose which additional identities a consumer should trust.
+A consumer opts into each named beacon explicitly. Peer addresses and other locator hints remain
+untrusted routing information under the same rule.
+
+A read-only clone can become an independent publisher without any upstream private key. `got init` in
+that clone creates a fresh key pair and beacon, preserves the upstream `origin`, and starts a separate
+publication sequence. The fork maintainer commits and runs `got publish` normally. Collaborators who
+choose the new beacon can clone, fetch, and pull it just like the upstream; they can also retain both as
+separate remotes. No central fork registry or write permission on the upstream is required.
+
+The [consumer quickstart](quickstart/consumer.md) contains the complete recorded fork and named-remote
+workflow. The normative storage and compatibility decisions are in [`plan.md`](plan.md).
+
 ## Chunks, and why forks are cheap
 
 A chunk's name is the SHA-256 of its bytes, so **identical objects always produce the same
 torrent and the same info-hash**, whatever repository they appear in. Publishing a fork therefore
 re-publishes only the chunks it actually added, and a peer that holds only the upstream's chunks
-can still serve most of a fork's clone.
+can still serve most of a fork's clone. Every repository in one client cache shares the same
+content-addressed chunk directory. A cached or downloaded chunk is used only after its metainfo,
+SHA-256, size, pack, and reconstructed refs satisfy the selected repository's signed snapshot. A seed
+that learned common bytes through repository A can therefore serve repository B without becoming a
+trust anchor for either one. Discovery and peer hints are merged per chunk info-hash, so a peer need
+not hold either repository's complete publication.
 
 One caveat, stated in [`plan.md`](plan.md): pack bytes are deterministic per engine, not
 across engines. The same objects packed by canonical `git` and by the built-in go-git engine are

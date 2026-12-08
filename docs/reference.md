@@ -28,7 +28,7 @@ for authoritative flags.
 | `got merge REF` | Fast-forward when possible; otherwise create a file-level three-way merge. |
 | `got rebase [UPSTREAM]` | Replay local commits onto an upstream or recorded origin tip. |
 | `got tag [-m MESSAGE] NAME` | Create a lightweight or annotated tag; the deletion flag removes one. |
-| `got remote [add|remove]` | List remotes or manage a named remote. |
+| `got remote [add|set-url|remove]` | List remotes or manage a named remote and its retained `got::` beacon. |
 
 ## Sharing and updating
 
@@ -36,9 +36,18 @@ for authoritative flags.
 | --- | --- |
 | `got publish` | Sign the next snapshot, print the stable `beacon got1…` repository key, and seed; registered or foreground watchers publish later source-ref changes automatically. |
 | `got serve` | Re-seed recorded publications without advancing an unchanged source, then watch for source-ref changes. |
-| `got pull [--follow] [--merge]` | Verify the newest publication, synchronize every published branch and tag, and integrate the checked-out branch. |
+| `got pull [REMOTE] [--follow] [--merge]` | Verify origin or one named source beacon, synchronize refs under that remote, and integrate the checked-out branch. |
+| `git fetch REMOTE` | With Git and the helper, verify a named `got::` beacon and update only its remote-tracking refs. |
 | `got push origin BRANCH` | Push through the authenticated publisher daemon; requires Git on both ends. |
 | `got seed` | Serve every verified publication in the selected cache. |
+
+A clone retains its source as **origin**. Additional named **got::** beacons use the remote-add command;
+pass the remote name to pull, or to Git fetch, to select that source. With no remote argument, pull
+always selects origin, and unknown or ambiguous selections are refused. Remote relationships remain
+local Git configuration and are never accepted as signed snapshot metadata. Initializing a read-only
+clone creates an independent fork beacon while preserving origin, after which ordinary commits and
+publication use that new identity. The [consumer quickstart](quickstart/consumer.md) shows the exact
+recorded commands and workflows.
 
 ## Daemon and cache operations
 

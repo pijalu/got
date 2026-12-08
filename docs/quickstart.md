@@ -16,6 +16,7 @@ ordinary commands run from the repository's current working directory.
 | Task | Destination |
 | --- | --- |
 | Clone a stable `beacon got1…` repository key and follow later updates | [Clone and update](quickstart/consumer.md) |
+| Publish a read-only clone under a new beacon and retain named sources | [Fork and select beacons](quickstart/consumer.md#5-turn-a-read-only-clone-into-your-own-fork) |
 | Keep using canonical `git clone`, `fetch`, and `pull` | [Git interoperability](git.md) |
 
 ## Get help

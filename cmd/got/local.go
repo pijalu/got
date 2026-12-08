@@ -33,8 +33,9 @@ const localUsage = `  got add      [--repo PATH] [--] PATH...         stage chan
                                                     and unrelated histories are refused
   got rebase   [--repo PATH] [UPSTREAM]           replay this branch onto UPSTREAM
                 (default refs/remotes/origin/<branch>, recorded by got pull)
-  got remote   [--repo PATH] [add NAME URL]       list, add or remove a remote
-               [--repo PATH] [remove NAME]
+  got remote   [--repo PATH] [add NAME URL]       list or manage named remotes
+                 [--repo PATH] [set-url NAME URL]
+                 [--repo PATH] [remove NAME]
 `
 
 // localCommands are the go-git-backed commands, dispatched in run.
@@ -402,13 +403,18 @@ func runRemote(args []string) error {
 			return errors.New("remote add needs a name and a URL")
 		}
 		return repo.AddRemote(rest[1], rest[2])
+	case "set-url":
+		if len(rest) != 3 {
+			return errors.New("remote set-url needs a name and a URL")
+		}
+		return repo.SetRemoteURL(rest[1], rest[2])
 	case "remove", "rm":
 		if len(rest) != 2 {
 			return errors.New("remote remove needs a name")
 		}
 		return repo.RemoveRemote(rest[1])
 	default:
-		return fmt.Errorf("unknown remote subcommand %q: use add or remove", rest[0])
+		return fmt.Errorf("unknown remote subcommand %q: use add, set-url or remove", rest[0])
 	}
 }
 

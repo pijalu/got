@@ -30,6 +30,9 @@ func RecordTerminals(workDir, binDir string) (TerminalRecording, error) {
 	if err := r.recordPushAndDivergence(); err != nil {
 		return TerminalRecording{}, err
 	}
+	if err := r.recordForkWorkflow(); err != nil {
+		return TerminalRecording{}, err
+	}
 	if err := r.recordLocalVariants(); err != nil {
 		return TerminalRecording{}, err
 	}
@@ -44,6 +47,7 @@ func RecordTerminals(workDir, binDir string) (TerminalRecording, error) {
 			"The recorder replaces only the temporary filesystem root with /work in displayed commands and output.",
 			"Comparison fingerprints normalize repository IDs, packed links, magnets, host:port addresses, object hashes, ports, PIDs, versions, uptime, transfer counters, and the scheduler-dependent foreground/daemon upload report set; rendered excerpts retain the captured values.",
 			"The consumer clone consumes the exact beacon captured from publisher-publish; no locator is handwritten.",
+			"The named fork remote consumes the distinct beacon captured from consumer-fork-publish; the upstream origin remains unchanged.",
 		},
 		Events: r.events,
 	}
@@ -85,9 +89,9 @@ func (r *terminalRecorder) recordInitialWorkflow() error {
 	if _, err := os.Stat(filepath.Join(r.checkout, "README.md")); err != nil {
 		return fmt.Errorf("inferred consumer checkout: %w", err)
 	}
-	// The clone proves both artifacts arrived. Let the two-second upload ticker
-	// report the foreground upload totals and settle before interrupting the server.
-	if err := publish.waitForUploadReports(3 * time.Second); err != nil {
+	// The clone proves both artifacts arrived. Let any foreground upload reports
+	// settle before interrupting the server; its daemon may have served everything.
+	if err := publish.waitForUploadReports(3*time.Second, 90*time.Second); err != nil {
 		return err
 	}
 	if err := publish.stop(backgroundExitStatus()); err != nil {

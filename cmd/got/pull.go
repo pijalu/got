@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"os/signal"
@@ -22,10 +23,11 @@ import (
 	"github.com/pijalu/got/internal/source"
 )
 
-// pullFlags is the shared locator surface of `got pull`: an explicit locator wins,
-// and with none the clone's own origin is used, which is the common case.
+// pullFlags holds either one selected remote or an explicit locator. With no
+// positional remote or locator, the clone's origin remains the default.
 type pullFlags struct {
 	repo      string
+	remote    string
 	loc       locators
 	follow    bool
 	merge     bool
@@ -54,7 +56,7 @@ func runPull(args []string) error {
 	opts.discovery.register(fs, false)
 	opts.trackers.register(fs)
 	opts.daemon.register(fs)
-	if err := fs.Parse(flagsBeforeArgs(fs, args)); err != nil {
+	if err := parsePullFlags(fs, args, &opts); err != nil {
 		return err
 	}
 	// The daemon policy validates before the update starts: a bypass with a
@@ -83,7 +85,7 @@ func runPull(args []string) error {
 	if err != nil {
 		return err
 	}
-	locator, err := pullLocator(repo, &opts)
+	locator, remote, err := pullLocator(repo, &opts)
 	if err != nil {
 		return err
 	}
@@ -106,12 +108,12 @@ func runPull(args []string) error {
 		return err
 	}
 	defer result.Close()
-	applied, err := applyMirror(ctx, result.MirrorDir, repo.Path(), opts.merge)
+	applied, err := applyMirror(ctx, result.MirrorDir, repo.Path(), remote, opts.merge)
 	if err != nil {
 		return err
 	}
 	reportPull(applied)
-	reportPinnedOrigin(applied, locator, result.Snapshot)
+	reportPinnedOrigin(applied, locator, result.Snapshot, remote)
 	// The pulled artifacts are verified cache content now: the daemon takes
 	// over the persistent seeding the in-process peer cannot keep doing.
 	registerWithDaemon(daemonSettings, cacheRoot, "pull", daemon.OverridesFromEnv())
@@ -131,6 +133,27 @@ func followLocator(locator string, follow bool) string {
 	return followOrigin(locator)
 }
 
+// parsePullFlags handles interspersed flags before validating the remote
+// selection, so the command fails before any network or repository update.
+func parsePullFlags(fs *flag.FlagSet, args []string, opts *pullFlags) error {
+	if err := fs.Parse(flagsBeforeArgs(fs, args)); err != nil {
+		return err
+	}
+	return selectPullRemote(fs, opts)
+}
+
+// selectPullRemote accepts at most one remote name and no explicit locator.
+func selectPullRemote(fs *flag.FlagSet, opts *pullFlags) error {
+	if len(fs.Args()) > 1 {
+		return errors.New("pull accepts at most one remote name")
+	}
+	opts.remote = fs.Arg(0)
+	if opts.remote != "" && opts.loc.count() > 0 {
+		return errors.New("cannot combine a remote name with an explicit locator")
+	}
+	return nil
+}
+
 // pullPeers merges the peer hints a pull has: what the flags asked for, and what the
 // origin locator carries. Reusing the origin's hints is what makes `got pull --id` work
 // on a network where the name resolves to an address this machine cannot dial back — a
@@ -145,7 +168,7 @@ func pullPeers(opts *pullFlags, locator string) []string {
 // wrong. An origin that is a plain packed or magnet link pins one publication, so being
 // up to date means "this publication", not "the newest one": following the repository
 // is one flag away, and making that permanent is one line.
-func reportPinnedOrigin(applied applyResult, locator string, snap *snapshot.Snapshot) {
+func reportPinnedOrigin(applied applyResult, locator string, snap *snapshot.Snapshot, remote string) {
 	if !applied.UpToDate || snap == nil {
 		return
 	}
@@ -156,31 +179,43 @@ func reportPinnedOrigin(applied applyResult, locator string, snap *snapshot.Snap
 	if !strings.HasPrefix(target, packed.Prefix) && !strings.HasPrefix(target, magnet.Scheme) {
 		return
 	}
-	fmt.Printf("the origin pins sequence %d; to follow the newest publication run:\n"+
-		"  got pull --follow\n"+
+	if remote == "origin" {
+		fmt.Printf("the origin pins sequence %d; to follow the newest publication run:\n"+
+			"  got pull --follow\n"+
+			"or make it permanent with:\n"+
+			"  got remote set-url origin %s%s%s\n", snap.Sequence, source.Prefix, source.FollowPrefix, target)
+		return
+	}
+	fmt.Printf("the %s remote pins sequence %d; to follow the newest publication run:\n"+
+		"  got pull %s --follow\n"+
 		"or make it permanent with:\n"+
-		"  got remote set-url origin %s%s%s\n", snap.Sequence, source.Prefix, source.FollowPrefix, target)
+		"  got remote set-url %s %s%s%s\n", remote, snap.Sequence, remote, remote, source.Prefix, source.FollowPrefix, target)
 }
 
-// pullLocator resolves the locator to update from: an explicit flag when given,
-// otherwise the origin URL the clone recorded, which is why `got pull` needs no
-// arguments in a clone got created.
-func pullLocator(repo *gitlocal.Repo, opts *pullFlags) (string, error) {
+// pullLocator resolves an explicit locator or the selected remote's retained
+// URL. No positional name defaults to origin; an explicit locator keeps the
+// historical origin tracking namespace.
+func pullLocator(repo *gitlocal.Repo, opts *pullFlags) (string, string, error) {
+	selected := opts.remote
+	if selected == "" {
+		selected = "origin"
+	}
 	if opts.loc.count() > 0 {
-		return opts.loc.location()
+		locator, err := opts.loc.location()
+		return locator, selected, err
 	}
 	remotes, err := repo.Remotes()
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	for _, remote := range remotes {
-		if remote.Name != "origin" || len(remote.URLs) == 0 {
+		if remote.Name != selected || len(remote.URLs) == 0 {
 			continue
 		}
-		return remote.URLs[0], nil
+		return remote.URLs[0], selected, nil
 	}
-	return "", errors.New("this working copy has no origin to update from: " +
-		"give --pointer, --magnet, --packed, --torrent or --id, or `got remote add origin got::<locator>`")
+	return "", "", fmt.Errorf("this working copy has no %s remote to update from: "+
+		"give --pointer, --magnet, --packed, --torrent or --id, or `got remote add %s got::<locator>`", selected, selected)
 }
 
 // reportPull prints what moved, in the same key-value shape the other got commands

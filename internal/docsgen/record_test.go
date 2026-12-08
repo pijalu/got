@@ -84,8 +84,22 @@ func TestRecordedProcessWaitsForAllUploadReports(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 		_, _ = process.output.Write([]byte("upload second 10436\n"))
 	}()
-	if err := process.waitForUploadReports(20 * time.Millisecond); err != nil {
+	if err := process.waitForUploadReports(20*time.Millisecond, time.Second); err != nil {
 		t.Fatalf("wait for both upload reports: %v", err)
+	}
+}
+
+func TestRecordedProcessSettlesWithoutForegroundUploadReports(t *testing.T) {
+	process := recordedProcess{
+		event:  TerminalEvent{ID: "publisher-publish"},
+		output: &terminalBuffer{}, done: make(chan error, 1),
+	}
+	started := time.Now()
+	if err := process.waitForUploadReports(20*time.Millisecond, time.Second); err != nil {
+		t.Fatalf("daemon-only upload reports: %v", err)
+	}
+	if elapsed := time.Since(started); elapsed < 20*time.Millisecond {
+		t.Fatalf("returned before the reporting quiet period: %v", elapsed)
 	}
 }
 

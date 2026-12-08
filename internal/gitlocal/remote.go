@@ -41,10 +41,10 @@ func (r *Repo) Remotes() ([]Remote, error) {
 	return out, nil
 }
 
-// RecordOriginRefs records every published head under origin and every
-// published tag in the ordinary tag namespace. Local branches and unrelated
-// local tags are left untouched; all objects must be installed before calling.
-func (r *Repo) RecordOriginRefs(published map[string]string) error {
+// RecordRemoteRefs records every published head under the selected remote and
+// every published tag in the ordinary tag namespace. Local branches and refs of
+// other remotes are left untouched; all objects must be installed before calling.
+func (r *Repo) RecordRemoteRefs(remote string, published map[string]string) error {
 	names := make([]string, 0, len(published))
 	for name := range published {
 		names = append(names, name)
@@ -56,17 +56,17 @@ func (r *Repo) RecordOriginRefs(published map[string]string) error {
 		}
 		target := plumbing.ReferenceName(name)
 		if strings.HasPrefix(name, "refs/heads/") {
-			target = plumbing.NewRemoteReferenceName("origin", strings.TrimPrefix(name, "refs/heads/"))
+			target = plumbing.NewRemoteReferenceName(remote, strings.TrimPrefix(name, "refs/heads/"))
 		}
 		if err := target.Validate(); err != nil {
-			return fmt.Errorf("record origin ref %q in %s: %w", target, r.path, err)
+			return fmt.Errorf("record remote ref %q in %s: %w", target, r.path, err)
 		}
 		hash, ok := plumbing.FromHex(published[name])
 		if !ok {
-			return fmt.Errorf("record origin ref %q in %s: %q is not an object id", target, r.path, published[name])
+			return fmt.Errorf("record remote ref %q in %s: %q is not an object id", target, r.path, published[name])
 		}
 		if err := r.repo.Storer.SetReference(plumbing.NewHashReference(target, hash)); err != nil {
-			return fmt.Errorf("record origin ref %q in %s: %w", target, r.path, err)
+			return fmt.Errorf("record remote ref %q in %s: %w", target, r.path, err)
 		}
 	}
 	return nil
@@ -82,6 +82,29 @@ func (r *Repo) AddRemote(name, url string) error {
 	}
 	if _, err := r.repo.CreateRemote(cfg); err != nil {
 		return fmt.Errorf("add remote %q to %s: %w", name, r.path, err)
+	}
+	return nil
+}
+
+// SetRemoteURL replaces a configured remote's URLs while preserving its fetch
+// refspecs and name. It is the got-only equivalent of git remote set-url.
+func (r *Repo) SetRemoteURL(name, url string) error {
+	cfg, err := r.repo.Config()
+	if err != nil {
+		return fmt.Errorf("read config of %s: %w", r.path, err)
+	}
+	remote, ok := cfg.Remotes[name]
+	if !ok {
+		return fmt.Errorf("set URL of remote %q in %s: remote does not exist", name, r.path)
+	}
+	updated := *remote
+	updated.URLs = []string{url}
+	if err := updated.Validate(); err != nil {
+		return fmt.Errorf("set URL of remote %q in %s: %w", name, r.path, err)
+	}
+	cfg.Remotes[name] = &updated
+	if err := r.repo.SetConfig(cfg); err != nil {
+		return fmt.Errorf("set URL of remote %q in %s: %w", name, r.path, err)
 	}
 	return nil
 }

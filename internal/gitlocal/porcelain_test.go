@@ -392,6 +392,24 @@ func TestTagsAgreeWithCanonicalGit(t *testing.T) {
 	gittest.Git(t, dir, "fsck", "--strict")
 }
 
+// assertSetRemoteURLPreservesCanonicalConfig checks URL replacement and refspec
+// preservation through canonical Git's own config reader.
+func assertSetRemoteURLPreservesCanonicalConfig(t *testing.T, repo *Repo, dir string) {
+	t.Helper()
+	if err := repo.SetRemoteURL("upstream", "got::got1example"); err != nil {
+		t.Fatalf("set remote URL: %v", err)
+	}
+	if got := strings.TrimSpace(gittest.Git(t, dir, "config", "--get", "remote.upstream.url")); got != "got::got1example" {
+		t.Fatalf("git remote.upstream.url = %q", got)
+	}
+	if got := strings.TrimSpace(gittest.Git(t, dir, "config", "--get", "remote.upstream.fetch")); got != "+refs/heads/*:refs/remotes/upstream/*" {
+		t.Fatalf("set-url changed the upstream refspec to %q", got)
+	}
+	if err := repo.SetRemoteURL("missing", "got::got1example"); err == nil {
+		t.Fatal("set-url replaced a remote that does not exist")
+	}
+}
+
 // TestRemotesAgreeWithCanonicalGit checks that a remote go-git adds is a remote
 // git can fetch from, refspec included, and reads one git added.
 func TestRemotesAgreeWithCanonicalGit(t *testing.T) {
@@ -411,6 +429,7 @@ func TestRemotesAgreeWithCanonicalGit(t *testing.T) {
 	}
 
 	gittest.Git(t, dir, "remote", "add", "upstream", "../upstream.git")
+	assertSetRemoteURLPreservesCanonicalConfig(t, repo, dir)
 	remotes, err := repo.Remotes()
 	if err != nil {
 		t.Fatalf("remotes: %v", err)
