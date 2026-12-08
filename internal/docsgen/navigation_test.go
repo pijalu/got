@@ -102,6 +102,49 @@ func TestGeneratedTopicPagesAndBreadcrumbs(t *testing.T) {
 	}
 }
 
+// TestDocumentationSidebarLinksLandingPage keeps exactly one clearly labelled
+// landing-page link inside the shared documentation sidebar, ahead of the topic
+// list, on every page that renders the sidebar; the landing page itself has no
+// sidebar and must not link to itself.
+func TestDocumentationSidebarLinksLandingPage(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "site")
+	if _, err := Generate(root, out); err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	brandLink := regexp.MustCompile(`<a class="brand" href="([^"]+)"`)
+	for _, name := range []string{
+		"docs/install.html", "docs/quickstart.html", "docs/reference.html",
+		"README.html", "topics/agents.html",
+	} {
+		page := readGeneratedPage(t, out, name)
+		brand := brandLink.FindStringSubmatch(page)
+		if brand == nil {
+			t.Errorf("%s has no header brand link to measure the landing URL against", name)
+			continue
+		}
+		aside := betweenTestMarkup(t, page, `<aside class="document-index" id="documentation-sidebar"`, `</aside>`)
+		link := `<a class="nav-landing" href="` + brand[1] + `">Project home</a>`
+		if !strings.Contains(aside, link) {
+			t.Errorf("the sidebar of %s lacks the landing-page link %q", name, link)
+			continue
+		}
+		if got := strings.Count(aside, `href="`+brand[1]+`"`); got != 1 {
+			t.Errorf("the sidebar of %s holds %d links to the landing page, want exactly one", name, got)
+		}
+		home, firstTopic := strings.Index(aside, link), strings.Index(aside, `data-topic="getting-started"`)
+		if home > firstTopic {
+			t.Errorf("the landing-page link in %s follows the topic list; it must lead the sidebar", name)
+		}
+	}
+	if landing := readGeneratedPage(t, out, "index.html"); strings.Contains(landing, "nav-landing") {
+		t.Error("the landing page renders a link to itself")
+	}
+}
+
 func TestAgentDocumentsAreConfinedToContributorRoutes(t *testing.T) {
 	root, _, sections := loadProjectNavigation(t)
 	agentTopic, ok := findTestTopic(sections, "agents")

@@ -310,6 +310,7 @@ footer.site a { color: var(--muted); text-decoration: underline; }
 .nav-topic { padding-block: 0.7rem; border-bottom: 1px solid var(--line); }
 .nav-topic h2 { margin: 0; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; }
 .nav-topic p { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.75rem; }
+.nav-landing { display: block; padding: 0.35rem 0 0.7rem; font-weight: 600; }
 
 .topic-audience { color: var(--accent); font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
 .topic-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.45rem 1.5rem; list-style: none; padding: 0; }

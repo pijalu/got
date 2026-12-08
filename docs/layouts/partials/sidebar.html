@@ -3,6 +3,7 @@
 <aside class="document-index" id="documentation-sidebar" aria-label="Documentation topics">
 <div class="sidebar-heading"><strong>Documentation</strong><button class="sidebar-close" type="button" aria-label="Close documentation navigation">Close</button></div>
 <nav>
+<a class="nav-landing" href="{{ relURL "" }}">Project home</a>
 {{ $currentID := .Params.topic }}
 {{ range hugo.Data.navigation.topics }}
   {{ $topic := . }}
