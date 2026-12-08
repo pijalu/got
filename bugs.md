@@ -67,3 +67,28 @@ The packed-link regression initially failed because `clones/test` did not exist 
 2. Sign and require a safe source directory name in snapshot v1; reject tampering and path traversal.
 3. Preserve explicit destinations, close resolution resources on cancellation, and avoid temporary checkout cleanup hazards.
 4. Refresh recorded examples, pass `make check` and `make e2e`, push with `Fixes #71`, and require green pushed CI.
+
+## 33. Show both workflows and keep private endpoints off the landing page — #72
+
+**Status: fixed and locally verified for #72; pushed deployment evidence pending.** The landing page featured only a publisher recording, including its private test tracker's loopback URL and the recording host's LAN seeder in the magnet and `seeders` output. It had no consumer workflow or explanation of which publication fields mattered. The page now has adjacent publish and consume sections, a recorded clone, explanations of the share token, repository identity, sequence, seeders, trackers, chunks, and pointer, and explicit public-DHT/default-tracker and reachable-seeder guidance. Its publisher terminal is an exact-line excerpt of the real recording; private endpoint lines are omitted rather than replaced with invented output. The complete disclosed recording remains on the transcript page.
+
+The landing and terminal-excerpt regressions failed before the change, including on all four private-endpoint forms. Focused and complete `internal/docsgen` tests, terminal freshness, and generated-site link validation now pass. A live zero-override smoke selected public trackers and resolved the public repository item; an independent public DHT probe then returned both externally observed peer addresses (`81.164.148.85:57877` and `:57885`). This host had no proven NAT mapping, so its public-address-only clone could not connect; that is the documented reachability prerequisite, not evidence for replacing the address with an unverified public IP. The real NAT/UPnP share-token clone passed after the separate #73 harness correction.
+
+### Acceptance
+
+1. Show real publish and consume workflows on the landing page and explain the important output fields and consumer verification/update results.
+2. Keep loopback/LAN capture endpoints out of the landing example without fabricating terminal output; disclose the private recording and distinguish production defaults from reachability requirements.
+3. Verify public DHT/default tracker behavior directly and prove mapped public-style seeding across the real NAT E2E.
+4. Pass documentation and full project gates, review the generated site, push with `Fixes #72`, and verify CI/Pages/live deployment.
+
+## 34. Keep the isolated NAT E2E off public trackers — #73
+
+**Status: fixed and locally verified for #73.** The network-namespace scenario has no Internet route, but its offline publisher and consumers still resolved and announced to the public default tracker list. Both initial runs timed out after five minutes; the manual-forward clone finished, while the UPnP share-token clone remained blocked with unrelated public tracker-list refresh warnings. The isolated scenario now exports `GOT_NO_TRACKER=1` to every process, including daemon handoffs, leaving its production binaries, packed share token, UPnP mapping, and transfer assertions unchanged.
+
+With that explicit isolation, `make e2e-nat` passed in 39 seconds. The manually forwarded clone verified and crossed the router's packet counter; the second consumer cloned using only the share token through the gateway-created UPnP mapping and verified the same HEAD. No public tracker refresh warning occurred. Public-default behavior remains covered independently by configuration tests and the live public DHT/tracker smoke in #72.
+
+### Acceptance
+
+1. Reproduce the public tracker dependency in the otherwise isolated NAT scenario before changing it.
+2. Disable trackers for the whole namespace test without weakening its direct-forward, UPnP, share-token, or integrity assertions.
+3. Pass `sh -n scripts/e2e-nat.sh` and the complete `make e2e-nat` scenario, then run the full project gates and pushed CI.

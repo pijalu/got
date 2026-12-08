@@ -86,6 +86,9 @@ fail() { note "FAIL: $*"; exit 1; }
 
 apk add -q git iproute2 nftables netcat-openbsd >/dev/null 2>&1 || fail "apk install"
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+# The namespaces have no Internet route. Keep this check focused on direct peer
+# forwarding and UPnP instead of refreshing or announcing to public trackers.
+export GOT_NO_TRACKER=1
 # The container runs as root over a bind mount owned by the host user, so git refuses every
 # repository under /e2e as "dubious ownership". The whole mount is this test's own work
 # directory in a throwaway container, so trusting it is the narrow claim being made.

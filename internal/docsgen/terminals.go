@@ -28,7 +28,7 @@ var terminalSourceDocuments = []string{
 // workflows they contrast with (bugs.md item 12).
 var requiredTerminalExamples = map[string][]string{
 	"README.md":                         {"publisher-publish", "consumer-clone"},
-	"docs/index.html":                   {"publisher-publish"},
+	"docs/index.html":                   {"publisher-publish#share+repository+sequence+chunks+pointer", "consumer-clone"},
 	"docs/quickstart/new-repository.md": {"publisher-init", "publisher-commit", "publisher-publish", "publisher-publish-outside", "local-publisher-publish"},
 	"docs/quickstart/existing-git.md":   {"existing-git-init", "existing-git-publish", "existing-git-publish-outside"},
 	"docs/quickstart/consumer.md":       {"consumer-clone", "consumer-pull", "consumer-pull-outside", "consumer-diverged", "local-consumer-clone", "local-consumer-pull"},
@@ -169,9 +169,9 @@ func regenerateTerminalDocument(name, source string, recording TerminalRecording
 	return regenerateTabsDocument(source, recording)
 }
 
-var terminalMarker = regexp.MustCompile(`(?s)<!-- GOT_TERMINAL:([a-z0-9,-]+) -->.*?<!-- /GOT_TERMINAL -->`)
+var terminalMarker = regexp.MustCompile(`(?s)<!-- GOT_TERMINAL:([a-z0-9,+#-]+) -->.*?<!-- /GOT_TERMINAL -->`)
 
-var terminalOpenMarker = regexp.MustCompile(`<!-- GOT_TERMINAL:[a-z0-9,-]+ -->`)
+var terminalOpenMarker = regexp.MustCompile(`<!-- GOT_TERMINAL:[a-z0-9,+#-]+ -->`)
 
 func regenerateTerminalMarkers(source string, recording TerminalRecording) (string, error) {
 	matches := terminalMarker.FindAllStringSubmatchIndex(source, -1)
@@ -184,20 +184,68 @@ func regenerateTerminalMarkers(source string, recording TerminalRecording) (stri
 	last := 0
 	for _, match := range matches {
 		out.WriteString(source[last:match[0]])
-		ids := source[match[2]:match[3]]
-		out.WriteString("<!-- GOT_TERMINAL:" + ids + " -->\n")
-		for _, id := range strings.Split(ids, ",") {
-			event, ok := recording.Event(id)
-			if !ok {
-				return "", fmt.Errorf("terminal marker names unknown event %q", id)
+		references := source[match[2]:match[3]]
+		out.WriteString("<!-- GOT_TERMINAL:" + references + " -->\n")
+		for _, reference := range strings.Split(references, ",") {
+			rendered, err := renderTerminalReference(recording, reference)
+			if err != nil {
+				return "", err
 			}
-			out.WriteString(RenderTerminalEvent(event))
+			out.WriteString(rendered)
 		}
 		out.WriteString("<!-- /GOT_TERMINAL -->")
 		last = match[1]
 	}
 	out.WriteString(source[last:])
 	return out.String(), nil
+}
+
+// renderTerminalReference renders a complete recording, or an excerpt selected
+// with #field+field. Excerpts copy whole lines from the same recorded combined
+// output; they never synthesize replacement endpoints or command results.
+func renderTerminalReference(recording TerminalRecording, reference string) (string, error) {
+	id, selector, excerpt := strings.Cut(reference, "#")
+	event, ok := recording.Event(id)
+	if !ok {
+		return "", fmt.Errorf("terminal marker names unknown event %q", id)
+	}
+	if !excerpt {
+		return RenderTerminalEvent(event), nil
+	}
+	output, err := selectTerminalOutputFields(event.Output, strings.Split(selector, "+"))
+	if err != nil {
+		return "", fmt.Errorf("terminal excerpt %s: %w", id, err)
+	}
+	event.Output = output
+	return RenderTerminalEvent(event), nil
+}
+
+func selectTerminalOutputFields(output string, fields []string) (string, error) {
+	wanted := make(map[string]bool, len(fields))
+	for _, field := range fields {
+		if field == "" {
+			return "", fmt.Errorf("empty output field selector")
+		}
+		wanted[field] = false
+	}
+	var selected strings.Builder
+	for _, line := range strings.SplitAfter(output, "\n") {
+		lineFields := strings.Fields(line)
+		if len(lineFields) == 0 {
+			continue
+		}
+		field := lineFields[0]
+		if _, ok := wanted[field]; ok {
+			selected.WriteString(line)
+			wanted[field] = true
+		}
+	}
+	for _, field := range fields {
+		if !wanted[field] {
+			return "", fmt.Errorf("recorded output lacks field %q", field)
+		}
+	}
+	return selected.String(), nil
 }
 
 func regenerateTranscript(source string, recording TerminalRecording) (string, error) {
