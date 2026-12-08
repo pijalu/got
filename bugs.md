@@ -104,3 +104,18 @@ This entry records the defect only. Its tracking change must not implement the n
 1. Add one clearly labelled landing-page link to the shared sidebar on Install and every other documentation page.
 2. Preserve topic ordering, current-topic/current-page behavior, responsive sidebar behavior, and the existing header and breadcrumb links.
 3. Add a generated-site regression covering Install and at least one other documentation page, then pass the required project gates and verify the deployed Pages site.
+
+## 36. Select the named pull remote and preserve its refs — #82
+
+**Status: fixed and locally verified for #82.** `got remote add` could retain multiple sources, but
+`got pull upstream` ignored `upstream`, read `origin`, and accepted extra positional names. The apply
+path also hard-coded `refs/remotes/origin/*`. A two-remote reproduction asked for upstream but failed
+with `stat …/missing-origin.json: no such file or directory` instead of contacting that source. The
+regression failed before the change and now covers explicit
+selection, ambiguous arguments, per-remote ref isolation, and named-remote divergence remedies.
+
+The fix selects origin only by default, refuses unknown or ambiguous selections, records heads under
+the chosen remote, and adds the previously recommended `got remote set-url`. Multi-process E2E covers
+Git fetch and no-Git pull from a second beacon after upstream stops, plus a read-only beacon clone
+initializing and publishing a distinct fork identity. Cross-beacon upload counters prove both the
+upstream and fork-only seeders contribute verified chunks.

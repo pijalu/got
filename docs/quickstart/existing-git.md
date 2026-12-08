@@ -27,7 +27,7 @@ $ got init
 
 <!-- GOT_TERMINAL:existing-git-init -->
 <div class="terminal" data-terminal-id="existing-git-init" data-expected-status="0"><div class="terminal-meta"><span><strong>Add got to the existing Git checkout</strong> · <code>existing-git-init</code> · existing Git publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-init">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-init"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got init</span></span>
-<span class="terminal-line terminal-output">beacon got17nuc3dyth6lxsdmbcpqyuyf3wseyn4gfjcpurvrwpr5d7nz73paauzm4zmdnc7bfdx7pt3fh7d62hiyir7mivjgpb4shfjimgcqyzlfw3kwkhuliew5mlv6fd3hxmali</span>
+<span class="terminal-line terminal-output">beacon got1x4gr5w227gvnuzhusntooqbxj3ab2xc2kzwfwjmd3sdspcqwhoowzwsrtisu6ppbjiheadrppvk65k3imu3wuitlvtroc4squrkxsoo2ehmpxtbnftu7rls27uhykrhk</span>
 <span class="terminal-line terminal-output">key /work/existing/.git/got/keys/repository.mldsa87.pem</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
@@ -51,15 +51,15 @@ $ got publish
 
 <!-- GOT_TERMINAL:existing-git-publish -->
 <div class="terminal" data-terminal-id="existing-git-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish the existing Git repository</strong> · <code>existing-git-publish</code> · existing Git publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
-<span class="terminal-line terminal-output">beacon got17nuc3dyth6lxsdmbcpqyuyf3wseyn4gfjcpurvrwpr5d7nz73paauzm4zmdnc7bfdx7pt3fh7d62hiyir7mivjgpb4shfjimgcqyzlfw3kwkhuliew5mlv6fd3hxmali</span>
+<span class="terminal-line terminal-output">beacon got1x4gr5w227gvnuzhusntooqbxj3ab2xc2kzwfwjmd3sdspcqwhoowzwsrtisu6ppbjiheadrppvk65k3imu3wuitlvtroc4squrkxsoo2ehmpxtbnftu7rls27uhykrhk</span>
 <span class="terminal-line terminal-output">sequence 1</span>
-<span class="terminal-line terminal-output">packed gotp1:AftoLY8TP5d5DYET4Ypgu7SJhvDFSJ9I1jZ8ej-3P9vACmWcywbRfCUd_vnsp_j9o6MIj9iKpM8PJHKlDDChjKy22qyj0WglusXXxR7PdgFoAdQbgUXBAKMwZPM0F0FxwMfWbiDhAQTAqACJ_Pc</span>
+<span class="terminal-line terminal-output">packed gotp1:Ab8NHtta-araZPSTZudAN07AHVxaVmxbJYPchyeKFjudbNpRmiVPPeFKDkAOL31V7qtoZTdqImus4uFyUKRVeTnaIdj7zC0s6fiuWv0PhUTqAUlh7sJl3Lbbmt9dYMRmLEnK1ZChAQTAqACJ_FY</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash d41b8145c100a33064f334174171c0c7d66e20e1</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:d41b8145c100a33064f334174171c0c7d66e20e1&amp;dn=got17nuc3dyth6lxsdmbcpqyuyf3wseyn4gfjcpurvrwpr5d7nz73paauzm4zmdnc7bfdx7pt3fh7d62hiyir7mivjgpb4shfjimgcqyzlfw3kwkhuliew5mlv6fd3hxmali.1.snapshot.json&amp;xl=10460&amp;x.pe=192.168.0.137:64759&amp;tr=http%3A%2F%2F127.0.0.1%3A64409%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash 4961eec265dcb6db9adf5d60c4662c49cad590a1</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:4961eec265dcb6db9adf5d60c4662c49cad590a1&amp;dn=got1x4gr5w227gvnuzhusntooqbxj3ab2xc2kzwfwjmd3sdspcqwhoowzwsrtisu6ppbjiheadrppvk65k3imu3wuitlvtroc4squrkxsoo2ehmpxtbnftu7rls27uhykrhk.1.snapshot.json&amp;xl=10460&amp;x.pe=192.168.0.137:64598&amp;tr=http%3A%2F%2F127.0.0.1%3A64172%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/existing/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:64759]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:64409/announce</span>
+<span class="terminal-line terminal-output">seeders [192.168.0.137:64598]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:64172/announce</span>
 <span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
 <span class="terminal-line terminal-output">to let someone else clone this repository, send them the beacon line above</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
@@ -106,15 +106,15 @@ To publish the existing checkout while working elsewhere, select it with
 
 <!-- GOT_TERMINAL:existing-git-publish-outside -->
 <div class="terminal" data-terminal-id="existing-git-publish-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish the existing Git checkout from outside with --repo</strong> · <code>existing-git-publish-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-publish-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-publish-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish --repo /work/existing</span></span>
-<span class="terminal-line terminal-output">beacon got17nuc3dyth6lxsdmbcpqyuyf3wseyn4gfjcpurvrwpr5d7nz73paauzm4zmdnc7bfdx7pt3fh7d62hiyir7mivjgpb4shfjimgcqyzlfw3kwkhuliew5mlv6fd3hxmali</span>
+<span class="terminal-line terminal-output">beacon got1x4gr5w227gvnuzhusntooqbxj3ab2xc2kzwfwjmd3sdspcqwhoowzwsrtisu6ppbjiheadrppvk65k3imu3wuitlvtroc4squrkxsoo2ehmpxtbnftu7rls27uhykrhk</span>
 <span class="terminal-line terminal-output">sequence 2</span>
-<span class="terminal-line terminal-output">packed gotp1:AftoLY8TP5d5DYET4Ypgu7SJhvDFSJ9I1jZ8ej-3P9vACmWcywbRfCUd_vnsp_j9o6MIj9iKpM8PJHKlDDChjKy22qyj0WglusXXxR7PdgFoAu6iaSLCIsDVi9_lHv1XHFYoHMuAAQTAqACJ_Rs</span>
+<span class="terminal-line terminal-output">packed gotp1:Ab8NHtta-araZPSTZudAN07AHVxaVmxbJYPchyeKFjudbNpRmiVPPeFKDkAOL31V7qtoZTdqImus4uFyUKRVeTnaIdj7zC0s6fiuWv0PhUTqAjO1jGY-3erpUvZt3UubiHpWFrtcAQTAqACJ_G4</span>
 <span class="terminal-line terminal-output">chunks 1 (new 0, already staged 1)</span>
-<span class="terminal-line terminal-output">infohash eea26922c222c0d58bdfe51efd571c56281ccb80</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:eea26922c222c0d58bdfe51efd571c56281ccb80&amp;dn=got17nuc3dyth6lxsdmbcpqyuyf3wseyn4gfjcpurvrwpr5d7nz73paauzm4zmdnc7bfdx7pt3fh7d62hiyir7mivjgpb4shfjimgcqyzlfw3kwkhuliew5mlv6fd3hxmali.2.snapshot.json&amp;xl=10522&amp;x.pe=192.168.0.137:64795&amp;tr=http%3A%2F%2F127.0.0.1%3A64409%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash 33b58c663eddeae952f66ddd4b9b887a5616bb5c</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:33b58c663eddeae952f66ddd4b9b887a5616bb5c&amp;dn=got1x4gr5w227gvnuzhusntooqbxj3ab2xc2kzwfwjmd3sdspcqwhoowzwsrtisu6ppbjiheadrppvk65k3imu3wuitlvtroc4squrkxsoo2ehmpxtbnftu7rls27uhykrhk.2.snapshot.json&amp;xl=10522&amp;x.pe=192.168.0.137:64622&amp;tr=http%3A%2F%2F127.0.0.1%3A64172%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/existing/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:64795]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:64409/announce</span>
+<span class="terminal-line terminal-output">seeders [192.168.0.137:64622]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:64172/announce</span>
 <span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
 <span class="terminal-line terminal-output">to let someone else clone this repository, send them the beacon line above</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>

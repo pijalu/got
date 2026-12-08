@@ -75,7 +75,7 @@ func TestApplyMirrorSynchronizesEveryPublishedRefBeforeRebase(t *testing.T) {
 	if out, err := gittest.GitOutput("", "clone", "-q", "--mirror", sourceDir, mirrorDir); err != nil {
 		t.Fatalf("clone mirror: %v\n%s", err, out)
 	}
-	if _, err := applyMirror(context.Background(), mirrorDir, cloneDir, false); err == nil ||
+	if _, err := applyMirror(context.Background(), mirrorDir, cloneDir, "origin", false); err == nil ||
 		!strings.Contains(err.Error(), "diverged") {
 		t.Fatalf("applyMirror error = %v, want the divergence remedy", err)
 	}

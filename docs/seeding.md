@@ -541,7 +541,13 @@ branch is yours to rewrite — a fork's branch, which is the case that matters m
 ### A fork is a clone that publishes
 
 Clone the upstream, give the fork its own identity, commit, publish — the fork serves its own
-chain while `got pull` keeps tracking the upstream it was cloned from:
+chain while `got pull` keeps tracking the upstream it was cloned from. The current beacon-only form
+starts with `got clone got1…`; the read-only clone then runs `got init`, which creates a different
+beacon without copying the upstream key. The
+[consumer quickstart](quickstart/consumer.md#5-turn-a-read-only-clone-into-your-own-fork) records that
+workflow and its output. A checkout that follows both identities retains the second as a named
+`got::` remote: `got pull fork` integrates it, while `git fetch fork` updates only `refs/remotes/fork/*`.
+The historical pointer-based transcript remains below:
 
 ```console
 $ got clone --pointer /tmp/got-docs/notes.pointer /tmp/got-docs/fork2

@@ -51,19 +51,18 @@ $ got publish
 
 <!-- GOT_TERMINAL:publisher-publish -->
 <div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish sequence 1 and print its beacon</strong> · <code>publisher-publish</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
-<span class="terminal-line terminal-output">beacon got17uwfddfbh36riicnuzzubuzg6otx6kzzd2kiczyfzz62322ugdurfmyjz5wwq74jgizdelvira3j4q2ilhhiu6gtdotykjhzng3net6qgz77mrfgofc2cr5c3ei7t5nt</span>
+<span class="terminal-line terminal-output">beacon got1uj2qjn3wtgprfvq7f4gzntc4e4c6yagyn63uljeasspjxc64cdwlvv5kwytfxxw4hivxhiig56umyguolmg64jhgxftsfysfad5ke753xouzrbq5kthp4imserqbymbm</span>
 <span class="terminal-line terminal-output">sequence 1</span>
-<span class="terminal-line terminal-output">packed gotp1:Af0sUYyhPv0UIE2mc0DTJvOnfys5HpSBZwXOfa3rVDDpErMJz21of4kyMjIuqIg2nkNIWc6KeNMbp4Uk-Wm20k_QNn_2RKZxRaFHotkR-fWzAfNTAcUzDPaYYnK2-Ie-nmvqHSSlAQTAqACJ-58</span>
+<span class="terminal-line terminal-output">packed gotp1:AaJ1BLd2mZ8S1h8vDZbMXCcF7ADYb7dFpICUnpuL3BDsuteqtiZb3tw6K3OhBu-ozBqOWw3uJOa5ZyLiRQD6on-7u6mYhh1Uzv4hkiRgHDAsAU2UxXvDxPEJGvkfDQgu1gaZsHZbAQTAqACJ-rA</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash f35301c5330cf6986272b6f887be9e6bea1d24a5</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:f35301c5330cf6986272b6f887be9e6bea1d24a5&amp;dn=got17uwfddfbh36riicnuzzubuzg6otx6kzzd2kiczyfzz62322ugdurfmyjz5wwq74jgizdelvira3j4q2ilhhiu6gtdotykjhzng3net6qgz77mrfgofc2cr5c3ei7t5nt.1.snapshot.json&amp;xl=10459&amp;x.pe=192.168.0.137:64415&amp;tr=http%3A%2F%2F127.0.0.1%3A64409%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash 4d94c57bc3c4f1091af91f0d082ed60699b0765b</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:4d94c57bc3c4f1091af91f0d082ed60699b0765b&amp;dn=got1uj2qjn3wtgprfvq7f4gzntc4e4c6yagyn63uljeasspjxc64cdwlvv5kwytfxxw4hivxhiig56umyguolmg64jhgxftsfysfad5ke753xouzrbq5kthp4imserqbymbm.1.snapshot.json&amp;xl=10459&amp;x.pe=192.168.0.137:64176&amp;tr=http%3A%2F%2F127.0.0.1%3A64172%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:64415]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:64409/announce</span>
+<span class="terminal-line terminal-output">seeders [192.168.0.137:64176]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:64172/announce</span>
 <span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
 <span class="terminal-line terminal-output">to let someone else clone this repository, send them the beacon line above</span>
-<span class="terminal-line terminal-output">upload b51165021ff58ccf6559c07ffaf94ef3d276274f 244</span>
-<span class="terminal-line terminal-output">upload f35301c5330cf6986272b6f887be9e6bea1d24a5 10459</span>
+<span class="terminal-line terminal-output">upload 2091f1445050aa164138a76c7014530d7740bbb5 245</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -103,11 +102,12 @@ $ got pull
 ```
 
 That same key remains the origin: `got pull` and ordinary Git fetches resolve the newest publication
-through the DHT. Use the separate `packed gotp1:…` line only when deliberately pinning one
-publication or transferring offline with peer hints.
+through the DHT. Add a related source with `got remote add upstream got::got1…`; `got pull upstream`
+integrates it and `git fetch upstream` only updates its separate remote-tracking refs. Use the separate
+`packed gotp1:…` line only when deliberately pinning one publication or transferring offline with peer hints.
 
 <!-- GOT_TERMINAL:consumer-clone -->
-<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got17uwfddfbh36riicnuzzubuzg6otx6kzzd2kiczyfzz62322ugdurfmyjz5wwq74jgizdelvira3j4q2ilhhiu6gtdotykjhzng3net6qgz77mrfgofc2cr5c3ei7t5nt</span></span>
+<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1uj2qjn3wtgprfvq7f4gzntc4e4c6yagyn63uljeasspjxc64cdwlvv5kwytfxxw4hivxhiig56umyguolmg64jhgxftsfysfad5ke753xouzrbq5kthp4imserqbymbm</span></span>
 <span class="terminal-line terminal-output">Cloning into &#39;publisher&#39;...</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
@@ -127,7 +127,9 @@ After local commits, a divergent pull records the new origin tip without discard
 `got push origin main` is an optional keyed-publisher workflow, not a requirement for publication.
 It needs Git 2.40+ on the client and daemon host and the writable publisher daemon holding the key.
 Follow the [authenticated push guide](docs/quickstart/push.md). A consumer without that key receives
-a read-only refusal; running `got init` there creates a separate fork identity.
+a read-only refusal; running `got init` there creates a separate fork identity while preserving the
+upstream `origin`. The consumer can commit and publish under its new beacon without the upstream
+private key. See the [recorded fork and named-source workflow](docs/quickstart/consumer.md).
 
 To operate on a checkout from another directory, pass its path with `--repo`, for example
 `got publish --repo /path/to/checkout`. Commits use `user.name` and `user.email` from environment,
@@ -200,7 +202,7 @@ macOS, Linux and Windows on amd64/arm64 with `SHA256SUMS` are attached to every 
 
 <!-- GOT_TERMINAL:publisher-version -->
 <div class="terminal" data-terminal-id="publisher-version" data-expected-status="0"><div class="terminal-meta"><span><strong>Print the got version</strong> · <code>publisher-version</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-version">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-version"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got version</span></span>
-<span class="terminal-line terminal-output">got v0.1.3-14-g7e9437e-dirty</span>
+<span class="terminal-line terminal-output">got v0.1.24-2-g8ac098f-dirty</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 

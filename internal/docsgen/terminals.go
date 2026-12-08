@@ -31,7 +31,9 @@ var requiredTerminalExamples = map[string][]string{
 	"docs/index.html":                   {"publisher-publish#beacon+sequence+chunks+pointer", "consumer-clone"},
 	"docs/quickstart/new-repository.md": {"publisher-init", "publisher-commit", "publisher-publish", "publisher-publish-outside", "local-publisher-publish"},
 	"docs/quickstart/existing-git.md":   {"existing-git-init", "existing-git-publish", "existing-git-publish-outside"},
-	"docs/quickstart/consumer.md":       {"consumer-clone", "consumer-pull", "consumer-pull-outside", "consumer-diverged", "local-consumer-clone", "local-consumer-pull"},
+	"docs/quickstart/consumer.md": {"consumer-clone", "consumer-pull", "consumer-pull-outside", "consumer-diverged", "local-consumer-clone", "local-consumer-pull",
+		"consumer-fork-init", "consumer-fork-add", "consumer-fork-commit", "consumer-fork-publish", "consumer-fork-reader-clone",
+		"consumer-fork-remote-add", "consumer-fork-remotes", "consumer-fork-fetch", "consumer-fork-pull"},
 }
 
 // requiredTabsExamples pins tabs where comparing two forms is itself the

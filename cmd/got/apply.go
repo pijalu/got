@@ -48,7 +48,7 @@ type applyResult struct {
 // A fast-forward keeps the merge-commit-free shape a plain pull has always had;
 // a divergent branch without merge set is refused with the remedies named, and
 // with merge set it becomes a merge commit the next publish distributes.
-func applyMirror(ctx context.Context, mirrorDir, worktreeDir string, merge bool) (applyResult, error) {
+func applyMirror(ctx context.Context, mirrorDir, worktreeDir, remote string, merge bool) (applyResult, error) {
 	runner, err := gitengine.Open(ctx)
 	if err != nil {
 		return applyResult{}, err
@@ -71,17 +71,17 @@ func applyMirror(ctx context.Context, mirrorDir, worktreeDir string, merge bool)
 	}
 	// Synchronize every published head and tag before deciding whether the
 	// checked-out branch can move. Even an up-to-date or divergent main must not
-	// hide a new branch or tag, and the rebase remedy needs its origin tip now.
-	if err := repo.RecordOriginRefs(mirrorRefs); err != nil {
+	// hide a new branch or tag, and the rebase remedy needs its selected tip now.
+	if err := repo.RecordRemoteRefs(remote, mirrorRefs); err != nil {
 		return applyResult{}, err
 	}
 	if from == target {
 		return applyResult{Ref: wantRef, From: from, To: target, UpToDate: true}, nil
 	}
 	if merge {
-		return mergeSnapshot(repo, branch, wantRef, from)
+		return mergeSnapshot(repo, remote, branch, wantRef, from)
 	}
-	return fastForwardSnapshot(repo, target, wantRef, from)
+	return fastForwardSnapshot(repo, remote, target, wantRef, from)
 }
 
 // snapshotTarget locates what an update moves the working copy to: the branch
@@ -114,12 +114,12 @@ func snapshotTarget(ctx context.Context, runner *gitengine.Engine, repo *gitloca
 	return branch, wantRef, target, from, mirrorRefs, nil
 }
 
-// mergeSnapshot merges the recorded origin tip into the branch, the way `git
+// mergeSnapshot merges the selected remote tip into the branch, the way `git
 // pull --merge` does. The remote-tracking ref was recorded by the caller, so
-// the merge resolves it like git does and the commit message names origin's
-// branch.
-func mergeSnapshot(repo *gitlocal.Repo, branch, wantRef, from string) (applyResult, error) {
-	result, err := repo.Merge("refs/remotes/origin/" + branch)
+// the merge resolves it like git does and the commit message names the selected
+// remote's branch.
+func mergeSnapshot(repo *gitlocal.Repo, remote, branch, wantRef, from string) (applyResult, error) {
+	result, err := repo.Merge("refs/remotes/" + remote + "/" + branch)
 	if err != nil {
 		return applyResult{}, err
 	}
@@ -132,13 +132,12 @@ func mergeSnapshot(repo *gitlocal.Repo, branch, wantRef, from string) (applyResu
 // fastForwardSnapshot moves the branch to the snapshot's tip when that move
 // only adds commits, and refuses a diverged branch with the remedies a pull
 // can offer: --merge here, or a rebase against the tip the refusal recorded.
-func fastForwardSnapshot(repo *gitlocal.Repo, target, wantRef, from string) (applyResult, error) {
+func fastForwardSnapshot(repo *gitlocal.Repo, remote, target, wantRef, from string) (applyResult, error) {
 	result, err := repo.MergeFastForward(target)
 	if err != nil {
 		var diverged *gitlocal.NotFastForwardError
 		if errors.As(err, &diverged) {
-			return applyResult{}, fmt.Errorf("%s and the snapshot have diverged; run 'got pull --merge' to create a merge commit, or 'got rebase' to replay %s onto it",
-				diverged.Branch, diverged.Branch)
+			return applyResult{}, divergenceError(remote, diverged.Branch)
 		}
 		return applyResult{}, err
 	}
@@ -149,6 +148,14 @@ func fastForwardSnapshot(repo *gitlocal.Repo, target, wantRef, from string) (app
 		return applyResult{Ref: wantRef, From: from, To: from, UpToDate: true}, nil
 	}
 	return applyResult{Ref: wantRef, From: from, To: result.To}, nil
+}
+
+func divergenceError(remote, branch string) error {
+	if remote == "origin" {
+		return fmt.Errorf("%s and the snapshot have diverged; run 'got pull --merge' to create a merge commit, or 'got rebase' to replay %s onto it", branch, branch)
+	}
+	return fmt.Errorf("%s and the snapshot have diverged; run 'got pull %s --merge' to create a merge commit, or 'got rebase refs/remotes/%s/%s' to replay %s onto it",
+		branch, remote, remote, branch, branch)
 }
 
 // installObjects copies every object reachable from the published refs into

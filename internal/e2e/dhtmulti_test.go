@@ -19,7 +19,7 @@ import (
 	"github.com/pijalu/got/internal/dhtx"
 	"github.com/pijalu/got/internal/gittest"
 	"github.com/pijalu/got/internal/pointer"
-	"github.com/pijalu/got/internal/publish"
+	"github.com/pijalu/got/internal/snapshot"
 )
 
 // TestE2EDHTMultiSeederClone is the G10 acceptance test: a client that knows only
@@ -43,6 +43,7 @@ func TestE2EDHTMultiSeederClone(t *testing.T) {
 		t.Fatalf("upstream publish: %v\n%s", err, seederA.output())
 	}
 	upstream := readPointer(t, h.pointer)
+	waitForItem(t, relay.Addr(), upstream.Repository, upstream.Sequence)
 
 	// The fork: its own repository ID, its own snapshot, sharing the upstream's
 	// chunk torrents for the objects it inherited. It publishes but does not
@@ -94,26 +95,60 @@ func TestE2EDHTMultiSeederClone(t *testing.T) {
 	assertUploaded(t, "seeder B", seederB.output(), added, shared)
 }
 
-// publishForkProcess publishes a fork of the harness repository through a real
-// `got publish` run that puts the DHT item without announcing any torrent.
+// publishForkProcess turns a read-only beacon clone into a publisher through
+// real `got clone`, `got init`, and `got publish` processes. The new key never
+// comes from the upstream checkout; its origin remains the upstream beacon.
 func publishForkProcess(t *testing.T, h *harness, relay string) (dir, pointerPath string, doc *pointer.Pointer,
 	publisher *process,
 ) {
 	t.Helper()
+	return publishForkProcessAnnouncing(t, h, relay, false)
+}
+
+func publishForkProcessAnnouncing(t *testing.T, h *harness, relay string, announce bool) (dir, pointerPath string, doc *pointer.Pointer,
+	publisher *process,
+) {
+	t.Helper()
 	dir = filepath.Join(h.root, "fork")
-	gittest.Clone(t, h.repoDir, dir)
-	commitRange(t, dir, "fork", 0, 2, 90*1024)
-	gitDir := strings.TrimSpace(gittest.Git(t, dir, "rev-parse", "--absolute-git-dir"))
-	if _, err := publish.Init(gitDir); err != nil {
-		t.Fatalf("init fork repository: %v", err)
+	waitForItem(t, relay, h.pubKey, 0)
+	clone := startProcess(t, h.dhtEnv(relay), filepath.Join(binaries, "got"),
+		"clone", "--bootstrap", relay, h.pubKey, dir)
+	if err := clone.wait(); err != nil {
+		t.Fatalf("read-only beacon clone for fork: %v\n%s", err, clone.output())
 	}
+	init := startProcess(t, h.dhtEnv(relay), filepath.Join(binaries, "got"),
+		"init", "--repo", dir, "--user", "Fork Maintainer <fork@example.com>")
+	if err := init.wait(); err != nil {
+		t.Fatalf("create independent fork beacon: %v\n%s", err, init.output())
+	}
+	if origin := strings.TrimSpace(h.mustGit(dir, "config", "--get", "remote.origin.url")); origin != "got::"+h.pubKey {
+		t.Fatalf("fork origin = %q, want retained upstream beacon %q", origin, "got::"+h.pubKey)
+	}
+	commitRange(t, dir, "fork", 0, 2, 90*1024)
 	pointerPath = filepath.Join(h.root, "fork-pointer.json")
-	publisher = startProcess(t, envWith(h.gitEnv(), "GOT_DHT=on"), filepath.Join(binaries, "got"),
-		"publish", "--repo", dir, "--pointer", pointerPath, "--bootstrap", relay, "--announce=false")
+	args := []string{"publish", "--repo", dir, "--pointer", pointerPath, "--bootstrap", relay}
+	if !announce {
+		args = append(args, "--announce=false")
+	}
+	publisher = startProcess(t, envWith(h.gitEnv(), "GOT_DHT=on"), filepath.Join(binaries, "got"), args...)
 	if err := publisher.waitForOutput("serving; press ctrl-c", 120*time.Second); err != nil {
 		t.Fatalf("fork publish: %v\n%s", err, publisher.output())
 	}
 	doc = readPointer(t, pointerPath)
+	if doc.Repository == h.pubKey {
+		t.Fatal("fork reused the upstream beacon instead of its newly initialized identity")
+	}
+	snapshotBytes, err := os.ReadFile(filepath.Join(dir, ".git", "got", "snapshots", "1.json"))
+	if err != nil {
+		t.Fatalf("read fork snapshot: %v", err)
+	}
+	signed, err := snapshot.Decode(snapshotBytes)
+	if err != nil {
+		t.Fatalf("decode fork snapshot: %v", err)
+	}
+	if signed.Upstream != nil {
+		t.Fatalf("fork snapshot unexpectedly signed source policy %q; upstream belongs in local remotes", *signed.Upstream)
+	}
 	waitForItem(t, relay, doc.Repository, 0)
 	return dir, pointerPath, doc, publisher
 }

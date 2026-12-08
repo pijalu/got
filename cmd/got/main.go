@@ -59,7 +59,7 @@ Usage:
   got clone   --id got1… [--] [DIRECTORY]         same, from the name alone (DHT)
   got clone   got1… [DIRECTORY]                   same, with the name as the first argument
                                                   DIRECTORY defaults to the signed source directory name
-  got pull    [--repo PATH]                       update a clone to the newest snapshot
+  got pull    [REMOTE] [--repo PATH]              update from origin or one named source beacon
   got pull    [--pointer PATH | --magnet URI | --packed gotp1:… | --torrent FILE | --id got1…]
                                                   update from an explicit locator
   got pull    --follow                            follow the newest publication of the origin
@@ -101,6 +101,7 @@ Git-backed clone and push also need git-remote-got beside got or on PATH; no-Git
   got clone gotp1:…                                  # use the complete printed packed token
   cd PROJECT                                         # the signed source directory clone prints
   got pull                                            # in the clone; --merge if it diverged
+  got pull upstream                                   # or select another retained beacon
   got rebase                                          # replay your commits onto the snapshot
 
 Use --user only for an explicit repository-local identity override. Pointer, torrent,

@@ -82,16 +82,20 @@ Everything below then behaves like any other remote:
 | command | behaviour |
 | --- | --- |
 | `git clone got::… DIR` | verifies the snapshot, builds a bare mirror in the got cache, serves it through `git upload-pack`, checks out the worktree |
-| `git fetch` | resolves the origin again; transfers only missing chunks and applies every published head/tag through Git's normal refspecs |
-| `git pull` | `fetch` + fast-forward, through the same helper |
+| `git fetch [REMOTE]` | resolves origin or the selected named beacon; transfers only missing chunks and applies every published head/tag through Git's normal per-remote refspecs |
+| `git pull [REMOTE]` | selected remote `fetch` + fast-forward, through the same helper |
 | `git ls-remote` | lists the snapshot's refs (`refs/heads/*`, `refs/tags/*`) without touching the worktree |
-| `git remote add origin got::…` | works; this is exactly what `got clone` records |
+| `git remote add NAME got::…` | works; `origin` is what `got clone` records, and additional names retain independent source beacons |
 | `git remote set-url origin got::…` | works; use it to upgrade an old clone to `got::follow:…` — or to the bare pointer path before a push |
 | `git clone --depth 1 got::…` | works: the helper serves the whole mirror and Git truncates locally |
 | `git push` | through the key-holding daemon it publishes the next sequence and seeds it ([Push](#push)); without such a daemon it refuses with the remedy |
 
 A fetch is a contribution, not just a download: while the clone runs, this process serves and
-announces the chunks it verified, so the next consumer can get them from you.
+announces the chunks it verified, so the next consumer can get them from you. Named sources are
+selected explicitly: `git fetch upstream` updates `refs/remotes/upstream/*` without moving the
+worktree or overwriting `origin/*`. `got pull upstream` is the no-Git integration path for that same
+retained beacon. Unknown names never fall back to origin, and no command implicitly merges every
+configured source.
 
 ## A tour: publish with got, consume with git
 

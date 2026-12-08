@@ -128,6 +128,17 @@ $ got clone got1…
 The beacon resolves through its DHT announcement to the publisher's newest signed sequence. Use the
 packed locator for the exact pinned publication; use the beacon for the repository's current state.
 
+Retain a related source with `got remote add upstream got::got1…`. `got pull upstream` selects and
+integrates it; `git fetch upstream` uses the same beacon through the helper without moving the
+worktree. Each source has its own `refs/remotes/NAME/` namespace, and no-argument pull still means
+`origin`. Use `got remote set-url NAME got::got1…` to change a retained source. Remote relationships
+are local configuration, not trusted signed metadata.
+
+A read-only consumer can run `got init` in its clone to create an independent fork key and beacon,
+then commit and publish without the upstream private key. The upstream `origin` remains configured.
+Share the new beacon explicitly; it is a distinct identity, not write permission on the upstream. The
+consumer guide has the recorded fork and named-source workflow.
+
 After local commits, a pull can report that the branch and snapshot diverged. The pull records the
 new snapshot tip at `refs/remotes/origin/<branch>` without discarding local work. Choose one remedy:
 
@@ -219,7 +230,7 @@ bypass a rollback refusal.
 | Re-seed recorded publications | `got serve [--repo PATH] [--pointer P.json] [--listen ADDR]`; does not pack or increment the sequence. |
 | Seed a whole cache | `got seed [--cache DIR] [--listen ADDR]`; no checkout required. |
 | Clone/update a target | `got clone LOCATOR [DIR]`; omit DIR for the signed source directory name. Rerunning on an existing clone fetches the next snapshot. |
-| Pull without Git | `got pull [--repo PATH] [--follow] [--merge] [--timeout 5m]` plus an optional locator flag. |
+| Pull without Git | `got pull [REMOTE] [--repo PATH] [--follow] [--merge] [--timeout 5m]`; select origin or one named source, or use an explicit locator flag without a remote name. |
 | Resolve without checkout changes | `got resolve --pointer P.json`, `--packed gotp1:…`, `--magnet 'magnet:…'`, `--torrent FILE`, or `--id got1…`. |
 | Authenticated push | `(cd DIR && got push [repository] [refspec…])`; other arguments pass to canonical `git push`. Default policy denies deletes and non-fast-forward updates. |
 | Cache inventory/retention | `got cache info [--cache DIR]`; `got cache prune [--keep 2] [--dry-run] [--cache DIR]`. State, the newest mirror, and the torrent database are retained. |
@@ -240,7 +251,7 @@ flags: use `got commit -a -m "message"`, not `-am`.
 | Stage and inspect | `got add [--repo PATH] [--] PATH...`; `got add -A .`; `got status`; `got diff [--cached|--staged] [FROM TO]`; `got show [REV]`. With no path, `got add` stages all changes including deletions. |
 | Commit and history | `got commit -m MESSAGE [-a] [--amend] [--allow-empty] [--author "Name <email>"]`; `got log [-n N] [--oneline]`. Name and email independently use explicit author, `GIT_AUTHOR_*`, local config, then global Git config; identity is never invented. |
 | Branches/worktree | `got branch [NAME]`; `got branch -d NAME`; `got checkout [-b|-c] [-f] NAME`; `got switch [-c] [-f] NAME`. `-f` discards local changes. |
-| Tags/remotes | `got tag [-m MESSAGE] NAME`; `got tag -d NAME`; `got remote`; `got remote add NAME URL`; `got remote remove NAME`. |
+| Tags/remotes | `got tag [-m MESSAGE] NAME`; `got tag -d NAME`; `got remote`; `got remote add NAME URL`; `got remote set-url NAME URL`; `got remote remove NAME`. |
 | Merge/rebase | `got merge REF`; `got rebase [UPSTREAM]`. Merge is whole-file, not line-level. Rebase defaults to the recorded `refs/remotes/origin/<branch>` and linearises replayed merge sides. |
 
 ### Daemon lifecycle, repositories, and jobs

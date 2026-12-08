@@ -214,6 +214,49 @@ Rejected alternatives:
 - *Content-defined chunking over a concatenated object byte stream*: needs a second, got-owned object serialisation and a rolling hash, and would have to reimplement object framing that canonical Git already provides. Attribution + per-chunk packs get the same reuse with Git as the only object authority.
 - *Delta bundles between sequences (M8)*: helps a single writer's own history, but gives a fork nothing to seed — the prerequisite chain belongs to the upstream, not to the fork. Decided in §1.2 decision 3: the delta role was removed from snapshot v1.
 
+### 3.2e Named source beacons and fork identity (normative for this repo)
+
+A checkout may retain any number of named got sources in its ordinary Git remote configuration.
+A source URL is `got::<locator>`; a bare `got1…` beacon follows that repository's newest signed
+snapshot, while the existing `follow:` marker gives packed and magnet pins the same update behavior.
+The names and URLs are local configuration, not signed snapshot facts. `origin` remains the default;
+`got pull REMOTE` selects exactly one other remote. A remote name cannot be combined with an explicit
+locator flag, extra names are refused, and an unknown name is an error rather than a fallback to
+`origin`. Published heads from REMOTE are recorded under `refs/remotes/REMOTE/*`, never another
+remote's namespace. Canonical `git fetch REMOTE` and `git pull REMOTE` use the same URL through the
+remote helper; `got pull REMOTE` provides the no-Git integration path. Explicit locator flags retain
+their historical `origin` tracking behavior. `got remote set-url NAME URL` updates the retained
+locator without replacing its fetch refspec.
+
+A read-only clone has no publisher private key. Running `got init` in that clone creates a fresh,
+independent key pair and beacon, starts its publisher sequence at 1, and leaves `origin` unchanged.
+Its next `got publish` therefore authenticates only the fork identity. No upstream key, central fork
+registry, or upstream write permission is involved. Other retained beacons can be added as named
+remotes and fetched selectively.
+
+Source relationships deliberately stay out of snapshot v1. A publisher cannot authoritatively choose
+which other identities a consumer should trust, and a list of upstreams would be local collaboration
+policy rather than a content requirement. The existing signed `upstream` field remains `null`; it is
+not used as a substitute for remote configuration. Repository authentication and the verification
+order in §3.1 are unchanged.
+
+The compatible reuse boundary remains **one deterministic, self-contained Git pack per BitTorrent v1
+torrent**. The v1 info dictionary covers the content-addressed name, length, and piece hashes, so equal
+pack bytes have equal info-hashes across repository identities. A fork normally reuses every upstream
+chunk except the open final chunk that its new commits extend; different pack engines can produce
+different bytes and therefore different chunks, as §3.2d already specifies. The shared
+`<cache>/chunks/` store accepts a cached chunk only when its signed SHA-256 and size match. A holder of
+repository A can consequently serve a chunk signed by repository B without trusting A, B, or the peer:
+the consumer still verifies B's snapshot, metainfo, chunk digest, pack, and refs in that order.
+
+BitTorrent v2 is not substituted for this working boundary. It would change info-hash and magnet
+semantics and require a snapshot/locator migration, while its file-tree hashing provides no reuse
+benefit beyond these already independent content-addressed pack torrents. Keeping v1 preserves existing
+beacons, packed links, metainfo, and seeders. Discovery likewise remains per artifact info-hash:
+locator peer hints, explicit peers, DHT answers, and cached answers are merged only as transport hints.
+Every holder may announce a verified shared chunk under the same info-hash regardless of which beacon
+led it there. Neither peer hints nor source-beacon relationships become trust anchors.
+
 ### 3.3 Cache and publisher layouts
 
 ```
@@ -223,6 +266,7 @@ Rejected alternatives:
 <cache>/chunks/chunk-<sha256>.pack           # content-addressed chunk store, shared by
                                              # every repository in this cache root
 <cache>/magnets/<snapshotInfoHash>/          # snapshot torrent data dir (magnet path)
+<git-dir>/config                              # named got:: source beacons remain local remotes
 <git-dir>/got/keys/repository.mldsa87.pem     # 0600 got1 key pair, never exported
 <git-dir>/got/state.json                     # publisher sequence, chunk list, ref snapshot
 <git-dir>/got/data/chunk-<sha256>.pack        # seeding data dir: every chunk plus
