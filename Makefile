@@ -62,7 +62,7 @@ PROTOC_GEN_GO_GRPC := $(GOBIN)/protoc-gen-go-grpc
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo devel)
 LDFLAGS := -X github.com/pijalu/got/internal/version.stamped=$(VERSION)
 
-.PHONY: all build cross install tools hugo test release-tag-test check vet lint license loc proto site terminals terminals-check record-terminals record-terminals-check e2e clean
+.PHONY: all build cross install hooks tools hugo test release-tag-test check vet lint license loc proto site terminals terminals-check record-terminals record-terminals-check e2e clean
 
 all: check
 
@@ -89,6 +89,13 @@ cross:
 # install both CLIs into GOBIN ($(go env GOBIN), else $(go env GOPATH)/bin).
 install:
 	$(GO) install -ldflags "$(LDFLAGS)" ./cmd/got ./cmd/git-remote-got
+
+# hooks wires the versioned hooks in .githooks into this checkout: they refuse
+# a direct commit on main and a direct push to main, keeping every change on
+# the pull-request path #75 requires. Run once per clone.
+hooks:
+	git config core.hooksPath .githooks
+	@echo "hooks installed: pre-commit and pre-push refuse work landing on main directly (--no-verify overrides, deliberately)"
 
 test: hugo
 	GOT_HUGO="$(HUGO)" $(GO) test ./... -count=1
