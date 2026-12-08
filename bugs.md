@@ -92,3 +92,15 @@ With that explicit isolation, `make e2e-nat` passed in 39 seconds. The manually 
 1. Reproduce the public tracker dependency in the otherwise isolated NAT scenario before changing it.
 2. Disable trackers for the whole namespace test without weakening its direct-forward, UPnP, share-token, or integrity assertions.
 3. Pass `sh -n scripts/e2e-nat.sh` and the complete `make e2e-nat` scenario, then run the full project gates and pushed CI.
+
+## 35. Restore the landing page to documentation sidebars — #77
+
+**Status: open; tracked in #77.** The shared documentation table of contents has no link to the [project landing page](https://pijalu.github.io/got/index.html). A live HTML check restricted to `<aside id="documentation-sidebar">` found no `href="../index.html"` on [Install](https://pijalu.github.io/got/docs/install.html), [Quick start](https://pijalu.github.io/got/docs/quickstart.html), or [Command reference](https://pijalu.github.io/got/docs/reference.html). The separate header brand/Home and breadcrumb links still reach the landing page, but they are outside the sidebar.
+
+This entry records the defect only. Its tracking change must not implement the navigation fix or include beacon or fork work. The future fix belongs in the shared navigation data/sidebar rendering and its generated-site tests, not in individual documentation pages.
+
+### Acceptance
+
+1. Add one clearly labelled landing-page link to the shared sidebar on Install and every other documentation page.
+2. Preserve topic ordering, current-topic/current-page behavior, responsive sidebar behavior, and the existing header and breadcrumb links.
+3. Add a generated-site regression covering Install and at least one other documentation page, then pass the required project gates and verify the deployed Pages site.
