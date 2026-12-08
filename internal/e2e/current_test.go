@@ -24,8 +24,8 @@ func TestE2EDirectPublisherFollowsSourceChanges(t *testing.T) {
 		"GOT_DHT=on", "GOT_SOURCE_POLL_INTERVAL=25ms"), filepath.Join(binaries, "got"),
 		"publish", "--repo", h.repoDir, "--pointer", h.pointer,
 		"--listen", "127.0.0.1:0", "--bootstrap", relay.Addr())
-	if share := h.stableFrom(t, publisher); share != h.pubKey {
-		t.Fatalf("stable share = %q, want %q", share, h.pubKey)
+	if beacon := h.beaconFrom(t, publisher); beacon != h.pubKey {
+		t.Fatalf("stable beacon = %q, want %q", beacon, h.pubKey)
 	}
 	waitForItem(t, relay.Addr(), h.pubKey, 1)
 	firstSeeder := latestOutputValue(publisher.output(), "seeders ")
@@ -59,7 +59,7 @@ func TestE2ERegisteredDaemonKeepsStableCloneAndAllRefsCurrent(t *testing.T) {
 		"GOT_CACHE="+publisherCache), filepath.Join(binaries, "got"),
 		"publish", "--repo", h.repoDir, "--pointer", h.pointer,
 		"--listen", "127.0.0.1:0", "--bootstrap", relay.Addr())
-	share := h.stableFrom(t, publisher)
+	beacon := h.beaconFrom(t, publisher)
 	waitForItem(t, relay.Addr(), h.pubKey, 1)
 	// Only the registered daemon remains, so every later transfer proves that
 	// its automatic publication and seeds are sufficient.
@@ -68,11 +68,11 @@ func TestE2ERegisteredDaemonKeepsStableCloneAndAllRefsCurrent(t *testing.T) {
 	consumerEnv := envWith(h.dhtEnv(relay.Addr()),
 		"GOT_CACHE="+filepath.Join(h.root, "current-consumer-cache"), "GOT_NO_DAEMON=1")
 	cloneDir := filepath.Join(h.root, "stable-current-clone")
-	if out, err := runGot(t, consumerEnv, "clone", share, cloneDir); err != nil {
+	if out, err := runGot(t, consumerEnv, "clone", beacon, cloneDir); err != nil {
 		t.Fatalf("stable clone from registered daemon: %v\n%s", err, out)
 	}
-	if origin := strings.TrimSpace(h.mustGit(cloneDir, "config", "--get", "remote.origin.url")); origin != "got::"+share {
-		t.Fatalf("stable clone origin = %q, want got::%s", origin, share)
+	if origin := strings.TrimSpace(h.mustGit(cloneDir, "config", "--get", "remote.origin.url")); origin != "got::"+beacon {
+		t.Fatalf("stable clone origin = %q, want got::%s", origin, beacon)
 	}
 	gittest.Commit(t, cloneDir, "local.txt", "local\n", "local commit")
 

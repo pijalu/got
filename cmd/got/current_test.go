@@ -15,7 +15,7 @@ import (
 	"github.com/pijalu/got/internal/publish"
 )
 
-func TestPublishReportSharesStableRepositoryKey(t *testing.T) {
+func TestPublishReportPrintsSingleStableBeacon(t *testing.T) {
 	root := t.TempDir()
 	sourceDir := filepath.Join(root, "source")
 	authorSourceRepository(t, sourceDir)
@@ -23,8 +23,13 @@ func TestPublishReportSharesStableRepositoryKey(t *testing.T) {
 	t.Cleanup(result.Seeder.Close)
 
 	out := capturePublishReport(t, result)
-	if want := "share " + result.Repository + "\n"; !strings.HasPrefix(out, want) {
-		t.Fatalf("publish report starts %q, want the stable repository key %q", firstLine(out), want)
+	if want := "beacon " + result.Repository + "\n"; !strings.HasPrefix(out, want) {
+		t.Fatalf("publish report starts %q, want the stable beacon %q", firstLine(out), want)
+	}
+	for _, duplicate := range []string{"share ", "repository "} {
+		if strings.Contains(out, duplicate) {
+			t.Fatalf("publish report retains duplicate %q label:\n%s", duplicate, out)
+		}
 	}
 	if !strings.Contains(out, "packed "+result.Packed+"\n") {
 		t.Fatalf("publish report does not retain the immutable packed link as a diagnostic:\n%s", out)

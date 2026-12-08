@@ -34,22 +34,21 @@ import (
 // local/test variants run in a second, fully offline configuration and are
 // labeled CaptureLoopback.
 type terminalRecorder struct {
-	root       string
-	bin        string
-	home       string
-	global     string
-	publisher  string
-	author     string
-	consumer   string
-	checkout   string
-	existing   string
-	pubEnv     []string
-	conEnv     []string
-	localEnv   []string
-	events     []TerminalEvent
-	running    map[*recordedProcess]bool
-	repository string
-	share      string
+	root      string
+	bin       string
+	home      string
+	global    string
+	publisher string
+	author    string
+	consumer  string
+	checkout  string
+	existing  string
+	pubEnv    []string
+	conEnv    []string
+	localEnv  []string
+	events    []TerminalEvent
+	running   map[*recordedProcess]bool
+	beacon    string
 
 	dhtNode    *dhtx.Node
 	tracker    *testtracker.Recorder

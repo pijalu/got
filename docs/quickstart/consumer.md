@@ -1,7 +1,8 @@
 # Clone and update a publication
 
-Use this guide after a publisher sends you a complete `share got1…` line. Copy the stable repository
-key without the word `share`, truncation, or an ellipsis.
+Use this guide after a publisher sends you a complete `beacon got1…` line. A beacon is the stable,
+unique public key identifying one repository. Copy the key without the word `beacon`, truncation, or
+an ellipsis. It is not the publisher's private key, a peer address, or a packed one-publication pin.
 
 ## 1. Clone
 
@@ -10,7 +11,7 @@ $ got clone 'got1…'
 ```
 
 <!-- GOT_TERMINAL:consumer-clone -->
-<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone the exact shared token with an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1vre42doi6kcvbdjilpdzjlc6cbljeqozvuc2dzmklft5btrboe4x6uowvsohfuhznnlym7le7mi3g4anob2mcivn4hf4pylh6v5ncgfathsrug7j62tkz2mxpo23heyy</span></span>
+<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got17uwfddfbh36riicnuzzubuzg6otx6kzzd2kiczyfzz62322ugdurfmyjz5wwq74jgizdelvira3j4q2ilhhiu6gtdotykjhzng3net6qgz77mrfgofc2cr5c3ei7t5nt</span></span>
 <span class="terminal-line terminal-output">Cloning into &#39;publisher&#39;...</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
@@ -25,16 +26,16 @@ same stable key, so later updates need no replacement token.
 
 ## 2. Clone after the daemon handoff
 
-The publisher's daemon keeps the same repository key published on the DHT after foreground seeding
+The publisher's daemon keeps the same beacon announced on the DHT after foreground seeding
 stops. The clone command and key do not change — no replacement token, pointer, or explicit peer:
 
 <!-- GOT_TERMINAL:consumer-clone-id -->
-<div class="terminal" data-terminal-id="consumer-clone-id" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone by repository ID alone after the daemon handoff</strong> · <code>consumer-clone-id</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone-id">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone-id"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1vre42doi6kcvbdjilpdzjlc6cbljeqozvuc2dzmklft5btrboe4x6uowvsohfuhznnlym7le7mi3g4anob2mcivn4hf4pylh6v5ncgfathsrug7j62tkz2mxpo23heyy</span></span>
+<div class="terminal" data-terminal-id="consumer-clone-id" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone by beacon alone after the daemon handoff</strong> · <code>consumer-clone-id</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone-id">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone-id"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got17uwfddfbh36riicnuzzubuzg6otx6kzzd2kiczyfzz62322ugdurfmyjz5wwq74jgizdelvira3j4q2ilhhiu6gtdotykjhzng3net6qgz77mrfgofc2cr5c3ei7t5nt</span></span>
 <span class="terminal-line terminal-output">Cloning into &#39;publisher&#39;...</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
-The repository key always resolves to the newest signed snapshot the publisher has released. Use the
+The beacon always resolves to the newest signed snapshot the publisher has released. Use the
 publisher's separate `packed gotp1:…` diagnostic instead only when you deliberately want an exact
 pinned publication or an offline locator with peer hints.
 
@@ -122,9 +123,9 @@ $ got clone --offline --no-tracker --peer 127.0.0.1:63234 'gotp1:…'
 ```
 
 <!-- GOT_TERMINAL:local-consumer-clone -->
-<div class="terminal" data-terminal-id="local-consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone offline with an explicit loopback peer hint</strong> · <code>local-consumer-clone</code> · local consumer root · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone --offline --no-tracker --peer 127.0.0.1:51447 gotp1:AStFDsNcDLSzFsMmx6rgatxT0uyiOqtqsYbFxQfJmbAHCZkw8wDhMXZJ9-vWEd2iwQQVFZpBuvnRgwmmvBS-UPMnkYY3TyC631jgH0mMYtfZAUzdMI8yQexsQvkPhZf-au78rw_GAQR_AAAByPc</span></span>
+<div class="terminal" data-terminal-id="local-consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone offline with an explicit loopback peer hint</strong> · <code>local-consumer-clone</code> · local consumer root · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone --offline --no-tracker --peer 127.0.0.1:64731 gotp1:Ad0uezbshXYPIZXaT2zSorDzrBQyTAONZFKVInY6_zM4UCfbap83tKnE4J_keTtUEEixA9X6f82mNP7uR661DyfQgTJ6w5XM4lzpBLugBgN3AVF-b6fyj6dawJhfQHABY4G9kJXZAQR_AAAB_Ns</span></span>
 <span class="terminal-line terminal-output">Cloning into &#39;local-publisher&#39;...</span>
-<span class="terminal-line terminal-output">remote origin got::follow:gotp1:AStFDsNcDLSzFsMmx6rgatxT0uyiOqtqsYbFxQfJmbAHCZkw8wDhMXZJ9-vWEd2iwQQVFZpBuvnRgwmmvBS-UPMnkYY3TyC631jgH0mMYtfZAUzdMI8yQexsQvkPhZf-au78rw_GAQR_AAAByPc</span>
+<span class="terminal-line terminal-output">remote origin got::follow:gotp1:Ad0uezbshXYPIZXaT2zSorDzrBQyTAONZFKVInY6_zM4UCfbap83tKnE4J_keTtUEEixA9X6f82mNP7uR661DyfQgTJ6w5XM4lzpBLugBgN3AVF-b6fyj6dawJhfQHABY4G9kJXZAQR_AAAB_Ns</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -137,7 +138,7 @@ $ got pull --pointer /path/to/publisher/.git/got/pointer.json --peer 127.0.0.1:6
 ```
 
 <!-- GOT_TERMINAL:local-consumer-pull -->
-<div class="terminal" data-terminal-id="local-consumer-pull" data-expected-status="0"><div class="terminal-meta"><span><strong>Pull offline through explicit pointer and peer hints</strong> · <code>local-consumer-pull</code> · local consumer · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-consumer-pull">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-consumer-pull"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got pull --pointer /work/local-publisher/.git/got/pointer.json --peer 127.0.0.1:51447 --offline --no-tracker</span></span>
+<div class="terminal" data-terminal-id="local-consumer-pull" data-expected-status="0"><div class="terminal-meta"><span><strong>Pull offline through explicit pointer and peer hints</strong> · <code>local-consumer-pull</code> · local consumer · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-consumer-pull">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-consumer-pull"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got pull --pointer /work/local-publisher/.git/got/pointer.json --peer 127.0.0.1:64731 --offline --no-tracker</span></span>
 <span class="terminal-line terminal-output">Already up to date.</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->

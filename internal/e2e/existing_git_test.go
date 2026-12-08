@@ -90,7 +90,7 @@ func newExistingGitFixture(t *testing.T, withoutGit bool) *existingGitFixture {
 		if err != nil {
 			t.Fatalf("got init attempt %d: %v\n%s", attempt, err, out)
 		}
-		if !strings.Contains(out, "repository got1") {
+		if !strings.Contains(out, "beacon got1") {
 			t.Fatalf("got init attempt %d output:\n%s", attempt, out)
 		}
 		requireExistingGitState(t, f.repoDir, f.before)

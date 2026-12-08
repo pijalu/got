@@ -155,7 +155,7 @@ func TestE2EPackedLinkCarriesTheNameAcrossAChat(t *testing.T) {
 }
 
 // packedFrom returns the immutable packed diagnostic, which pins exactly one
-// publication. The normal share line is the stable repository key below.
+// publication. The normal beacon line is the stable repository key below.
 func (h *harness) packedFrom(t *testing.T, publisher *process) string {
 	t.Helper()
 	if err := h.waitForLine(publisher, "packed gotp1:", 90*time.Second); err != nil {
@@ -170,38 +170,38 @@ func (h *harness) packedFrom(t *testing.T, publisher *process) string {
 	return ""
 }
 
-func (h *harness) stableFrom(t *testing.T, publisher *process) string {
+func (h *harness) beaconFrom(t *testing.T, publisher *process) string {
 	t.Helper()
-	if err := h.waitForLine(publisher, "share got1", 90*time.Second); err != nil {
-		t.Fatalf("publish did not print a stable share line: %v\n%s", err, publisher.output())
+	if err := h.waitForLine(publisher, "beacon got1", 90*time.Second); err != nil {
+		t.Fatalf("publish did not print a stable beacon line: %v\n%s", err, publisher.output())
 	}
 	for _, line := range strings.Split(publisher.output(), "\n") {
-		if strings.HasPrefix(line, "share got1") {
-			return strings.TrimSpace(strings.TrimPrefix(line, "share "))
+		if strings.HasPrefix(line, "beacon got1") {
+			return strings.TrimSpace(strings.TrimPrefix(line, "beacon "))
 		}
 	}
-	t.Fatalf("no stable share line in publish output:\n%s", publisher.output())
+	t.Fatalf("no stable beacon line in publish output:\n%s", publisher.output())
 	return ""
 }
 
-// TestE2EShareLineIsEnoughToClone is the user-facing contract of sharing: the line
-// `got publish` prints is the only thing that has to travel, and a consumer holding
-// nothing else can clone, verify and work with the repository.
-func TestE2EShareLineIsEnoughToClone(t *testing.T) {
+// TestE2EBeaconIsEnoughToClone is the user-facing beacon contract: the stable
+// repository key `got publish` prints is the only thing that has to travel, and a
+// consumer holding nothing else can clone, verify and work with the repository.
+func TestE2EBeaconIsEnoughToClone(t *testing.T) {
 	h := newHarness(t)
 	relay := dhtRelay(t)
 	publisher := startProcess(t, envWith(h.gitEnv(), "GOT_DHT=on"), filepath.Join(binaries, "got"),
 		"publish", "--repo", h.repoDir, "--pointer", h.pointer, "--bootstrap", relay.Addr())
-	shareLine := h.stableFrom(t, publisher)
-	if shareLine != h.pubKey {
-		t.Fatalf("share line %q is not repository key %q", shareLine, h.pubKey)
+	beacon := h.beaconFrom(t, publisher)
+	if beacon != h.pubKey {
+		t.Fatalf("beacon %q is not repository key %q", beacon, h.pubKey)
 	}
 	waitForItem(t, relay.Addr(), h.pubKey, 1)
 
 	cloneDir := filepath.Join(h.root, "shared-clone")
-	clone := startProcess(t, h.dhtEnv(relay.Addr()), filepath.Join(binaries, "got"), "clone", shareLine, cloneDir)
+	clone := startProcess(t, h.dhtEnv(relay.Addr()), filepath.Join(binaries, "got"), "clone", beacon, cloneDir)
 	if err := clone.wait(); err != nil {
-		t.Fatalf("got clone from the share line: %v\n%s", err, clone.output())
+		t.Fatalf("got clone from the beacon: %v\n%s", err, clone.output())
 	}
 	if _, err := os.Stat(filepath.Join(cloneDir, "README.md")); err != nil {
 		t.Fatalf("the shared line cloned no worktree: %v", err)

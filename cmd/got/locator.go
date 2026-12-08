@@ -44,7 +44,7 @@ func (l *locators) register(fs *flag.FlagSet) {
 	fs.StringVar(&l.magnet, "magnet", "", "magnet link (magnet:?xt=urn:btih:…)")
 	fs.StringVar(&l.packed, "packed", "", "packed link (gotp1:…)")
 	fs.StringVar(&l.torrent, "torrent", "", "torrent file (.torrent) naming the publication")
-	fs.StringVar(&l.repoID, "id", "", "repository id (got1…) to resolve through the DHT")
+	fs.StringVar(&l.repoID, "id", "", "repository beacon (got1…) to resolve through the DHT")
 }
 
 // count reports how many locators the caller supplied.

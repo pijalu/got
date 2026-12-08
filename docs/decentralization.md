@@ -136,7 +136,7 @@ difference:
 Shipped today:
 
 ```console
-$ got publish --repo .   # prints repository, magnet, pointer, and the share line
+$ got publish --repo .   # prints beacon, sequence, packed, magnet, and pointer lines
 $ got clone --magnet 'magnet:?xt=urn:btih:...&x.pe=<publisher-address>' work
 $ got clone --pointer /tmp/p.json work
 ```

@@ -28,7 +28,7 @@ var terminalSourceDocuments = []string{
 // workflows they contrast with (bugs.md item 12).
 var requiredTerminalExamples = map[string][]string{
 	"README.md":                         {"publisher-publish", "consumer-clone"},
-	"docs/index.html":                   {"publisher-publish#share+repository+sequence+chunks+pointer", "consumer-clone"},
+	"docs/index.html":                   {"publisher-publish#beacon+sequence+chunks+pointer", "consumer-clone"},
 	"docs/quickstart/new-repository.md": {"publisher-init", "publisher-commit", "publisher-publish", "publisher-publish-outside", "local-publisher-publish"},
 	"docs/quickstart/existing-git.md":   {"existing-git-init", "existing-git-publish", "existing-git-publish-outside"},
 	"docs/quickstart/consumer.md":       {"consumer-clone", "consumer-pull", "consumer-pull-outside", "consumer-diverged", "local-consumer-clone", "local-consumer-pull"},

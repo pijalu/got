@@ -58,7 +58,7 @@ func runCacheInfo(args []string) error {
 	}
 	fmt.Printf("repositories %d total %d bytes\n", len(info.Repositories), repoBytes+info.ChunkBytes)
 	for _, repo := range info.Repositories {
-		fmt.Printf("repository %s\n", repo.ID)
+		fmt.Printf("beacon %s\n", repo.ID)
 		fmt.Printf("  sequence %d\n", repo.Highest)
 		fmt.Printf("  snapshots %d %s\n", len(repo.Snapshots), sequencesOf(repo.Snapshots))
 		fmt.Printf("  bytes %d\n", repo.Bytes)

@@ -47,7 +47,7 @@ func TestE2EPullFollowsTheNewestPublicationFromAPackedOrigin(t *testing.T) {
 	gittest.Commit(t, h.repoDir, "two.txt", "two\n", "second commit")
 	second := startProcess(t, envWith(h.gitEnv(), "GOT_DHT=on"), filepath.Join(binaries, "got"),
 		"publish", "--repo", h.repoDir, "--pointer", h.pointer, "--bootstrap", relay.Addr())
-	// The share line is printed before discovery even starts dialing, so it says
+	// The beacon line is printed before discovery even starts dialing, so it says
 	// nothing about the DHT item; waiting for the item itself is what makes the
 	// follow lookup below race-free.
 	h.packedFrom(t, second)
@@ -92,7 +92,7 @@ func TestE2EPullFromAPointerOriginFollowsToo(t *testing.T) {
 	gittest.Commit(t, h.repoDir, "two.txt", "two\n", "second commit")
 	second := startProcess(t, envWith(h.gitEnv(), "GOT_DHT=on"), filepath.Join(binaries, "got"),
 		"publish", "--repo", h.repoDir, "--pointer", h.pointer, "--bootstrap", relay.Addr())
-	// The share line is printed before discovery even starts dialing, so it says
+	// The beacon line is printed before discovery even starts dialing, so it says
 	// nothing about the DHT item; waiting for the item itself is what makes the
 	// follow lookup below race-free.
 	h.packedFrom(t, second)
@@ -125,7 +125,7 @@ func TestE2EGitPullFollowsTheNewestPublication(t *testing.T) {
 	gittest.Commit(t, h.repoDir, "two.txt", "two\n", "second commit")
 	second := startProcess(t, envWith(h.gitEnv(), "GOT_DHT=on"), filepath.Join(binaries, "got"),
 		"publish", "--repo", h.repoDir, "--pointer", h.pointer, "--bootstrap", relay.Addr())
-	// The share line is printed before discovery even starts dialing, so it says
+	// The beacon line is printed before discovery even starts dialing, so it says
 	// nothing about the DHT item; waiting for the item itself is what makes the
 	// follow lookup below race-free.
 	h.packedFrom(t, second)
@@ -185,7 +185,7 @@ func TestE2EPullFollowIsOptInForAnExplicitPin(t *testing.T) {
 	gittest.Commit(t, h.repoDir, "two.txt", "two\n", "second commit")
 	second := startProcess(t, envWith(h.gitEnv(), "GOT_DHT=on"), filepath.Join(binaries, "got"),
 		"publish", "--repo", h.repoDir, "--pointer", h.pointer, "--bootstrap", relay.Addr())
-	// The share line is printed before discovery even starts dialing, so it says
+	// The beacon line is printed before discovery even starts dialing, so it says
 	// nothing about the DHT item; waiting for the item itself is what makes the
 	// follow lookup below race-free.
 	h.packedFrom(t, second)

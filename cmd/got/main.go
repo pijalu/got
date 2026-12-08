@@ -46,11 +46,11 @@ Usage:
   got seed    [--cache DIR]                       serve and announce everything
               [--listen ADDR] [--bootstrap NODES] [--no-announce] [--offline]
                                                   the cache holds (you become a peer)
-  got resolve --pointer PATH [--id REPOSITORY]    verify and print the current snapshot
-  got resolve --magnet URI [--id REPOSITORY]      same, resolving a magnet link
+  got resolve --pointer PATH [--id BEACON]        verify and print the current snapshot
+  got resolve --magnet URI [--id BEACON]          same, resolving a magnet link
   got resolve --packed gotp1:…                    same, from a short shareable link
   got resolve --torrent FILE.torrent              same, from a .torrent file
-  got resolve --id got1…                          same, resolving a repository name only
+  got resolve --id got1…                          same, resolving a repository beacon only
   got resolve … [--peer ADDRS]                    dial explicit peers instead of discovering
   got clone   --pointer PATH [--] [DIRECTORY]     clone with Git or the built-in engine
   got clone   --magnet URI [--] [DIRECTORY]       same, from a magnet link
@@ -98,7 +98,7 @@ Git-backed clone and push also need git-remote-got beside got or on PATH; no-Git
   got add . && got commit -m "first commit"
   got branch topic && got checkout topic && got log --oneline && got diff
   got tag -m "release" v1 && got publish
-  got clone gotp1:…                                  # use the complete printed share token
+  got clone gotp1:…                                  # use the complete printed packed token
   cd PROJECT                                         # the signed source directory clone prints
   got pull                                            # in the clone; --merge if it diverged
   got rebase                                          # replay your commits onto the snapshot
@@ -276,7 +276,7 @@ func recordIdentity(repo *gitlocal.Repo, user string) error {
 }
 
 // initPublisherKey mints the repository signing key `got publish` needs, and
-// reports both the repository ID and where the key lives. The selected engine
+// reports both its stable public beacon and where the private key lives. The selected engine
 // resolves the git dir, because that is the path the key's location is defined
 // against — the same answer whether git is installed or not. The git dir is
 // also what the daemon must register: it is where got's records live.
@@ -294,7 +294,7 @@ func initPublisherKey(repoPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	fmt.Printf("repository %s\nkey %s\n", id, publish.KeyFilePath(opened.GitDir()))
+	fmt.Printf("beacon %s\nkey %s\n", id, publish.KeyFilePath(opened.GitDir()))
 	return opened.GitDir(), nil
 }
 
@@ -380,9 +380,10 @@ func resolveSeedTrackers(ctx context.Context, trackers *trackerFlags) ([][]strin
 }
 
 // reportPublishResult prints what a finished publication produced. The
-// shareable line comes first, before discovery even starts dialing: it is
-// the answer to "how do I let someone else clone and follow this?": the
-// stable got1 repository key. The immutable packed, magnet, and pointer
+// beacon line comes first, before discovery even starts dialing: it is the
+// answer to "how do I let someone else clone and follow this?". A beacon is
+// the stable, unique got1 key that identifies the repository, not the private
+// signing key or a peer address. The immutable packed, magnet, and pointer
 // locators remain diagnostic, one `key value` line at a time.
 func reportPublishResult(result *publish.Result, trackerList []string) {
 	// A ref this publication rewrites (a rebase, an amend) is the one move an
@@ -392,8 +393,8 @@ func reportPublishResult(result *publish.Result, trackerList []string) {
 		warnf("ref %s moved without a fast-forward in sequence %d: clones that hold the previous publication cannot fast-forward to this one; they will need 'got pull --merge' (or a re-clone)",
 			ref, result.Sequence)
 	}
-	fmt.Printf("share %s\nrepository %s\nsequence %d\npacked %s\nchunks %d (new %d, already staged %d)\ninfohash %s\nmagnet %s\npointer %s\nseeders %v\n",
-		result.Repository, result.Repository, result.Sequence, result.Packed, len(result.Chunks), result.NewChunkCount(),
+	fmt.Printf("beacon %s\nsequence %d\npacked %s\nchunks %d (new %d, already staged %d)\ninfohash %s\nmagnet %s\npointer %s\nseeders %v\n",
+		result.Repository, result.Sequence, result.Packed, len(result.Chunks), result.NewChunkCount(),
 		result.ReusedChunks, result.SnapshotArtifact.InfoHash, result.Magnet, result.PointerPath,
 		result.Seeder.Addrs())
 	// One line per tracker the publication names, parseable like every other
@@ -492,7 +493,7 @@ func servePublished(ctx context.Context, opts publish.Options, result *publish.R
 	if flags.offline || dhtx.Off() {
 		fmt.Println("discovery is off; send the packed line above and provide a reachable seeder with --peer")
 	} else {
-		fmt.Println("to let someone else clone this repository, send them the line above starting with \"share\"")
+		fmt.Println("to let someone else clone this repository, send them the beacon line above")
 	}
 	watchUploads(ctx, []uploads{result.Seeder})
 	<-ctx.Done()
@@ -561,7 +562,7 @@ func runResolve(args []string) error {
 		return err
 	}
 	snap, digest := resolved.Snapshot, resolved.Digest
-	fmt.Printf("repository %s\nsequence %d\ndigest %s\nhead %s %s\ncached %t\n",
+	fmt.Printf("beacon %s\nsequence %d\ndigest %s\nhead %s %s\ncached %t\n",
 		snap.Repository, snap.Sequence, digest, snap.Head.Ref, snap.Head.OID, resolved.Cached)
 	for _, name := range sortedRefNames(snap.Refs) {
 		fmt.Printf("ref %s %s\n", name, snap.Refs[name])

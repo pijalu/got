@@ -34,7 +34,7 @@ for authoritative flags.
 
 | Command | Purpose |
 | --- | --- |
-| `got publish` | Sign the next snapshot, print the stable `share got1…` key, and seed; registered or foreground watchers publish later source-ref changes automatically. |
+| `got publish` | Sign the next snapshot, print the stable `beacon got1…` repository key, and seed; registered or foreground watchers publish later source-ref changes automatically. |
 | `got serve` | Re-seed recorded publications without advancing an unchanged source, then watch for source-ref changes. |
 | `got pull [--follow] [--merge]` | Verify the newest publication, synchronize every published branch and tag, and integrate the checked-out branch. |
 | `got push origin BRANCH` | Push through the authenticated publisher daemon; requires Git on both ends. |
@@ -51,7 +51,7 @@ for authoritative flags.
 
 | Command | Purpose |
 | --- | --- |
-| `got resolve LOCATOR` | Inspect a packed, magnet, pointer, torrent, or repository-ID publication without changing a checkout. |
+| `got resolve LOCATOR` | Inspect a packed, magnet, pointer, torrent, or beacon publication without changing a checkout. |
 | `got version` | Print the build version. |
 | `got help [COMMAND]` | List commands or show one command's complete help. |
 

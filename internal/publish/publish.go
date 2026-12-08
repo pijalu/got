@@ -90,6 +90,8 @@ type Options struct {
 // Result reports what one publication produced. The caller owns Seeder and
 // must close it when it stops serving.
 type Result struct {
+	// Repository is the stable, unique got1 beacon users share to identify
+	// and follow this repository. The signed snapshot schema calls it repository.
 	Repository string
 	Sequence   int64
 	// GitDir is the repository's git directory — where got's own records

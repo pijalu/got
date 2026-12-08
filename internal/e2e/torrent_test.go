@@ -130,7 +130,7 @@ func TestE2EResolveFromTorrentFile(t *testing.T) {
 		t.Fatalf("got resolve --torrent: %v\n%s", err, out)
 	}
 	for _, want := range []string{
-		"repository " + result.Repository,
+		"beacon " + result.Repository,
 		"digest " + result.Digest,
 		"head " + result.Snapshot.Head.Ref + " " + result.Snapshot.Head.OID,
 	} {
