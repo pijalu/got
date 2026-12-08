@@ -66,8 +66,8 @@ func (r *terminalRecorder) recordInitialWorkflow() error {
 	}
 	r.share = capturedLine(publish.output.String(), "share ")
 	r.repository = capturedLine(publish.output.String(), "repository ")
-	if !strings.HasPrefix(r.share, "gotp1:") || !strings.HasPrefix(r.repository, "got1") {
-		return fmt.Errorf("publication did not produce a repository and packed share token:\n%s", publish.output.String())
+	if !strings.HasPrefix(r.share, "got1") || r.share != r.repository {
+		return fmt.Errorf("publication did not share its stable repository key:\n%s", publish.output.String())
 	}
 	r.checkout = filepath.Join(r.consumer, filepath.Base(r.publisher))
 	if err := runTerminalSteps(
@@ -329,7 +329,9 @@ func (r *terminalRecorder) recordLocalVariants() error {
 	if err := publish.waitFor("serving; press ctrl-c to stop"); err != nil {
 		return err
 	}
-	share := capturedLine(publish.output.String(), "share ")
+	// Offline mode cannot resolve a bare repository key through the DHT, so
+	// this variant deliberately uses the printed immutable packed locator.
+	share := capturedLine(publish.output.String(), "packed ")
 	repository := capturedLine(publish.output.String(), "repository ")
 	peer := capturedLoopbackPeer(publish.output.String())
 	if !strings.HasPrefix(share, "gotp1:") || !strings.HasPrefix(repository, "got1") || peer == "" {

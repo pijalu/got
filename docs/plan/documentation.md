@@ -123,9 +123,9 @@ Keep the focused tests as permanent regression coverage after their respective f
 
    The identity portion works after #46; until then the executable harness must expose the missing
    global-identity behavior as RED rather than hiding it with `--user`.
-2. Show consumer commands from the inferred clone directory after #46: `got clone 'gotp1:…'`, `cd`
+2. Show consumer commands from the inferred clone directory after #46: `got clone 'got1…'`, `cd`
    into the reported directory, `got pull`, and the relevant monitoring commands. Explain the short
-   `got1` repository identity, sequence, and `share gotp1:` line without requiring Git-object,
+   `got1` repository identity, sequence, and stable `share got1…` line without requiring Git-object,
    torrent, DHT, or daemon-IPC knowledge.
 3. Move repository selection and identity overrides into an advanced/second-checkout subsection.
    An explicit `--repo` is appropriate when demonstrating control of a checkout from elsewhere, not
@@ -212,7 +212,7 @@ Keep the focused tests as permanent regression coverage after their respective f
   example ID, working-directory role, argv/command display, exit status, stdout/stderr, and output.
   A command and its output must be emitted by the same execution wrapper, not assembled in separate
   documentation steps.
-2. Reuse captured values across events. For example, the exact `share gotp1:` token printed by the
+2. Reuse captured values across events. For example, the exact stable `share got1…` key printed by the
   publisher must be the token passed to the consumer. Dynamic repository IDs, hashes, ports, PIDs,
   and temporary paths need explicit recorder normalization/capture rules; never manually replace an
   excerpt with plausible output.
@@ -262,7 +262,8 @@ Keep the focused tests as permanent regression coverage after their respective f
 2. Add a real setup led by familiar Git commands for readers starting from scratch: `git init`, create
   a file, `git add`, `git commit`, then `got init` and `got publish`. Keep this distinct from the
   Git-optional `got init/add/commit` path.
-3. Show continued publisher work with ordinary `git add` / `git commit` followed by `got publish`.
+3. Show continued publisher work with ordinary `git add` / `git commit`; the registered daemon
+publishes it automatically, while `--no-daemon` requires the foreground publisher to stay running.
   Show a consumer using `git clone got::…`, `git fetch`, and `git pull --ff-only` with both binaries
   installed. Explain the pinned-versus-`follow:` origin and the read-only consumer boundary.
 4. Keep authenticated `got push` / `git push` as the optional keyed-publisher workflow. State the
@@ -278,7 +279,8 @@ Keep the focused tests as permanent regression coverage after their respective f
   local config/remote, multiple commits, and a tag. Record refs, config, status, and worktree before
   `got init`; assert they are preserved and the worktree remains usable.
 - Run `got init` twice and assert the repository identity/key remains unchanged. Publish, make a new
-  commit with Git, publish again, and verify a canonical Git consumer fetches and fast-forwards.
+  commit with Git, wait for automatic publication, and verify a canonical Git consumer fetches every
+  new branch and tag and fast-forwards.
 - Exercise the existing repository through the pure-Go engine as well as the canonical engine;
   validate refs/log agreement and `git fsck --strict` after writes.
 - Assert that a consumer without the signing key cannot push, while the documented key-holding

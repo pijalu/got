@@ -353,3 +353,18 @@ func newNamePublisherFor(disc *discovery, optionInterval time.Duration) *namePub
 func WithItemRefreshInterval(interval time.Duration) ServeOption {
 	return func(o *serveOpts) { o.itemRefreshInterval = interval }
 }
+
+// reconcileNames refreshes the desired signed-name state from the registry.
+// It is the one hook every trigger shares — registration, keyed push,
+// recovery, rescan, removal — and a no-op when the daemon has no discovery
+// node (offline), because there is nothing to publish against.
+func (s *server) reconcileNames() {
+	s.reconcileNamesContext(context.Background())
+}
+
+func (s *server) reconcileNamesContext(ctx context.Context) {
+	if s.names == nil || s.reg == nil {
+		return
+	}
+	s.names.reconcile(ctx, s.reg.List())
+}

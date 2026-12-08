@@ -47,8 +47,12 @@ command that takes a remote:
 | `got::magnet:?xt=urn:btih:…` | one publication, by snapshot info-hash (`x.pe` peer hints optional) | reachable peers, or discovery when the link names none |
 | `got::gotp1:…` | the same publication in ~160 characters (ML-DSA-87 identity payload only) | reachable peers |
 | `got::/path/repo.torrent` | the same publication as a BitTorrent document, with the publisher's addresses | reachable peers |
-| `got::got1…` | the repository name, resolved through the DHT | discovery (see below) |
+| `got::got1…` | the normal stable share key, always resolving to the newest publication | discovery (see below) |
 | `got::follow:gotp1:…` | follow the newest publication, falling back to the pinned one | discovery, optionally |
+
+`got publish` prints the stable `got1…` key as its normal `share` line. Cloning that key records it
+directly as `origin`; no new token is needed after later commits. Packed and other pinned forms keep
+their explicit `follow:` compatibility behavior.
 
 Pushes read the pointer file and nothing else: a push needs the repository's own pointer —
 `got::/path/pointer.json`, conventionally the publisher's `<git-dir>/got/pointer.json` — because
@@ -78,7 +82,7 @@ Everything below then behaves like any other remote:
 | command | behaviour |
 | --- | --- |
 | `git clone got::… DIR` | verifies the snapshot, builds a bare mirror in the got cache, serves it through `git upload-pack`, checks out the worktree |
-| `git fetch` | resolves the origin again; transfers only the chunks the mirror is missing |
+| `git fetch` | resolves the origin again; transfers only missing chunks and applies every published head/tag through Git's normal refspecs |
 | `git pull` | `fetch` + fast-forward, through the same helper |
 | `git ls-remote` | lists the snapshot's refs (`refs/heads/*`, `refs/tags/*`) without touching the worktree |
 | `git remote add origin got::…` | works; this is exactly what `got clone` records |
@@ -106,8 +110,8 @@ e619a5b Initial notes
 
 Cloning resolved the pointer, verified the snapshot against its signature, and served the mirror
 it built through `git upload-pack`; from here on the remote behaves like any other. The publisher
-then commits *"Sign the snapshots too"* and publishes sequence 2; the client catches up with
-ordinary git:
+then commits *"Sign the snapshots too"*; its registered daemon automatically publishes sequence 2,
+and the client catches up with ordinary git:
 
 ```console
 $ git -C client fetch
@@ -119,6 +123,10 @@ Fast-forward
  DESIGN.md | 1 +
  1 file changed, 1 insertion(+)
 ```
+
+For `got clone` users, `got pull` likewise installs objects for every published branch and tag
+before moving the checked-out branch. New `origin/*` refs and tags therefore appear even when main
+is up to date or diverged; a following `got rebase` uses the freshly recorded origin tip.
 
 `git pull --ff-only` is the shape to prefer: publications move forward, so the fast-forward is the
 honest update — and it is also the check that notices the one situation git clients need to know

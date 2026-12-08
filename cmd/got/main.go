@@ -20,8 +20,10 @@ import (
 	"sort"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/pijalu/got/internal/daemon"
+	"github.com/pijalu/got/internal/dhtx"
 	"github.com/pijalu/got/internal/fetch"
 	"github.com/pijalu/got/internal/gitengine"
 	"github.com/pijalu/got/internal/gitlocal"
@@ -335,9 +337,16 @@ func runPublishWithInit(ctx context.Context, opts publish.Options, run func(cont
 // claiming a seed it does not have — so it warns, loudly and with the cause,
 // instead.
 func registerWithDaemon(settings daemon.Settings, path, command string, network daemon.PolicyOverrides) {
-	if err := daemon.RegisterAfterCommandWithPolicy(settings, path, func(msg string) { warnf("daemon registration after %s: %s", command, msg) }, network); err != nil {
+	_ = registerWithDaemonStatus(settings, path, command, network)
+}
+
+func registerWithDaemonStatus(settings daemon.Settings, path, command string, network daemon.PolicyOverrides) bool {
+	err := daemon.RegisterAfterCommandWithPolicy(settings, path, func(msg string) { warnf("daemon registration after %s: %s", command, msg) }, network)
+	if err != nil {
 		warnf("daemon registration after %s failed: %v", command, err)
+		return false
 	}
+	return true
 }
 
 // resolvePublishTrackers is the publish-side tracker resolution: the tier set
@@ -372,9 +381,9 @@ func resolveSeedTrackers(ctx context.Context, trackers *trackerFlags) ([][]strin
 
 // reportPublishResult prints what a finished publication produced. The
 // shareable line comes first, before discovery even starts dialing: it is
-// the answer to "how do I let someone else clone this?", and a 160-character
-// link is short enough to paste anywhere. The rest of the output is
-// diagnostic, one `key value` line at a time.
+// the answer to "how do I let someone else clone and follow this?": the
+// stable got1 repository key. The immutable packed, magnet, and pointer
+// locators remain diagnostic, one `key value` line at a time.
 func reportPublishResult(result *publish.Result, trackerList []string) {
 	// A ref this publication rewrites (a rebase, an amend) is the one move an
 	// existing clone cannot fast-forward to; say so before anything else, so
@@ -383,8 +392,8 @@ func reportPublishResult(result *publish.Result, trackerList []string) {
 		warnf("ref %s moved without a fast-forward in sequence %d: clones that hold the previous publication cannot fast-forward to this one; they will need 'got pull --merge' (or a re-clone)",
 			ref, result.Sequence)
 	}
-	fmt.Printf("share %s\nrepository %s\nsequence %d\nchunks %d (new %d, already staged %d)\ninfohash %s\nmagnet %s\npointer %s\nseeders %v\n",
-		result.Packed, result.Repository, result.Sequence, len(result.Chunks), result.NewChunkCount(),
+	fmt.Printf("share %s\nrepository %s\nsequence %d\npacked %s\nchunks %d (new %d, already staged %d)\ninfohash %s\nmagnet %s\npointer %s\nseeders %v\n",
+		result.Repository, result.Repository, result.Sequence, result.Packed, len(result.Chunks), result.NewChunkCount(),
 		result.ReusedChunks, result.SnapshotArtifact.InfoHash, result.Magnet, result.PointerPath,
 		result.Seeder.Addrs())
 	// One line per tracker the publication names, parseable like every other
@@ -426,7 +435,7 @@ func runSeedCommand(args []string, run func(context.Context, publish.Options) (*
 		return err
 	}
 
-	result, err := run(ctx, publish.Options{
+	opts := publish.Options{
 		RepoPath:    flags.repo,
 		PointerPath: flags.pointer,
 		ListenAddr:  flags.listen,
@@ -437,7 +446,8 @@ func runSeedCommand(args []string, run func(context.Context, publish.Options) (*
 		NoTrackers:  noTrackers,
 		NoAnnounce:  !flags.dht.announcing(),
 		Warn:        warn,
-	})
+	}
+	result, err := run(ctx, opts)
 	if err != nil {
 		return err
 	}
@@ -448,7 +458,7 @@ func runSeedCommand(args []string, run func(context.Context, publish.Options) (*
 	// stage → verify → seed → pointer-last is publish's own and unchanged.
 	// The daemon registers the git dir — where the staged bytes live — not
 	// the working-copy path the command was given.
-	registerWithDaemon(daemonSettings, result.GitDir, "publish",
+	registered := registerWithDaemonStatus(daemonSettings, result.GitDir, "publish",
 		mergeOverrides(daemon.OverridesFromEnv(), networkOverridesFromDHTFlags(&flags.dht)))
 	reportPublishResult(result, trackerList)
 	// A resume that revived more than the newest publication says so: each of
@@ -462,16 +472,59 @@ func runSeedCommand(args []string, run func(context.Context, publish.Options) (*
 	if !limits.Unlimited() {
 		fmt.Printf("limits %s\n", limits)
 	}
-	stopDiscovery, err := startDiscovery(ctx, result, flags.repo, &flags.dht)
+	return servePublished(ctx, opts, result, trackerList, flags.repo, &flags.dht, daemonSettings, registered)
+}
+
+func servePublished(ctx context.Context, opts publish.Options, result *publish.Result, trackerList []string,
+	repoPath string, flags *dhtFlags, daemonSettings daemon.Settings, registered bool,
+) error {
+	stopDiscovery, updateDiscovery, err := startDiscovery(ctx, result, repoPath, flags)
 	if err != nil {
 		return err
 	}
 	defer stopDiscovery()
+	// A successful local handoff makes the daemon the sole automatic publisher.
+	// Disabled, remote, or failed handoffs keep this foreground process current.
+	if !daemonSettings.UseDaemon || daemonSettings.IsRemote() || !registered {
+		go watchSourceChanges(ctx, opts, result, trackerList, updateDiscovery)
+	}
 	fmt.Println("serving; press ctrl-c to stop")
-	fmt.Println("to let someone else clone this repository, send them the line above starting with \"share\"")
+	if flags.offline || dhtx.Off() {
+		fmt.Println("discovery is off; send the packed line above and provide a reachable seeder with --peer")
+	} else {
+		fmt.Println("to let someone else clone this repository, send them the line above starting with \"share\"")
+	}
 	watchUploads(ctx, []uploads{result.Seeder})
 	<-ctx.Done()
 	return nil
+}
+
+func watchSourceChanges(ctx context.Context, opts publish.Options, current *publish.Result,
+	trackerList []string, update func(*publish.Result),
+) {
+	ticker := time.NewTicker(publish.SourcePollInterval())
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			opts.Seeder = current.Seeder
+			next, changed, err := publish.PublishCurrent(ctx, opts)
+			if err != nil {
+				if ctx.Err() == nil {
+					warnf("automatic publication failed; will retry: %v", err)
+				}
+				continue
+			}
+			if !changed {
+				continue
+			}
+			current = next
+			reportPublishResult(current, trackerList)
+			update(current)
+		}
+	}
 }
 
 func runResolve(args []string) error {

@@ -72,9 +72,9 @@ done
 grep -q '^serving;' "$WORK/pub.log" || { cat "$WORK/pub.log"; fail "publish did not start"; }
 sed -n '1,3p' "$WORK/pub.log" >&2
 
-SHARE=$(sed -n 's/^share \(.*\)$/\1/p' "$WORK/pub.log" | head -1)
+PACKED=$(sed -n 's/^packed \(.*\)$/\1/p' "$WORK/pub.log" | head -1)
 PEER=$(sed -n 's/^seeders \[\(.*\)\]$/\1/p' "$WORK/pub.log" | head -1)
-[ -n "$SHARE" ] || fail "publish printed no share line"
+[ -n "$PACKED" ] || fail "publish printed no packed line"
 [ -n "$PEER" ] || fail "publish printed no seeder address"
 
 # --- 1. public-by-default assertions -----------------------------------------
@@ -91,10 +91,10 @@ lsof -nP -a -p "$PUBPID" -i 2>/dev/null | grep -q "TCP \*:$PORT (LISTEN)" \
 	|| fail "publisher is not listening on every interface at TCP port $PORT"
 
 # --- 2. clone from another kernel over the LAN -------------------------------
-printf '%s\n' "$SHARE" > "$WORK/share.txt"
+printf '%s\n' "$PACKED" > "$WORK/packed.txt"
 note "cloning inside $IMAGE, dialing $PEER"
 docker run --rm -v "$WORK:/e2e" "$IMAGE" sh -c \
-	"GOT_CACHE=/tmp/gotcache /e2e/linux/got clone \"\$(cat /e2e/share.txt)\" --peer '$PEER' /e2e/clone" \
+	"GOT_CACHE=/tmp/gotcache /e2e/linux/got clone \"\$(cat /e2e/packed.txt)\" --peer '$PEER' /e2e/clone" \
 	> "$WORK/clone.log" 2>&1 || { cat "$WORK/clone.log"; fail "container clone"; }
 grep -v 'WRN\|msg="error closing storage' "$WORK/clone.log" >&2 || true
 

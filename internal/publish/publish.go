@@ -82,6 +82,9 @@ type Options struct {
 	NoAnnounce bool
 	// Now supplies the publication timestamp; tests pin it.
 	Now func() time.Time
+	// Seeder reuses one running foreground seeder for an automatic refresh.
+	// Nil starts a new seeder owned by the returned Result.
+	Seeder *torrentx.Seeder
 }
 
 // Result reports what one publication produced. The caller owns Seeder and
@@ -334,26 +337,40 @@ func LoadKey(gitDir string) (*identity.Key, error) {
 
 // Publish runs the full publication pipeline and returns the running seeder.
 func Publish(ctx context.Context, opts Options) (*Result, error) {
+	result, _, err := publish(ctx, opts, false)
+	return result, err
+}
+
+// PublishCurrent publishes only when the public ref view differs from the last
+// completed publication. An unchanged source returns (nil, false, nil).
+func PublishCurrent(ctx context.Context, opts Options) (*Result, bool, error) {
+	return publish(ctx, opts, true)
+}
+
+func publish(ctx context.Context, opts Options, onlyChanged bool) (*Result, bool, error) {
 	runner, err := gitengine.Open(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	repo, err := runner.Open(ctx, opts.RepoPath)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	key, err := LoadKey(repo.GitDir())
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	refSet, err := repo.PublicRefs(ctx)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	stateDir := state.PublisherDir(repo.GitDir())
 	prev, err := loadPublisherState(stateDir, key)
 	if err != nil {
-		return nil, err
+		return nil, false, err
+	}
+	if onlyChanged && !PublicationChanged(prev, refSet) {
+		return nil, false, nil
 	}
 	sequence := int64(1)
 	if prev != nil {
@@ -362,9 +379,13 @@ func Publish(ctx context.Context, opts Options) (*Result, error) {
 	rewritten := rewrittenRefs(ctx, runner, repo, prev, refSet)
 	staged, err := stageChunks(ctx, runner, repo, refSet, stateDir, sequence, opts.ChunkBytes, opts.Trackers)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return publishSnapshot(ctx, opts, key, refSet, stateDir, prev, sequence, staged, rewritten, sourceRepositoryName(repo), repo.GitDir())
+	result, err := publishSnapshot(ctx, opts, key, refSet, stateDir, prev, sequence, staged, rewritten, sourceRepositoryName(repo), repo.GitDir())
+	if err != nil {
+		return nil, false, err
+	}
+	return result, true, nil
 }
 
 // publishSnapshot signs the snapshot, stages it as its own torrent, seeds every
@@ -389,14 +410,21 @@ func publishSnapshot(ctx context.Context, opts Options, key *identity.Key, refSe
 	if err != nil {
 		return nil, err
 	}
-	seeder, err := torrentx.SeedWithLimits(ctx, DataDir(stateDir), opts.ListenAddr, opts.Limits, opts.Trackers, opts.NoTrackers, opts.NoAnnounce,
-		chunkMetainfos(staged.Chunks, snapDesc)...)
+	seeder := opts.Seeder
+	if seeder == nil {
+		seeder, err = torrentx.SeedWithLimits(ctx, DataDir(stateDir), opts.ListenAddr, opts.Limits, opts.Trackers, opts.NoTrackers, opts.NoAnnounce,
+			chunkMetainfos(staged.Chunks, snapDesc)...)
+	} else {
+		err = seeder.Add(ctx, chunkMetainfos(staged.Chunks, snapDesc)...)
+	}
 	if err != nil {
 		return nil, err
 	}
 	result, err := recordPublication(opts, key, snap, digest, stateDir, staged.Chunks, snapDesc, seeder, rewritten, gitDir)
 	if err != nil {
-		seeder.Close()
+		if opts.Seeder == nil {
+			seeder.Close()
+		}
 		return nil, err
 	}
 	result.SnapshotBytes = snapshotBytes

@@ -255,9 +255,9 @@ while [ "$i" -lt 120 ]; do
 done
 grep -q '^serving;' /tmp/pub2.log || { cat /tmp/pub2.log; cat /tmp/igd.log; fail "second publish did not start"; }
 PEERS2=$(sed -n 's/^seeders \[\(.*\)\]$/\1/p' /tmp/pub2.log | head -1)
-SHARE2=$(sed -n 's/^share \(.*\)$/\1/p' /tmp/pub2.log | head -1)
+PACKED2=$(sed -n 's/^packed \(.*\)$/\1/p' /tmp/pub2.log | head -1)
 note "announced seed addresses: $PEERS2"
-[ -n "$SHARE2" ] || { cat /tmp/pub2.log; fail "second publish printed no share line"; }
+[ -n "$PACKED2" ] || { cat /tmp/pub2.log; fail "second publish printed no packed line"; }
 
 # The gateway must have been asked, and must have reported the address it was told to.
 if ! grep -q 'mapped TCP 6882' /tmp/igd.log; then
@@ -276,9 +276,9 @@ esac
 if ip netns exec wan nc -z -w2 10.9.0.2 6882 2>/dev/null; then
 	fail "the private address answered from wan; the mapping cannot be what worked"
 fi
-note "cloning from wan with only the share string (no --peer, no address typed)"
+note "cloning from wan with only the packed string (no --peer, no address typed)"
 ip netns exec wan env GOT_CACHE=/tmp/clonecache2 GOT_DHT=off \
-	/e2e/linux/got clone "$SHARE2" --offline /tmp/clone2 > /tmp/clone2.log 2>&1 \
+	/e2e/linux/got clone "$PACKED2" --offline /tmp/clone2 > /tmp/clone2.log 2>&1 \
 	|| { cat /tmp/clone2.log; cat /tmp/igd.log; fail "clone through the UPnP mapping"; }
 sed -n '1,4p' /tmp/clone2.log >&2
 git -C /tmp/clone2 fsck --strict --no-dangling || fail "fsck on the UPnP-mapped clone"

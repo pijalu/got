@@ -48,26 +48,29 @@ $ got publish
 
 <!-- GOT_TERMINAL:publisher-publish -->
 <div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish and share sequence 1</strong> · <code>publisher-publish</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
-<span class="terminal-line terminal-output">share gotp1:AWFOy9bP9uTnp7o47JAqhJs_SgCB8_F6upZj2VxwMyF4Zx4kxI-Kz-XDK6kHHYn2ehERbtEFoBoyt_Nq14E2v9af9JsnN86_5YAiPPp7Ija1AcDZQ3Qhdmo3HLXoCTXFu8lROqCUAQTAqACJ_z8</span>
-<span class="terminal-line terminal-output">repository got1mfhmxvwp63sopj52hdwjakuetm7uuaeb6pyxvouwmpmvy4btef4gohreyshyvt7fymv2sby5rh3hueirn3iqlia2gk37g2wxqe3l7vu76snson6ox7syair47j5senvv</span>
+<span class="terminal-line terminal-output">share got1vre42doi6kcvbdjilpdzjlc6cbljeqozvuc2dzmklft5btrboe4x6uowvsohfuhznnlym7le7mi3g4anob2mcivn4hf4pylh6v5ncgfathsrug7j62tkz2mxpo23heyy</span>
+<span class="terminal-line terminal-output">repository got1vre42doi6kcvbdjilpdzjlc6cbljeqozvuc2dzmklft5btrboe4x6uowvsohfuhznnlym7le7mi3g4anob2mcivn4hf4pylh6v5ncgfathsrug7j62tkz2mxpo23heyy</span>
 <span class="terminal-line terminal-output">sequence 1</span>
+<span class="terminal-line terminal-output">packed gotp1:AaxJzQ3I8oVQjShbx5SsXhBWkkHZrQWh5YpZZ9DOIXE5f1HWrJxy0PlrV4Z9ZPsRs3ANcHTBIq3hy8fhZ_V60RigmeUaG-n2pqzpl3u1s5MYAaJyf1W5bT4Kxs8rOvPX7mYMPqsqAQTAqACJx-8</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash c0d9437421766a371cb5e80935c5bbc9513aa094</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:c0d9437421766a371cb5e80935c5bbc9513aa094&amp;dn=got1mfhmxvwp63sopj52hdwjakuetm7uuaeb6pyxvouwmpmvy4btef4gohreyshyvt7fymv2sby5rh3hueirn3iqlia2gk37g2wxqe3l7vu76snson6ox7syair47j5senvv.1.snapshot.json&amp;xl=10459&amp;x.pe=192.168.0.137:65343&amp;tr=http%3A%2F%2F127.0.0.1%3A65339%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash a2727f55b96d3e0ac6cf2b3af3d7ee660c3eab2a</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:a2727f55b96d3e0ac6cf2b3af3d7ee660c3eab2a&amp;dn=got1vre42doi6kcvbdjilpdzjlc6cbljeqozvuc2dzmklft5btrboe4x6uowvsohfuhznnlym7le7mi3g4anob2mcivn4hf4pylh6v5ncgfathsrug7j62tkz2mxpo23heyy.1.snapshot.json&amp;xl=10459&amp;x.pe=192.168.0.137:51183&amp;tr=http%3A%2F%2F127.0.0.1%3A51179%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:65343]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:65339/announce</span>
+<span class="terminal-line terminal-output">seeders [192.168.0.137:51183]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:51179/announce</span>
 <span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
 <span class="terminal-line terminal-output">to let someone else clone this repository, send them the line above starting with &#34;share&#34;</span>
-<span class="terminal-line terminal-output">upload c0d9437421766a371cb5e80935c5bbc9513aa094 10459</span>
-<span class="terminal-line terminal-output">upload c0d9437421766a371cb5e80935c5bbc9513aa094 20918</span>
+<span class="terminal-line terminal-output">upload 3657dbbe97013193239ee5538390cd57617f1620 244</span>
+<span class="terminal-line terminal-output">upload a2727f55b96d3e0ac6cf2b3af3d7ee660c3eab2a 10459</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
 Leave `got publish` running while the first consumer clones. It signs sequence 1, writes
-`.git/got/pointer.json`, prints a **`share gotp1:`** line, and seeds in the foreground. Ctrl-C hands
+`.git/got/pointer.json`, prints a **`share got1…`** line, and seeds in the foreground. Ctrl-C hands
 availability to the automatically started daemon. Send the complete share line to a new consumer;
-they copy only the untruncated `gotp1:` token. Never share `.git/got/keys/` or daemon credentials.
+they copy the untruncated stable repository key. The registered daemon automatically publishes later
+commits, branches, and tags; a `--no-daemon` foreground publisher does so while it remains running.
+Never share `.git/got/keys/` or daemon credentials.
 
 For an existing checkout, got adds publication state without replacing Git history, refs, remotes,
 config, or the worktree:
@@ -86,28 +89,23 @@ See [Create a new repository](docs/quickstart/new-repository.md) or
 
 ### Consumer quickstart
 
-Copy the `gotp1:` token from the publisher's complete share line. As with Git, the destination is
-optional; got resolves the signed snapshot and uses the publisher's source directory name:
+Copy the `got1…` key from the publisher's complete share line. As with Git, the destination is
+optional; got resolves the newest signed snapshot and uses the publisher's source directory name:
 
 ```console
-$ got clone 'gotp1:…'
+$ got clone 'got1…'
 $ cd publisher # use the source directory printed by clone
 $ got remote
 $ got pull
 ```
 
-Once the publisher's command-line seeding has handed over to their daemon, the repository ID alone
-works too — no token, no pointer, no explicit peer. The name resolves through the DHT to the
-publisher's newest signed sequence:
-
-```console
-$ got clone got1…
-```
+That same key remains the origin: `got pull` and ordinary Git fetches resolve the newest publication
+through the DHT. Use the separate `packed gotp1:…` line only when deliberately pinning one
+publication or transferring offline with peer hints.
 
 <!-- GOT_TERMINAL:consumer-clone -->
-<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone the exact shared token with an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone gotp1:AWFOy9bP9uTnp7o47JAqhJs_SgCB8_F6upZj2VxwMyF4Zx4kxI-Kz-XDK6kHHYn2ehERbtEFoBoyt_Nq14E2v9af9JsnN86_5YAiPPp7Ija1AcDZQ3Qhdmo3HLXoCTXFu8lROqCUAQTAqACJ_z8</span></span>
+<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone the exact shared token with an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1vre42doi6kcvbdjilpdzjlc6cbljeqozvuc2dzmklft5btrboe4x6uowvsohfuhznnlym7le7mi3g4anob2mcivn4hf4pylh6v5ncgfathsrug7j62tkz2mxpo23heyy</span></span>
 <span class="terminal-line terminal-output">Cloning into &#39;publisher&#39;...</span>
-<span class="terminal-line terminal-output">remote origin got::follow:gotp1:AWFOy9bP9uTnp7o47JAqhJs_SgCB8_F6upZj2VxwMyF4Zx4kxI-Kz-XDK6kHHYn2ehERbtEFoBoyt_Nq14E2v9af9JsnN86_5YAiPPp7Ija1AcDZQ3Qhdmo3HLXoCTXFu8lROqCUAQTAqACJ_z8</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -168,12 +166,10 @@ available for library debug logging when no explicit level is selected. See the
    only the chunks it added, and a peer holding only the upstream's chunks helps its clone.
 3. **Freshness is a number.** Each publication signs a snapshot with a `sequence`. Rollback and
    equal-sequence conflicts are refused — timestamps never decide anything.
-4. **Five ways to share, and one of them fits in a chat message.** A packed link (`gotp1:…`,
-   ~160 characters) carries the repository identity, the publication and a peer; a pointer file
-   (a path), a magnet link (self-contained address of the signed snapshot) and a `.torrent` file
-   (the conventional BitTorrent document, with your addresses in it) all work too, and a
-   repository name is resolved through the DHT. All of them are hints: the signature decides what
-   is accepted.
+4. **One stable key, with explicit pins when needed.** The 132-character `got1…` repository key is
+   the normal share line and follows the newest publication through the DHT. A packed `gotp1:…`
+   link pins one sequence with peer hints; pointer, magnet, and `.torrent` forms cover local and
+   BitTorrent-native handoffs. All are hints: the signature decides what is accepted.
 5. **Git is optional.** `got` is an all-in-one client: `init`, `add`, `commit`, `log`, `diff`,
    `branch`, `merge`, `rebase`, `tag`, `publish`, `clone`, `pull`, `daemon` work with **no `git`
    binary on `PATH`**. When git is installed, `got` uses it as the authoritative engine. The one
@@ -199,7 +195,7 @@ macOS, Linux and Windows on amd64/arm64 with `SHA256SUMS` are attached to every 
 
 <!-- GOT_TERMINAL:publisher-version -->
 <div class="terminal" data-terminal-id="publisher-version" data-expected-status="0"><div class="terminal-meta"><span><strong>Print the got version</strong> · <code>publisher-version</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-version">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-version"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got version</span></span>
-<span class="terminal-line terminal-output">got v0.1.3-9-gbe2c1e9-dirty</span>
+<span class="terminal-line terminal-output">got v0.1.3-11-g045d727-dirty</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -210,14 +206,14 @@ macOS, Linux and Windows on amd64/arm64 with `SHA256SUMS` are attached to every 
 | start a repository (and its signing key pair) | `got init` (uses your Git identity; `--user` is an optional local override) |
 | work as usual | `got add .` · `got commit -m "msg"` · `got status` · `got log --oneline` · `got diff` |
 | branch, merge, tag, remotes | `got branch topic` · `got checkout topic` · `got merge topic` · `got tag -m "release" v1` · `got remote add origin URL` |
-| publish a snapshot and seed it | `got publish` |
+| publish and automatically follow source changes | `got publish` (then the registered daemon keeps publishing; `--no-daemon` watches in the foreground) |
 | hand the publication over as a file | `got publish --pointer pointer.json --torrent repo.torrent` |
 | re-seed every recorded publication | `got serve` |
 | serve everything this cache holds | `got seed` |
 | keep seeding after ctrl-c | the daemon does it — check with `got daemon status` · `got daemon statistics`, stop with `got daemon stop`, run one explicitly with `got daemon start` |
 | push a commit into the swarm | `got push origin main` (drives `git push`; the publisher's daemon holds the key) |
-| share it with someone | send them the `share gotp1:…` line `got publish` prints |
-| clone from a link, a pointer, a torrent file or a name | `got clone gotp1:…` · `got clone --pointer p.json` · `got clone 'magnet:?xt=…'` · `got clone --torrent repo.torrent` · `got clone --id got1…` (append a directory to override the inferred `got1` destination) |
+| share it with someone | send the stable `share got1…` line; use `packed gotp1:…` only for an immutable/offline pin |
+| clone from a key, link, pointer, or torrent file | `got clone got1…` · `got clone gotp1:…` · `got clone --pointer p.json` · `got clone 'magnet:?xt=…'` · `got clone --torrent repo.torrent` (append a directory to override the inferred destination) |
 | update a clone | `got pull` (in the clone; add `--merge` when it diverged, or `got rebase`) · `git pull` when git is installed |
 | check what a locator would give you | `got resolve --pointer p.json` · `got resolve --packed gotp1:…` · `got resolve --torrent repo.torrent` |
 | see what the cache holds, and bound it | `got cache info` · `got cache prune --keep 2` (add `--dry-run` first) |

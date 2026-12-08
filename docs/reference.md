@@ -34,9 +34,9 @@ for authoritative flags.
 
 | Command | Purpose |
 | --- | --- |
-| `got publish` | Sign the next snapshot, write the pointer, and seed in the foreground. |
-| `got serve` | Re-seed recorded publications without creating a new sequence. |
-| `got pull [--follow] [--merge]` | Verify and integrate a publication selected by origin or an explicit locator. |
+| `got publish` | Sign the next snapshot, print the stable `share got1…` key, and seed; registered or foreground watchers publish later source-ref changes automatically. |
+| `got serve` | Re-seed recorded publications without advancing an unchanged source, then watch for source-ref changes. |
+| `got pull [--follow] [--merge]` | Verify the newest publication, synchronize every published branch and tag, and integrate the checked-out branch. |
 | `got push origin BRANCH` | Push through the authenticated publisher daemon; requires Git on both ends. |
 | `got seed` | Serve every verified publication in the selected cache. |
 

@@ -302,7 +302,7 @@ func TestProjectQuickstartsUseCurrentDirectoryDefaults(t *testing.T) {
 		text := string(data)
 		for _, want := range []string{
 			"Publisher quickstart", "Consumer quickstart", "got init", "got commit",
-			"got push", "share gotp1:", "got daemon statistics", "got clone",
+			"got push", "share got1", "got daemon statistics", "got clone",
 			"got pull", "got rebase", "got daemon jobs list", "got cache info", "got seed",
 		} {
 			if !strings.Contains(text, want) {

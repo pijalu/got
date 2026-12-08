@@ -88,7 +88,7 @@ func withSwarm(outer fetch.Source, inner *magnet.Source, hints []string, warn fu
 		}
 		return nil, fmt.Errorf("%w: the locator names no peers and discovery is off, with trackers disabled too: "+
 			"set GOT_DHT=on, unset GOT_NO_TRACKER, pass --peer, "+
-			"or ask the publisher for the link `got serve` prints, which carries its address",
+			"or ask the publisher for the packed line `got publish`/`got serve` prints, which carries its address",
 			dhtx.ErrDiscoveryOff)
 	}
 	node, err := openSwarmNode()

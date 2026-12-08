@@ -27,9 +27,12 @@ One publication produces five things, in this order:
 | **snapshot torrent** | no | v1 metainfo for the snapshot **file itself**, named `<repositoryID>.<sequence>.snapshot.json`. Its info-hash is what a magnet link carries. |
 | **pointer** | **yes** | Names the newest snapshot plus the peers currently seeding it. |
 
-Freshness is the snapshot **sequence**, never a timestamp. Every publish that finds a new
-commit produces sequence *n+1* and rewrites the pointer last — after the chunks are staged,
-verified and seeding. Chunks that did not change keep their content address, so their torrents
+Freshness is the snapshot **sequence**, never a timestamp. Each new publication uses sequence
+*n+1* and rewrites the pointer last — after the chunks are staged, verified and seeding. A
+registered daemon compares all public refs and HEAD every two seconds, automatically publishing
+new commits, branches, tags, and HEAD moves; a quiet source does not advance the sequence. With
+`--no-daemon`, the foreground `got publish` or `got serve` process performs the same watch.
+Chunks that did not change keep their content address, so their torrents
 are reused as-is; only the chunks holding new objects are new torrents. That is why a fork can
 seed the packs it shares with its upstream (see [Forking](#6a-forking-a-fork-seeds-its-upstreams-packs)). Seeding is what makes the bytes reachable: `got
 publish` and `got serve` stay in the foreground until you press ctrl-c, and the seeding daemon
@@ -149,7 +152,7 @@ $ got publish
 ```
 
 By default the publication listens on every interface, announces to the public DHT and the default
-tracker list, and prints the locators to share ([§8](#8-sharing-what-you-published)). The captured
+tracker list, and prints a stable `share got1…` key plus packed/magnet locators ([§8](#8-sharing-what-you-published)). The captured
 walkthrough below was recorded in the deterministic local/test configuration — its first line shows
 the confinement flags and throwaway paths, and its `seeders` line names loopback for that reason. A
 default run prints a routable address instead:
@@ -366,7 +369,7 @@ After the update in [§6](#6-publishing-an-update) the directory also holds
 `state.json` itself always describes the newest sequence.
 
 Chunk file names are content addresses, so `data/` never holds two copies of the same bytes:
-republishing an unchanged repository rewrites nothing, and a re-published fork keeps its
+unchanged chunks are reused byte for byte, and a re-published fork keeps its
 upstream's chunk files untouched. `data/` therefore grows with the repository's *distinct*
 chunks, not with the number of publications. Nothing here is published as a directory: each
 `.pack` and each snapshot document becomes its own single-file torrent.
@@ -378,10 +381,16 @@ publication is recorded.
 
 ## 6. Publishing an update
 
-Commit as usual — with git, or with `got add`/`got commit` alone
-([§4a](#4a-serving-a-repository-that-already-exists) shows a full update made without git) — then
-publish again with the same pointer path. The general form is the same `got publish`; the captured
-walkthrough below ran in the local/test configuration (the confinement flags are visible on its
+Commit as usual — with git, or with `got add`/`got commit` alone. The registered daemon
+automatically notices changes to every public branch and tag, publishes the next signed sequence,
+seeds it, and advances the DHT name and pointer. No fresh share key is needed. With `--no-daemon`,
+keep the foreground `got publish` or `got serve` process running; it watches on the same cadence
+and reuses its listener. The default poll interval is two seconds; set `GOT_SOURCE_POLL_INTERVAL`
+to a Go duration such as `500ms` or `10s` to override it (invalid or non-positive values keep the
+default).
+
+An explicit `got publish` remains useful when no watcher is running. The historical walkthrough
+below used that form in the local/test configuration (the confinement flags are visible on its
 command line, and its `seeders` line names loopback for that reason):
 
 ```console
@@ -396,7 +405,7 @@ seeders [127.0.0.1:53117]
 serving; press ctrl-c to stop
 ```
 
-Same repository ID, sequence +1, a **new magnet link** (a snapshot torrent is immutable, so
+Same stable repository key, sequence +1, a **new packed/magnet pin** (a snapshot torrent is immutable, so
 sequence 2 is a different link from sequence 1) — and one rebuilt chunk containing the new history.
 In a multi-chunk repository, unchanged chunks keep their content addresses, files, torrents and
 info-hashes. Consumers that already have sequence 1 fast-forward; see
@@ -589,8 +598,9 @@ stranded generation. A fork that cares about its clones merges.
 
 ## 7. Re-seeding after a restart
 
-`got serve` re-seeds the **recorded publications** without minting a new sequence — same
-snapshots, same info-hashes, new listen address. The newest publication comes from the
+`got serve` initially re-seeds the **recorded publications** without minting a new sequence — same
+snapshots, same info-hashes, new listen address. Thereafter its daemon (or the foreground process
+with `--no-daemon`) automatically publishes source-ref changes, just as after `got publish`. The newest publication comes from the
 pointer; every earlier one is restored from the `publications/` archive
 ([§5](#5-what-got-wrote-into-your-git)) as long as its chunks are still staged. A publication
 whose staged files are gone — deleted to reclaim space, or a repository directory copied
@@ -611,7 +621,8 @@ the torrents are held and announced again — so a link handed out before the la
 works again without asking the publisher for a fresh one. For a seed that stays reachable without
 a terminal in the way, leave it to the daemon ([§7b](#7b-the-daemon-seeding-that-outlives-your-terminal));
 `got serve` stays the tool for one-shot revivals under a service manager, and re-share the
-freshly printed link if peers need the new address.
+freshly printed packed link if offline peers need the new address; stable-key consumers continue
+resolving the same repository identity through discovery.
 
 ---
 
@@ -911,49 +922,24 @@ point, policy, crash recovery, and the acceptance evidence — is
 
 ## 8. Sharing what you published
 
-Share the **`share` line** `got publish` / `got serve` prints. The gotp1 form is about 160
-characters (153 in this run), so it survives a chat message or email unedited:
-
-```
-gotp1:AeqHMaPUCGI1CIrIsrSwAVGOJJ8zp-dl4sfx4_fjkSmVyZ1k0G-VxlZmE1MM7djk_BnbuAG9Y65bnxWXJaDtJCQ_6Y4Rf6mZJCUBlH8LJwJXAR1V1ICUBnzL147GlabBd2XsM5O8AQR_AAABz2c
-```
-
-It carries four facts and nothing else: the 80-byte got1 identity payload, the exact sequence it
-pins, the info-hash of the signed snapshot torrent, and the peer addresses to ask. Other prefixes,
-payload lengths and wire-format versions are rejected.
-The artifact list is not in the link because the signed snapshot carries it.
-
-Whoever receives it clones with the line as the only input — no pointer file, no edit, no
-knowledge of your machine:
+Share the stable **`share got1…` line** `got publish` / `got serve` prints. The same 132-character
+repository key clones the newest signed publication and remains the origin for every later pull:
 
 ```console
-$ got clone gotp1:AeqHMaPUCGI1CIrIsrSwAVGOJJ8zp-dl4sfx4_fjkSmVyZ1k0G-VxlZmE1MM7djk_BnbuAG9Y65bnxWXJaDtJCQ_6Y4Rf6mZJCUBlH8LJwJXAR1V1ICUBnzL147GlabBd2XsM5O8AQR_AAABz2c /tmp/got-v1-docs.Q2zIWL/literal-copy
+$ got clone 'got1…' /tmp/got-v1-docs.Q2zIWL/literal-copy
 Cloning into '/tmp/got-v1-docs.Q2zIWL/literal-copy'...
-remote origin got::follow:gotp1:AeqHMaPUCGI1CIrIsrSwAVGOJJ8zp-dl4sfx4_fjkSmVyZ1k0G-VxlZmE1MM7djk_BnbuAG9Y65bnxWXJaDtJCQ_6Y4Rf6mZJCUBlH8LJwJXAR1V1ICUBnzL147GlabBd2XsM5O8AQR_AAABz2c
-```
-
-The origin of that clone is the packed link with a `follow:` marker in front of it, and that marker
-is what makes the workflow work: the clone is exactly the publication that was shared, and later
-fetches ask for the repository's newest publication, falling back to the pin when nobody answers.
-
-```console
+remote origin got::got1…
 $ got pull
-from 0a18d19
-to f99c428
-ref refs/heads/main
-fast-forward 0a18d19..f99c428
 ```
 
-There is nothing else to remember: no repository ID, no `--peer`, no edited remote. When the name
-cannot be resolved — offline, or the DHT cannot see the publisher — the pinned publication answers
-from the cache and the pull reports it, because following is an improvement over the pin, never a
-requirement:
+The key resolves through the signed BEP-44 DHT item. Registered seeders automatically advance that
+item after new commits, branches, and tags are staged, verified, seeded, and finalized. Consumers
+use the same key; there is no fresh token to redistribute.
 
-```console
-$ got pull --offline
-Already up to date.
-```
-
+For an immutable sequence pin or an offline transfer, use the separate **`packed gotp1:…`** line.
+It carries the repository identity payload, exact sequence, snapshot info-hash, and peer addresses.
+A packed clone starts at that exact publication and records a `follow:` origin: later fetches try
+the newest publication through discovery and fall back to the pin when the name cannot be resolved.
 A clone made before this marker existed still works. `got pull` prints both remedies:
 `got pull --follow` for one update, or `got remote set-url origin got::follow:<locator>` to make
 following permanent.
@@ -981,7 +967,6 @@ The longer forms still work, and `got publish` prints them for callers that need
   bytes and carries the publisher's addresses under `nodes` (BEP 5), so a receiver needs no
   discovery. The info-hash inside is the one the magnet link carries, so the two describe the same
   bytes.
-- **repository name** (`got1…`) — resolved through the DHT, always to the newest publication.
 
 A torrent file is handed over the same way a link is. Publish or re-seed with `--torrent`, send
 the file, and the receiver clones from it — no editing, and the origin it records is the link, not
@@ -1053,15 +1038,15 @@ got: invalid magnet link: x.pe "0.0.0.0:6882": peer address "0.0.0.0:6882" is no
 
 | you want | send |
 | --- | --- |
-| the shortest thing that works in a chat message | the `share gotp1:…` line |
+| one stable key for cloning and following | the `share got1…` line |
+| an immutable or offline sequence pin | the `packed gotp1:…` line |
 | a link a BitTorrent-minded reader will recognise | the `magnet:` line |
 | a file, for a script or a machine you control | the pointer file |
 | a file that any BitTorrent-minded tool recognises | the `.torrent` file `--torrent` writes |
-| "just the name" that always follows your latest publication | the `repository got1…` line, resolved through the DHT |
 
-Every one of those is a pin, and every pin follows: a clone records the locator it was given with a
-`follow:` marker in front of it, including a pointer file, whose own document names the repository.
-The clone itself stays exactly what was shared.
+The stable key always follows. Every pinned locator also gets `follow:` behavior: a clone records
+the locator with that marker, including a pointer file whose own document names the repository.
+The initial packed/pinned clone itself stays exactly what was shared.
 
 ### Trackers
 
@@ -1300,9 +1285,9 @@ Consequences for you as a publisher:
 | `git push needs a running daemon with the repository registered` | No daemon answered at the state root: start one (`got daemon start`) and make sure the repository is registered — `init`, `publish` and `serve` register automatically, or `got daemon repo add <git-dir>`. |
 | `remote is read-only: the daemon serving this pointer does not accept pushes` | The daemon you reached does not hold this repository's writable registration with the signing key. Push through the daemon on the machine that holds the key, or register the publisher source there (`got daemon repo add`; remote administrators do it over TLS). |
 | `got push needs a canonical git on PATH` / `receive-pack requires canonical git; this host has only the built-in engine` | Push is the one `got` flow that needs git: install git ≥ 2.40 on the pushing machine and on the daemon host that receives. Everything else, the daemon included, runs without it. |
-| Consumer says `Already up to date.` | Correct: the cache holds that exact snapshot. Publish a new commit to move the sequence. |
-| `dht discovery is disabled: the locator names no peers and discovery is off …` | A magnet with no `x.pe` needs discovery to find its swarm: set `GOT_DHT=on` (and `GOT_DHT_BOOTSTRAP` for a private swarm), pass `--peer <addr>`, or use the whole link `got publish`/`got serve` printed, which carries the publisher's address. |
-| `magnet could not be resolved and nothing is cached` | The publisher is gone and this cache never verified that info-hash: restart it (`got serve`) and use the link it prints. |
+| Consumer says `Already up to date.` | Correct: the cache holds that exact snapshot. Commit a source change and let the registered or foreground watcher publish the next sequence. |
+| `dht discovery is disabled: the locator names no peers and discovery is off …` | A magnet with no `x.pe` needs discovery to find its swarm: set `GOT_DHT=on` (and `GOT_DHT_BOOTSTRAP` for a private swarm), pass `--peer <addr>`, or use the `packed` line `got publish`/`got serve` printed, which carries the publisher's address. |
+| `magnet could not be resolved and nothing is cached` | The publisher is gone and this cache never verified that info-hash: restart it (`got serve`) and use the `packed` line it prints. |
 | `got resolve --magnet` prints `cached true` | The publisher was unreachable; the descriptor came from the local cache. It is a cache hit, not proof the publication is still being served. |
 | Publishing a small change re-sends too much | Chunks are the unit of transfer, so `--chunk-bytes 256k` (or `GOT_CHUNK_BYTES`) splits the history further and bounds what an update costs. The default is 512k; the trade is more torrents for a smaller update, measured in [`concepts.md`](concepts.md#what-an-update-costs-and-the-knob-that-decides-it). |
 | The seeder saturates the link | Cap it: `got serve --max-upload 500k --max-peers 20`, or set `GOT_MAX_UPLOAD`/`GOT_MAX_DOWNLOAD`/`GOT_MAX_PEERS` once in the service unit. The header then reports `limits upload 500k/s, peers 20/torrent`; an absent flag means unlimited. A capped seeder queues the consumers it cannot admit: they keep retrying until a slot frees, so a cap slows a crowd instead of locking it out. |

@@ -15,7 +15,7 @@ ordinary commands run from the repository's current working directory.
 
 | Task | Destination |
 | --- | --- |
-| Clone a `share gotp1:` link and follow later updates | [Clone and update](quickstart/consumer.md) |
+| Clone a stable `share got1…` key and follow later updates | [Clone and update](quickstart/consumer.md) |
 | Keep using canonical `git clone`, `fetch`, and `pull` | [Git interoperability](git.md) |
 
 ## Get help

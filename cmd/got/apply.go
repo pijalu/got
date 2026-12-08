@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sort"
 
 	"github.com/pijalu/got/internal/gitengine"
 	"github.com/pijalu/got/internal/gitlocal"
@@ -56,21 +57,26 @@ func applyMirror(ctx context.Context, mirrorDir, worktreeDir string, merge bool)
 	if err != nil {
 		return applyResult{}, err
 	}
-	branch, wantRef, target, from, err := snapshotTarget(ctx, runner, repo, mirrorDir, worktreeDir)
+	branch, wantRef, target, from, mirrorRefs, err := snapshotTarget(ctx, runner, repo, mirrorDir, worktreeDir)
 	if err != nil {
+		return applyResult{}, err
+	}
+	revs := make([]string, 0, len(mirrorRefs))
+	for _, oid := range mirrorRefs {
+		revs = append(revs, oid)
+	}
+	sort.Strings(revs)
+	if err := installObjects(ctx, runner, mirrorDir, repo.Path(), revs); err != nil {
+		return applyResult{}, err
+	}
+	// Synchronize every published head and tag before deciding whether the
+	// checked-out branch can move. Even an up-to-date or divergent main must not
+	// hide a new branch or tag, and the rebase remedy needs its origin tip now.
+	if err := repo.RecordOriginRefs(mirrorRefs); err != nil {
 		return applyResult{}, err
 	}
 	if from == target {
 		return applyResult{Ref: wantRef, From: from, To: target, UpToDate: true}, nil
-	}
-	if err := installObjects(ctx, runner, mirrorDir, repo.Path(), target); err != nil {
-		return applyResult{}, err
-	}
-	// Record the snapshot's tip where a following `got rebase` (and git users)
-	// expect it, whether or not this pull can fast-forward to it. The refusal
-	// below deliberately leaves it in place: the rebase remedy works right away.
-	if err := repo.RecordOriginTip(branch, target); err != nil {
-		return applyResult{}, err
 	}
 	if merge {
 		return mergeSnapshot(repo, branch, wantRef, from)
@@ -82,30 +88,30 @@ func applyMirror(ctx context.Context, mirrorDir, worktreeDir string, merge bool)
 // checked out, its ref name, the snapshot's tip for that branch, and where the
 // branch is now. A detached HEAD or a snapshot without the branch is refused
 // before anything moves.
-func snapshotTarget(ctx context.Context, runner *gitengine.Engine, repo *gitlocal.Repo, mirrorDir, worktreeDir string) (branch, wantRef, target, from string, err error) {
+func snapshotTarget(ctx context.Context, runner *gitengine.Engine, repo *gitlocal.Repo, mirrorDir, worktreeDir string) (branch, wantRef, target, from string, mirrorRefs map[string]string, err error) {
 	branch, err = repo.CurrentBranch()
 	if err != nil {
-		return "", "", "", "", err
+		return "", "", "", "", nil, err
 	}
 	if branch == "" {
-		return "", "", "", "", fmt.Errorf("update %s: HEAD is detached; check out the branch to update", worktreeDir)
+		return "", "", "", "", nil, fmt.Errorf("update %s: HEAD is detached; check out the branch to update", worktreeDir)
 	}
 	wantRef = "refs/heads/" + branch
-	mirrorRefs, err := runner.CurrentRefs(ctx, mirrorDir)
+	mirrorRefs, err = runner.CurrentRefs(ctx, mirrorDir)
 	if err != nil {
-		return "", "", "", "", err
+		return "", "", "", "", nil, err
 	}
 	var ok bool
 	target, ok = mirrorRefs[wantRef]
 	if !ok {
-		return "", "", "", "", fmt.Errorf("update %s: the snapshot has no %s (it publishes %s)",
+		return "", "", "", "", nil, fmt.Errorf("update %s: the snapshot has no %s (it publishes %s)",
 			worktreeDir, wantRef, refNames(mirrorRefs))
 	}
 	from, err = repo.BranchCommit(branch)
 	if err != nil {
-		return "", "", "", "", err
+		return "", "", "", "", nil, err
 	}
-	return branch, wantRef, target, from, nil
+	return branch, wantRef, target, from, mirrorRefs, nil
 }
 
 // mergeSnapshot merges the recorded origin tip into the branch, the way `git
@@ -145,11 +151,11 @@ func fastForwardSnapshot(repo *gitlocal.Repo, target, wantRef, from string) (app
 	return applyResult{Ref: wantRef, From: from, To: result.To}, nil
 }
 
-// installObjects copies every object reachable from want out of the mirror and
-// into the working repository's object database. Objects already present are
+// installObjects copies every object reachable from the published refs into
+// the working repository's object database. Objects already present are
 // rewritten by git's own index-pack path, which is idempotent by content address.
-func installObjects(ctx context.Context, runner *gitengine.Engine, mirrorDir, worktreeDir, want string) error {
-	ids, err := runner.ReachableObjects(ctx, mirrorDir, []string{want})
+func installObjects(ctx context.Context, runner *gitengine.Engine, mirrorDir, worktreeDir string, revs []string) error {
+	ids, err := runner.ReachableObjects(ctx, mirrorDir, revs)
 	if err != nil {
 		return err
 	}

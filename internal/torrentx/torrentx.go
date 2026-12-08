@@ -210,15 +210,28 @@ func SeedWithLimits(ctx context.Context, dataDir, listenAddr string, limits Limi
 		return nil, err
 	}
 	seeder := &Seeder{peer: peer, listenHost: listenHostOf(listenAddr)}
-	for _, miBytes := range metainfos {
-		info, err := peer.Hold(ctx, miBytes)
-		if err != nil {
-			_ = peer.Close()
-			return nil, err
-		}
-		seeder.names = append(seeder.names, info.Name)
+	if err := seeder.Add(ctx, metainfos...); err != nil {
+		_ = peer.Close()
+		return nil, err
 	}
 	return seeder, nil
+}
+
+// Add verifies and serves additional artifacts on the seeder's existing
+// listener. Automatic publications therefore keep one stable dial address and
+// continue serving earlier pinned snapshots alongside the newest one.
+func (s *Seeder) Add(ctx context.Context, metainfos ...[]byte) error {
+	if len(metainfos) == 0 {
+		return errors.New("seed: no metainfo supplied")
+	}
+	for _, miBytes := range metainfos {
+		info, err := s.peer.Hold(ctx, miBytes)
+		if err != nil {
+			return err
+		}
+		s.names = append(s.names, info.Name)
+	}
+	return nil
 }
 
 // Addrs returns the addresses a consumer can dial, not the addresses the socket is

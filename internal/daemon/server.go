@@ -193,14 +193,19 @@ func serveUntilStopped(ctx context.Context, root string, srv *server, listener n
 // cumulative byte counters.
 const countersFlushInterval = 30 * time.Second
 
-// startWorkers launches the job dispatcher (§9) and the counters flusher;
-// the returned func stops both. Jobs are cancelled through their contexts,
-// so a drain never leaves work running behind the control plane's back.
+// startWorkers launches the job dispatcher, source-ref watcher, and counters
+// flusher. The returned stop function cancels and joins the source watcher so
+// it cannot seed through an engine that is already closing.
 func startWorkers(srv *server, ctx context.Context) func() {
 	jobCtx, stopJobs := context.WithCancel(ctx)
 	go srv.jobs.Serve(jobCtx)
 	flushDone := make(chan struct{})
 	go flushCountersLoop(srv, ctx, flushDone)
+	sourcesDone := make(chan struct{})
+	go func() {
+		defer close(sourcesDone)
+		srv.watchSources(jobCtx)
+	}()
 	// The name-item refresh runs on the jobs context, so a drain stops it
 	// with everything else and a dark DHT never delays shutdown (§8.6).
 	if srv.names != nil {
@@ -208,6 +213,7 @@ func startWorkers(srv *server, ctx context.Context) func() {
 	}
 	return func() {
 		stopJobs()
+		<-sourcesDone
 		close(flushDone)
 	}
 }
@@ -534,17 +540,6 @@ func (s *server) recoverState() error {
 	// is the truth a restart republishes, with no new publication (§8.5).
 	s.reconcileNames()
 	return nil
-}
-
-// reconcileNames refreshes the desired signed-name state from the registry.
-// It is the one hook every trigger shares — registration, keyed push,
-// recovery, rescan, removal — and a no-op when the daemon has no discovery
-// node (offline), because there is nothing to publish against.
-func (s *server) reconcileNames() {
-	if s.names == nil || s.reg == nil {
-		return
-	}
-	s.names.reconcile(context.Background(), s.reg.List())
 }
 
 // reconcileInterruptedPushes resolves records left behind by crashed

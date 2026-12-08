@@ -28,7 +28,7 @@ func TestE2EDocumentationQuickstarts(t *testing.T) {
 	}
 	text := string(output)
 	for _, want := range []string{
-		"share gotp1:", "sequence 1", "sequence 2", "sequence 3",
+		"share got1", "packed gotp1:", "sequence 1", "sequence 2", "sequence 3",
 		"fast-forward", "rebased 1 commit(s)", "verified downloaded",
 		"got daemon jobs list", "got cache info", "got seed", "got serve", "got push origin main",
 	} {

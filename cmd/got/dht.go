@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/pijalu/got/internal/dhtx"
@@ -104,30 +105,30 @@ func dhtSource(repoID string, flags *dhtFlags, timeout time.Duration) (*dhtx.Res
 // startDiscovery publishes the mutable item and announces the seeded torrents.
 // Failure to reach a DHT node is reported and tolerated: publishing must work
 // with no network at all, so discovery is an addition, never a prerequisite.
-func startDiscovery(ctx context.Context, result *publish.Result, repoPath string, flags *dhtFlags) (func(), error) {
+func startDiscovery(ctx context.Context, result *publish.Result, repoPath string, flags *dhtFlags) (func(), func(*publish.Result), error) {
 	if flags.offline {
-		return func() {}, nil
+		return func() {}, func(*publish.Result) {}, nil
 	}
 	cfg, err := flags.options().Config()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	gitDir, err := gitDirFor(repoPath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	key, err := publish.LoadKey(gitDir)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	node, err := dhtx.New(cfg)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	port, err := seederPort(result)
 	if err != nil {
 		_ = node.Close()
-		return nil, err
+		return nil, nil, err
 	}
 	d := &discovery{
 		node: node,
@@ -149,10 +150,13 @@ func startDiscovery(ctx context.Context, result *publish.Result, repoPath string
 		d.announces.Hold(d.hashes, d.port)
 		go d.announces.Run(ctx)
 	}
+	update := func(next *publish.Result) {
+		d.update(ctx, next, flags.announcing())
+	}
 	return func() {
 		d.announces.Stop()
 		_ = node.Close()
-	}, nil
+	}, update, nil
 }
 
 // discovery keeps one publication reachable: the item refreshed, and every
@@ -160,18 +164,37 @@ func startDiscovery(ctx context.Context, result *publish.Result, repoPath string
 type discovery struct {
 	node      *dhtx.Node
 	key       *identity.Key
-	item      dhtx.Item
 	port      int
-	hashes    []string
 	announces *swarm.Announces
+
+	mu     sync.Mutex
+	item   dhtx.Item
+	hashes []string
+}
+
+// update advances discovery only after a refreshed publication is seeded and
+// finalized. The listener stays the same; the item and announce set move.
+func (d *discovery) update(ctx context.Context, result *publish.Result, announce bool) {
+	d.mu.Lock()
+	d.item = dhtx.Item{Sequence: result.Sequence, InfoHash: result.SnapshotArtifact.InfoHash}
+	d.hashes = result.Seeder.Hashes()
+	hashes := append([]string(nil), d.hashes...)
+	d.mu.Unlock()
+	d.publishItem(ctx)
+	if announce {
+		d.announces.Hold(hashes, d.port)
+	}
 }
 
 // publishItem puts the signed mutable item and reports, but does not fail on,
 // an unreachable DHT. A failure here costs freshness, never correctness.
 func (d *discovery) publishItem(ctx context.Context) {
+	d.mu.Lock()
+	item := d.item
+	d.mu.Unlock()
 	putCtx, cancel := context.WithTimeout(ctx, publishTimeout)
 	defer cancel()
-	if err := d.node.Put(putCtx, d.key, d.item); err != nil {
+	if err := d.node.Put(putCtx, d.key, item); err != nil {
 		warnf("dht item not published: %v", err)
 	}
 }

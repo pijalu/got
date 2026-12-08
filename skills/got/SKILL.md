@@ -59,11 +59,13 @@ $ git commit -m "prepare public release"
 $ got publish
 ```
 
-Wait for `serving; press ctrl-c to stop`. Copy the complete **`share gotp1:…`** line to the consumer;
-the consumer uses only the untruncated `gotp1:` token as the locator. The token pins this exact
-publication and carries the current peer hints. A clone records a `follow:` origin so later pulls can
-find newer publications. The default pointer is `.git/got/pointer.json`; do not send it as an
-off-machine address because it contains local paths.
+Wait for `serving; press ctrl-c to stop`. Copy the complete **`share got1…`** line to the consumer;
+the consumer uses the untruncated stable repository key as the locator. The same key clones the newest
+publication and remains the origin for later pulls. Registered daemons automatically publish changed
+commits, branches, and tags; a foreground `--no-daemon` publisher does so while it keeps running. The
+`packed gotp1:…` diagnostic remains available when an immutable publication pin or an offline locator
+is needed. The default pointer is `.git/got/pointer.json`; do not send it as an off-machine address
+because it contains local paths.
 
 Use a second terminal to inspect the publisher:
 
@@ -82,7 +84,7 @@ normal when idle; uploaded bytes increase after a peer actually receives verifie
 means no background work is pending, not that seeding stopped. Ctrl-C on `got publish` hands seeding
 to the automatically started per-user daemon. With daemon use disabled, stopping the foreground
 process stops that source of bytes. Run `got serve` from the publisher checkout to re-seed recorded
-publications without creating a sequence; share its fresh locator if addresses changed.
+publications without creating a sequence; share its fresh `packed` locator if addresses changed.
 
 For authenticated push, use the focused [publisher push guide](../../docs/quickstart/push.md). It
 requires Git 2.40+ on the client and daemon host, a running publisher daemon, and the signing key in
@@ -195,7 +197,8 @@ Give exactly one locator to `got clone`, `got pull`, or `got resolve`:
 | Pointer | `got clone --pointer P.json [DIR]`; `got resolve --pointer P.json` | Local/shared-file convenience; names machine-local paths. An existing positional file is always treated as a file. |
 | Torrent metainfo | `got clone --torrent REPO.torrent [DIR]`; `got resolve --torrent REPO.torrent` | File transport for the pinned publication; clone records its magnet origin. |
 | Repository identity | `got clone --id got1… [DIR]`; `got clone got1… [DIR]` | Follows the newest BEP-44 publication; requires DHT discovery. `--id` also verifies an expected identity with another locator. |
-| Follow origin | `got pull` on an origin recorded as `got::follow:…`; `got pull --follow --packed 'gotp1:…'` | Resolve newest first, then use the pin as a fallback. A failed fallback is still an error. |
+| Stable origin | `got pull` after `got clone got1…` | The bare `got::got1…` origin resolves the newest signed publication and synchronizes every published branch and tag. |
+| Packed follow origin | `got pull` on an origin recorded as `got::follow:…`; `got pull --follow --packed 'gotp1:…'` | Resolve newest first, then use the pin as a fallback. A failed fallback is still an error. |
 | Push remote | `git remote set-url origin 'got::/absolute/path/pointer.json'`; `(cd DIR && got push origin main)` | Writable only through the publisher daemon holding the key. A `follow:` origin is not a push target. |
 
 All content still passes signature and repository checks, sequence monotonicity, chunk info-hash plus
@@ -403,10 +406,10 @@ re-run its gates, stamp binaries, package archives, and publish checksums.
 | `flag provided but not defined: -am` | Use separate Go flags: `got commit -a -m "message"`. |
 | `git-remote-got` not found | Install both executables; put the helper beside `got` or on `PATH`. |
 | DHT item/name not found | A bare `got1` identity or peer-less magnet needs discovery. Enable `GOT_DHT=on`, configure `GOT_DHT_BOOTSTRAP`, or use a pointer/packed link/magnet with a live peer. `--peer` alone cannot name a repository. |
-| DHT announcement warning after publish | The signed snapshot is staged and seeded; only name discovery failed. Use the printed share/magnet/pointer, fix bootstrap reachability, or use `--offline` intentionally for a hint-only test. |
-| No peers / artifact transfer timeout | Nobody reachable served the bytes. Publisher recovery is `got serve`; cache recovery is `got seed`. Add a current `--peer` or ask for a fresh share line. Raise `GOT_FETCH_TIMEOUT` only for a legitimate slow transfer. |
+| DHT announcement warning after publish | The signed snapshot is staged and seeded; only name discovery failed. Use the printed packed/magnet/pointer locator, fix bootstrap reachability, or use `--offline` intentionally for a hint-only test. A bare stable key cannot resolve while its DHT item is unavailable. |
+| No peers / artifact transfer timeout | Nobody reachable served the bytes. Publisher recovery is `got serve`; cache recovery is `got seed`. Add a current `--peer`; for a packed pin, ask for its fresh `packed` line. Raise `GOT_FETCH_TIMEOUT` only for a legitimate slow transfer. |
 | No peers and no discovery source | The locator had no usable peer hint and discovery was disabled. Drop `--offline`, add `--peer`, or use a locator with swarm hints. |
-| `invalid packed link` | The `gotp1:` token was truncated/edited. Ask for the entire share line again; never substitute an ellipsis. |
+| `invalid packed link` | The `gotp1:` token was truncated/edited. Ask for the entire `packed` line again; never substitute an ellipsis. |
 | Wildcard peer `0.0.0.0` is not dialable | The publisher advertised a bind address, not a routable host. It must publish with a reachable listener/address. |
 | Snapshot is for a different repository | The supplied `--id got1…` expectation does not match the signed repository; do not bypass it. |
 | Rollback/sequence refusal | Cache state already verified a newer sequence. Preserve state and investigate the stale publication; never delete `state.json` as a fix. |

@@ -16,16 +16,19 @@ Set `user.name` and `user.email` in repository-local or global Git config. got r
 from an explicit author, `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL`, local config, then global config.
 `got init --user "Name <email>"` is an optional local override, not a requirement for every clone.
 
-## A packed link is invalid
+## A repository key or packed link is invalid
 
-Ask the publisher for the complete current `share gotp1:` line. Copy only the unchanged `gotp1:`
-token into `got clone`; do not include the word `share`, truncate the token, or paste the documentary
-ellipsis `…`. Use the same token when inspecting it with `got resolve --packed`.
+For the normal workflow, ask the publisher for the complete `share got1…` line and copy the unchanged
+key into `got clone`. For an immutable pin or offline transfer, use the separate `packed gotp1:…`
+line instead. Do not include the field name, truncate the token, or paste the documentary ellipsis
+`…`. Inspect a packed token with `got resolve --packed`.
 
 ## Clone or pull cannot find peers
 
-Keep the publisher's foreground `got publish` process running, or ask the publisher to run `got serve`
-and send a fresh share line. Check that the printed seeder address is reachable from the consumer.
+Keep the publisher's foreground `got publish` process running, or ask the publisher to run `got serve`.
+The stable `share got1…` key remains unchanged; if you deliberately use packed pins, ask for the
+fresh `packed` line for the desired sequence. Check that the printed seeder address is reachable from
+the consumer.
 A loopback address works only on the same machine. For an isolated direct test, advanced
 `--peer HOST:PORT`, `--listen`, `--offline`, and `--no-tracker` controls are documented in the
 [publishing guide](seeding.md).

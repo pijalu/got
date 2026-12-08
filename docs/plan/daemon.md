@@ -187,6 +187,22 @@ key, mint a new info-hash for unchanged content, or reset cumulative
 statistics. Invalid candidates are quarantined/rejected, never seeded merely
 because their filenames look complete.
 
+After recovery, one serialized source-ref watcher keeps each enabled publisher
+current. It compares the complete public `refs/heads/*` and `refs/tags/*` map
+plus HEAD with the last completed publisher state; comparing only HEAD would
+miss branch- and tag-only changes. Init-only sources without sequence one and
+passive consumer caches never mint publications.
+
+For a changed source, the watcher MUST use the same order as receive-pack:
+acquire the repository update lock, freeze and stage a candidate, verify it,
+durably seed every chunk and snapshot metainfo, then finalize publisher state
+and the pointer last. A locked repository is retried on a later tick. The daemon
+reconciles the signed DHT name only after finalization. Unchanged sources keep
+their sequence and seeds. `GOT_SOURCE_POLL_INTERVAL` overrides the two-second
+default for tests and deployments; invalid or non-positive values keep the
+default. With no daemon handoff, foreground `got publish` and `got serve` use
+the same changed-ref test and reuse one torrent listener for new artifacts.
+
 ## 4. Shared transfer engine and ownership
 
 The current per-command ownership boundaries MUST be refactored before the

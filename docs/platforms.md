@@ -252,7 +252,7 @@ testigd: http: served the device description
 testigd: soap: mapped UDP 6882 -> 10.9.0.2:6882
 testigd: soap: mapped TCP 6882 -> 10.9.0.2:6882
 nat: announce carries the gateway's external address 198.51.100.1:6882
-nat: cloning from wan with only the share string (no --peer, no address typed)
+nat: cloning from wan with only the packed string (no --peer, no address typed)
 Cloning into '/tmp/clone2'...
 nat: OK: a publisher behind a NAT became reachable through its own UPnP mapping (468b00aaef522190c3dd02f56e4afd163bef084b)
 ```

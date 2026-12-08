@@ -154,20 +154,33 @@ func TestE2EPackedLinkCarriesTheNameAcrossAChat(t *testing.T) {
 	}
 }
 
-// packedFrom runs `got publish` in a subprocess and returns the share line it
-// printed, which is the whole sharing story: whatever the CLI prints is what a user
-// pastes, so the test reads that and nothing else.
+// packedFrom returns the immutable packed diagnostic, which pins exactly one
+// publication. The normal share line is the stable repository key below.
 func (h *harness) packedFrom(t *testing.T, publisher *process) string {
 	t.Helper()
-	if err := h.waitForLine(publisher, "share gotp1:", 90*time.Second); err != nil {
-		t.Fatalf("publish did not print a share line: %v\n%s", err, publisher.output())
+	if err := h.waitForLine(publisher, "packed gotp1:", 90*time.Second); err != nil {
+		t.Fatalf("publish did not print a packed line: %v\n%s", err, publisher.output())
 	}
 	for _, line := range strings.Split(publisher.output(), "\n") {
-		if strings.HasPrefix(line, "share gotp1:") {
+		if strings.HasPrefix(line, "packed gotp1:") {
+			return strings.TrimSpace(strings.TrimPrefix(line, "packed "))
+		}
+	}
+	t.Fatalf("no packed line in publish output:\n%s", publisher.output())
+	return ""
+}
+
+func (h *harness) stableFrom(t *testing.T, publisher *process) string {
+	t.Helper()
+	if err := h.waitForLine(publisher, "share got1", 90*time.Second); err != nil {
+		t.Fatalf("publish did not print a stable share line: %v\n%s", err, publisher.output())
+	}
+	for _, line := range strings.Split(publisher.output(), "\n") {
+		if strings.HasPrefix(line, "share got1") {
 			return strings.TrimSpace(strings.TrimPrefix(line, "share "))
 		}
 	}
-	t.Fatalf("no share line in publish output:\n%s", publisher.output())
+	t.Fatalf("no stable share line in publish output:\n%s", publisher.output())
 	return ""
 }
 
@@ -176,15 +189,17 @@ func (h *harness) packedFrom(t *testing.T, publisher *process) string {
 // nothing else can clone, verify and work with the repository.
 func TestE2EShareLineIsEnoughToClone(t *testing.T) {
 	h := newHarness(t)
-	publisher := startProcess(t, h.gitEnv(), filepath.Join(binaries, "got"),
-		"publish", "--repo", h.repoDir, "--pointer", h.pointer)
-	shareLine := h.packedFrom(t, publisher)
-	if !strings.HasPrefix(shareLine, "gotp1:") {
-		t.Fatalf("share line %q is not a packed link", shareLine)
+	relay := dhtRelay(t)
+	publisher := startProcess(t, envWith(h.gitEnv(), "GOT_DHT=on"), filepath.Join(binaries, "got"),
+		"publish", "--repo", h.repoDir, "--pointer", h.pointer, "--bootstrap", relay.Addr())
+	shareLine := h.stableFrom(t, publisher)
+	if shareLine != h.pubKey {
+		t.Fatalf("share line %q is not repository key %q", shareLine, h.pubKey)
 	}
+	waitForItem(t, relay.Addr(), h.pubKey, 1)
 
 	cloneDir := filepath.Join(h.root, "shared-clone")
-	clone := startProcess(t, h.gitEnv(), filepath.Join(binaries, "got"), "clone", shareLine, cloneDir)
+	clone := startProcess(t, h.dhtEnv(relay.Addr()), filepath.Join(binaries, "got"), "clone", shareLine, cloneDir)
 	if err := clone.wait(); err != nil {
 		t.Fatalf("got clone from the share line: %v\n%s", err, clone.output())
 	}

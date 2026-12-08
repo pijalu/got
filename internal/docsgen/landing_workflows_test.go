@@ -19,7 +19,7 @@ func TestLandingShowsBothWorkflowsAndExplainsPublicationOutput(t *testing.T) {
 		"<h2>Publish the current checkout</h2>",
 		"<h2>Consume a publication</h2>",
 		`data-terminal-id="consumer-clone"`,
-		"<code>share gotp1:</code>",
+		"<code>share got1</code>",
 		"<code>repository</code>",
 		"<code>sequence</code>",
 		"<code>seeders</code>",

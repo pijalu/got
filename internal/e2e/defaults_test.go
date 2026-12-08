@@ -89,9 +89,11 @@ func verifyDefaultPublication(t *testing.T, publisherEnv, consumerEnv, base []st
 	if err := publication.waitForOutput("serving; press ctrl-c to stop", 90*time.Second); err != nil {
 		t.Fatalf("default got publish: %v\n%s", err, publication.output())
 	}
-	share := defaultOutputValue(publication.output(), "share ")
+	// This workflow explicitly disables DHT, so it consumes the immutable
+	// packed diagnostic; the normal stable share key needs name discovery.
+	share := defaultOutputValue(publication.output(), "packed ")
 	if !strings.HasPrefix(share, "gotp1:") {
-		t.Fatalf("default publish did not print a packed share token:\n%s", publication.output())
+		t.Fatalf("default publish did not print its packed offline locator:\n%s", publication.output())
 	}
 	mustDefaultGot(t, consumerEnv, consumers, "clone", share)
 	clone := filepath.Join(consumers, filepath.Base(publisher))

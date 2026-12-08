@@ -15,7 +15,7 @@ Git rather than the `got` CLI is [`git.md`](git.md).
 
 ```
 publisher:  plan objects → chunk packs → verify → torrent per chunk → sign snapshot
-            → snapshot torrent → seed all → pointer + magnet link
+            → snapshot torrent → seed all → stable got1 share key + pointer/packed diagnostics
 consumer:   pointer | magnet | name → verify signature → download missing chunks → verify
             → index-pack → mirror → upload-pack
 ```
@@ -73,19 +73,22 @@ remains: a fork seeds its upstream's chunks only when it publishes with the same
 
 | locator | what it is | why you would use it |
 | --- | --- | --- |
-| **packed link** | `gotp1:…`, ~160 characters: got1 identity payload, sequence, snapshot info-hash, peers | sharing in a chat message; it survives a paste unedited |
+| **repository key** | `got1…`, resolved through a BEP-44 DHT item signed by the discovery key | the normal `share` line: one stable key for cloning and following the newest publication |
+| **packed link** | `gotp1:…`, ~160 characters: got1 identity payload, sequence, snapshot info-hash, peers | an explicit immutable pin or offline handoff with peer hints |
 | **pointer file** | a small JSON file naming the newest snapshot and the peers serving it | local convenience, CI, a hand-off that is not public |
 | **magnet link** | `magnet:?xt=urn:btih:…` — the info-hash of the signed snapshot torrent, with optional `x.pe` peer hints | self-contained sharing; nothing mutable is transmitted |
 | **torrent file** | `…torrent` — the standard BitTorrent document for the snapshot torrent, with the publisher's addresses under `nodes` | a file can travel where a message cannot: an attachment, a USB stick, a download directory, a script |
-| **repository name** | `got1…`, resolved through a BEP-44 DHT item signed by the discovery key | discovery with no link at all |
 
 All five are **hints, never trust roots**. A locator decides *where* bytes are; the signature and
 the signed digests decide *what* they are. A hostile pointer, magnet, torrent file or packed link
 can therefore only make a client fetch bytes that fail verification.
 
-### What a shareable link is made of
+### What a packed pin is made of
 
-A publication has four facts a remote consumer cannot derive: the repository identity payload,
+The normal share key is just the repository identity; the signed DHT item supplies the newest
+sequence and snapshot info-hash. A packed pin instead carries the routing facts directly.
+
+A packed pin has four facts a remote consumer cannot derive: the repository identity payload,
 the pinned sequence (1-9 bytes), the snapshot info-hash (20 bytes) and the peers to ask (7 bytes
 each for an IPv4 address and port). Gotp1 carries the 80-byte got1 payload, so the common one-peer
 form is about 160 characters after binary packing and base64url encoding. Other prefixes, payload
@@ -101,11 +104,14 @@ verification pipeline, not two. Its sequence is pinned in the snapshot torrent's
 (`<repoID>.<sequence>.snapshot.json`), which is why a packed link refuses a different publication
 while a bare repository name follows the newest one.
 
-### Following, without giving up the pin
+### Following, with a stable key or an explicit pin
 
-Both behaviours are right, at different moments: a shared link must clone *exactly* the publication
-that was shared, and the same clone must pick up later publications when it pulls. Got records both
-by writing a marker into `origin`:
+The normal workflow is direct: `got publish` prints `share got1…`, and cloning that key records
+`got::got1…` as `origin`. Every later `got pull`, `git fetch`, or `git pull` resolves the newest
+signed sequence through the DHT, including new branches and tags.
+
+A packed link has a different compatibility requirement: clone *exactly* the publication it pins,
+then allow later pulls to follow the repository. Got records both by writing a marker into `origin`:
 
 ```console
 $ got clone gotp1:AeqHMaPUCGI1CIrIsrSwAVGOJJ8zp-dl4sfx4_fjkSmVyZ1k0G-VxlZmE1MM7djk_BnbuAG9Y65bnxWXJaDtJCQ_6Y4Rf6mZJCUBlH8LJwJXAR1V1ICUBnzL147GlabBd2XsM5O8AQR_AAABz2c /tmp/got-v1-docs.Q2zIWL/literal-copy
@@ -125,7 +131,8 @@ the pin, never a requirement, so no locator form is made mandatory.
 `got pull --follow` applies the same behaviour to a locator you typed, and the printed remedy for an
 old clone is `got remote set-url origin got::follow:<locator>`.
 
-Every pin follows, including a pointer file: it names its repository inside its own document, so a
+This `follow:` behavior is for pinned locators; a stable-key clone needs no marker. Every pin
+follows, including a pointer file: it names its repository inside its own document, so a
 clone from `--pointer` records `got::follow:/path/to/pointer.json`. The path keeps answering when
 discovery is off, which is why it is recorded rather than the name it contains.
 
@@ -171,7 +178,7 @@ announces what it just verified like any other swarm member. With `GOT_DHT=off`
 
 ```console
 $ got resolve --magnet 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567'
-got: dht discovery is disabled: the locator names no peers and discovery is off: set GOT_DHT=on (and GOT_DHT_BOOTSTRAP for a private swarm), pass --peer, or ask the publisher for the link `got serve` prints, which carries its address
+got: dht discovery is disabled: the locator names no peers and discovery is off: set GOT_DHT=on (and GOT_DHT_BOOTSTRAP for a private swarm), pass --peer, or ask the publisher for the packed line `got publish`/`got serve` prints, which carries its address
 ```
 
 Peer discovery has one owner: `internal/dhtx` resolves repository names and hands peer lists to

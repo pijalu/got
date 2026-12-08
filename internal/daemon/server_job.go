@@ -99,10 +99,9 @@ func (s *server) pullBody(locator string) jobBody {
 	}
 }
 
-// Publish stages, verifies, and resumes publication of one registered source
-// as a daemon job, then leaves its seeds registered after the caller exits.
-// It never creates a new publication: publishing new content is `got
-// publish` inside the publisher checkout.
+// Publish schedules one registered publisher refresh as a daemon job. Changed
+// public refs produce a new signed publication; unchanged refs are re-verified
+// and re-seeded without minting another sequence.
 func (s *server) Publish(ctx context.Context, req *gotdv1.PublishRequest) (*gotdv1.JobReply, error) {
 	if err := checkVersion(req.GetHeader()); err != nil {
 		return nil, err
@@ -131,15 +130,19 @@ func (s *server) Publish(ctx context.Context, req *gotdv1.PublishRequest) (*gotd
 	return job.snapshot(), nil
 }
 
-// publishBody re-verifies one registered source and re-seeds everything it
-// offers, so an interrupted publication resumes seeding daemon-side.
+// publishBody uses the same serialized refresh as the source watcher, then
+// re-seeds the complete recorded archive so an interrupted seed also resumes.
 func (s *server) publishBody(id string) jobBody {
 	return func(ctx context.Context, emit jobEmit) error {
 		rec, ok := s.reg.Get(id)
 		if !ok {
 			return fmt.Errorf("unknown repository %s", id)
 		}
-		emit(JobUpdate{State: gotdv1.JobState_JOB_STATE_VERIFYING, Phase: "verifying source"})
+		emit(JobUpdate{State: gotdv1.JobState_JOB_STATE_VERIFYING, Phase: "checking source refs"})
+		if _, err := s.refreshPublisher(ctx, &rec); err != nil {
+			return err
+		}
+		emit(JobUpdate{State: gotdv1.JobState_JOB_STATE_VERIFYING, Phase: "verifying recorded seeds"})
 		if _, _, err := s.sourceTorrents(&rec); err != nil {
 			return err
 		}

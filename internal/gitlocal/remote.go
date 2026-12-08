@@ -6,8 +6,12 @@ package gitlocal
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/go-git/go-git/v6/config"
+	"github.com/go-git/go-git/v6/plumbing"
+
+	"github.com/pijalu/got/internal/refs"
 )
 
 // Remote is one configured remote with its URLs and fetch refspecs.
@@ -35,6 +39,37 @@ func (r *Repo) Remotes() ([]Remote, error) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
+}
+
+// RecordOriginRefs records every published head under origin and every
+// published tag in the ordinary tag namespace. Local branches and unrelated
+// local tags are left untouched; all objects must be installed before calling.
+func (r *Repo) RecordOriginRefs(published map[string]string) error {
+	names := make([]string, 0, len(published))
+	for name := range published {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if !refs.IsPublic(name) {
+			return fmt.Errorf("record origin refs in %s: %q is outside the published namespaces", r.path, name)
+		}
+		target := plumbing.ReferenceName(name)
+		if strings.HasPrefix(name, "refs/heads/") {
+			target = plumbing.NewRemoteReferenceName("origin", strings.TrimPrefix(name, "refs/heads/"))
+		}
+		if err := target.Validate(); err != nil {
+			return fmt.Errorf("record origin ref %q in %s: %w", target, r.path, err)
+		}
+		hash, ok := plumbing.FromHex(published[name])
+		if !ok {
+			return fmt.Errorf("record origin ref %q in %s: %q is not an object id", target, r.path, published[name])
+		}
+		if err := r.repo.Storer.SetReference(plumbing.NewHashReference(target, hash)); err != nil {
+			return fmt.Errorf("record origin ref %q in %s: %w", target, r.path, err)
+		}
+	}
+	return nil
 }
 
 // AddRemote configures a remote with the same fetch refspec `git remote add`

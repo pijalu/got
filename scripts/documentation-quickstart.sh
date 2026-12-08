@@ -127,7 +127,7 @@ write_file "$PUB/README.md" '# published with got'
 run_pub got add --repo "$PUB" README.md
 run_pub got commit --repo "$PUB" -m "first commit"
 
-printf '\n# Publisher: publish, copy the exact share line, and seed\n'
+printf '\n# Publisher: publish, copy the exact packed line, and seed\n'
 PUBLISH_LOG="$ROOT/publish.log"
 show_command got publish --repo "$PUB" --pointer "$POINTER" --listen 127.0.0.1:0 --offline --no-tracker
 env GOT_CACHE="$PUB_CACHE" GOT_DAEMON_STATE_DIR="$PUB_STATE" \
@@ -135,13 +135,13 @@ env GOT_CACHE="$PUB_CACHE" GOT_DAEMON_STATE_DIR="$PUB_STATE" \
   got publish --repo "$PUB" --pointer "$POINTER" --listen 127.0.0.1:0 --offline --no-tracker >"$PUBLISH_LOG" 2>&1 &
 BG_PID=$!
 wait_for_serving "$PUBLISH_LOG" "$BG_PID"
-SHARE=$(sed -n 's/^share //p' "$PUBLISH_LOG" | tail -n 1)
-test -n "$SHARE"
-case "$SHARE" in gotp1:*) ;; *) printf 'invalid share line\n' >&2; exit 1;; esac
-printf 'copy this complete line to the consumer: share %s\n' "$SHARE"
+PACKED=$(sed -n 's/^packed //p' "$PUBLISH_LOG" | tail -n 1)
+test -n "$PACKED"
+case "$PACKED" in gotp1:*) ;; *) printf 'invalid packed line\n' >&2; exit 1;; esac
+printf 'copy this complete line to the consumer: packed %s\n' "$PACKED"
 
 printf '\n# Consumer: clone only the shared gotp1 locator\n'
-run_con got clone --offline --no-tracker "$SHARE" "$CONSUMER"
+run_con got clone --offline --no-tracker "$PACKED" "$CONSUMER"
 run_git -C "$CONSUMER" log --oneline -1
 
 printf '\n# Publisher: Ctrl-C hands the foreground seed to the daemon\n'
@@ -211,7 +211,7 @@ wait_for_serving "$SEED_LOG" "$BG_PID"
 stop_background "$BG_PID"
 run_con got daemon statistics
 run_con got daemon jobs list
-run_con got resolve --packed "$SHARE" --offline --no-tracker
+run_con got resolve --packed "$PACKED" --offline --no-tracker
 run_con got resolve --pointer "$POINTER" --peer "$PUB_PEER" --offline --no-tracker
 
 printf '\n# Publisher: explicit serve recovery after stopping the daemon\n'
