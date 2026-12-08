@@ -67,6 +67,8 @@ func TestApplyMirrorNamedRemoteDivergenceUsesSelectedRef(t *testing.T) {
 	gittest.InitWorktree(t, sourceDir, "main")
 	initial := gittest.Commit(t, sourceDir, "base.txt", "base\n", "base commit")
 	gittest.Clone(t, sourceDir, cloneDir)
+	gittest.Git(t, cloneDir, "config", "user.name", "Test User")
+	gittest.Git(t, cloneDir, "config", "user.email", "test@example.com")
 	local := gittest.Commit(t, cloneDir, "local.txt", "local\n", "local commit")
 	upstream := gittest.Commit(t, sourceDir, "upstream.txt", "upstream\n", "upstream commit")
 	mirrorDir := filepath.Join(root, "mirror.git")
