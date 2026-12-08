@@ -10,16 +10,16 @@ $ got clone 'gotp1:…'
 ```
 
 <!-- GOT_TERMINAL:consumer-clone -->
-<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone the exact shared token with an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone gotp1:ARVd54GQcU0lI5DFJPZ7Ogl3H6BDoY_3NnGMjJ5sPBovsWnwaSVLKG5r8k6gGxHYzfzzkaxII375TkbeBX2p7noyMuOjKxy7Yi1UBISXCC3xAdz9zZQef1fmoYc6oQISxf8UIjKeAQTAqACJ-uA</span></span>
-<span class="terminal-line terminal-output">Cloning into &#39;got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr&#39;...</span>
-<span class="terminal-line terminal-output">remote origin got::follow:gotp1:ARVd54GQcU0lI5DFJPZ7Ogl3H6BDoY_3NnGMjJ5sPBovsWnwaSVLKG5r8k6gGxHYzfzzkaxII375TkbeBX2p7noyMuOjKxy7Yi1UBISXCC3xAdz9zZQef1fmoYc6oQISxf8UIjKeAQTAqACJ-uA</span>
+<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone the exact shared token with an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone gotp1:AWFOy9bP9uTnp7o47JAqhJs_SgCB8_F6upZj2VxwMyF4Zx4kxI-Kz-XDK6kHHYn2ehERbtEFoBoyt_Nq14E2v9af9JsnN86_5YAiPPp7Ija1AcDZQ3Qhdmo3HLXoCTXFu8lROqCUAQTAqACJ_z8</span></span>
+<span class="terminal-line terminal-output">Cloning into &#39;publisher&#39;...</span>
+<span class="terminal-line terminal-output">remote origin got::follow:gotp1:AWFOy9bP9uTnp7o47JAqhJs_SgCB8_F6upZj2VxwMyF4Zx4kxI-Kz-XDK6kHHYn2ehERbtEFoBoyt_Nq14E2v9af9JsnN86_5YAiPPp7Ija1AcDZQ3Qhdmo3HLXoCTXFu8lROqCUAQTAqACJ_z8</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
-Like `git clone`, got chooses the destination when you omit it: the canonical `got1` repository ID.
-The command prints that directory in its `Cloning into 'got1…'` line. This avoids using a display
-name, pointer filename, or snapshot filename as an untrusted path. To choose your own destination,
-append it explicitly: `got clone 'gotp1:…' consumer`.
+Like `git clone`, got chooses the destination when you omit it. It first resolves and verifies the
+signed snapshot, then uses the publisher's source directory name (for example, `test`). The packed
+address, pointer filename, and snapshot filename never become the checkout path. To choose your own
+destination and skip name resolution, append it explicitly: `got clone 'gotp1:…' consumer`.
 
 The initial checkout is exactly the signed publication pinned by the link. Its `origin` includes a
 `follow:` marker so later updates can discover a newer sequence and fall back to the original pin.
@@ -31,18 +31,18 @@ published on the DHT, so once the publisher's command-line seeding handed over t
 can clone from the `repository got1…` name alone — no token, no pointer, no explicit peer:
 
 <!-- GOT_TERMINAL:consumer-clone-id -->
-<div class="terminal" data-terminal-id="consumer-clone-id" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone by repository ID alone after the daemon handoff</strong> · <code>consumer-clone-id</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone-id">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone-id"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr</span></span>
-<span class="terminal-line terminal-output">Cloning into &#39;got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr&#39;...</span>
+<div class="terminal" data-terminal-id="consumer-clone-id" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone by repository ID alone after the daemon handoff</strong> · <code>consumer-clone-id</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone-id">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone-id"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1mfhmxvwp63sopj52hdwjakuetm7uuaeb6pyxvouwmpmvy4btef4gohreyshyvt7fymv2sby5rh3hueirn3iqlia2gk37g2wxqe3l7vu76snson6ox7syair47j5senvv</span></span>
+<span class="terminal-line terminal-output">Cloning into &#39;publisher&#39;...</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
-The name resolves to the newest signed snapshot the publisher has released, and the checkout lands
-in the same canonical `got1…` directory. Use the share token when you want the exact pinned
-publication; use the repository ID when you just want the repository's current state.
+The repository ID resolves to the newest signed snapshot the publisher has released, and the checkout
+uses the signed source directory name just as a packed-link clone does. Use the share token when you
+want the exact pinned publication; use the repository ID when you want the repository's current state.
 
 ## 3. Enter and inspect the checkout
 
-Change to the repository-ID directory printed by clone (or your explicit destination), then run:
+Change to the source directory printed by clone (or your explicit destination), then run:
 
 ```console
 $ got remote
@@ -102,7 +102,7 @@ To update this checkout while working elsewhere, select it with
 `got pull --repo /path/to/checkout`:
 
 <!-- GOT_TERMINAL:consumer-pull-outside -->
-<div class="terminal" data-terminal-id="consumer-pull-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Pull from outside the checkout with --repo</strong> · <code>consumer-pull-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-pull-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-pull-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got pull --repo /work/consumer-root/got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr</span></span>
+<div class="terminal" data-terminal-id="consumer-pull-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Pull from outside the checkout with --repo</strong> · <code>consumer-pull-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-pull-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-pull-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got pull --repo /work/consumer-root/publisher</span></span>
 <span class="terminal-line terminal-output">Already up to date.</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
@@ -121,9 +121,9 @@ $ got clone --offline --no-tracker --peer 127.0.0.1:63234 'gotp1:…'
 ```
 
 <!-- GOT_TERMINAL:local-consumer-clone -->
-<div class="terminal" data-terminal-id="local-consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone offline with an explicit loopback peer hint</strong> · <code>local-consumer-clone</code> · local consumer root · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone --offline --no-tracker --peer 127.0.0.1:64484 gotp1:AXfEs6ICVsjwn3_Oa-BqnNk6_rF_cVIRHYAybGUViN0mdex5Yebx5zL13iRpI1RMs613rpgajqUMLIZ4Lf7whqI6eg33PhamqTTviAaOYJ5EAcyrGRq4rTzJcN8gVRNeFNGghS76AQR_AAAB--Q</span></span>
-<span class="terminal-line terminal-output">Cloning into &#39;got1o7clhiqck3epbh37zzv6a2u43e5p5ml7ofjbchmagjwgkfmi3uthl3dzmhtpdzzs6xpci2jdkrglhllxv2mbvdvfbqwim6bn73yinir2pig7opqwu2utj34ia2hgbhse&#39;...</span>
-<span class="terminal-line terminal-output">remote origin got::follow:gotp1:AXfEs6ICVsjwn3_Oa-BqnNk6_rF_cVIRHYAybGUViN0mdex5Yebx5zL13iRpI1RMs613rpgajqUMLIZ4Lf7whqI6eg33PhamqTTviAaOYJ5EAcyrGRq4rTzJcN8gVRNeFNGghS76AQR_AAAB--Q</span>
+<div class="terminal" data-terminal-id="local-consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone offline with an explicit loopback peer hint</strong> · <code>local-consumer-clone</code> · local consumer root · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone --offline --no-tracker --peer 127.0.0.1:49238 gotp1:Acy0ykl6APD35vZYQVLvKeLJgKC6PX20pmIPzFf_9O3k86cK9zJmscC892vx3Vq-dGssQT6oaW9vmPmyZvqZ7WmfBF3TM8S1kvv3tLX_PQ35AQbE47UdUIDMqvzsWi46tHVTYikiAQR_AAABwFY</span></span>
+<span class="terminal-line terminal-output">Cloning into &#39;local-publisher&#39;...</span>
+<span class="terminal-line terminal-output">remote origin got::follow:gotp1:Acy0ykl6APD35vZYQVLvKeLJgKC6PX20pmIPzFf_9O3k86cK9zJmscC892vx3Vq-dGssQT6oaW9vmPmyZvqZ7WmfBF3TM8S1kvv3tLX_PQ35AQbE47UdUIDMqvzsWi46tHVTYikiAQR_AAABwFY</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -136,7 +136,7 @@ $ got pull --pointer /path/to/publisher/.git/got/pointer.json --peer 127.0.0.1:6
 ```
 
 <!-- GOT_TERMINAL:local-consumer-pull -->
-<div class="terminal" data-terminal-id="local-consumer-pull" data-expected-status="0"><div class="terminal-meta"><span><strong>Pull offline through explicit pointer and peer hints</strong> · <code>local-consumer-pull</code> · local consumer · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-consumer-pull">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-consumer-pull"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got pull --pointer /work/local-publisher/.git/got/pointer.json --peer 127.0.0.1:64484 --offline --no-tracker</span></span>
+<div class="terminal" data-terminal-id="local-consumer-pull" data-expected-status="0"><div class="terminal-meta"><span><strong>Pull offline through explicit pointer and peer hints</strong> · <code>local-consumer-pull</code> · local consumer · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-consumer-pull">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-consumer-pull"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got pull --pointer /work/local-publisher/.git/got/pointer.json --peer 127.0.0.1:49238 --offline --no-tracker</span></span>
 <span class="terminal-line terminal-output">Already up to date.</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->

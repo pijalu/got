@@ -169,11 +169,9 @@ func cloneLocation(loc locators, rest []string) (location, target string, err er
 	if err != nil {
 		return "", "", err
 	}
-	target = source.RepositoryOf(location)
-	if !source.IsRepoID(target) {
-		return "", "", errors.New("cannot infer a safe clone target directory; pass one explicitly")
-	}
-	return location, target, nil
+	// An omitted target is learned from the verified snapshot in runClone. The
+	// locator is an address, not a repository display name or a safe path.
+	return location, "", nil
 }
 
 // resolverFor builds the resolver the locator flags name, so `got resolve` accepts

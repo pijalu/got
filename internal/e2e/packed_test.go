@@ -73,6 +73,35 @@ func TestE2ECloneFromPackedLink(t *testing.T) {
 	}
 }
 
+// TestE2ECloneInfersPublishedRepositoryName covers #71: a packed address locates
+// the signed content; it does not name the checkout. With no explicit destination,
+// the repository published from "test" must be checked out in "test".
+func TestE2ECloneInfersPublishedRepositoryName(t *testing.T) {
+	h := newHarness(t)
+	sourceDir := filepath.Join(h.root, "test")
+	if err := os.Rename(h.repoDir, sourceDir); err != nil {
+		t.Fatalf("rename source repository: %v", err)
+	}
+	h.repoDir = sourceDir
+	result := h.publish()
+
+	cloneParent := filepath.Join(h.root, "clones")
+	if err := os.Mkdir(cloneParent, 0o755); err != nil {
+		t.Fatalf("create clone parent: %v", err)
+	}
+	clone := startProcessDir(t, h.gitEnv(), cloneParent, filepath.Join(binaries, "got"), "clone", result.Packed)
+	if err := clone.wait(); err != nil {
+		t.Fatalf("got clone from a packed link without DIRECTORY: %v\n%s", err, clone.output())
+	}
+	target := filepath.Join(cloneParent, "test")
+	if _, err := os.Stat(target); err != nil {
+		t.Fatalf("published repository name was not used for the checkout: %v\n%s", err, clone.output())
+	}
+	if head := strings.TrimSpace(h.mustGit(target, "rev-parse", "HEAD")); head != result.Snapshot.Head.OID {
+		t.Fatalf("clone HEAD = %s, want %s", head, result.Snapshot.Head.OID)
+	}
+}
+
 // TestE2EPullFromPackedLinkOrigin proves the recorded origin is usable, not just
 // correct: a clone made from a packed link updates itself after a new publication.
 func TestE2EPullFromPackedLinkOrigin(t *testing.T) {

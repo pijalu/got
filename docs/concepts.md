@@ -26,8 +26,8 @@ One publication writes:
   bytes, built from an explicit ref allowlist in a staging directory (the live `.git` directory is
   never published);
 - **torrent metainfo** per chunk;
-- a **signed snapshot** naming the repository ID, a monotonic `sequence`, the refs map and each
-  chunk's info-hash, sha256 and size;
+- a **signed snapshot** naming the repository ID, source directory `name`, a monotonic `sequence`,
+  the refs map and each chunk's info-hash, sha256 and size;
 - a **separate torrent whose only content is that snapshot document**, which is what makes a
   magnet link possible: the info-hash of the snapshot's own bytes is the whole locator;
 - the single mutable **pointer**, rewritten last — after the artifacts are staged, hashed and

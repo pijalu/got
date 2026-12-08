@@ -40,6 +40,7 @@ var ErrEmptyRepository = fmt.Errorf("repository has no refs in the published nam
 // Repository is a repository opened through the go-git backend.
 type Repository struct {
 	gitDir string
+	root   string
 	bare   bool
 	repo   *git.Repository
 }
@@ -48,6 +49,9 @@ var _ gitops.Repo = (*Repository)(nil)
 
 // GitDir is the absolute Git directory (the repository itself when bare).
 func (r *Repository) GitDir() string { return r.gitDir }
+
+// Root is the worktree root, or the repository directory itself when bare.
+func (r *Repository) Root() string { return r.root }
 
 // Bare reports whether the repository has no worktree.
 func (r *Repository) Bare() bool { return r.bare }
@@ -87,7 +91,7 @@ func (b *Backend) Open(ctx context.Context, path string) (gitops.Repo, error) {
 	if !found {
 		return nil, fmt.Errorf("open repository at %s: no git directory found", path)
 	}
-	return &Repository{gitDir: gitDir, bare: isBareLayout(gitDir), repo: opened.repo}, nil
+	return &Repository{gitDir: gitDir, root: opened.Path(), bare: isBareLayout(gitDir), repo: opened.repo}, nil
 }
 
 // openRepository opens repoDir as a repository, refusing the shapes got cannot

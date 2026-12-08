@@ -98,12 +98,12 @@ a separate fork identity, never write permission.
 
 ## Consumer quickstart
 
-Omit the destination to use the validated `got1` repository ID, as with Git's inferred clone
-directory. Quote the locator exactly as received and enter the full directory printed by clone:
+Omit the destination to resolve the signed snapshot and use the publisher's source directory name.
+Quote the locator exactly as received and enter the directory printed by clone:
 
 ```console
 $ got clone 'gotp1:…'
-$ cd got1…
+$ cd PROJECT
 $ got remote
 $ got pull
 ```
@@ -213,7 +213,7 @@ bypass a rollback refusal.
 | Publish and seed | `got publish [--repo PATH] [--pointer P.json] [--listen ADDR] [--torrent OUT.torrent]`; every run mints the next sequence, then serves in the foreground. |
 | Re-seed recorded publications | `got serve [--repo PATH] [--pointer P.json] [--listen ADDR]`; does not pack or increment the sequence. |
 | Seed a whole cache | `got seed [--cache DIR] [--listen ADDR]`; no checkout required. |
-| Clone/update a target | `got clone LOCATOR [DIR]`; omit DIR for the validated `got1` destination. Rerunning on an existing clone fetches the next snapshot. |
+| Clone/update a target | `got clone LOCATOR [DIR]`; omit DIR for the signed source directory name. Rerunning on an existing clone fetches the next snapshot. |
 | Pull without Git | `got pull [--repo PATH] [--follow] [--merge] [--timeout 5m]` plus an optional locator flag. |
 | Resolve without checkout changes | `got resolve --pointer P.json`, `--packed gotp1:…`, `--magnet 'magnet:…'`, `--torrent FILE`, or `--id got1…`. |
 | Authenticated push | `(cd DIR && got push [repository] [refspec…])`; other arguments pass to canonical `git push`. Default policy denies deletes and non-fast-forward updates. |

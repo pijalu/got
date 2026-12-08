@@ -364,16 +364,16 @@ func Publish(ctx context.Context, opts Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	return publishSnapshot(ctx, opts, key, refSet, stateDir, prev, sequence, staged, rewritten, repo.GitDir())
+	return publishSnapshot(ctx, opts, key, refSet, stateDir, prev, sequence, staged, rewritten, sourceRepositoryName(repo), repo.GitDir())
 }
 
 // publishSnapshot signs the snapshot, stages it as its own torrent, seeds every
 // chunk plus the snapshot, and only then writes state and the pointer.
 func publishSnapshot(ctx context.Context, opts Options, key *identity.Key, refSet *gitops.RefSet,
 	stateDir string, prev *state.Publisher, sequence int64, staged *stagedPublication, rewritten []string,
-	gitDir string,
+	name, gitDir string,
 ) (*Result, error) {
-	snap, err := buildSnapshot(opts, key, refSet, prev, sequence, staged.Chunks)
+	snap, err := buildSnapshot(opts, key, refSet, prev, sequence, name, staged.Chunks)
 	if err != nil {
 		return nil, err
 	}

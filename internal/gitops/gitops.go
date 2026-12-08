@@ -25,6 +25,8 @@ import (
 type Repo interface {
 	// GitDir is the absolute Git directory (the repository itself when bare).
 	GitDir() string
+	// Root is the worktree root, or the repository directory itself when bare.
+	Root() string
 	// Bare reports whether the repository has no worktree.
 	Bare() bool
 	// PublicRefs reads refs inside the published namespaces and resolves HEAD.

@@ -54,3 +54,16 @@ The Unix matrix now expands both `check` and `e2e` on both Ubuntu and macOS, cre
 2. Preserve native Windows, Docker network, and Pages coverage without weakening any test or timeout.
 3. Pass actionlint, local `make check`, and local `make e2e` before committing and pushing with `Fixes #69`.
 4. Measure executing jobs separately from pre-checkout runner waits; require a green sub-14-minute executing critical path, green Pages, and live deployment evidence before closing #69 and updating #68.
+
+## 32. Resolve inferred clone names from the signed publication — #71
+
+**Status: fixed and locally verified; pushed CI evidence pending.** `cloneLocation` copied locator text into the omitted checkout directory, so a repository published from `test` and shared as `gotp1:…` cloned into a `got1…` directory. Snapshot v1 now signs a required top-level `name` containing the source directory basename. Both clone engines resolve and verify the snapshot before choosing an omitted destination; an explicit DIRECTORY still skips that step. No temporary checkout is allocated, and resolver closure covers success, verification failure, and cancellation.
+
+The packed-link regression initially failed because `clones/test` did not exist and canonical Git reported `Cloning into 'got1…'`. It now passes, as do the no-Git packed-link clone, name tamper/safety checks, and the original explicit-destination coverage. The source name is a required part of the default signed message, not an extension or compatibility fallback. All 53 terminal recordings were regenerated and replayed; `make check` passed in 190.38s and the full `make e2e` passed in 259.15s.
+
+### Acceptance
+
+1. Clone a repository named `test` from only its packed link into `test`, with canonical Git and with no Git executable on PATH.
+2. Sign and require a safe source directory name in snapshot v1; reject tampering and path traversal.
+3. Preserve explicit destinations, close resolution resources on cancellation, and avoid temporary checkout cleanup hazards.
+4. Refresh recorded examples, pass `make check` and `make e2e`, push with `Fixes #71`, and require green pushed CI.

@@ -97,6 +97,7 @@ The M20+ daemon plan adds a versioned `proto/gotd/v1` control API, a small clien
 {
   "format": 1,
   "repository": "got1<base32>",
+  "name": "test",
   "sequence": 1,
   "objectFormat": "sha1",
   "head": {"ref": "refs/heads/main", "oid": "<40 hex>"},
@@ -118,6 +119,7 @@ The M20+ daemon plan adds a versioned `proto/gotd/v1` control API, a small clien
 
 - Canonical input = deterministic `encoding/json` output for the struct with `signature` set to `""`, prefixed with `got/snapshot/v1\x00`. Map keys are sorted, HTML escaping is disabled, the encoder's trailing newline is removed, and no other trailing whitespace is added.
 - Signature is deterministic ML-DSA-87 over that byte string with the repository authentication private key. `publicKey` is part of the signed input and must decode as ML-DSA-87; its SHA-384 digest must equal the commitment in `repository`. A substituted key therefore fails before it can become a movable trust root.
+- `name` is the publisher's source directory basename (a bare repository drops a final `.git`). It is signed, required, and validated as one safe path component. `got clone` with no explicit DIRECTORY resolves and verifies the snapshot, then uses this name; locator text never supplies a checkout path.
 - `publishedAt` is informational; freshness is `sequence` only.
 - `previous` = lowercase hex SHA-256 of the previous snapshot's canonical bytes (chain for audit), `null` for the first.
 - Unknown `format` or non-empty unknown top-level keys ⇒ reject (extension data must live under `extensions`).

@@ -80,10 +80,10 @@ func testDefaultCurrentDirectoryWorkflow(t *testing.T, withoutGit bool) {
 		t.Fatalf("nested-directory discovery failed:\n%s", status)
 	}
 
-	verifyDefaultPublication(t, publisherEnv, consumerEnv, base, publisher, consumers, repository, gitBinary)
+	verifyDefaultPublication(t, publisherEnv, consumerEnv, base, publisher, consumers, gitBinary)
 }
 
-func verifyDefaultPublication(t *testing.T, publisherEnv, consumerEnv, base []string, publisher, consumers, repository, gitBinary string) {
+func verifyDefaultPublication(t *testing.T, publisherEnv, consumerEnv, base []string, publisher, consumers, gitBinary string) {
 	t.Helper()
 	publication := startProcessDir(t, publisherEnv, publisher, filepath.Join(binaries, "got"), "publish")
 	if err := publication.waitForOutput("serving; press ctrl-c to stop", 90*time.Second); err != nil {
@@ -94,7 +94,7 @@ func verifyDefaultPublication(t *testing.T, publisherEnv, consumerEnv, base []st
 		t.Fatalf("default publish did not print a packed share token:\n%s", publication.output())
 	}
 	mustDefaultGot(t, consumerEnv, consumers, "clone", share)
-	clone := filepath.Join(consumers, repository)
+	clone := filepath.Join(consumers, filepath.Base(publisher))
 	if data, err := os.ReadFile(filepath.Join(clone, "README.md")); err != nil || !strings.Contains(string(data), "ordinary defaults") {
 		t.Fatalf("inferred default clone %s: %v\n%s", clone, err, data)
 	}

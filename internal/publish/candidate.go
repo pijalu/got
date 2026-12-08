@@ -47,7 +47,11 @@ func PrepareCandidate(ctx context.Context, opts Options, key *identity.Key, refS
 	if err != nil {
 		return nil, err
 	}
-	snap, err := buildSnapshot(opts, key, refSet, prev, sequence, staged.Chunks)
+	name, err := previousRepositoryName(stateDir, prev)
+	if err != nil {
+		return nil, err
+	}
+	snap, err := buildSnapshot(opts, key, refSet, prev, sequence, name, staged.Chunks)
 	if err != nil {
 		return nil, err
 	}

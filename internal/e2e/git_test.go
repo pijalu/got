@@ -107,7 +107,7 @@ func TestE2ECLIPublishAndClone(t *testing.T) {
 	}
 
 	clone := startProcess(t, h.gitEnv(), filepath.Join(binaries, "got"), "clone", "--pointer", h.pointer)
-	cloneDir := filepath.Join(clone.cmd.Dir, h.pubKey)
+	cloneDir := filepath.Join(clone.cmd.Dir, filepath.Base(h.repoDir))
 	if err := clone.wait(); err != nil {
 		t.Fatalf("got clone with an inferred destination: %v\n%s", err, clone.output())
 	}

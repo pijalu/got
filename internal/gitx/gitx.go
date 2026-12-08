@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -179,11 +180,15 @@ type Repo struct {
 	Runner *Runner
 	// gitDir is the absolute Git directory (the repository itself when bare).
 	gitDir string
+	root   string
 	bare   bool
 }
 
 // GitDir is the absolute Git directory (the repository itself when bare).
 func (r *Repo) GitDir() string { return r.gitDir }
+
+// Root is the worktree root, or the repository directory itself when bare.
+func (r *Repo) Root() string { return r.root }
 
 // Bare reports whether the repository has no worktree.
 func (r *Repo) Bare() bool { return r.bare }
@@ -203,6 +208,20 @@ func (r *Runner) Open(ctx context.Context, path string) (gitops.Repo, error) {
 		return nil, fmt.Errorf("unexpected rev-parse output %q", out)
 	}
 	repo := &Repo{Runner: r, gitDir: strings.TrimSpace(lines[0]), bare: strings.TrimSpace(lines[1]) == "true"}
+	repo.root = repo.gitDir
+	if !repo.bare {
+		root, err := r.Output(ctx, path, "rev-parse", "--show-toplevel")
+		if err != nil {
+			// Git accepts the .git directory itself as the discovery path, but
+			// --show-toplevel has no worktree when run from inside that directory.
+			if filepath.Base(repo.gitDir) != ".git" {
+				return nil, fmt.Errorf("find worktree root at %s: %w", path, err)
+			}
+			repo.root = filepath.Dir(repo.gitDir)
+		} else {
+			repo.root = strings.TrimSpace(string(root))
+		}
+	}
 	if format := strings.TrimSpace(lines[2]); format != "sha1" {
 		return nil, fmt.Errorf("%w: %q (got supports SHA-1 repositories only)", ErrUnsupportedObjectFormat, format)
 	}

@@ -37,6 +37,7 @@ func newSnapshot(t *testing.T, key *identity.Key) *Snapshot {
 	return &Snapshot{
 		Format:       Format,
 		Repository:   key.ID(),
+		Name:         "test",
 		Sequence:     1,
 		ObjectFormat: ObjectFormatSHA1,
 		Head:         Head{Ref: "refs/heads/main", OID: testOID},

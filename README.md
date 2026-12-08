@@ -48,19 +48,19 @@ $ got publish
 
 <!-- GOT_TERMINAL:publisher-publish -->
 <div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish and share sequence 1</strong> · <code>publisher-publish</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
-<span class="terminal-line terminal-output">share gotp1:ARVd54GQcU0lI5DFJPZ7Ogl3H6BDoY_3NnGMjJ5sPBovsWnwaSVLKG5r8k6gGxHYzfzzkaxII375TkbeBX2p7noyMuOjKxy7Yi1UBISXCC3xAdz9zZQef1fmoYc6oQISxf8UIjKeAQTAqACJ-uA</span>
-<span class="terminal-line terminal-output">repository got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr</span>
+<span class="terminal-line terminal-output">share gotp1:AWFOy9bP9uTnp7o47JAqhJs_SgCB8_F6upZj2VxwMyF4Zx4kxI-Kz-XDK6kHHYn2ehERbtEFoBoyt_Nq14E2v9af9JsnN86_5YAiPPp7Ija1AcDZQ3Qhdmo3HLXoCTXFu8lROqCUAQTAqACJ_z8</span>
+<span class="terminal-line terminal-output">repository got1mfhmxvwp63sopj52hdwjakuetm7uuaeb6pyxvouwmpmvy4btef4gohreyshyvt7fymv2sby5rh3hueirn3iqlia2gk37g2wxqe3l7vu76snson6ox7syair47j5senvv</span>
 <span class="terminal-line terminal-output">sequence 1</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash dcfdcd941e7f57e6a1873aa10212c5ff1422329e</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:dcfdcd941e7f57e6a1873aa10212c5ff1422329e&amp;dn=got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr.1.snapshot.json&amp;xl=10436&amp;x.pe=192.168.0.137:64224&amp;tr=http%3A%2F%2F127.0.0.1%3A64220%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash c0d9437421766a371cb5e80935c5bbc9513aa094</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:c0d9437421766a371cb5e80935c5bbc9513aa094&amp;dn=got1mfhmxvwp63sopj52hdwjakuetm7uuaeb6pyxvouwmpmvy4btef4gohreyshyvt7fymv2sby5rh3hueirn3iqlia2gk37g2wxqe3l7vu76snson6ox7syair47j5senvv.1.snapshot.json&amp;xl=10459&amp;x.pe=192.168.0.137:65343&amp;tr=http%3A%2F%2F127.0.0.1%3A65339%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:64224]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:64220/announce</span>
+<span class="terminal-line terminal-output">seeders [192.168.0.137:65343]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:65339/announce</span>
 <span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
 <span class="terminal-line terminal-output">to let someone else clone this repository, send them the line above starting with &#34;share&#34;</span>
-<span class="terminal-line terminal-output">upload ddcf2735d71039304534459b69aabb2c1d02064a 245</span>
-<span class="terminal-line terminal-output">upload dcfdcd941e7f57e6a1873aa10212c5ff1422329e 10436</span>
+<span class="terminal-line terminal-output">upload c0d9437421766a371cb5e80935c5bbc9513aa094 10459</span>
+<span class="terminal-line terminal-output">upload c0d9437421766a371cb5e80935c5bbc9513aa094 20918</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -87,11 +87,11 @@ See [Create a new repository](docs/quickstart/new-repository.md) or
 ### Consumer quickstart
 
 Copy the `gotp1:` token from the publisher's complete share line. As with Git, the destination is
-optional; got infers the canonical `got1` repository-ID directory and prints it:
+optional; got resolves the signed snapshot and uses the publisher's source directory name:
 
 ```console
 $ got clone 'gotp1:…'
-$ cd got1… # use the full directory printed by clone
+$ cd publisher # use the source directory printed by clone
 $ got remote
 $ got pull
 ```
@@ -105,9 +105,9 @@ $ got clone got1…
 ```
 
 <!-- GOT_TERMINAL:consumer-clone -->
-<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone the exact shared token with an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone gotp1:ARVd54GQcU0lI5DFJPZ7Ogl3H6BDoY_3NnGMjJ5sPBovsWnwaSVLKG5r8k6gGxHYzfzzkaxII375TkbeBX2p7noyMuOjKxy7Yi1UBISXCC3xAdz9zZQef1fmoYc6oQISxf8UIjKeAQTAqACJ-uA</span></span>
-<span class="terminal-line terminal-output">Cloning into &#39;got1cvo6pamqofgski4qyuspm6z2bf3r7icdugh7ontrrsgj43b4dix3c2pqnesuwkdonpze5ia3chmm37htsgweqi367fhenxqfpwu646rsglr2gky4xnrc2vaeqslqqlpr&#39;...</span>
-<span class="terminal-line terminal-output">remote origin got::follow:gotp1:ARVd54GQcU0lI5DFJPZ7Ogl3H6BDoY_3NnGMjJ5sPBovsWnwaSVLKG5r8k6gGxHYzfzzkaxII375TkbeBX2p7noyMuOjKxy7Yi1UBISXCC3xAdz9zZQef1fmoYc6oQISxf8UIjKeAQTAqACJ-uA</span>
+<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone the exact shared token with an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone gotp1:AWFOy9bP9uTnp7o47JAqhJs_SgCB8_F6upZj2VxwMyF4Zx4kxI-Kz-XDK6kHHYn2ehERbtEFoBoyt_Nq14E2v9af9JsnN86_5YAiPPp7Ija1AcDZQ3Qhdmo3HLXoCTXFu8lROqCUAQTAqACJ_z8</span></span>
+<span class="terminal-line terminal-output">Cloning into &#39;publisher&#39;...</span>
+<span class="terminal-line terminal-output">remote origin got::follow:gotp1:AWFOy9bP9uTnp7o47JAqhJs_SgCB8_F6upZj2VxwMyF4Zx4kxI-Kz-XDK6kHHYn2ehERbtEFoBoyt_Nq14E2v9af9JsnN86_5YAiPPp7Ija1AcDZQ3Qhdmo3HLXoCTXFu8lROqCUAQTAqACJ_z8</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -199,7 +199,7 @@ macOS, Linux and Windows on amd64/arm64 with `SHA256SUMS` are attached to every 
 
 <!-- GOT_TERMINAL:publisher-version -->
 <div class="terminal" data-terminal-id="publisher-version" data-expected-status="0"><div class="terminal-meta"><span><strong>Print the got version</strong> · <code>publisher-version</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-version">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-version"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got version</span></span>
-<span class="terminal-line terminal-output">got v0.1.3-0.20261205180945-1a9747f5829c+dirty</span>
+<span class="terminal-line terminal-output">got v0.1.3-9-gbe2c1e9-dirty</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 

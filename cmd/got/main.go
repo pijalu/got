@@ -56,7 +56,7 @@ Usage:
   got clone   --torrent FILE.torrent [DIRECTORY]  same, from a .torrent file
   got clone   --id got1… [--] [DIRECTORY]         same, from the name alone (DHT)
   got clone   got1… [DIRECTORY]                   same, with the name as the first argument
-                                                  DIRECTORY defaults to the validated got1 ID
+                                                  DIRECTORY defaults to the signed source directory name
   got pull    [--repo PATH]                       update a clone to the newest snapshot
   got pull    [--pointer PATH | --magnet URI | --packed gotp1:… | --torrent FILE | --id got1…]
                                                   update from an explicit locator
@@ -97,7 +97,7 @@ Git-backed clone and push also need git-remote-got beside got or on PATH; no-Git
   got branch topic && got checkout topic && got log --oneline && got diff
   got tag -m "release" v1 && got publish
   got clone gotp1:…                                  # use the complete printed share token
-  cd got1…                                           # the full inferred directory clone prints
+  cd PROJECT                                         # the signed source directory clone prints
   got pull                                            # in the clone; --merge if it diverged
   got rebase                                          # replay your commits onto the snapshot
 
@@ -546,7 +546,7 @@ func runClone(args []string) error {
 	if err != nil {
 		return err
 	}
-	cacheRoot, err := fetch.DefaultCacheRoot()
+	target, cacheRoot, err := prepareCloneTarget(location, target, &flags)
 	if err != nil {
 		return err
 	}

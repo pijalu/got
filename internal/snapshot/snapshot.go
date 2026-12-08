@@ -78,6 +78,7 @@ type Artifact struct {
 type Snapshot struct {
 	Format       int                        `json:"format"`
 	Repository   string                     `json:"repository"`
+	Name         string                     `json:"name"`
 	Sequence     int64                      `json:"sequence"`
 	ObjectFormat string                     `json:"objectFormat"`
 	Head         Head                       `json:"head"`
@@ -192,6 +193,9 @@ func (s *Snapshot) Validate() error {
 		}
 	}
 	if err := validateRefs(s); err != nil {
+		return err
+	}
+	if err := ValidateRepositoryName(s.Name); err != nil {
 		return err
 	}
 	return validateArtifacts(s.Artifacts)

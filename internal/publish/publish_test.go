@@ -87,6 +87,9 @@ func assertFirstPublication(t *testing.T, f *fixture, first *publish.Result) {
 	if first.Snapshot.Previous != nil {
 		t.Fatalf("first snapshot has previous = %v, want null", *first.Snapshot.Previous)
 	}
+	if first.Snapshot.Name != "repo" {
+		t.Fatalf("published repository name = %q, want repo", first.Snapshot.Name)
+	}
 	if err := first.Snapshot.ValidateForRepository(); err != nil {
 		t.Fatalf("first snapshot does not validate: %v", err)
 	}

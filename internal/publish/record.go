@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/pijalu/got/internal/artifact"
@@ -152,7 +153,7 @@ func loadSnapshotTorrent(stateDir string, record *state.Publisher) ([]byte, erro
 // chunk list is signed in plan order; the snapshot names no digest it has not
 // already staged and verified.
 func buildSnapshot(opts Options, key *identity.Key, refs *gitops.RefSet, prev *state.Publisher,
-	sequence int64, chunks []artifact.Descriptor,
+	sequence int64, name string, chunks []artifact.Descriptor,
 ) (*snapshot.Snapshot, error) {
 	now := time.Now
 	if opts.Now != nil {
@@ -161,6 +162,7 @@ func buildSnapshot(opts Options, key *identity.Key, refs *gitops.RefSet, prev *s
 	snap := &snapshot.Snapshot{
 		Format:       snapshot.Format,
 		Repository:   key.ID(),
+		Name:         name,
 		Sequence:     sequence,
 		ObjectFormat: snapshot.ObjectFormatSHA1,
 		Head:         snapshot.Head{Ref: refs.Head, OID: refs.OID},
@@ -180,6 +182,36 @@ func buildSnapshot(opts Options, key *identity.Key, refs *gitops.RefSet, prev *s
 		return nil, fmt.Errorf("self-check of the signed snapshot failed: %w", err)
 	}
 	return snap, nil
+}
+
+// sourceRepositoryName is the checkout's directory basename, not its got1
+// identity. Bare repositories follow Git's convention of dropping a .git suffix.
+func sourceRepositoryName(repo gitops.Repo) string {
+	name := filepath.Base(filepath.Clean(repo.Root()))
+	if repo.Bare() {
+		name = strings.TrimSuffix(name, ".git")
+	}
+	return name
+}
+
+// previousRepositoryName carries the publisher's chosen name through daemon
+// pushes, whose temporary candidate mirror has no meaningful directory name.
+func previousRepositoryName(stateDir string, prev *state.Publisher) (string, error) {
+	if prev == nil {
+		return "", nil
+	}
+	data, err := os.ReadFile(filepath.Join(stateDir, prev.Snapshot))
+	if err != nil {
+		return "", fmt.Errorf("read previous snapshot name: %w", err)
+	}
+	snap, err := snapshot.Decode(data)
+	if err != nil {
+		return "", err
+	}
+	if err := snapshot.ValidateRepositoryName(snap.Name); err != nil {
+		return "", err
+	}
+	return snap.Name, nil
 }
 
 // artifactEntries turns staged chunks into the signed artifact list.

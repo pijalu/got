@@ -277,35 +277,25 @@ func TestResolverForLocationRefusesAGot1StringThatIsNeither(t *testing.T) {
 	}
 }
 
-func TestCloneLocationInfersRepositoryDestination(t *testing.T) {
+func TestCloneLocationDefersDestinationToVerifiedSnapshot(t *testing.T) {
 	repoID := testRepositoryID(t)
 	link := testPackedLink(t)
-	parsed, err := packed.Parse(link)
-	if err != nil {
-		t.Fatal(err)
-	}
 	magnetURI := "magnet:?xt=urn:btih:c8fd1a5885a5f250f616b6d4ee04b6fca72064b6&dn=" +
 		repoID + ".7.snapshot.json&xl=801&x.pe=127.0.0.1:6881"
 	torrentPath := writeTestTorrent(t)
-	torrent, err := torrentfile.Read(torrentPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	torrentID := strings.TrimSuffix(torrent.Info.Name, ".7.snapshot.json")
 	pointerPath := writeClonePointer(t, repoID)
 
 	tests := []struct {
 		name string
 		loc  locators
 		rest []string
-		want string
 	}{
-		{name: "repository id", loc: locators{repoID: repoID}, want: repoID},
-		{name: "packed positional", rest: []string{link}, want: parsed.Repository()},
-		{name: "magnet flag", loc: locators{magnet: magnetURI}, want: repoID},
-		{name: "pointer flag", loc: locators{pointer: pointerPath}, want: repoID},
-		{name: "pointer positional", rest: []string{pointerPath}, want: repoID},
-		{name: "torrent flag", loc: locators{torrent: torrentPath}, want: torrentID},
+		{name: "repository id", loc: locators{repoID: repoID}},
+		{name: "packed positional", rest: []string{link}},
+		{name: "magnet flag", loc: locators{magnet: magnetURI}},
+		{name: "pointer flag", loc: locators{pointer: pointerPath}},
+		{name: "pointer positional", rest: []string{pointerPath}},
+		{name: "torrent flag", loc: locators{torrent: torrentPath}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -313,8 +303,8 @@ func TestCloneLocationInfersRepositoryDestination(t *testing.T) {
 			if err != nil {
 				t.Fatalf("cloneLocation: %v", err)
 			}
-			if location == "" || target != tc.want {
-				t.Fatalf("location/target = %q, %q; want destination %q", location, target, tc.want)
+			if location == "" || target != "" {
+				t.Fatalf("location/target = %q, %q; destination must await snapshot verification", location, target)
 			}
 		})
 	}
@@ -330,10 +320,6 @@ func TestCloneLocationValidatesDestinationArguments(t *testing.T) {
 		if _, _, err := cloneLocation(locators{}, args); err == nil {
 			t.Fatalf("cloneLocation accepted invalid destinations %q", args)
 		}
-	}
-	badPointer := writeClonePointer(t, "../../escape")
-	if _, _, err := cloneLocation(locators{pointer: badPointer}, nil); err == nil {
-		t.Fatal("pointer repository escaped into a destination path")
 	}
 }
 

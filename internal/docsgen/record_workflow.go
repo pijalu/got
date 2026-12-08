@@ -69,7 +69,7 @@ func (r *terminalRecorder) recordInitialWorkflow() error {
 	if !strings.HasPrefix(r.share, "gotp1:") || !strings.HasPrefix(r.repository, "got1") {
 		return fmt.Errorf("publication did not produce a repository and packed share token:\n%s", publish.output.String())
 	}
-	r.checkout = filepath.Join(r.consumer, r.repository)
+	r.checkout = filepath.Join(r.consumer, filepath.Base(r.publisher))
 	if err := runTerminalSteps(
 		func() error {
 			return r.run(r.conEnv, CapturePrivateDHT, "consumer-clone", "Clone the exact shared token with an inferred destination", "consumer root", r.consumer, 0, r.got(), "clone", r.share)
@@ -335,7 +335,7 @@ func (r *terminalRecorder) recordLocalVariants() error {
 	if !strings.HasPrefix(share, "gotp1:") || !strings.HasPrefix(repository, "got1") || peer == "" {
 		return fmt.Errorf("local publication did not produce a token, repository, and loopback peer:\n%s", publish.output.String())
 	}
-	localCheckout := filepath.Join(localConsumer, repository)
+	localCheckout := filepath.Join(localConsumer, filepath.Base(localPublisher))
 	if err := runTerminalSteps(
 		func() error {
 			return r.run(r.localEnv, CaptureLoopback, "local-consumer-clone", "Clone offline with an explicit loopback peer hint", "local consumer root", localConsumer, 0, r.got(), "clone", "--offline", "--no-tracker", "--peer", peer, share)
