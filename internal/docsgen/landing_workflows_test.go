@@ -44,6 +44,21 @@ func TestLandingShowsBothWorkflowsAndExplainsPublicationOutput(t *testing.T) {
 	}
 }
 
+func TestLandingCollapsesRecordingNote(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	landing := readGeneratedPage(t, root, "docs/index.html")
+	note := betweenTestMarkup(t, landing, "<details>", "</details>")
+	if !strings.HasPrefix(note, "<details>\n<summary>Note</summary>") {
+		t.Fatalf("recording note is not collapsed behind the Note summary: %q", note)
+	}
+	if !strings.Contains(note, "private test network") {
+		t.Error("collapsed note lacks the private-network disclosure")
+	}
+}
+
 func TestLandingConsumerExplainsVerificationAndUpdates(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {

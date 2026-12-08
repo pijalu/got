@@ -30,10 +30,13 @@
 With no network overrides, got listens on every interface, discovers through <strong>public DHT routers</strong>,
 and announces to <strong>public trackers</strong> from its default list. Neither a loopback tracker nor a LAN-only
 seeder is a production default.</p>
-<p><strong>Recording note:</strong> this command ran on a <strong>private test network</strong> so the documentation
-can be replayed deterministically. The excerpt keeps only publication fields and omits its magnet, seeder, and
-tracker lines: those captured endpoints are valid only in that test setup, not as public-Internet examples.
-The <a href="quickstart-transcript.md">complete recording and network disclosure</a> remain available separately.</p>
+<details>
+<summary>Note</summary>
+<p>This command ran on a <strong>private test network</strong> so the documentation can be replayed
+deterministically. The excerpt keeps only publication fields and omits its magnet, seeder, and tracker lines:
+those captured endpoints are valid only in that test setup, not as public-Internet examples. The
+<a href="quickstart-transcript.md">complete recording and network disclosure</a> remain available separately.</p>
+</details>
 <!-- GOT_TERMINAL:publisher-publish#share+repository+sequence+chunks+pointer -->
 <div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish and share sequence 1</strong> · <code>publisher-publish</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
 <span class="terminal-line terminal-output">share got1vre42doi6kcvbdjilpdzjlc6cbljeqozvuc2dzmklft5btrboe4x6uowvsohfuhznnlym7le7mi3g4anob2mcivn4hf4pylh6v5ncgfathsrug7j62tkz2mxpo23heyy</span>
