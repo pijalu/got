@@ -49,8 +49,18 @@ func TestLandingCollapsesRecordingNote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	landing := readGeneratedPage(t, root, "docs/index.html")
+	assertCollapsedRecordingNote(t, readGeneratedPage(t, root, "docs/index.html"))
+}
+
+func TestLandingCollapsesRecordingNoteAcceptsCRLF(t *testing.T) {
+	const landing = "<details>\r\n<summary>Note</summary>\r\n<p>private test network</p>\r\n</details>"
+	assertCollapsedRecordingNote(t, landing)
+}
+
+func assertCollapsedRecordingNote(t *testing.T, landing string) {
+	t.Helper()
 	note := betweenTestMarkup(t, landing, "<details>", "</details>")
+	note = strings.ReplaceAll(note, "\r\n", "\n")
 	if !strings.HasPrefix(note, "<details>\n<summary>Note</summary>") {
 		t.Fatalf("recording note is not collapsed behind the Note summary: %q", note)
 	}
