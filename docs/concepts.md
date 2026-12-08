@@ -70,9 +70,21 @@ refs, and a head that source stops publishing is forgotten from its namespace on
 a snapshot is the beacon's complete ref set. Tags are the one namespace every remote shares: a pull
 never moves a tag whose current target lies inside **another** remote's recorded history. It stops before
 writing any ref and names the remedy, `got tag -d NAME` followed by the pull again; inside the selected
-remote's own history, and for new tags, recording works as it always did. Unknown or ambiguous selections
+remote's own history, and for new tags, recording works as it always did. Each tag is also mirrored under
+the publishing remote's own namespace, `refs/remotes/upstream/tags/NAME`: the ordinary tag stays where
+`git tag`, checkout and describe read it, and the mirror makes which remote published a tag a ref lookup
+rather than an inference. A mirrored tag the remote stops publishing is forgotten on the next pull, like
+a head. Unknown or ambiguous selections
 are errors, and so is a name `git remote add` would refuse. Use `got remote set-url` to replace a
 retained locator's first URL and `got remote remove` to forget it.
+
+A remote's URL may instead be an ordinary Git URL — `https://`, `ssh://`, `git://`, `file://` or
+`user@host:path` — because a repository got publishes can still have an `https` origin. `got pull` routes
+such a remote through canonical Git's own `git fetch --prune`: tracking heads under
+`refs/remotes/REMOTE/`, tags auto-followed into the shared tag namespace, deleted heads pruned, and the
+same fast-forward or `--merge` integration as a beacon pull. The tag mirror is written there too. This
+path needs `git` on PATH and is refused with the beacon remedy without it; credentials, ssh
+configuration and proxies behave exactly as they do for `git fetch`.
 
 These relationships are **local configuration, not signed snapshot metadata**. A publisher can
 authenticate its own repository, but cannot choose which additional identities a consumer should trust.

@@ -89,18 +89,31 @@ func runPull(args []string) error {
 	if err != nil {
 		return err
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	// An ordinary Git URL carries no beacon: canonical Git fetches it with the
+	// remote's own refspec, and only the tag mirror is got's addition. An
+	// explicit locator flag always keeps the beacon path.
+	if opts.loc.count() == 0 && plainGitURL(locator) {
+		return pullFromGitURL(ctx, repo, remote, opts.merge)
+	}
+	return pullFromBeacon(ctx, repo, &opts, locator, remote, cacheRoot, daemonSettings)
+}
+
+// pullFromBeacon is the beacon path of a pull: resolve the locator, transfer
+// the missing chunks, synchronize the selected remote's refs, integrate the
+// checked-out branch, and hand the verified artifacts to the daemon.
+func pullFromBeacon(ctx context.Context, repo *gitlocal.Repo, opts *pullFlags, locator, remote, cacheRoot string, daemonSettings daemon.Settings) error {
 	locator = followLocator(locator, opts.follow)
 	src, err := source.For(locator, cacheRoot, opts.timeout, warn)
 	if err != nil {
 		return err
 	}
 	defer fetch.CloseSource(src)
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	result, err := fetch.Fetch(ctx, fetch.Options{
 		CacheDir: cacheRoot,
 		Source:   src,
-		Peers:    pullPeers(&opts, locator),
+		Peers:    pullPeers(opts, locator),
 		Timeout:  opts.timeout,
 		Warn:     warn,
 	})

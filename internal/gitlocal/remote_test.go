@@ -101,6 +101,94 @@ func TestRecordRemoteRefsPrunesHeadsTheRemoteStoppedPublishing(t *testing.T) {
 	}
 }
 
+// TestRecordRemoteRefsMirrorsTagsUnderTheRemote records a publication with one
+// head and one tag: the tag lands in the ordinary tag namespace for checkout
+// and describe, and a namespaced copy under refs/remotes/REMOTE/tags/ names
+// which remote published it, without touching other remotes.
+func TestRecordRemoteRefsMirrorsTagsUnderTheRemote(t *testing.T) {
+	f := newTwoSourceFixture(t)
+	repo, err := Open(f.cloneDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forkRefs := map[string]string{"refs/heads/main": f.forkCommit, "refs/tags/v2": f.forkCommit}
+	if err := repo.RecordRemoteRefs("fork", forkRefs); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{"refs/tags/v2", "refs/remotes/fork/tags/v2", "refs/remotes/fork/main"} {
+		if got := strings.TrimSpace(gittest.Git(t, f.cloneDir, "rev-parse", ref)); got != f.forkCommit {
+			t.Fatalf("%s = %s, want %s", ref, got, f.forkCommit)
+		}
+	}
+	if _, err := gittest.GitOutput(f.cloneDir, "rev-parse", "--verify", "-q", "refs/remotes/origin/tags/v1"); err == nil {
+		t.Fatal("the fork's pull wrote a tag mirror under origin")
+	}
+}
+
+// TestRecordRemoteRefsPrunesMirroredTagsTheRemoteDropped records two mirrored
+// tags, then a publication that dropped one: the stale namespaced copy is
+// forgotten with the head that went with it, and the other remote's mirror
+// stays.
+func TestRecordRemoteRefsPrunesMirroredTagsTheRemoteDropped(t *testing.T) {
+	f := newTwoSourceFixture(t)
+	repo, err := Open(f.cloneDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	two := map[string]string{"refs/heads/main": f.forkCommit, "refs/tags/v2": f.forkCommit, "refs/tags/v3": f.forkCommit}
+	if err := repo.RecordRemoteRefs("fork", two); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.RecordRemoteRefs("origin", map[string]string{"refs/heads/main": f.upstreamTip, "refs/tags/v1": f.upstreamTagged}); err != nil {
+		t.Fatal(err)
+	}
+	one := map[string]string{"refs/heads/main": f.forkCommit, "refs/tags/v2": f.forkCommit}
+	if err := repo.RecordRemoteRefs("fork", one); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gittest.GitOutput(f.cloneDir, "rev-parse", "--verify", "-q", "refs/remotes/fork/tags/v3"); err == nil {
+		t.Fatal("refs/remotes/fork/tags/v3 is still recorded after the fork stopped publishing v3")
+	}
+	if got := strings.TrimSpace(gittest.Git(t, f.cloneDir, "rev-parse", "refs/remotes/fork/tags/v2")); got != f.forkCommit {
+		t.Fatalf("refs/remotes/fork/tags/v2 = %s, want %s", got, f.forkCommit)
+	}
+	if got := strings.TrimSpace(gittest.Git(t, f.cloneDir, "rev-parse", "refs/remotes/origin/tags/v1")); got != f.upstreamTagged {
+		t.Fatalf("pruning the fork touched origin's tag mirror: %s", got)
+	}
+	if got := strings.TrimSpace(gittest.Git(t, f.cloneDir, "rev-parse", "refs/tags/v3")); got != f.forkCommit {
+		t.Fatalf("the shared tag v3 = %s, want it left alone at %s", got, f.forkCommit)
+	}
+}
+
+// TestMirrorRemoteTagsPrunesOnlyMirroredTags hands MirrorRemoteTags a
+// publication with tags alone: the stale mirror is forgotten, the tracking
+// heads are not pruned even though the map carries none, and the shared tag
+// stays where Git wrote it.
+func TestMirrorRemoteTagsPrunesOnlyMirroredTags(t *testing.T) {
+	f := newTwoSourceFixture(t)
+	repo, err := Open(f.cloneDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.RecordRemoteRefs("fork", map[string]string{
+		"refs/heads/main": f.forkCommit, "refs/tags/v2": f.forkCommit, "refs/tags/v3": f.forkCommit,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.MirrorRemoteTags("fork", map[string]string{"refs/tags/v2": f.forkCommit}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gittest.GitOutput(f.cloneDir, "rev-parse", "--verify", "-q", "refs/remotes/fork/tags/v3"); err == nil {
+		t.Fatal("the stale tag mirror survived")
+	}
+	if got := strings.TrimSpace(gittest.Git(t, f.cloneDir, "rev-parse", "refs/remotes/fork/main")); got != f.forkCommit {
+		t.Fatalf("fork/main = %s, want it untouched at %s", got, f.forkCommit)
+	}
+	if got := strings.TrimSpace(gittest.Git(t, f.cloneDir, "rev-parse", "refs/tags/v3")); got != f.forkCommit {
+		t.Fatalf("the shared tag v3 = %s, want it untouched at %s", got, f.forkCommit)
+	}
+}
+
 // TestAddRemoteRefusesNamesGitRefuses mirrors `git remote add`: the nickname
 // cannot be empty, "." or "..", cannot start with "-", and must form a valid
 // remote-tracking ref.

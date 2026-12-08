@@ -7,6 +7,9 @@ acceptance evidence and section references such as §8.5, is preserved verbatim 
 From any clone containing that commit, read the original file with
 `git show d69d2c6b4188fae2be50e8ef78a8e0486d84e514:bugs.md`.
 
+Items 28–41 are likewise preserved verbatim, with their fixed statuses and evidence, at commit
+`cc34b6e` (`git show cc34b6e:bugs.md`).
+
 ## Archived items
 
 1. GitHub Pages must contain the complete pre-rendered documentation.
@@ -36,3 +39,17 @@ From any clone containing that commit, read the original file with
 25. Release Windows gate needs short temporary paths and immutable-tag recovery — #63.
 26. Release artifact upload patterns must be multiline — #64.
 27. `got publish` should offer to initialize an uninitialized repository — #65.
+28. Lead documentation with tasks, then advanced modifiers — #66.
+29. Clarify when `got` and `git-remote-got` are required — #67.
+30. Replace the odd GitHub icon drawing — #68.
+31. Split serial CI gates into parallel jobs — #69.
+32. Resolve inferred clone names from the signed publication — #71.
+33. Show both workflows and keep private endpoints off the landing page — #72.
+34. Keep the isolated NAT E2E off public trackers — #73.
+35. Restore the landing page to documentation sidebars — #77.
+36. Select the named pull remote and preserve its refs — #82.
+37. Never move a tag another remote's history holds — #84.
+38. Forget the heads a beacon stopped publishing — #85.
+39. Refuse an invalid remote name where git refuses it — #86.
+40. `got remote set-url` keeps the remote's other URLs and push URLs — #87.
+41. `--follow` help named origin for every remote.

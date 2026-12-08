@@ -46,6 +46,13 @@ func (r *Repo) Remotes() ([]Remote, error) {
 // remote no longer publishes. Local branches and refs of other remotes are left
 // untouched, and a tag another remote's history holds is never moved; all
 // objects must be installed before calling.
+//
+// A tag is also mirrored under the remote's own namespace, as
+// refs/remotes/REMOTE/tags/NAME. The ordinary tag is what checkout, describe and
+// git tag read, and it is the one namespace all sources share; the mirrored copy
+// is read-only bookkeeping that names which remote published the tag, so the
+// owner is a ref lookup rather than an inference from history. Like the heads,
+// a mirrored tag the publication no longer carries is forgotten.
 func (r *Repo) RecordRemoteRefs(remote string, published map[string]string) error {
 	if err := r.refuseForeignTags(remote, published); err != nil {
 		return err
@@ -59,22 +66,39 @@ func (r *Repo) RecordRemoteRefs(remote string, published map[string]string) erro
 		if !refs.IsPublic(name) {
 			return fmt.Errorf("record remote refs in %s: %q is outside the published namespaces", r.path, name)
 		}
-		target := plumbing.ReferenceName(name)
-		if strings.HasPrefix(name, "refs/heads/") {
-			target = plumbing.NewRemoteReferenceName(remote, strings.TrimPrefix(name, "refs/heads/"))
+		if err := r.recordPublishedRef(remote, name, published[name]); err != nil {
+			return err
 		}
+	}
+	return r.pruneRemoteHeads(remote, published)
+}
+
+// recordPublishedRef writes one published name: a head under the remote's
+// namespace, a tag in the ordinary tag namespace and its mirror under
+// refs/remotes/REMOTE/tags/, anything else where it already lives.
+func (r *Repo) recordPublishedRef(remote, name, oid string) error {
+	targets := []plumbing.ReferenceName{plumbing.ReferenceName(name)}
+	switch {
+	case strings.HasPrefix(name, "refs/heads/"):
+		targets[0] = plumbing.NewRemoteReferenceName(remote, strings.TrimPrefix(name, "refs/heads/"))
+	case strings.HasPrefix(name, "refs/tags/"):
+		// The ordinary tag stays where every Git reads it; the mirror names the
+		// publishing remote.
+		targets = append(targets, plumbing.NewRemoteReferenceName(remote, "tags/"+strings.TrimPrefix(name, "refs/tags/")))
+	}
+	hash, ok := plumbing.FromHex(oid)
+	if !ok {
+		return fmt.Errorf("record remote ref %q in %s: %q is not an object id", targets[0], r.path, oid)
+	}
+	for _, target := range targets {
 		if err := target.Validate(); err != nil {
 			return fmt.Errorf("record remote ref %q in %s: %w", target, r.path, err)
-		}
-		hash, ok := plumbing.FromHex(published[name])
-		if !ok {
-			return fmt.Errorf("record remote ref %q in %s: %q is not an object id", target, r.path, published[name])
 		}
 		if err := r.repo.Storer.SetReference(plumbing.NewHashReference(target, hash)); err != nil {
 			return fmt.Errorf("record remote ref %q in %s: %w", target, r.path, err)
 		}
 	}
-	return r.pruneRemoteHeads(remote, published)
+	return nil
 }
 
 // AddRemote configures a remote with the same fetch refspec `git remote add`

@@ -134,10 +134,64 @@ func (r *Repo) historyHolding(old *object.Commit, tips []remoteTip) (string, err
 	return "", nil
 }
 
-// pruneRemoteHeads forgets the selected remote's tracking refs for heads the
-// publication no longer carries. A snapshot is the beacon's complete ref set,
-// so a tracking ref outside it is stale rather than a hint. The symbolic
-// HEAD and every other remote stay untouched.
+// MirrorRemoteTags copies every published tag under the remote's own
+// namespace, refs/remotes/REMOTE/tags/NAME, and forgets the mirrored tags that
+// publication no longer carries. Tracking heads are not its business: a plain
+// Git fetch has already written and pruned them by the time this runs. The
+// ordinary tag in refs/tags/ is left as Git wrote it.
+func (r *Repo) MirrorRemoteTags(remote string, published map[string]string) error {
+	if err := ValidateRemoteName(remote); err != nil {
+		return fmt.Errorf("mirror remote tags in %s: %w", r.path, err)
+	}
+	names := make([]string, 0, len(published))
+	for name := range published {
+		if strings.HasPrefix(name, "refs/tags/") {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		target := plumbing.NewRemoteReferenceName(remote, "tags/"+strings.TrimPrefix(name, "refs/tags/"))
+		hash, ok := plumbing.FromHex(published[name])
+		if !ok {
+			return fmt.Errorf("mirror remote tag %q in %s: %q is not an object id", target, r.path, published[name])
+		}
+		if err := r.repo.Storer.SetReference(plumbing.NewHashReference(target, hash)); err != nil {
+			return fmt.Errorf("mirror remote tag %q in %s: %w", target, r.path, err)
+		}
+	}
+	return r.pruneRemoteTagMirrors(remote, published)
+}
+
+// pruneRemoteTagMirrors forgets the selected remote's mirrored tags that the
+// publication no longer carries. Heads, the symbolic HEAD and every other
+// remote stay untouched.
+func (r *Repo) pruneRemoteTagMirrors(remote string, published map[string]string) error {
+	prefix := remotePrefix + remote + "/tags/"
+	iter, err := r.repo.Storer.IterReferences()
+	if err != nil {
+		return fmt.Errorf("mirror remote tags in %s: list refs: %w", r.path, err)
+	}
+	err = iter.ForEach(func(ref *plumbing.Reference) error {
+		name := ref.Name().String()
+		if ref.Type() != plumbing.HashReference || !strings.HasPrefix(name, prefix) {
+			return nil
+		}
+		if _, kept := published["refs/tags/"+strings.TrimPrefix(name, prefix)]; kept {
+			return nil
+		}
+		if err := r.repo.Storer.RemoveReference(ref.Name()); err != nil {
+			return fmt.Errorf("mirror remote tags in %s: prune %s: %w", r.path, name, err)
+		}
+		return nil
+	})
+	return err
+}
+
+// pruneRemoteHeads forgets the selected remote's tracking refs for heads, and
+// mirrored tags, the publication no longer carries. A snapshot is the beacon's
+// complete ref set, so a tracking ref outside it is stale rather than a hint.
+// The symbolic HEAD and every other remote stay untouched.
 func (r *Repo) pruneRemoteHeads(remote string, published map[string]string) error {
 	prefix := remotePrefix + remote + "/"
 	iter, err := r.repo.Storer.IterReferences()
@@ -149,8 +203,13 @@ func (r *Repo) pruneRemoteHeads(remote string, published map[string]string) erro
 		if ref.Type() != plumbing.HashReference || !strings.HasPrefix(name, prefix) {
 			return nil
 		}
-		head := strings.TrimPrefix(name, prefix)
-		if _, kept := published["refs/heads/"+head]; kept || head == "" || strings.HasSuffix(head, "/HEAD") {
+		rest := strings.TrimPrefix(name, prefix)
+		_, keptHead := published["refs/heads/"+rest]
+		keptTag := false
+		if strings.HasPrefix(rest, "tags/") {
+			_, keptTag = published["refs/tags/"+strings.TrimPrefix(rest, "tags/")]
+		}
+		if keptHead || keptTag || rest == "" || strings.HasSuffix(rest, "/HEAD") {
 			return nil
 		}
 		if err := r.repo.Storer.RemoveReference(ref.Name()); err != nil {

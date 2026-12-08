@@ -97,7 +97,13 @@ worktree or overwriting `origin/*`. `got pull upstream` is the no-Git integratio
 retained beacon. Unknown names never fall back to origin, and no command implicitly merges every
 configured source. A pull forgets the heads the selected beacon stopped publishing and never moves a
 tag that lies inside another remote's history: that pull is refused with the remedy instead, as `git
-fetch` refuses to clobber a tag.
+fetch` refuses to clobber a tag. Every tag it records is also mirrored under
+`refs/remotes/REMOTE/tags/`, so `git tag` and `got checkout` keep reading the ordinary tag while the
+mirror names the remote that published it.
+
+A named remote may point at an ordinary Git URL instead of a beacon. `got pull NAME` then runs
+`git fetch --prune NAME` and integrates the same way — the one path that needs `git` on PATH, since the
+URL is Git's contract, not a beacon's.
 
 ## A tour: publish with got, consume with git
 

@@ -54,6 +54,14 @@ Decide which target the name should carry: keep the current one and do not pull 
 local tag with `got tag -d NAME` and pull again so the selected beacon's target is recorded. Nothing
 else in the checkout changed.
 
+## Pull over an ordinary Git URL needs git
+
+`pull NAME: its URL is an ordinary Git remote, which needs git on PATH`. The remote's URL is an
+`https://`, `ssh://` or `file://` address rather than a beacon, so the transfer is canonical Git's own
+`git fetch --prune`; credentials, ssh configuration and proxies behave as they do for any fetch. Install
+Git, or point the remote at a got beacon with `got remote set-url NAME got::<locator>` — the beacon
+path is the one that works without a `git` binary.
+
 ## Push is refused
 
 A read-only refusal is expected for a consumer without the publisher's ML-DSA-87 private key.
