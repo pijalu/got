@@ -1,16 +1,9 @@
 # How `got` works
 
-This is the deep dive behind the [README](../README.md): what a publication is made of, what a
+This is the model behind the [README](../README.md): what a publication is made of, what a
 consumer checks before it trusts anything, where the cache lives, and what the security model
-actually rests on. It stays at the level a user or an integrator needs; the normative decisions
-(schema, canonical encoding, exact verification order) live in [`plan.md`](plan.md), and the
-publisher's step-by-step guide is [`seeding.md`](seeding.md), and using a publication from plain
-Git rather than the `got` CLI is [`git.md`](git.md).
-
-> **Terminal provenance:** `console` blocks are historical protocol-v1 captures retained to explain
-> locator and cache behavior. They are not represented as current-build output. In particular, the historical
-> cache excerpt's `repository` field is named `beacon` by current `got cache info`. See the
-> [real terminal recording](quickstart-transcript.md) for current named executions.
+rests on. The publisher's step-by-step guide is [`seeding.md`](seeding.md); using a publication
+from plain Git rather than the `got` CLI is [`git.md`](git.md).
 
 ## The two sides
 
@@ -54,11 +47,9 @@ consumer checks both its signature and its digest against that ID. Discovery can
 content, but cannot authenticate it.
 
 Losing the key pair loses the identity — consumers reject snapshots signed by a different
-repository ID. Never commit it; it is inside `.git`, not in the working tree.
-
-There is no legacy repository-authentication mode: format 1, got1 identities and gotp1 links
-always require ML-DSA-87. A lost key pair cannot be recovered or migrated; a deliberate new key
-pair creates a new repository ID that must be shared.
+repository ID. Never commit it; it is inside `.git`, not in the working tree. There is no key
+migration: a lost key pair cannot be recovered, and a deliberate new key pair creates a new
+repository ID that must be shared.
 
 ## Named sources and independent forks
 
@@ -99,7 +90,7 @@ choose the new beacon can clone, fetch, and pull it just like the upstream; they
 separate remotes. No central fork registry or write permission on the upstream is required.
 
 The [consumer quickstart](quickstart/consumer.md) contains the complete recorded fork and named-remote
-workflow. The normative storage and compatibility decisions are in [`plan.md`](plan.md).
+workflow.
 
 ### Collaborating through pull
 
@@ -142,13 +133,13 @@ that learned common bytes through repository A can therefore serve repository B 
 trust anchor for either one. Discovery and peer hints are merged per chunk info-hash, so a peer need
 not hold either repository's complete publication.
 
-One caveat, stated in [`plan.md`](plan.md): pack bytes are deterministic per engine, not
-across engines. The same objects packed by canonical `git` and by the built-in go-git engine are
-both valid packs but produce different chunk names, so a publication's chunks depend on the engine
-that built it. That is safe — the snapshot signs the digests it produced — and it is proven safe,
-not assumed: tests make each engine index, verify and read the other's pack, and a publisher with
-no `git` installed is exercised end to end in the suite. The one practical consequence that
-remains: a fork seeds its upstream's chunks only when it publishes with the same engine.
+One caveat: pack bytes are deterministic per engine, not across engines. The same objects packed by
+canonical `git` and by the built-in go-git engine are both valid packs but produce different chunk
+names, so a publication's chunks depend on the engine that built it. That is safe — the snapshot signs
+the digests it produced — and it is proven safe, not assumed: tests make each engine index, verify and
+read the other's pack, and a publisher with no `git` installed is exercised end to end in the suite.
+The one practical consequence: a fork seeds its upstream's chunks only when it publishes with the same
+engine.
 
 ## Locators: packed link, pointer, magnet, torrent file, name
 
@@ -195,27 +186,16 @@ signed sequence through the DHT, including new branches and tags.
 
 A packed link has a different compatibility requirement: clone *exactly* the publication it pins,
 then allow later pulls to follow the repository. Got records both by writing a marker into `origin`:
+a clone from a pin records `got::follow:<locator>`. A later `got pull` or `git pull` reads `follow:`,
+asks the DHT for `<repoID>`'s newest snapshot, and — this is the part that makes it work on a LAN —
+carries the link's peer hints into that lookup, because the DHT can only advertise the address it
+sees from outside. If the name cannot be answered (offline, publisher unreachable) the pinned
+publication answers from the cache and the pull says so. Following is an improvement over the pin,
+never a requirement, so no locator form is made mandatory. `got pull --follow` applies the same
+behavior to a locator you typed, and `got remote set-url origin got::follow:<locator>` makes it
+permanent for an existing clone.
 
-```console
-$ got clone gotp1:AeqHMaPUCGI1CIrIsrSwAVGOJJ8zp-dl4sfx4_fjkSmVyZ1k0G-VxlZmE1MM7djk_BnbuAG9Y65bnxWXJaDtJCQ_6Y4Rf6mZJCUBlH8LJwJXAR1V1ICUBnzL147GlabBd2XsM5O8AQR_AAABz2c /tmp/got-v1-docs.Q2zIWL/literal-copy
-Cloning into '/tmp/got-v1-docs.Q2zIWL/literal-copy'...
-remote origin got::follow:gotp1:AeqHMaPUCGI1CIrIsrSwAVGOJJ8zp-dl4sfx4_fjkSmVyZ1k0G-VxlZmE1MM7djk_BnbuAG9Y65bnxWXJaDtJCQ_6Y4Rf6mZJCUBlH8LJwJXAR1V1ICUBnzL147GlabBd2XsM5O8AQR_AAABz2c
-$ git -C /tmp/got-v1-docs.Q2zIWL/literal-copy config --get remote.origin.url
-got::follow:gotp1:AeqHMaPUCGI1CIrIsrSwAVGOJJ8zp-dl4sfx4_fjkSmVyZ1k0G-VxlZmE1MM7djk_BnbuAG9Y65bnxWXJaDtJCQ_6Y4Rf6mZJCUBlH8LJwJXAR1V1ICUBnzL147GlabBd2XsM5O8AQR_AAABz2c
-```
-
-The clone used the pin, so the checkout is the shared state. A later `got pull` or `git pull` reads
-`follow:`, asks the DHT for `<repoID>`'s newest snapshot, and — this is the part that makes it work
-on a LAN — carries the link's peer hints into that lookup, because the DHT can only advertise the
-address it sees from outside. If the name cannot be answered (offline, publisher unreachable) the
-pinned publication answers from the cache and the pull says so. Following is an improvement over
-the pin, never a requirement, so no locator form is made mandatory.
-
-`got pull --follow` applies the same behaviour to a locator you typed, and the printed remedy for an
-old clone is `got remote set-url origin got::follow:<locator>`.
-
-This `follow:` behavior is for pinned locators; a stable-key clone needs no marker. Every pin
-follows, including a pointer file: it names its repository inside its own document, so a
+Every pin follows, including a pointer file: it names its repository inside its own document, so a
 clone from `--pointer` records `got::follow:/path/to/pointer.json`. The path keeps answering when
 discovery is off, which is why it is recorded rather than the name it contains.
 
@@ -233,9 +213,8 @@ Magnet v1 is strict on purpose: `xt` must be exactly one `urn:btih` hash (40 hex
 and every parameter nothing here can honour — the webseed and discovery hints (`ws`, `as`, `xs`),
 and anything else unknown — is **rejected with a reason** instead of being ignored, because a
 silently dropped parameter would promise reachability the client cannot deliver. `tr` is the one
-exception since trackers shipped: it names announce targets the swarm honours (see
-[`seeding.md`](seeding.md#advanced-trackers) and
-[`plan/tracker.md`](plan/tracker.md)):
+exception: it names announce targets the swarm honours (see
+[`seeding.md`](seeding.md#advanced-trackers)):
 
 ```console
 $ got resolve --magnet 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&ws=http://webseed.example/file'
@@ -339,13 +318,11 @@ equal with a different digest, is refused before any artifact is touched.
 
 That layout only grows, by design: a verified snapshot stays so the clone keeps working offline and
 so the guard keeps its evidence. A subscriber to an active repository therefore ends up holding every
-publication it ever saw, one cumulative chunk pack each. Two commands bound it:
-
-The numbers below come from a real two-publication cache:
+publication it ever saw, one cumulative chunk pack each. `got cache info` shows what is there:
 
 ```console
-$ got cache info --cache /tmp/got-pq-quickstart.CP0X4y/consumer-cache-2
-cache /tmp/got-pq-quickstart.CP0X4y/consumer-cache-2
+$ got cache info
+cache /work/consumer-cache
 chunks 2 packs 783 bytes
 repositories 1 total 51191 bytes
 repository got1y2tpwo34au3kzgtmarlqdrsinihj4ups3lebaui3ecw5yw2ragrfry33ylwxv3gp3drm4t3b2lrbjppimuo3jjncaa6ehcrgy5j3bimkzxgafqc6hc2g6s7cmvyhgtq7
@@ -364,7 +341,8 @@ serving commands hold that same lock so prune cannot delete a pack they have ope
 is invisible to that lock today: the daemon. `got daemon` seeds cache roots without holding the
 cache lock — and a plain `got clone` with default daemon policy registers its own cache root as
 a side effect — so a prune can delete packs the daemon is serving: the daemon's statistics keep
-counting the deleted torrent and a consumer that asks for it starves ([#38](https://github.com/pijalu/got/issues/38)).
+counting the deleted torrent and a consumer that asks for it starves
+([#38](https://github.com/pijalu/got/issues/38)).
 Until that is fixed, coordinate by hand: `got daemon stop`, prune, then `got daemon start` —
 the restart rescans the roots, so what the daemon serves matches what the prune left behind.
 
@@ -395,7 +373,7 @@ Every verified chunk stays servable, so a consumer is a peer, not a leecher:
 ```console
 $ got seed --cache ~/.cache/got        # serve and announce everything this cache holds
 $ got daemon start                     # the same job, kept alive past this terminal
-$ got clone --peer 127.0.0.1:6881 --magnet 'magnet:?xt=…' dir   # dial an explicit peer for bytes
+$ got clone --peer 192.168.1.20:6881 --magnet 'magnet:?xt=…' dir   # dial an explicit peer for bytes
 ```
 
 `--peer ADDR[,ADDR]` adds dial hints to any clone, fetch or resolve; it supplements discovery
@@ -405,8 +383,9 @@ carries everything except the addresses.
 
 `got publish` and `got serve` announce what they seed immediately, refresh every 30 minutes, and
 deregister on exit. The daemon announces what it holds for as long as it runs — `got publish`
-hands its swarm over on ctrl-c, so the seed survives the terminal (`seeding.md` §7b). A partial
-holder is useful: peers merge their sources per chunk, so the chunks you happen to have count.
+hands its swarm over on ctrl-c, so the seed survives the terminal
+([`seeding.md`](seeding.md#advanced-the-seeding-daemon)). A partial holder is useful: peers merge
+their sources per chunk, so the chunks you happen to have count.
 [`seeding.md`](seeding.md) covers what a cache node serves and what it costs.
 
 ## Security model
