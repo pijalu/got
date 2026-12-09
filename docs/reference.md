@@ -62,6 +62,7 @@ walks through the exchange between two beacons end to end.
 | Command | Purpose |
 | --- | --- |
 | `got resolve LOCATOR` | Inspect a packed, magnet, pointer, torrent, or beacon publication without changing a checkout. |
+| `got info BEACON` | Verify one beacon (pointer, magnet, packed, torrent, or id) and report what it is and whether it is alive: repository, name, sequence, digest, head, refs, artifacts, plus the tracker's seeder/leecher counts and the DHT's peers. |
 | `got version` | Print the build version. |
 | `got help [COMMAND]` | List commands or show one command's complete help. |
 

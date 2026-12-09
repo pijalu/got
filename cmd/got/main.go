@@ -52,6 +52,10 @@ Usage:
   got resolve --torrent FILE.torrent              same, from a .torrent file
   got resolve --id got1…                          same, resolving a repository beacon only
   got resolve … [--peer ADDRS]                    dial explicit peers instead of discovering
+  got info    BEACON [--timeout 2m]               verify a beacon and report its live swarm:
+                                                  seeders/leechers from its tracker, DHT peers,
+                                                  plus head, refs and artifacts (BEACON is a
+                                                  pointer path, magnet, gotp1 link, .torrent or got1… id)
   got clone   --pointer PATH [--] [DIRECTORY]     clone with Git or the built-in engine
   got clone   --magnet URI [--] [DIRECTORY]       same, from a magnet link
   got clone   gotp1:… [DIRECTORY]                 same, from a short link (paste-friendly)
@@ -178,6 +182,7 @@ func dispatchTable() map[string]func([]string) error {
 		"serve":   func(args []string) error { return runSeedCommand(args, publish.Resume) },
 		"seed":    runSeedCache,
 		"resolve": runResolve,
+		"info":    runInfo,
 		"clone":   runClone,
 		"pull":    runPull,
 		"push":    runPush,
