@@ -307,6 +307,9 @@ type server struct {
 	pushSems *pushSessions
 	// pushPolicy is the resolved receive-pack write policy (§12.1).
 	pushPolicy pushPolicy
+	// pushLockWait bounds the wait for the per-repository update lock before
+	// a push is refused (§12.3 step 4). Tests shrink it to keep refusals fast.
+	pushLockWait time.Duration
 	// finalizeHook, when set, fails the finalize phase of one push: recovery
 	// tests use it to crash a session exactly past the commit point. Test-only.
 	finalizeHook func() error
@@ -493,6 +496,7 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 		names:        newNamePublisherFor(disc, o.itemRefreshInterval, engine.AdvertiseAddrs),
 		pushSems:     newPushSessions(),
 		pushPolicy:   mergePushPolicy(o.push),
+		pushLockWait: pushLockWait,
 	}, nil
 }
 

@@ -104,7 +104,7 @@ func (s *server) runPushPhases(ctx context.Context, work *pushWork) (string, err
 	if err := sess.receivePackData(work); err != nil {
 		return "", err
 	}
-	if err := s.beginPushTransaction(work); err != nil {
+	if err := s.beginPushTransaction(ctx, work); err != nil {
 		return "", err
 	}
 	locator, err := s.commitPush(ctx, work)
@@ -296,11 +296,13 @@ func (sess *pushSession) resolvesInPush(work *pushWork, env []string, cmd pushCo
 	return nil
 }
 
-// beginPushTransaction takes the per-repository update lock, re-reads every
-// expected old OID, and persists the prepared record (§12.3 step 4).
-func (s *server) beginPushTransaction(work *pushWork) error {
+// beginPushTransaction takes the per-repository update lock — waiting out
+// short holders such as the automatic source-refresh poll for pushLockWait —
+// re-reads every expected old OID, and persists the prepared record
+// (§12.3 step 4).
+func (s *server) beginPushTransaction(ctx context.Context, work *pushWork) error {
 	sess := work.sess
-	lock, err := acquirePushLock(work.lockPath)
+	lock, err := s.acquireUpdateLock(ctx, work.lockPath)
 	if err != nil {
 		return status.Errorf(codes.ResourceExhausted, "repository %s is locked by another push: %v", sess.repo.ID, err)
 	}
@@ -634,6 +636,27 @@ func (s *server) addRecordSeeds(repoID string, metainfos [][]byte) {
 // directory (§12.3 step 4: it excludes other pushes).
 func pushLockFile(root, repoID string) string {
 	return filepath.Join(NewLayout(root).Transactions, repoID+".lock")
+}
+
+// acquireUpdateLock takes the per-repository update lock, retrying for up to
+// s.pushLockWait while another holder owns it. Every retry re-attempts the
+// stale-holder reclaim inside acquirePushLock, and cancellation ends the wait.
+func (s *server) acquireUpdateLock(ctx context.Context, path string) (func(), error) {
+	deadline := time.Now().Add(s.pushLockWait)
+	for {
+		release, err := acquirePushLock(path)
+		if err == nil {
+			return release, nil
+		}
+		if !errors.Is(err, os.ErrExist) || !time.Now().Before(deadline) {
+			return nil, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(pushLockPoll):
+		}
+	}
 }
 
 // acquirePushLock creates the lock file; a lock older than the staleness

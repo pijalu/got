@@ -35,6 +35,16 @@ const (
 	pushIdleTimeout       = 2 * time.Minute
 	pushSessionTimeout    = 30 * time.Minute
 	pushLockStaleAfter    = time.Hour
+	// pushLockWait bounds how long a keyed push waits for the per-repository
+	// update lock before it is refused (§12.3 step 4). The lock's routine
+	// short holders are the automatic source-refresh poll (a 2 s cadence that
+	// holds the lock across one freshness probe) and recovery scans; a push
+	// that collides with one waits them out instead of failing. Holders that
+	// outlast the bound — a full automatic publication of a large source, or
+	// a stuck push — still refuse promptly, and the 1 h staleness bound
+	// reclaims a crashed holder.
+	pushLockWait = 5 * time.Second
+	pushLockPoll = 50 * time.Millisecond
 	pushCommandCountLimit = 1024
 	pushZeroOID           = "0000000000000000000000000000000000000000"
 )
