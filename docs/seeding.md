@@ -114,8 +114,9 @@ integrity.
 
 ## 3. One-time: create the repository beacon and keys
 
-Current output calls the stable, unique, public `got1…` repository key the **beacon**. The historical
-captures below retain their old `repository`/`share` labels verbatim; those labels name this same key.
+Current output calls the stable, unique, public `got1…` repository key the **beacon**. The historical captures
+below retain their old labels verbatim: historical `repository` corresponds to current `beacon`, while historical
+`share` corresponds to current `packed`, an immutable one-publication locator rather than the stable beacon.
 
 ```console
 $ got init --repo /tmp/got-v1-docs.Q2zIWL/demo --user "You <you@example.com>"
@@ -175,8 +176,12 @@ to let someone else clone this repository, send them the line above starting wit
 
 The magnet line is omitted here; §8 shows the locator forms.
 
-Reading it:
+Reading the current fields (the historical capture above uses the old labels mapped in §3):
 
+- `still preparing publication: resolving trackers or packing repository` — a one-line stderr progress report
+  after 250 ms of slow preparation. Fast publications omit it; it is not an error and does not replace the result.
+- `beacon` — the stable public `got1…` repository key to send a new consumer. It is not the private key or a pin.
+- `packed` — the immutable `gotp1:…` locator for this exact sequence, including its initial peer hints.
 - `sequence 1` — first publication of this repository. Consumers reject anything that does not
   move the sequence forward.
 - `chunks 1 (new 1, already staged 0)` — how many chunk torrents this publication serves, and how
@@ -187,7 +192,8 @@ Reading it:
   `got resolve --pointer <pointer>`.
 - `magnet` — a link that carries everything a consumer needs: the snapshot torrent's own
   info-hash (`xt`), the file name (`dn`), its length (`xl`), and this process's address
-  (`x.pe`). The hint is optional: a link carrying only `xt` resolves through DHT discovery
+  (`x.pe`), plus any tracker announce hints (`tr`). The peer hint is optional: a link carrying only `xt` resolves
+  through DHT discovery
   wherever `GOT_DHT=on`, which is how the link keeps working when this address changes —
   as long as some swarm member serves the bytes. See [Sharing what you
   published](#8-sharing-what-you-published) for the whole locator menu.
@@ -195,10 +201,14 @@ Reading it:
   `<git-dir>/got/pointer.json`.
 - `seeders` — the address(es) this process is seeding on. Recorded in the pointer so consumers
   know who to dial.
+- `tracker` — one configured tracker announce URL per line; the line is absent when trackers are disabled.
+  Trackers help peers discover the swarm but never authenticate its content.
 - `serving; press ctrl-c to stop` — the process is the swarm while it runs. When it exits, the
   seeding daemon ([§7b](#7b-the-daemon-seeding-that-outlives-your-terminal)) that `got init`
   auto-started keeps the publication seeded and announced; `got serve`
   ([§7](#7-re-seeding-after-a-restart)) revives a publication explicitly.
+- `upload <info-hash> <bytes>` — a growing verified upload total for one torrent while peers fetch. The number and
+  timing of these lines depend on peer activity; their absence does not make an idle seed unhealthy.
 
 Flags:
 

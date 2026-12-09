@@ -379,11 +379,18 @@ configuration through the environment because canonical Git cannot pass CLI flag
 
 ## Reading output and proving a result
 
-`got publish`/`got serve` print `beacon`, `sequence`, chunk counts, `infohash`, `magnet`,
-`pointer`, and `seeders`. The `beacon` line is what a new consumer needs; it contains the stable,
-unique public `got1` repository key. `sequence` must increase; `seeders` must be dialable by the
-intended consumer. `got serve`
-can also print `publications` when old pinned sequences are available again.
+`got publish`/`got serve` print `beacon`, `sequence`, `packed`, `chunks`, `infohash`, `magnet`,
+`pointer`, `seeders`, and one `tracker` line per configured announce URL. The `beacon` line is what a new
+consumer needs; it contains the stable, unique public `got1` repository key. `packed` pins one sequence instead.
+`sequence` must increase for changed source; `seeders` must be dialable by the intended consumer. `infohash` is
+the snapshot torrent's hash, while `chunks` reports total/new/already-staged counts. `got serve` can also print
+`publications` when old pinned sequences are available again. During serving, `upload <info-hash> <bytes>`
+reports growing verified upload totals as peer activity occurs.
+
+After 250 ms of slow work, publish/serve prints `still preparing publication: resolving trackers or packing
+repository`, and clone prints `still resolving repository or fetching snapshot`. These one-line stderr reports
+are progress, not errors or final results; fast commands omit them. Clone's `Cloning into …` line names the
+explicit destination or the verified snapshot's signed source directory name.
 
 `got resolve` reports beacon, sequence, digest, head, refs, artifacts, and `cached`. A nonzero exit
 or missing expected head is not success. For a cloned result, also check:

@@ -7,8 +7,8 @@ cache or daemon. The [command reference](reference.md) links to authoritative fl
 ## A command cannot find the repository
 
 Enter the checkout or one of its subdirectories, then retry. Use `--repo PATH` only when deliberately
-operating on a checkout from elsewhere. `got clone` prints its inferred `got1` destination; use that
-full directory rather than the shortened `got1…` notation shown in documentation.
+operating on a checkout from elsewhere. With no explicit destination, `got clone` prints and uses the verified
+snapshot's signed source directory name. Enter that reported directory, or pass an explicit `DIRECTORY` to clone.
 
 ## Committing asks for an identity
 
@@ -72,6 +72,13 @@ in a consumer to bypass authentication, because that creates a different reposit
 A `follow:` origin is for reading. An authorized second publisher checkout needs the repository's
 own `got::/absolute/path/pointer.json` push remote. Deletes and non-fast-forward updates are denied by
 default.
+
+## Publish or clone prints a `still …` line
+
+`still preparing publication: resolving trackers or packing repository` and `still resolving repository or
+fetching snapshot` are one-line progress reports emitted after 250 ms of slow work. They are not errors and do
+not replace the final result. Fast runs omit them. If the operation does not finish, use the verbosity controls
+below and check tracker resolution, repository packing, discovery, and reachable seeders as indicated by the line.
 
 ## Need connection or daemon-start detail
 

@@ -11,15 +11,18 @@ $ got clone 'got1…'
 ```
 
 <!-- GOT_TERMINAL:consumer-clone -->
-<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1uj2qjn3wtgprfvq7f4gzntc4e4c6yagyn63uljeasspjxc64cdwlvv5kwytfxxw4hivxhiig56umyguolmg64jhgxftsfysfad5ke753xouzrbq5kthp4imserqbymbm</span></span>
+<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q</span></span>
+<span class="terminal-line terminal-output">still resolving repository or fetching snapshot</span>
 <span class="terminal-line terminal-output">Cloning into &#39;publisher&#39;...</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
 Like `git clone`, got chooses the destination when you omit it. It first resolves and verifies the
-signed snapshot, then uses the publisher's source directory name (for example, `test`). The locator,
+signed snapshot, then uses the publisher's source directory name (`publisher` in this recording). The locator,
 pointer filename, and snapshot filename never become the checkout path. To choose your own
-destination and skip name resolution, append it explicitly: `got clone 'got1…' consumer`.
+destination and skip name resolution, append it explicitly: `got clone 'got1…' consumer`. If resolution or the
+snapshot transfer takes longer than 250 ms, clone can also print `still resolving repository or fetching snapshot`
+on stderr. That progress line is not an error and is absent from fast runs.
 
 The initial checkout is the newest signed publication the key resolves to. Its `origin` retains that
 same stable key, so later updates need no replacement token.
@@ -30,7 +33,8 @@ The publisher's daemon keeps the same beacon announced on the DHT after foregrou
 stops. The clone command and key do not change — no replacement token, pointer, or explicit peer:
 
 <!-- GOT_TERMINAL:consumer-clone-id -->
-<div class="terminal" data-terminal-id="consumer-clone-id" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone by beacon alone after the daemon handoff</strong> · <code>consumer-clone-id</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone-id">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone-id"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1uj2qjn3wtgprfvq7f4gzntc4e4c6yagyn63uljeasspjxc64cdwlvv5kwytfxxw4hivxhiig56umyguolmg64jhgxftsfysfad5ke753xouzrbq5kthp4imserqbymbm</span></span>
+<div class="terminal" data-terminal-id="consumer-clone-id" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone by beacon alone after the daemon handoff</strong> · <code>consumer-clone-id</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone-id">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone-id"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q</span></span>
+<span class="terminal-line terminal-output">still resolving repository or fetching snapshot</span>
 <span class="terminal-line terminal-output">Cloning into &#39;publisher&#39;...</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
@@ -89,7 +93,7 @@ replace the upstream `origin`, or reuse the upstream identity:
 
 <!-- GOT_TERMINAL:consumer-fork-init -->
 <div class="terminal" data-terminal-id="consumer-fork-init" data-expected-status="0"><div class="terminal-meta"><span><strong>Create an independent beacon in the read-only clone</strong> · <code>consumer-fork-init</code> · consumer · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-init">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-init"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got init</span></span>
-<span class="terminal-line terminal-output">beacon got1vdhvmvsy3eijhire3jjiw5kgkafqlo6gju253kx5to2fqojundxkik52pcrzzlhe7x7eithjqhifixlfwvbpn5xtjgupm2dymkutb7ljaadjf3fh3kz7evh5a66udr2t</span>
+<span class="terminal-line terminal-output">beacon got14c4ofryjvmrv6nkwpkmbqd7ldjczqroigcbl3zjwbhdahz24zzglmtdxg4n35ypzuymypqib3zglzovm72ab4hkrsmgprz2jnlesoey5nielnwk6mkj4lp3how2v4bxu</span>
 <span class="terminal-line terminal-output">key /work/consumer-root/publisher/.git/got/keys/repository.mldsa87.pem</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
@@ -103,7 +107,7 @@ Make and commit a fork-only change with the ordinary local commands:
 
 <!-- GOT_TERMINAL:consumer-fork-commit -->
 <div class="terminal" data-terminal-id="consumer-fork-commit" data-expected-status="0"><div class="terminal-meta"><span><strong>Commit to the independent fork</strong> · <code>consumer-fork-commit</code> · consumer · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-commit">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-commit"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got commit -m &#39;fork note&#39;</span></span>
-<span class="terminal-line terminal-output">3af18ad745cf25f993938b060a707027614fe364</span>
+<span class="terminal-line terminal-output">3cbeaf1a3dc6134b16bfee6bb7674d80296f7597</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -113,15 +117,16 @@ clones, or let its daemon handoff keep the fork available:
 
 <!-- GOT_TERMINAL:consumer-fork-publish -->
 <div class="terminal" data-terminal-id="consumer-fork-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish the fork under its new beacon</strong> · <code>consumer-fork-publish</code> · consumer · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
-<span class="terminal-line terminal-output">beacon got1vdhvmvsy3eijhire3jjiw5kgkafqlo6gju253kx5to2fqojundxkik52pcrzzlhe7x7eithjqhifixlfwvbpn5xtjgupm2dymkutb7ljaadjf3fh3kz7evh5a66udr2t</span>
+<span class="terminal-line terminal-output">still preparing publication: resolving trackers or packing repository</span>
+<span class="terminal-line terminal-output">beacon got14c4ofryjvmrv6nkwpkmbqd7ldjczqroigcbl3zjwbhdahz24zzglmtdxg4n35ypzuymypqib3zglzovm72ab4hkrsmgprz2jnlesoey5nielnwk6mkj4lp3how2v4bxu</span>
 <span class="terminal-line terminal-output">sequence 1</span>
-<span class="terminal-line terminal-output">packed gotp1:AajPVlZY2RCToiTaUot1RlALBbvGTTXdqv2btFg5NGjupCu6eKOcrOT9_kRM6YHQVF1ltUL29vNJqPZoeGKpMP1pAAaS7Kfas_JU_Qe9QcdTAWgARHb0ujmfoyzhPaRZMv_oc9y2AQTAqACJ-_c</span>
+<span class="terminal-line terminal-output">packed gotp1:AeC44scJqyNfNVZ6mBgP6xpFmEXIMIK95TYJxgPnXM5Mtkx3Nxu-4fmmGYfBAd5MvLqs_oAeHVGTDPjnSWrJJxMdagi22V5ik8W_Z3W1Xgb0AU3oQzwdjwnpQR5ma0NL31gosHE5AQTAqACJwgA</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash 68004476f4ba399fa32ce13da45932ffe873dcb6</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:68004476f4ba399fa32ce13da45932ffe873dcb6&amp;dn=got1vdhvmvsy3eijhire3jjiw5kgkafqlo6gju253kx5to2fqojundxkik52pcrzzlhe7x7eithjqhifixlfwvbpn5xtjgupm2dymkutb7ljaadjf3fh3kz7evh5a66udr2t.1.snapshot.json&amp;xl=10460&amp;x.pe=192.168.0.137:64503&amp;tr=http%3A%2F%2F127.0.0.1%3A64172%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash 4de8433c1d8f09e9411e666b434bdf5828b07139</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:4de8433c1d8f09e9411e666b434bdf5828b07139&amp;dn=got14c4ofryjvmrv6nkwpkmbqd7ldjczqroigcbl3zjwbhdahz24zzglmtdxg4n35ypzuymypqib3zglzovm72ab4hkrsmgprz2jnlesoey5nielnwk6mkj4lp3how2v4bxu.1.snapshot.json&amp;xl=10460&amp;x.pe=192.168.0.137:49664&amp;tr=http%3A%2F%2F127.0.0.1%3A49380%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/consumer-root/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:64503]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:64172/announce</span>
+<span class="terminal-line terminal-output">seeders [192.168.0.137:49664]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:49380/announce</span>
 <span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
 <span class="terminal-line terminal-output">to let someone else clone this repository, send them the beacon line above</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
@@ -138,15 +143,16 @@ A checkout can retain multiple related sources as named remotes. This recorded s
 clones the upstream again; no private publisher key is involved:
 
 <!-- GOT_TERMINAL:consumer-fork-reader-clone -->
-<div class="terminal" data-terminal-id="consumer-fork-reader-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Create another read-only upstream clone</strong> · <code>consumer-fork-reader-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-reader-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-reader-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1uj2qjn3wtgprfvq7f4gzntc4e4c6yagyn63uljeasspjxc64cdwlvv5kwytfxxw4hivxhiig56umyguolmg64jhgxftsfysfad5ke753xouzrbq5kthp4imserqbymbm /work/consumer-root/fork-reader</span></span>
+<div class="terminal" data-terminal-id="consumer-fork-reader-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Create another read-only upstream clone</strong> · <code>consumer-fork-reader-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-reader-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-reader-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q /work/consumer-root/fork-reader</span></span>
 <span class="terminal-line terminal-output">Cloning into &#39;/work/consumer-root/fork-reader&#39;...</span>
+<span class="terminal-line terminal-output">still resolving repository or fetching snapshot</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
 Add the fork's complete beacon with the `got::` remote prefix. The name `fork` is local to this checkout:
 
 <!-- GOT_TERMINAL:consumer-fork-remote-add -->
-<div class="terminal" data-terminal-id="consumer-fork-remote-add" data-expected-status="0"><div class="terminal-meta"><span><strong>Retain the fork as a named source beacon</strong> · <code>consumer-fork-remote-add</code> · fork reader · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-remote-add">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-remote-add"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got remote add fork got::got1vdhvmvsy3eijhire3jjiw5kgkafqlo6gju253kx5to2fqojundxkik52pcrzzlhe7x7eithjqhifixlfwvbpn5xtjgupm2dymkutb7ljaadjf3fh3kz7evh5a66udr2t</span></span>
+<div class="terminal" data-terminal-id="consumer-fork-remote-add" data-expected-status="0"><div class="terminal-meta"><span><strong>Retain the fork as a named source beacon</strong> · <code>consumer-fork-remote-add</code> · fork reader · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-remote-add">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-remote-add"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got remote add fork got::got14c4ofryjvmrv6nkwpkmbqd7ldjczqroigcbl3zjwbhdahz24zzglmtdxg4n35ypzuymypqib3zglzovm72ab4hkrsmgprz2jnlesoey5nielnwk6mkj4lp3how2v4bxu</span></span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -155,8 +161,8 @@ publication identity:
 
 <!-- GOT_TERMINAL:consumer-fork-remotes -->
 <div class="terminal" data-terminal-id="consumer-fork-remotes" data-expected-status="0"><div class="terminal-meta"><span><strong>List the upstream and fork beacons</strong> · <code>consumer-fork-remotes</code> · fork reader · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-remotes">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-remotes"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got remote</span></span>
-<span class="terminal-line terminal-output">fork	got::got1vdhvmvsy3eijhire3jjiw5kgkafqlo6gju253kx5to2fqojundxkik52pcrzzlhe7x7eithjqhifixlfwvbpn5xtjgupm2dymkutb7ljaadjf3fh3kz7evh5a66udr2t</span>
-<span class="terminal-line terminal-output">origin	got::got1uj2qjn3wtgprfvq7f4gzntc4e4c6yagyn63uljeasspjxc64cdwlvv5kwytfxxw4hivxhiig56umyguolmg64jhgxftsfysfad5ke753xouzrbq5kthp4imserqbymbm</span>
+<span class="terminal-line terminal-output">fork	got::got14c4ofryjvmrv6nkwpkmbqd7ldjczqroigcbl3zjwbhdahz24zzglmtdxg4n35ypzuymypqib3zglzovm72ab4hkrsmgprz2jnlesoey5nielnwk6mkj4lp3how2v4bxu</span>
+<span class="terminal-line terminal-output">origin	got::got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -166,7 +172,7 @@ overwritten:
 
 <!-- GOT_TERMINAL:consumer-fork-fetch -->
 <div class="terminal" data-terminal-id="consumer-fork-fetch" data-expected-status="0"><div class="terminal-meta"><span><strong>Fetch only the named fork through Git</strong> · <code>consumer-fork-fetch</code> · fork reader · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-fetch">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-fetch"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">git fetch fork</span></span>
-<span class="terminal-line terminal-output">From got::got1vdhvmvsy3eijhire3jjiw5kgkafqlo6gju253kx5to2fqojundxkik52pcrzzlhe7x7eithjqhifixlfwvbpn5xtjgupm2dymkutb7ljaadjf3fh3kz7evh5a66udr2t</span>
+<span class="terminal-line terminal-output">From got::got14c4ofryjvmrv6nkwpkmbqd7ldjczqroigcbl3zjwbhdahz24zzglmtdxg4n35ypzuymypqib3zglzovm72ab4hkrsmgprz2jnlesoey5nielnwk6mkj4lp3how2v4bxu</span>
 <span class="terminal-line terminal-output"> * [new branch]      main       -&gt; fork/main</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
@@ -177,10 +183,10 @@ origin pull:
 
 <!-- GOT_TERMINAL:consumer-fork-pull -->
 <div class="terminal" data-terminal-id="consumer-fork-pull" data-expected-status="0"><div class="terminal-meta"><span><strong>Pull the named fork without an explicit locator</strong> · <code>consumer-fork-pull</code> · fork reader · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-pull">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-pull"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got pull fork</span></span>
-<span class="terminal-line terminal-output">from a18616e</span>
-<span class="terminal-line terminal-output">to 3af18ad</span>
+<span class="terminal-line terminal-output">from c091b92</span>
+<span class="terminal-line terminal-output">to 3cbeaf1</span>
 <span class="terminal-line terminal-output">ref refs/heads/main</span>
-<span class="terminal-line terminal-output">fast-forward a18616e..3af18ad</span>
+<span class="terminal-line terminal-output">fast-forward c091b92..3cbeaf1</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -242,9 +248,9 @@ $ got clone --offline --no-tracker --peer 127.0.0.1:63234 'gotp1:…'
 ```
 
 <!-- GOT_TERMINAL:local-consumer-clone -->
-<div class="terminal" data-terminal-id="local-consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone offline with an explicit loopback peer hint</strong> · <code>local-consumer-clone</code> · local consumer root · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone --offline --no-tracker --peer 127.0.0.1:64582 gotp1:AVJUm7tGfJWtMg44ybCJ8pRjaUgdPFpd_IDWRhFzpe9p2jQ9tc_Lc-J4ea5jsCIvfScMAwr1zFRgmIWBxUyq0TLsfM8dVrBbOJ7Xjs3C6Ws5AYjrZ7X3a6SMCtgkrlfyqiXMrhR5AQR_AAAB_EY</span></span>
+<div class="terminal" data-terminal-id="local-consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone offline with an explicit loopback peer hint</strong> · <code>local-consumer-clone</code> · local consumer root · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone --offline --no-tracker --peer 127.0.0.1:49727 gotp1:Abb1D_mC9Va5B3XMHFe0uzYkFXcOCXam85pvVc5dOe_Eq9d5zJBrMbP_NTy5YGkkHcGab6ST2qdNF4q-J8YAeLvLULFfacFLGCMT6ug_BHYwAcE5RFrgEO05_JxWhDCdFGpKS2QDAQR_AAABwj8</span></span>
 <span class="terminal-line terminal-output">Cloning into &#39;local-publisher&#39;...</span>
-<span class="terminal-line terminal-output">remote origin got::follow:gotp1:AVJUm7tGfJWtMg44ybCJ8pRjaUgdPFpd_IDWRhFzpe9p2jQ9tc_Lc-J4ea5jsCIvfScMAwr1zFRgmIWBxUyq0TLsfM8dVrBbOJ7Xjs3C6Ws5AYjrZ7X3a6SMCtgkrlfyqiXMrhR5AQR_AAAB_EY</span>
+<span class="terminal-line terminal-output">remote origin got::follow:gotp1:Abb1D_mC9Va5B3XMHFe0uzYkFXcOCXam85pvVc5dOe_Eq9d5zJBrMbP_NTy5YGkkHcGab6ST2qdNF4q-J8YAeLvLULFfacFLGCMT6ug_BHYwAcE5RFrgEO05_JxWhDCdFGpKS2QDAQR_AAABwj8</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -257,7 +263,7 @@ $ got pull --pointer /path/to/publisher/.git/got/pointer.json --peer 127.0.0.1:6
 ```
 
 <!-- GOT_TERMINAL:local-consumer-pull -->
-<div class="terminal" data-terminal-id="local-consumer-pull" data-expected-status="0"><div class="terminal-meta"><span><strong>Pull offline through explicit pointer and peer hints</strong> · <code>local-consumer-pull</code> · local consumer · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-consumer-pull">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-consumer-pull"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got pull --pointer /work/local-publisher/.git/got/pointer.json --peer 127.0.0.1:64582 --offline --no-tracker</span></span>
+<div class="terminal" data-terminal-id="local-consumer-pull" data-expected-status="0"><div class="terminal-meta"><span><strong>Pull offline through explicit pointer and peer hints</strong> · <code>local-consumer-pull</code> · local consumer · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-consumer-pull">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-consumer-pull"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got pull --pointer /work/local-publisher/.git/got/pointer.json --peer 127.0.0.1:49727 --offline --no-tracker</span></span>
 <span class="terminal-line terminal-output">Already up to date.</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->

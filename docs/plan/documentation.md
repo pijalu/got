@@ -384,6 +384,28 @@ publishes it automatically, while `--no-daemon` requires the foreground publishe
    keyboard, and no-JavaScript paths in a real browser, including Install-first ordering and no
    horizontal overflow. Do not claim responsive behavior from template inspection alone.
 
+## 9. Keep terminal output and field explanations current — bugs.md #50
+
+The terminal replay gate exposed drift in `publisher-publish` after the publish/clone activity reporting change.
+Treat that failure as a documentation defect, not as a reason to weaken fingerprint comparison. This follow-up
+covers both generated examples and the prose that tells readers what their fields mean.
+
+1. Replay the complete isolated publisher, consumer, fork, local/test, and existing-Git workflow with the current
+   binaries. Compare every event after only the dynamic-value normalizations already disclosed in the recording.
+2. Regenerate `docs/terminal-recording.json` and every named terminal block from that single execution set. Review
+   all seven terminal source documents plus the complete generated quickstart transcript.
+3. Inventory console/text blocks and field-by-field output explanations in the README, focused quickstarts,
+   publishing/consumption guides, command reference, troubleshooting, platform evidence, and agent skill. Compare
+   claims about `beacon`, `sequence`, `packed`, `chunks`, `infohash`, `magnet`, `pointer`, `seeders`, `tracker`,
+   activity, upload, daemon, cache, clone, pull, and resolve output with the replay and current command tests.
+4. Update current examples to real output. Keep command-only syntax blocks command-only, and label genuinely
+   historical incident or protocol-illustration excerpts instead of presenting them as a current terminal capture.
+5. Add focused regression coverage for any prose/output consistency rule that can be checked mechanically. Do not
+   hide a changed field by adding it to dynamic-value normalization.
+
+Done means `make record-terminals-check`, `make terminals-check`, `make site`, and `go test ./...` pass; the diff
+contains no unrelated protocol or command behavior change; and any check not run is named as a validation limit.
+
 ## Delivery and gates
 
 Implement as focused, issue-linked commits in dependency order: **#46 behavior first**, then

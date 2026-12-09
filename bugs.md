@@ -126,3 +126,27 @@ flag taking precedence. `TestPublishHonoursAdvertise` checks the published addre
 `TestAdvertiseFromDHTFlags` checks precedence. A real foreground publication subsequently printed only
 `seeders [81.164.148.85:62418]`. Reachability of that forced address remains subject to the router limitation
 recorded in #47; the flag wiring itself is verified.
+
+## 50. Terminal documentation can drift from current command output
+
+**Status: fixed and validated.** The checked-in recording was stale after slow-work activity reporting:
+`make record-terminals-check` rejected `publisher-publish` after documented dynamic-value normalization and
+blocked the E2E suite before its tests ran. A fresh 62-execution recording and all generated excerpts now retain
+the real publish/clone activity lines. The documentation audit also corrected the signed-source-directory clone
+destination, the beacon handed to the recorded consumer, current publication/upload field explanations, and the
+mapping of explicitly historical `repository`/`share` labels to `beacon`/`packed`.
+
+Validation: `make record-terminals-check` replayed all 62 executions successfully; `make terminals-check`,
+`make site` (27 documents, 36 HTML pages, 1,280 checked local links), `go test ./...`, and `go vet ./...` pass.
+`make check` also passed vet (including E2E-tagged sources), static analysis, license/header checks, uncached
+tests, release-tag checks, all six cross-build targets, terminal freshness, and site generation.
+`go test -tags e2e ./internal/e2e -count=1 -v` passed in 328.168 seconds. A combined `make e2e` attempt exceeded
+the 300-second command limit; the same terminal-replay and E2E-package steps passed when run separately.
+
+### Acceptance
+
+1. The defect and its documentation-wide scope are recorded here and in `docs/plan/documentation.md`.
+2. Every generated terminal source and every user-facing console/text transcript is reviewed against the current
+   recording; mismatched output and field explanations are corrected rather than normalized away.
+3. `make record-terminals-check`, terminal-document generation in check mode, site generation, and `go test ./...`
+   pass on the committed result, with any validation boundary stated explicitly.

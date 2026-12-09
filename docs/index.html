@@ -39,7 +39,7 @@ those captured endpoints are valid only in that test setup, not as public-Intern
 </details>
 <!-- GOT_TERMINAL:publisher-publish#beacon+sequence+chunks+pointer -->
 <div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish sequence 1 and print its beacon</strong> · <code>publisher-publish</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
-<span class="terminal-line terminal-output">beacon got1uj2qjn3wtgprfvq7f4gzntc4e4c6yagyn63uljeasspjxc64cdwlvv5kwytfxxw4hivxhiig56umyguolmg64jhgxftsfysfad5ke753xouzrbq5kthp4imserqbymbm</span>
+<span class="terminal-line terminal-output">beacon got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q</span>
 <span class="terminal-line terminal-output">sequence 1</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
 <span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
@@ -65,7 +65,9 @@ seeder—decide what consumers accept.</li>
 <p>The <code>chunks</code> line reports transfer and reuse counts. <code>pointer</code> is the publisher's local
 pointer-file path; neither replaces the <code>beacon</code> line in the ordinary handoff. Keep publish running for
 the first clone; Ctrl-C hands seeding to the daemon. The registered daemon then publishes changed commits,
-branches, and tags automatically. <a href="quickstart/new-repository.md">Open the publishing guide</a>.</p>
+branches, and tags automatically. After 250 ms, slow preparation can print <code>still preparing publication:
+resolving trackers or packing repository</code>; peer activity produces <code>upload &lt;info-hash&gt; &lt;bytes&gt;</code>
+lines. Neither progress output replaces the final publication fields. <a href="quickstart/new-repository.md">Open the publishing guide</a>.</p>
 </div></section>
 
 <section><div class="wrap">
@@ -75,14 +77,16 @@ branches, and tags automatically. <a href="quickstart/new-repository.md">Open th
 the checkout, got verifies the repository identity, signature, sequence, artifact hashes, and Git object integrity.
 The destination comes from the <strong>signed repository name</strong>, not text invented from the locator.</p>
 <!-- GOT_TERMINAL:consumer-clone -->
-<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1uj2qjn3wtgprfvq7f4gzntc4e4c6yagyn63uljeasspjxc64cdwlvv5kwytfxxw4hivxhiig56umyguolmg64jhgxftsfysfad5ke753xouzrbq5kthp4imserqbymbm</span></span>
+<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q</span></span>
+<span class="terminal-line terminal-output">still resolving repository or fetching snapshot</span>
 <span class="terminal-line terminal-output">Cloning into &#39;publisher&#39;...</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 <p><code>Cloning into …</code> names the new checkout. <code>got remote</code> shows the stable
 <code>got::got1…</code> origin. Enter the checkout and run <code>got pull</code> for later commits,
 branches, and tags. An
-explicit destination after the key overrides the inferred name.</p>
+explicit destination after the key overrides the inferred name. A clone still resolving or fetching after 250 ms
+prints <code>still resolving repository or fetching snapshot</code> on stderr; this progress line is not an error.</p>
 <p>Consumers need only <strong>outbound</strong> connectivity, but every publication still needs at least one
 <strong>reachable seeder</strong>. After verification, the consumer can seed what it holds and its daemon can keep
 it available. <a href="quickstart/consumer.md">Open the clone and update guide</a>.</p>

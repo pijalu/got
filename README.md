@@ -51,18 +51,19 @@ $ got publish
 
 <!-- GOT_TERMINAL:publisher-publish -->
 <div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish sequence 1 and print its beacon</strong> · <code>publisher-publish</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
-<span class="terminal-line terminal-output">beacon got1uj2qjn3wtgprfvq7f4gzntc4e4c6yagyn63uljeasspjxc64cdwlvv5kwytfxxw4hivxhiig56umyguolmg64jhgxftsfysfad5ke753xouzrbq5kthp4imserqbymbm</span>
+<span class="terminal-line terminal-output">still preparing publication: resolving trackers or packing repository</span>
+<span class="terminal-line terminal-output">beacon got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q</span>
 <span class="terminal-line terminal-output">sequence 1</span>
-<span class="terminal-line terminal-output">packed gotp1:AaJ1BLd2mZ8S1h8vDZbMXCcF7ADYb7dFpICUnpuL3BDsuteqtiZb3tw6K3OhBu-ozBqOWw3uJOa5ZyLiRQD6on-7u6mYhh1Uzv4hkiRgHDAsAU2UxXvDxPEJGvkfDQgu1gaZsHZbAQTAqACJ-rA</span>
+<span class="terminal-line terminal-output">packed gotp1:AZc38oGhu0rbMkHcobtCwH94vnww3dnPNfZkouJTw42Mzj9NlLNoeKMJutqov-HbsjQIaJlDFivTR3L7vapyP-twahUwmvhpLwvFAEoeLC9QAVc7LZPFelI7RnT0suDkb_h-QdYBAQTAqACJwOg</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash 4d94c57bc3c4f1091af91f0d082ed60699b0765b</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:4d94c57bc3c4f1091af91f0d082ed60699b0765b&amp;dn=got1uj2qjn3wtgprfvq7f4gzntc4e4c6yagyn63uljeasspjxc64cdwlvv5kwytfxxw4hivxhiig56umyguolmg64jhgxftsfysfad5ke753xouzrbq5kthp4imserqbymbm.1.snapshot.json&amp;xl=10459&amp;x.pe=192.168.0.137:64176&amp;tr=http%3A%2F%2F127.0.0.1%3A64172%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash 573b2d93c57a523b4674f4b2e0e46ff87e41d601</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:573b2d93c57a523b4674f4b2e0e46ff87e41d601&amp;dn=got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q.1.snapshot.json&amp;xl=10459&amp;x.pe=192.168.0.137:49384&amp;tr=http%3A%2F%2F127.0.0.1%3A49380%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:64176]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:64172/announce</span>
+<span class="terminal-line terminal-output">seeders [192.168.0.137:49384]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:49380/announce</span>
 <span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
 <span class="terminal-line terminal-output">to let someone else clone this repository, send them the beacon line above</span>
-<span class="terminal-line terminal-output">upload 2091f1445050aa164138a76c7014530d7740bbb5 245</span>
+<span class="terminal-line terminal-output">upload 954561e625c68ea8775fc0ec87a01ff726487045 244</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -73,6 +74,11 @@ its DHT announcement. Ctrl-C hands availability to the automatically started dae
 beacon line to a new consumer; they copy the untruncated key without the word `beacon`. The registered
 daemon automatically publishes later commits, branches, and tags; a `--no-daemon` foreground publisher
 does so while it remains running. Never share `.git/got/keys/` or daemon credentials.
+
+The other publication fields are an immutable `packed gotp1:…` pin, total/new/reused `chunks`, the snapshot
+`infohash` and `magnet`, a local `pointer`, and advertised `seeders`/`tracker` hints. While peers fetch,
+`upload <info-hash> <bytes>` lines report growing verified upload totals. The
+[command reference](docs/reference.md#normal-output-and-slow-work-activity) explains every result field.
 
 For an existing checkout, got adds publication state without replacing Git history, refs, remotes,
 config, or the worktree:
@@ -110,7 +116,8 @@ chunks are published, because chunk boundaries derive from the objects themselve
 `packed gotp1:…` line only when deliberately pinning one publication or transferring offline with peer hints.
 
 <!-- GOT_TERMINAL:consumer-clone -->
-<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1uj2qjn3wtgprfvq7f4gzntc4e4c6yagyn63uljeasspjxc64cdwlvv5kwytfxxw4hivxhiig56umyguolmg64jhgxftsfysfad5ke753xouzrbq5kthp4imserqbymbm</span></span>
+<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q</span></span>
+<span class="terminal-line terminal-output">still resolving repository or fetching snapshot</span>
 <span class="terminal-line terminal-output">Cloning into &#39;publisher&#39;...</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
@@ -147,9 +154,11 @@ listener, discovery, tracker, and daemon overrides belong to the
 
 ## Diagnostics and verbosity
 
-Successful commands stay quiet apart from their normal results. Add `-v` before any command for
-connection, transfer, and daemon-start activity; `-vv` adds endpoints, readiness, PIDs, and snapshot
-metadata; `-vvv` adds trace detail. `--verbose` is repeatable and equivalent to `-v`:
+Fast successful commands stay quiet apart from their normal results. After 250 ms, slow publish/serve can print
+`still preparing publication: resolving trackers or packing repository`, and slow clone can print `still resolving
+repository or fetching snapshot`; each is one stderr progress line, not an error or final result. Add `-v` before
+any command for additional connection, transfer, and daemon-start activity; `-vv` adds endpoints, readiness, PIDs,
+and snapshot metadata; `-vvv` adds trace detail. `--verbose` is repeatable and equivalent to `-v`:
 
 ```console
 $ got -v daemon start
@@ -205,7 +214,7 @@ macOS, Linux and Windows on amd64/arm64 with `SHA256SUMS` are attached to every 
 
 <!-- GOT_TERMINAL:publisher-version -->
 <div class="terminal" data-terminal-id="publisher-version" data-expected-status="0"><div class="terminal-meta"><span><strong>Print the got version</strong> · <code>publisher-version</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-version">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-version"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got version</span></span>
-<span class="terminal-line terminal-output">got v0.1.24-2-g8ac098f-dirty</span>
+<span class="terminal-line terminal-output">got v0.1.33-8-gfa7a758-dirty</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 

@@ -8,7 +8,8 @@ publisher's step-by-step guide is [`seeding.md`](seeding.md), and using a public
 Git rather than the `got` CLI is [`git.md`](git.md).
 
 > **Terminal provenance:** `console` blocks are historical protocol-v1 captures retained to explain
-> locator and cache behavior. They are not represented as current-build output. See the
+> locator and cache behavior. They are not represented as current-build output. In particular, the historical
+> cache excerpt's `repository` field is named `beacon` by current `got cache info`. See the
 > [real terminal recording](quickstart-transcript.md) for current named executions.
 
 ## The two sides

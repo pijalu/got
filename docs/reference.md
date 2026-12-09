@@ -10,7 +10,7 @@ for authoritative flags.
 | Command | Purpose |
 | --- | --- |
 | `got init [--branch NAME] [--bare]` | Create a checkout or add got's signing identity to an existing one. An optional local identity override is available but not required. |
-| `got clone LOCATOR [DIRECTORY]` | Clone a packed link, magnet, pointer, torrent, or repository ID. Omit DIRECTORY to infer the validated `got1` ID; locator flags select explicit input forms. |
+| `got clone LOCATOR [DIRECTORY]` | Clone a packed link, magnet, pointer, torrent, or repository ID. Omit DIRECTORY to resolve and verify the snapshot, then use its signed source directory name; an explicit directory skips that inference. Locator flags select explicit input forms. |
 
 ## Local changes
 
@@ -83,6 +83,33 @@ before `push`: arguments after it belong to canonical Git.
 Detached daemon children and Git remote helpers inherit the selected level. `GOT_DEBUG=1` remains a
 compatibility switch for library debug logging when no verbosity flag is selected. Logs never
 intentionally include passwords, authorization headers, private keys, or Basic credentials.
+
+## Normal output and slow-work activity
+
+`got publish` and `got serve` print parseable `key value` result lines:
+
+| Field | Meaning |
+| --- | --- |
+| `beacon` | The stable public `got1` repository key to copy into a clone; not the private key or a peer address. |
+| `sequence` | The signed publication number. A changed source advances it; consumers refuse rollback and equal-sequence conflicts. |
+| `packed` | An immutable `gotp1:` locator for this exact sequence, including initial peer hints. |
+| `chunks` | Total chunk count, followed by newly staged and already staged counts. Reused counts show what did not need rebuilding. |
+| `infohash` | The immutable snapshot torrent's info-hash, also carried as the magnet's `xt`; it is not a chunk info-hash. |
+| `magnet` | The snapshot locator, with optional name/length cross-checks, `x.pe` peer hints, and `tr` tracker hints. |
+| `pointer` | The local path of the mutable pointer file. It is a routing hint, not the portable repository identity. |
+| `seeders` | Advertised seeder addresses. Consumers must be able to dial at least one available address directly or through discovery. |
+| `tracker` | One configured tracker announce URL per line; absent when trackers are disabled. Trackers aid discovery but never authenticate content. |
+| `publications` | On `got serve`, the recorded sequences restored for seeding, oldest first. |
+
+While a publisher or cache seeder runs, `upload` lines contain `<info-hash> <bytes>` and report growing verified
+upload totals. Their number and timing depend on peer activity. A clone prints `Cloning into …` with either the
+explicit destination or the verified snapshot's signed source directory name. A pull reports `from`, `to`, `ref`,
+and its fast-forward/merge result, or `Already up to date.` Resolve prints `beacon`, `sequence`, `digest`, `head`,
+`cached`, refs, and artifacts; `cached true` identifies a verified local answer, not a fresh network response.
+
+After 250 ms, a slow publish or serve prints `still preparing publication: resolving trackers or packing
+repository`; a slow clone prints `still resolving repository or fetching snapshot`. Each is one progress line on
+stderr, not an error or a replacement for the final result. Fast commands omit it, and no `-v` flag is required.
 
 ## Focused guides
 
