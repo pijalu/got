@@ -10,6 +10,7 @@ ordinary commands run from the repository's current working directory.
 | Create a repository and make a first commit without Git | [Create a new repository](quickstart/new-repository.md) |
 | Share a repository you already maintain with Git | [Publish an existing Git repository](quickstart/existing-git.md) |
 | Publish updates through an authenticated `got push` | [Push from a publisher checkout](quickstart/push.md) |
+| Every publisher command on one printable page | [Cheat sheet](cheat-sheet.md) |
 
 ## Read or mirror a publication
 

@@ -419,6 +419,31 @@ footer.site a { color: var(--muted); text-decoration: underline; }
 .pagination { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
 .pagination a { min-width: 0; overflow-wrap: anywhere; }
 
+/* Cheat sheet: dense task-grouped tables under the raven brand line. */
+.cheat-sheet-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin: 0 0 1.2rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-soft);
+  font-size: 1.05rem;
+}
+.cheat-sheet-brand img { flex: none; }
+.cheat-sheet-brand strong { font-size: 1.25rem; }
+.document-content:has(.cheat-sheet-brand) table { font-size: 0.86rem; }
+.document-content:has(.cheat-sheet-brand) td:first-child code { white-space: nowrap; }
+.document-content:has(.cheat-sheet-brand) h2 {
+  margin-top: 1.4rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 1.05rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
 @media print {
   header.site { position: static; }
   body { background: #fff; color: #000; }
@@ -431,4 +456,14 @@ footer.site a { color: var(--muted); text-decoration: underline; }
   .tabs .tabpanel { border-color: #999; background: #fff; padding-bottom: 0.6rem; }
   .tabs .tabpanel[hidden] { display: block; }
   .tabs .tabpanel::before { content: attr(data-tab-label); display: block; font-weight: 700; font-size: 0.9rem; margin-bottom: 0.5rem; }
+  /* Cheat sheet prints as a compact two-column handout. */
+  .document-content:has(.cheat-sheet-brand) {
+    column-count: 2;
+    column-gap: 1.4rem;
+    font-size: 0.82rem;
+  }
+  .document-content:has(.cheat-sheet-brand) h2 { break-after: avoid; margin-top: 0.9rem; font-size: 0.95rem; }
+  .document-content:has(.cheat-sheet-brand) table { break-inside: avoid; }
+  .cheat-sheet-brand { column-span: all; }
+  .document-content:has(.cheat-sheet-brand) p:first-of-type { break-before: avoid; }
 }
