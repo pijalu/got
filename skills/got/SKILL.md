@@ -23,8 +23,9 @@ Never send `.git/got/keys/`, an ML-DSA-87 private key, or daemon credentials. Ba
 key privately; losing it means a new repository identity.
 
 Start with `got version`, `got help`, and `got help COMMAND`. Install matching versions of both
-programs for complete Git interoperability. However, got-only local, publish, serve, pull, and
-no-Git clone operations need only `got`. Git-backed `got clone` and `got push` also need Git 2.40+
+programs for complete Git interoperability. However, got-only local, publish, serve, pull, push, and
+no-Git clone operations need only `got`; `got push` without git runs the receive-pack conversation
+with the built-in engine. Git-backed `got clone` and `got push` also need Git 2.40+
 and the helper; plain Git needs Git and the helper on `PATH`, not the `got` CLI. `got clone` looks for
 `git-remote-got` next to `got` and then on `PATH`. Keep `GOT_CACHE` and, for isolated tests,
 `GOT_DAEMON_STATE_DIR` explicit.
@@ -240,7 +241,7 @@ bypass a rollback refusal.
 | Clone/update a target | `got clone LOCATOR [DIR]`; omit DIR for the signed source directory name. Rerunning on an existing clone fetches the next snapshot. |
 | Pull without Git | `got pull [REMOTE] [--repo PATH] [--follow] [--merge] [--timeout 5m]`; select origin or one named source, or use an explicit locator flag without a remote name. |
 | Resolve without checkout changes | `got resolve --pointer P.json`, `--packed gotp1:…`, `--magnet 'magnet:…'`, `--torrent FILE`, or `--id got1…`. |
-| Authenticated push | `(cd DIR && got push [repository] [refspec…])`; other arguments pass to canonical `git push`. Default policy denies deletes and non-fast-forward updates. |
+| Authenticated push | `(cd DIR && got push [REMOTE] [REFSPEC…] [--force])`. With git on PATH, other arguments pass to canonical `git push`; without git, the built-in engine speaks receive-pack itself (plain refspecs, `--force`, `--repo PATH`). Default policy denies deletes and non-fast-forward updates. |
 | Cache inventory/retention | `got cache info [--cache DIR]`; `got cache prune [--keep 2] [--dry-run] [--cache DIR]`. State, the newest mirror, and the torrent database are retained. |
 | Version/help | `got version`; `got help`; `got help publish`; `got COMMAND --help`. |
 

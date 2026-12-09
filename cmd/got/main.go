@@ -63,7 +63,9 @@ Usage:
   got pull    [--pointer PATH | --magnet URI | --packed gotp1:… | --torrent FILE | --id got1…]
                                                   update from an explicit locator
   got pull    --follow                            follow the newest publication of the origin
-  got push    [ARGS…]                             git push through the got remote helper
+  got push    [REMOTE] [REFSPEC…] [--force]       push through the daemon's receive-pack
+                                                  without git, the built-in engine speaks receive-pack itself;
+                                                  with git on PATH it rides git push through the helper
   got cache   info | prune [--keep N] [--dry-run] inspect the cache, drop unreferenced packs
   got daemon  start [--foreground]                 seed everything got knows
               stop | status [--json] | statistics [--json]

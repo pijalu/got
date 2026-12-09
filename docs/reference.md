@@ -38,7 +38,7 @@ for authoritative flags.
 | `got serve` | Re-seed recorded publications without advancing an unchanged source, then watch for source-ref changes. |
 | `got pull [REMOTE] [--follow] [--merge]` | Verify origin or one named source beacon, synchronize refs under that remote (dropping heads and mirrored tags it stopped publishing, never moving a tag another remote's history holds), and integrate the checked-out branch. A remote with an ordinary Git URL is fetched through `git fetch --prune` instead, with the same integration. |
 | `git fetch REMOTE` | With Git and the helper, verify a named `got::` beacon and update only its remote-tracking refs. |
-| `got push origin BRANCH` | Push through the authenticated publisher daemon; requires Git on both ends. |
+| `got push origin BRANCH` | Push through the authenticated publisher daemon. With git on PATH it rides `git push`; without git, the built-in engine speaks receive-pack itself (plain refspecs and `--force`). |
 | `got seed` | Serve every verified publication in the selected cache. |
 
 A clone retains its source as **origin**. Additional named **got::** beacons use the remote-add command;
