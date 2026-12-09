@@ -1,5 +1,6 @@
 # Bugs
 
+# Fixed
 Resolved items 1–41 are listed in the [bug archive](docs/bugs-archive.md), which points to the complete
 original log at an immutable commit.
 
@@ -69,3 +70,59 @@ GitHub branch-protection rule requiring pull requests.
 2. `git push` that updates `refs/heads/main` — from any local branch, including one whose upstream is
    `main` under `push.default=tracking` — is refused; the same branch pushed to its own name passes.
 3. `--no-verify` bypasses both, visibly and deliberately.
+
+## 45. `got publish` outside a Git repository exposes engine diagnostics
+
+**Status: fixed and validated.** `gitx.Runner.Open` now translates Git's missing-repository failure into the
+engine-independent `gitops.ErrNotARepository`; `gitlocal.ErrNotARepository` aliases the same error, so callers
+can classify either backend consistently. The user-facing error says `not a git repository` and names `got init`
+or `--repo` as the next action instead of exposing `rev-parse` and an exit status.
+`TestPublishOutsideRepositoryHasInitRemedy` checks the classification, remedy, and absence of engine detail.
+
+## 46. `got commit` rejects Git's attached `-mMESSAGE` spelling
+
+**Status: fixed and validated.** The commit flag parser expands `-mMESSAGE` to `-m MESSAGE` before common flag
+reordering, while leaving arguments after `--` literal. `TestCommitAcceptsAttachedMessage` reads the resulting
+commit subject through canonical Git. The two-machine validation fixture also used
+`got commit -mPublic-internet-validation`; the remote clone verified commit
+`77ec1b79b5a85cc617e811c73a088c375399b743` with subject `Public-internet-validation`.
+
+## 47. Beacon-only clone cannot discover a usable publisher address
+
+**Status: fixed and validated on the reported two-machine topology.** The signed BEP-44 name item named only the
+snapshot info-hash. Beacon consumers therefore depended on BEP-5/tracker discovery, which could return only an
+unreachable NAT address even though the publisher had a dialable local address. Publishers now also sign an
+auxiliary `got/v1/peers` record containing the live seeder addresses. Its sequence and snapshot hash must exactly
+match the ordinary name item; hints affect availability, never content trust. Direct and daemon publishers refresh
+it, consumers try it before ordinary peer discovery, and older publishers retain the BEP-5 fallback.
+`--no-announce` publishes neither peer hints nor ordinary peer announces while continuing the signed name item.
+
+`TestResolveUsesSignedPeerHints` performs a real snapshot torrent transfer through separate loopback DHT nodes
+with no BEP-5 announce. `TestNameItemPublisherAddsCurrentPeerHints` checks daemon refreshes, and
+`TestNoAnnounceStillRefreshesNameItems` pins the silence boundary. The end-to-end check used the default public
+DHT, `--no-tracker`, fresh remote HOME/cache, no packed link, and no explicit peer flag. On
+`muaddib@192.168.0.218`, beacon-only `got clone` exited 0 and verified the publisher's exact commit. Publisher
+logs recorded snapshot and chunk uploads to `192.168.0.218`.
+
+Validation boundary: both hosts report WAN address `81.164.148.85`, so this proves public-DHT discovery and the
+reported LAN transfer, not an independent-WAN path. A forced public-IP-only TCP probe timed out and UPnP found no
+usable gateway mapping; transfers from another network still require a reachable router forwarding or mapping.
+
+## 48. Publish and clone can remain silent during slow network work
+
+**Status: fixed and validated.** Both commands now report activity after 250 ms when preparation, resolution, or
+fetching is still running; fast commands keep their existing output. Stopping the reporter is idempotent and
+synchronized, preventing late writes after command completion. `TestPublishReportsSlowActivity` uses a delayed
+tracker-list server and `TestCloneWithoutTargetReportsSlowResolution` uses an unreachable snapshot peer. The
+real two-machine run also emitted `still preparing publication` on the publisher and
+`still resolving repository or fetching snapshot` on the remote client before its successful clone.
+
+## 49. Foreground `--advertise` does not reach the seeder
+
+**Status: fixed and validated.** The public-endpoint validation exposed this additional wiring defect: direct
+`got publish --advertise 81.164.148.85` still printed only `192.168.0.137`. The option now travels through
+`publish.Options` and `seed.Options` into each torrent peer, with `GOT_ADVERTISE` as fallback and the explicit
+flag taking precedence. `TestPublishHonoursAdvertise` checks the published address, and
+`TestAdvertiseFromDHTFlags` checks precedence. A real foreground publication subsequently printed only
+`seeders [81.164.148.85:62418]`. Reachability of that forced address remains subject to the router limitation
+recorded in #47; the flag wiring itself is verified.
