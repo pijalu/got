@@ -10,6 +10,10 @@ From any clone containing that commit, read the original file with
 Items 28–41 are likewise preserved verbatim, with their fixed statuses and evidence, at commit
 `cc34b6e` (`git show cc34b6e:bugs.md`).
 
+Items 42–50 are likewise preserved verbatim, with their fixed statuses and evidence, at commit
+`b10f2ef7ce37d47d2bbe5a64f146d49480b1b11d`
+(`git show b10f2ef7ce37d47d2bbe5a64f146d49480b1b11d:bugs.md`).
+
 ## Archived items
 
 1. GitHub Pages must contain the complete pre-rendered documentation.
@@ -53,3 +57,12 @@ Items 28–41 are likewise preserved verbatim, with their fixed statuses and evi
 39. Refuse an invalid remote name where git refuses it — #86.
 40. `got remote set-url` keeps the remote's other URLs and push URLs — #87.
 41. `--follow` help named origin for every remote.
+42. Tag ownership should be a recorded ref, not only an inference.
+43. `got pull` over an ordinary Git URL must work.
+44. Nothing stops a misconfigured upstream from pushing to main — #88.
+45. `got publish` outside a Git repository exposes engine diagnostics.
+46. `got commit` rejects Git's attached `-mMESSAGE` spelling.
+47. Beacon-only clone cannot discover a usable publisher address.
+48. Publish and clone can remain silent during slow network work.
+49. Foreground `--advertise` does not reach the seeder.
+50. Terminal documentation can drift from current command output.
