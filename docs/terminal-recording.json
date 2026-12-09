@@ -113,7 +113,7 @@
       "stderr": "still preparing publication: resolving trackers or packing repository\n",
       "output": "still preparing publication: resolving trackers or packing repository\nbeacon got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q\nsequence 1\npacked gotp1:AZc38oGhu0rbMkHcobtCwH94vnww3dnPNfZkouJTw42Mzj9NlLNoeKMJutqov-HbsjQIaJlDFivTR3L7vapyP-twahUwmvhpLwvFAEoeLC9QAVc7LZPFelI7RnT0suDkb_h-QdYBAQTAqACJwOg\nchunks 1 (new 1, already staged 0)\ninfohash 573b2d93c57a523b4674f4b2e0e46ff87e41d601\nmagnet magnet:?xt=urn:btih:573b2d93c57a523b4674f4b2e0e46ff87e41d601\u0026dn=got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q.1.snapshot.json\u0026xl=10459\u0026x.pe=192.168.0.137:49384\u0026tr=http%3A%2F%2F127.0.0.1%3A49380%2Fannounce\npointer /work/publisher/.git/got/pointer.json\nseeders [192.168.0.137:49384]\ntracker http://127.0.0.1:49380/announce\nserving; press ctrl-c to stop\nto let someone else clone this repository, send them the beacon line above\nupload 954561e625c68ea8775fc0ec87a01ff726487045 244\n",
       "capture": "private DHT + private tracker",
-      "fingerprint": "3f152b95bbcae078be9e0b6bc36edd45904247bc4e41bf19cbcf903eacced493"
+      "fingerprint": "e0a39449745f3db8103f488282f9743a18fc98d4cc089c2dc1ef4d650c21fbcb"
     },
     {
       "id": "consumer-clone",
@@ -130,7 +130,7 @@
       "stderr": "still resolving repository or fetching snapshot\nCloning into 'publisher'...\n",
       "output": "still resolving repository or fetching snapshot\nCloning into 'publisher'...\n",
       "capture": "private DHT + private tracker",
-      "fingerprint": "798dfaf76779edc879bc1feb5d11e52de08c66c978b63aed0760617c575961fe"
+      "fingerprint": "e999db5b635c663baefa8cbfe9f9c8c74a2c38b698b73c97ef4a71658a13aa3a"
     },
     {
       "id": "consumer-remote",
@@ -230,7 +230,7 @@
       "stderr": "still resolving repository or fetching snapshot\nCloning into 'publisher'...\n",
       "output": "still resolving repository or fetching snapshot\nCloning into 'publisher'...\n",
       "capture": "private DHT + private tracker",
-      "fingerprint": "0c37ad75b65277f1e18ca74e86cb54b578da43b0bc3563b5bc2d8900ef83e937"
+      "fingerprint": "ab519a8e1b4f15f7723d7225356ba69b7ba1c067f65168977822622b26a80708"
     },
     {
       "id": "publisher-publish-outside",
@@ -248,7 +248,7 @@
       "stderr": "still preparing publication: resolving trackers or packing repository\n",
       "output": "still preparing publication: resolving trackers or packing repository\nbeacon got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q\nsequence 2\npacked gotp1:AZc38oGhu0rbMkHcobtCwH94vnww3dnPNfZkouJTw42Mzj9NlLNoeKMJutqov-HbsjQIaJlDFivTR3L7vapyP-twahUwmvhpLwvFAEoeLC9QAvCCJDHaDHfq6Ir-OJqaGpFC0B4TAQTAqACJwT8\nchunks 1 (new 0, already staged 1)\ninfohash f0822431da0c77eae88afe389a9a1a9142d01e13\nmagnet magnet:?xt=urn:btih:f0822431da0c77eae88afe389a9a1a9142d01e13\u0026dn=got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q.2.snapshot.json\u0026xl=10521\u0026x.pe=192.168.0.137:49471\u0026tr=http%3A%2F%2F127.0.0.1%3A49380%2Fannounce\npointer /work/publisher/.git/got/pointer.json\nseeders [192.168.0.137:49471]\ntracker http://127.0.0.1:49380/announce\nserving; press ctrl-c to stop\nto let someone else clone this repository, send them the beacon line above\n",
       "capture": "private DHT + private tracker",
-      "fingerprint": "28d1194e83c39dcdd063fd8ad586f169e8da1d0e377f7fea44862f2da31205f8"
+      "fingerprint": "2241b82670e82f1196b0c764c8df46615871abbf23d783eb998ccbe84061328e"
     },
     {
       "id": "publisher-second-clone",
@@ -667,7 +667,7 @@
       "stderr": "still preparing publication: resolving trackers or packing repository\n",
       "output": "still preparing publication: resolving trackers or packing repository\nbeacon got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q\nsequence 5\npacked gotp1:AZc38oGhu0rbMkHcobtCwH94vnww3dnPNfZkouJTw42Mzj9NlLNoeKMJutqov-HbsjQIaJlDFivTR3L7vapyP-twahUwmvhpLwvFAEoeLC9QBXM4P3HXFmwgy8ZIHQToTrEwJPpuAQTAqACJwbQ\nchunks 1 (new 0, already staged 1)\ninfohash 73383f71d7166c20cbc6481d04e84eb13024fa6e\nmagnet magnet:?xt=urn:btih:73383f71d7166c20cbc6481d04e84eb13024fa6e\u0026dn=got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q.5.snapshot.json\u0026xl=10522\u0026x.pe=192.168.0.137:49588\u0026tr=http%3A%2F%2F127.0.0.1%3A49380%2Fannounce\npointer /work/publisher/.git/got/pointer.json\nseeders [192.168.0.137:49588]\ntracker http://127.0.0.1:49380/announce\npublications [1 2 3 4 5]\nserving; press ctrl-c to stop\nto let someone else clone this repository, send them the beacon line above\n",
       "capture": "private DHT + private tracker",
-      "fingerprint": "71274739956535b71df09030268a89899da518ffeff8ffe6d0ee87ab6f2760ff"
+      "fingerprint": "81037fbf69b2a192fc556cea983c62659120e4a3c1b5b44e1bd1a8094c5a7fd2"
     },
     {
       "id": "consumer-fork-init",
@@ -734,7 +734,7 @@
       "stderr": "still preparing publication: resolving trackers or packing repository\n",
       "output": "still preparing publication: resolving trackers or packing repository\nbeacon got14c4ofryjvmrv6nkwpkmbqd7ldjczqroigcbl3zjwbhdahz24zzglmtdxg4n35ypzuymypqib3zglzovm72ab4hkrsmgprz2jnlesoey5nielnwk6mkj4lp3how2v4bxu\nsequence 1\npacked gotp1:AeC44scJqyNfNVZ6mBgP6xpFmEXIMIK95TYJxgPnXM5Mtkx3Nxu-4fmmGYfBAd5MvLqs_oAeHVGTDPjnSWrJJxMdagi22V5ik8W_Z3W1Xgb0AU3oQzwdjwnpQR5ma0NL31gosHE5AQTAqACJwgA\nchunks 1 (new 1, already staged 0)\ninfohash 4de8433c1d8f09e9411e666b434bdf5828b07139\nmagnet magnet:?xt=urn:btih:4de8433c1d8f09e9411e666b434bdf5828b07139\u0026dn=got14c4ofryjvmrv6nkwpkmbqd7ldjczqroigcbl3zjwbhdahz24zzglmtdxg4n35ypzuymypqib3zglzovm72ab4hkrsmgprz2jnlesoey5nielnwk6mkj4lp3how2v4bxu.1.snapshot.json\u0026xl=10460\u0026x.pe=192.168.0.137:49664\u0026tr=http%3A%2F%2F127.0.0.1%3A49380%2Fannounce\npointer /work/consumer-root/publisher/.git/got/pointer.json\nseeders [192.168.0.137:49664]\ntracker http://127.0.0.1:49380/announce\nserving; press ctrl-c to stop\nto let someone else clone this repository, send them the beacon line above\n",
       "capture": "private DHT + private tracker",
-      "fingerprint": "d3773de49bd7d4a98296c057e4e7dd1bc1985060b49709ccfb68d16ad5f9ff4f"
+      "fingerprint": "59b52eb656df914b2d6f68dcb23bd2d0ecfc68506e59ca52c3eb7e1365fe7633"
     },
     {
       "id": "consumer-fork-reader-clone",
@@ -752,7 +752,7 @@
       "stderr": "Cloning into '/work/consumer-root/fork-reader'...\nstill resolving repository or fetching snapshot\n",
       "output": "Cloning into '/work/consumer-root/fork-reader'...\nstill resolving repository or fetching snapshot\n",
       "capture": "private DHT + private tracker",
-      "fingerprint": "d798d5d000cc1d67d39afa86810dc7006ac514a9fac9d60e3766ef47dc065cf4"
+      "fingerprint": "9db3434c326c02e7801c2facbd685f1e7bf5badf32e831fe5fa6fdf0025e87e0"
     },
     {
       "id": "consumer-fork-remote-add",
@@ -1037,7 +1037,7 @@
       "stderr": "still preparing publication: resolving trackers or packing repository\n",
       "output": "still preparing publication: resolving trackers or packing repository\nbeacon got1jcsryazzpkr47lyflaycxn475lvj75jcyzy7xaz2hosjjb6pqopc3jy3hy43t534o2m3pllzxataj5dygam64veul2ohezjq6cg655vfgfzsmyacci5j4pqyjijttq6b\nsequence 1\npacked gotp1:AUilHAM5eqPPrwVYMCu3n-rqn_UixnH7gzo7pJSHz4OeLacbPjm593x2mbetebgmBPR4MBnuVJRenHJlMPCN7valMXMmYAISOp4-GEoTOcPBAeDLMEwgvbzM5sUdKqlhagK0GlqzAQTAqACJwk4\nchunks 1 (new 1, already staged 0)\ninfohash e0cb304c20bdbccce6c51d2aa9616a02b41a5ab3\nmagnet magnet:?xt=urn:btih:e0cb304c20bdbccce6c51d2aa9616a02b41a5ab3\u0026dn=got1jcsryazzpkr47lyflaycxn475lvj75jcyzy7xaz2hosjjb6pqopc3jy3hy43t534o2m3pllzxataj5dygam64veul2ohezjq6cg655vfgfzsmyacci5j4pqyjijttq6b.1.snapshot.json\u0026xl=10460\u0026x.pe=192.168.0.137:49742\u0026tr=http%3A%2F%2F127.0.0.1%3A49380%2Fannounce\npointer /work/existing/.git/got/pointer.json\nseeders [192.168.0.137:49742]\ntracker http://127.0.0.1:49380/announce\nserving; press ctrl-c to stop\nto let someone else clone this repository, send them the beacon line above\n",
       "capture": "private DHT + private tracker",
-      "fingerprint": "a94843e9d94a4ac7c4ba4566bcc99cc8d4e9852ba53c506886532a01179404fa"
+      "fingerprint": "249b418f37b4e280443ea59641eb837d0fdfe5678081e725ac7ffe11522ff1ab"
     },
     {
       "id": "existing-git-clone",
@@ -1092,7 +1092,7 @@
       "stderr": "still preparing publication: resolving trackers or packing repository\n",
       "output": "still preparing publication: resolving trackers or packing repository\nbeacon got1jcsryazzpkr47lyflaycxn475lvj75jcyzy7xaz2hosjjb6pqopc3jy3hy43t534o2m3pllzxataj5dygam64veul2ohezjq6cg655vfgfzsmyacci5j4pqyjijttq6b\nsequence 2\npacked gotp1:AUilHAM5eqPPrwVYMCu3n-rqn_UixnH7gzo7pJSHz4OeLacbPjm593x2mbetebgmBPR4MBnuVJRenHJlMPCN7valMXMmYAISOp4-GEoTOcPBAlD27YNJEeh_YwCLYnjKUPqZywVrAQTAqACJwmY\nchunks 1 (new 0, already staged 1)\ninfohash 50f6ed834911e87f63008b6278ca50fa99cb056b\nmagnet magnet:?xt=urn:btih:50f6ed834911e87f63008b6278ca50fa99cb056b\u0026dn=got1jcsryazzpkr47lyflaycxn475lvj75jcyzy7xaz2hosjjb6pqopc3jy3hy43t534o2m3pllzxataj5dygam64veul2ohezjq6cg655vfgfzsmyacci5j4pqyjijttq6b.2.snapshot.json\u0026xl=10522\u0026x.pe=192.168.0.137:49766\u0026tr=http%3A%2F%2F127.0.0.1%3A49380%2Fannounce\npointer /work/existing/.git/got/pointer.json\nseeders [192.168.0.137:49766]\ntracker http://127.0.0.1:49380/announce\nserving; press ctrl-c to stop\nto let someone else clone this repository, send them the beacon line above\n",
       "capture": "private DHT + private tracker",
-      "fingerprint": "02c2ea77041fdd90aa4e62b742e68ba6b834778e7c67aeeec54eb7489c0cdad4"
+      "fingerprint": "393c59d11337bdbb43994bfe5c6f141d0376cee66e7774c5b1dbfff465e734eb"
     }
   ]
 }

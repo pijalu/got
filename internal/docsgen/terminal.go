@@ -108,6 +108,12 @@ var terminalComparisonPatterns = []struct {
 	{regexp.MustCompile(`total [0-9]+ bytes`), "total <cache-bytes>"},
 	{regexp.MustCompile(` {2}bytes [0-9]+`), "  bytes <cache-bytes>"},
 	{regexp.MustCompile(`verified downloaded [^;]+; repositories [0-9]+, torrents [0-9]+, peers [0-9]+, announces [0-9]+ \(live [0-9]+\), tracker_announcing [0-9]+`), "verified <transfer-totals>"},
+	// The slow-activity reporter prints one stderr line only when command
+	// preparation outlasts the 250 ms activity delay. Its presence depends on
+	// machine speed, not on the documented behavior; comparison ignores it the
+	// same way it ignores scheduler-dependent upload reports.
+	{regexp.MustCompile(`still preparing publication: resolving trackers or packing repository(\\n|\n)?`), ""},
+	{regexp.MustCompile(`still resolving repository or fetching snapshot(\\n|\n)?`), ""},
 }
 
 func normalizeTerminalComparison(text string) string {
