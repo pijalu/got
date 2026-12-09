@@ -430,6 +430,8 @@ func runSeedCommand(args []string, run func(context.Context, publish.Options) (*
 	// Trackers resolve before any staging starts: a bad URL or explicit list is
 	// a usage error, never a half-published repository. The default list's
 	// refresh is bounded and falls back to cache/embedded data.
+	stopActivity := reportSlowActivity("still preparing publication: resolving trackers or packing repository")
+	defer stopActivity()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	trackerTiers, trackerList, noTrackers, err := resolveSeedTrackers(ctx, &flags.trackers)
@@ -474,6 +476,7 @@ func runSeedCommand(args []string, run func(context.Context, publish.Options) (*
 	if !limits.Unlimited() {
 		fmt.Printf("limits %s\n", limits)
 	}
+	stopActivity()
 	return servePublished(ctx, opts, result, trackerList, flags.repo, &flags.dht, daemonSettings, registered)
 }
 
@@ -601,6 +604,8 @@ func runClone(args []string) error {
 	if err != nil {
 		return err
 	}
+	stopActivity := reportSlowActivity("still resolving repository or fetching snapshot")
+	defer stopActivity()
 	target, cacheRoot, err := prepareCloneTarget(location, target, &flags)
 	if err != nil {
 		return err
