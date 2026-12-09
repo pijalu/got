@@ -130,7 +130,7 @@ func runCommit(args []string) error {
 	allowEmpty := fs.Bool("allow-empty", false, "record a commit that changes nothing")
 	amend := fs.Bool("amend", false, "replace the commit HEAD points at")
 	author := fs.String("author", "", "identity to attribute the commit to, as \"Name <email>\"")
-	if err := localFlags(fs, args, &repoPath); err != nil {
+	if err := localFlags(fs, expandAttachedCommitMessage(args), &repoPath); err != nil {
 		return err
 	}
 	repo, err := openLocal(repoPath)
@@ -147,6 +147,24 @@ func runCommit(args []string) error {
 	}
 	fmt.Fprintln(os.Stdout, hash)
 	return nil
+}
+
+// expandAttachedCommitMessage accepts Git's -mMESSAGE spelling before the
+// common flag reordering pass. A literal -mMESSAGE after -- stays positional.
+func expandAttachedCommitMessage(args []string) []string {
+	expanded := make([]string, 0, len(args)+1)
+	literal := false
+	for _, arg := range args {
+		if arg == "--" {
+			literal = true
+		}
+		if !literal && len(arg) > 2 && strings.HasPrefix(arg, "-m") && arg[2] != '=' {
+			expanded = append(expanded, "-m", arg[2:])
+			continue
+		}
+		expanded = append(expanded, arg)
+	}
+	return expanded
 }
 
 func runLog(args []string) error {

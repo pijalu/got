@@ -69,6 +69,21 @@ func TestLocalCommandsDriveARealRepository(t *testing.T) {
 	gittest.Git(t, dir, "fsck", "--strict")
 }
 
+func TestCommitAcceptsAttachedMessage(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("GOT_NO_DAEMON", "1")
+	requireRun(t, "init", "--branch", "main", "--user", "got test <test@example.com>")
+	writeFile(t, dir, "README.md", "# compact message\n")
+	requireRun(t, "add", "README.md")
+
+	requireRun(t, "commit", "-mTest commit")
+
+	if got := strings.TrimSpace(gittest.Git(t, dir, "log", "-1", "--pretty=%s")); got != "Test commit" {
+		t.Fatalf("git log subject = %q, want Test commit", got)
+	}
+}
+
 // TestLocalCommandsCoverTheNewerVocabulary exercises the operations added after the
 // first pass — show, both diff modes, amend, switch, fast-forward merge — and lets
 // canonical git judge each one.
