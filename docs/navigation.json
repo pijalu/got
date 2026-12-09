@@ -51,7 +51,7 @@
       "audience": "Operators",
       "description": "Run daemons, inspect caches, and understand platform and support boundaries.",
       "items": [
-        {"label": "Daemon and cache operations", "source": "docs/seeding.md", "fragment": "7b-the-daemon-seeding-that-outlives-your-terminal", "secondary": true, "description": "Manage persistent seeding, registered sources, jobs, and retention."},
+        {"label": "Daemon and cache operations", "source": "docs/seeding.md", "fragment": "advanced-the-seeding-daemon", "secondary": true, "description": "Manage persistent seeding, registered sources, jobs, and retention."},
         {"label": "Platform support", "source": "docs/platforms.md", "description": "Check supported targets and measured network interoperability."},
         {"label": "Production readiness", "source": "docs/production-readiness.md", "description": "Review operational limits before depending on a deployment."}
       ]
