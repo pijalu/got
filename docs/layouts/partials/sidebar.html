@@ -3,13 +3,14 @@
 <aside class="document-index" id="documentation-sidebar" aria-label="Documentation topics">
 <div class="sidebar-heading"><strong>Documentation</strong><button class="sidebar-close" type="button" aria-label="Close documentation navigation">Close</button></div>
 <nav>
-<a class="nav-landing" href="{{ relURL "" }}">Project home</a>
+{{ if not .IsHome }}<a class="nav-landing" href="{{ relURL "" }}">Project home</a>{{ end }}
 {{ $currentID := .Params.topic }}
 {{ range hugo.Data.navigation.topics }}
   {{ $topic := . }}
   {{ $current := or (eq .id $currentID) (eq .id $.Params.parenttopic) }}
   {{ if eq .id $currentID }}{{ $.Scratch.Set "currentTopic" . }}{{ end }}
   <div class="nav-topic" data-topic="{{ .id }}"><h2><a href="{{ .output | relURL }}"{{ if $current }} aria-current="location"{{ end }}>{{ .title }}</a></h2><p>{{ .audience }}</p>
+  {{ range .items }}{{ if not .secondary }}<a class="nav-child" href="{{ .output | relURL }}{{ if .fragment }}#{{ .fragment }}{{ end }}"{{ if and (not .fragment) (eq .output $.Params.output) }} aria-current="page"{{ end }}>{{ .label }}</a>{{ end }}{{ end }}
   {{ range .topics }}{{ if eq .id $currentID }}{{ $.Scratch.Set "currentTopic" . }}{{ $.Scratch.Set "currentParent" $topic }}{{ end }}<a class="nav-child" href="{{ .output | relURL }}"{{ if eq .id $currentID }} aria-current="location"{{ end }}>{{ .title }}</a>{{ end }}
   </div>
 {{ end }}

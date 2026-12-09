@@ -20,16 +20,25 @@ func TestLandingShowsBothWorkflowsAndExplainsPublicationOutput(t *testing.T) {
 		"<h2>Consume a publication</h2>",
 		`data-terminal-id="consumer-clone"`,
 		"<code>beacon got1</code>",
-		"<code>packed gotp1:</code>",
 		"<code>sequence</code>",
-		"<code>seeders</code>",
-		"<code>tracker</code>",
 		"public DHT routers",
 		"public trackers",
 		"private test network",
 	} {
 		if !strings.Contains(landing, want) {
 			t.Errorf("landing page lacks %q", want)
+		}
+	}
+	// The excerpt keeps only the fields a beginner sends or watches; the
+	// page must say so instead of annotating fields the terminal omits.
+	fields := betweenTestMarkup(t, landing, "<h3>Which output fields matter</h3>", "</section>")
+	for _, omitted := range []string{
+		`<code>packed gotp1:</code>`,
+		`<code>seeders</code> —`,
+		`<code>tracker</code> —`,
+	} {
+		if strings.Contains(fields, omitted) {
+			t.Errorf("landing annotates %q, a field its terminal excerpt omits", omitted)
 		}
 	}
 	for _, privateEndpoint := range []string{

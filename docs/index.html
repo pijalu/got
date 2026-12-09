@@ -51,23 +51,18 @@ those captured endpoints are valid only in that test setup, not as public-Intern
 identifies the repository and is safe to share. Copy the complete key without the word <code>beacon</code>
 or an ellipsis. It clones and follows the newest signed publication by finding the beacon's signed DHT
 announcement; it is not the private key, a peer address, or the announcement itself.</li>
-<li><code>packed gotp1:</code> — the immutable diagnostic for one exact sequence, with initial peer hints. Use it
-when deliberately pinning a publication or cloning offline rather than as the normal repository key.</li>
 <li><code>sequence</code> — the publication's monotonically increasing version. Consumers refuse rollback and
 equal-sequence conflicts; timestamps do not decide freshness.</li>
-<li><code>seeders</code> — the advertised peer addresses. These are reachability hints, not identities: a consumer
-on another network cannot use your loopback or LAN-only address. Public seeding behind NAT needs a UPnP/NAT-PMP
-mapping or a forwarded port; <code>got daemon status</code> shows the active address.</li>
-<li><code>tracker</code> — one discovery route, not a trust anchor and not a requirement. The ordinary default is
-the public tracker list, alongside DHT and peer exchange. Signatures and content digests—not a tracker or
-seeder—decide what consumers accept.</li>
 </ul>
 <p>The <code>chunks</code> line reports transfer and reuse counts. <code>pointer</code> is the publisher's local
 pointer-file path; neither replaces the <code>beacon</code> line in the ordinary handoff. Keep publish running for
 the first clone; Ctrl-C hands seeding to the daemon. The registered daemon then publishes changed commits,
 branches, and tags automatically. After 250 ms, slow preparation can print <code>still preparing publication:
 resolving trackers or packing repository</code>; peer activity produces <code>upload &lt;info-hash&gt; &lt;bytes&gt;</code>
-lines. Neither progress output replaces the final publication fields. <a href="quickstart/new-repository.md">Open the publishing guide</a>.</p>
+lines. Neither progress output replaces the final publication fields. The excerpt omits the
+<code>packed gotp1…</code> pinning locator, the magnet link, and the <code>seeders</code>/<code>tracker</code>
+lines; the publishing guide documents the full output field by field.
+<a href="quickstart/new-repository.md">Open the publishing guide</a>.</p>
 </div></section>
 
 <section><div class="wrap">
