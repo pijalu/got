@@ -316,13 +316,10 @@ mainnet scale.
 
 ## Known gaps
 
-- **A DHT test used to fail only in a container, and no longer does.** The `linux/arm64` container
-  used to report `TestResolveRejectsEquivocalItem` failing with `no dht node answered a put` plus the
-  library's `KRPC error 302: sequence number less than current`. That put path was reworked (bounded
-  retries and a quieter logger, so a rejected put is retried instead of racing the fixture), and the
-  test now passes in the same container — `go test ./internal/dhtx -run
-  TestResolveRejectsEquivocalItem -count=3` is green, and so is the whole suite. If you see that
-  message again it is a regression in the DHT publish path, not a platform difference.
+- **DHT put/retry behaviour in containers.** `TestResolveRejectsEquivocalItem` runs green in the
+  `linux/arm64` container (`go test ./internal/dhtx -run TestResolveRejectsEquivocalItem -count=3`).
+  If you see `no dht node answered a put` with the library's `KRPC error 302: sequence number less
+  than current` there, it is a regression in the DHT publish path, not a platform difference.
 - **e2e on Windows is not wired up.** The suite rewrites `PATH` and shells out to `git`; making it
   platform-neutral is follow-up work. Windows coverage today is build + vet + unit tests.
 - **No native runner for darwin/amd64 or windows/arm64.** Those two are proven to compile and are
