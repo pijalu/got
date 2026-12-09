@@ -59,6 +59,9 @@ type Options struct {
 	// NoTrackers is --no-tracker: it suppresses every tracker carrier while
 	// leaving DHT announces under the independent Announce/NoAnnounce controls.
 	NoTrackers bool
+	// Advertise is the operator-pinned public host or host:port for every peer.
+	// Empty keeps automatic address selection.
+	Advertise string
 	// NoAnnounce is the --no-announce switch: with it set, mounted torrents do
 	// not announce to trackers either, whatever their metainfo names.
 	NoAnnounce bool
@@ -216,7 +219,8 @@ func Serve(ctx context.Context, opts Options) (*Server, error) {
 // holdGroup starts one peer for a group and registers its verified torrents.
 func holdGroup(ctx context.Context, group Group, opts Options) (*torrentx.Peer, error) {
 	peer, err := torrentx.OpenPeer(torrentx.PeerConfig{DataDir: group.DataDir, ListenAddr: opts.ListenAddr, Public: true,
-		Limits: opts.Limits, Trackers: opts.Trackers, NoTrackers: opts.NoTrackers, NoAnnounce: opts.NoAnnounce})
+		Limits: opts.Limits, Trackers: opts.Trackers, NoTrackers: opts.NoTrackers, NoAnnounce: opts.NoAnnounce,
+		Advertise: opts.Advertise})
 	if err != nil {
 		return nil, err
 	}

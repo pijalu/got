@@ -215,7 +215,7 @@ func TestConfiguredTrackersMergeIntoMountedTorrents(t *testing.T) {
 	// A seeder with a configured tracker: the merge happens at mount time, no
 	// network involved.
 	seeder, err := torrentx.SeedWithLimits(context.Background(), staging.Path(), "127.0.0.1:0",
-		torrentx.Limits{}, [][]string{{tracker}}, false, false, desc.Metainfo)
+		torrentx.Limits{}, [][]string{{tracker}}, false, false, "", desc.Metainfo)
 	if err != nil {
 		t.Fatalf("SeedWithLimits: %v", err)
 	}

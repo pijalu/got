@@ -64,6 +64,25 @@ func (f *fixture) publish(t *testing.T) *publish.Result {
 	return result
 }
 
+func TestPublishHonoursAdvertise(t *testing.T) {
+	f := newFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	result, err := publish.Publish(ctx, publish.Options{
+		RepoPath:   f.repoDir,
+		ListenAddr: "127.0.0.1:0",
+		Advertise:  "203.0.113.9",
+	})
+	if err != nil {
+		t.Fatalf("Publish: %v", err)
+	}
+	t.Cleanup(result.Seeder.Close)
+	addrs := result.Seeder.Addrs()
+	if len(addrs) != 1 || !strings.HasPrefix(addrs[0], "203.0.113.9:") {
+		t.Fatalf("advertised addresses = %v, want only 203.0.113.9 with the listener port", addrs)
+	}
+}
+
 // TestPublishSequenceAndFreshness covers the M4 acceptance criterion: two
 // consecutive publications produce distinct info-hashes, increment the sequence,
 // and chain to the previous snapshot digest.

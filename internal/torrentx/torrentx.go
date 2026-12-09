@@ -190,7 +190,7 @@ func peerNAT(cfg PeerConfig) NATMapper {
 // at dataDir/<torrent name>. Every metainfo is validated and its data verified
 // before it is served, so a caller cannot seed an unsafe or corrupt descriptor.
 func Seed(ctx context.Context, dataDir, listenAddr string, metainfos ...[]byte) (*Seeder, error) {
-	return SeedWithLimits(ctx, dataDir, listenAddr, Limits{}, nil, false, false, metainfos...)
+	return SeedWithLimits(ctx, dataDir, listenAddr, Limits{}, nil, false, false, "", metainfos...)
 }
 
 // SeedWithLimits is Seed under explicit resource bounds. A seeder someone leaves running
@@ -198,14 +198,15 @@ func Seed(ctx context.Context, dataDir, listenAddr string, metainfos ...[]byte) 
 // call rather than through package state. trackers are announce URL tiers merged into
 // every torrent the seeder mounts; empty keeps it trackerless. noAnnounce is the
 // --no-announce switch: it silences tracker announcing even when the mounted
-// metainfos name trackers (plan/tracker.md §3).
+// metainfos name trackers (plan/tracker.md §3). advertise pins the host or
+// host:port consumers should dial; empty keeps automatic address selection.
 func SeedWithLimits(ctx context.Context, dataDir, listenAddr string, limits Limits,
-	trackers [][]string, noTrackers, noAnnounce bool, metainfos ...[]byte) (*Seeder, error) {
+	trackers [][]string, noTrackers, noAnnounce bool, advertise string, metainfos ...[]byte) (*Seeder, error) {
 	if len(metainfos) == 0 {
 		return nil, errors.New("seed: no metainfo supplied")
 	}
 	peer, err := OpenPeer(PeerConfig{DataDir: dataDir, ListenAddr: listenAddr, Public: true, Limits: limits,
-		Trackers: trackers, NoTrackers: noTrackers, NoAnnounce: noAnnounce})
+		Trackers: trackers, NoTrackers: noTrackers, NoAnnounce: noAnnounce, Advertise: advertise})
 	if err != nil {
 		return nil, err
 	}

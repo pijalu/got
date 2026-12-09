@@ -5,6 +5,7 @@ package main
 
 import (
 	"flag"
+	"os"
 
 	"github.com/pijalu/got/internal/daemon"
 	"github.com/pijalu/got/internal/swarm"
@@ -76,6 +77,15 @@ func (f *networkFlags) overrides(fs *flag.FlagSet) daemon.PolicyOverrides {
 		ov.Advertise = f.advertise
 	}
 	return ov
+}
+
+// advertiseFromDHTFlags applies the same flag-over-environment rule to the
+// foreground seeder that daemon handoff already uses.
+func advertiseFromDHTFlags(f *dhtFlags) string {
+	if f != nil && f.advertise != "" {
+		return f.advertise
+	}
+	return os.Getenv(daemon.EnvAdvertise)
 }
 
 // networkOverridesFromDHTFlags renders the network policy a publishing or

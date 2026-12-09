@@ -85,6 +85,16 @@ func TestFlagsBeforeArgsLeavesValuesAlone(t *testing.T) {
 	}
 }
 
+func TestAdvertiseFromDHTFlags(t *testing.T) {
+	t.Setenv("GOT_ADVERTISE", "203.0.113.10")
+	if got := advertiseFromDHTFlags(&dhtFlags{}); got != "203.0.113.10" {
+		t.Fatalf("environment advertise = %q, want 203.0.113.10", got)
+	}
+	if got := advertiseFromDHTFlags(&dhtFlags{advertise: "203.0.113.11:6000"}); got != "203.0.113.11:6000" {
+		t.Fatalf("flag advertise = %q, want explicit host:port to win", got)
+	}
+}
+
 // TestAnnounceTargetHonoursTheOffSwitch keeps §9.3's "not announcing is legal"
 // honest at the command level: --no-announce and --offline must really refuse to
 // advertise, while the node keeps serving.

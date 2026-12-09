@@ -61,6 +61,7 @@ func runSeedCache(args []string) error {
 		Trackers:   trackerTiers,
 		NoTrackers: noTrackers,
 		NoAnnounce: !in.flags.announcing(),
+		Advertise:  advertiseFromDHTFlags(&in.flags),
 		Limits:     in.limits,
 		Warn:       warn,
 	})

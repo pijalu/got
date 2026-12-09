@@ -449,6 +449,7 @@ func runSeedCommand(args []string, run func(context.Context, publish.Options) (*
 		Trackers:    trackerTiers,
 		NoTrackers:  noTrackers,
 		NoAnnounce:  !flags.dht.announcing(),
+		Advertise:   advertiseFromDHTFlags(&flags.dht),
 		Warn:        warn,
 	}
 	result, err := run(ctx, opts)
