@@ -72,6 +72,33 @@ func TestTerminalComparisonNormalizesUploadReports(t *testing.T) {
 	}
 }
 
+func TestTerminalComparisonNormalizesSlowActivityReports(t *testing.T) {
+	event := TerminalEvent{
+		ID: "local-publisher-publish", Title: "Publish", Directory: "local publisher",
+		Argv: []string{"got", "publish", "--offline"},
+	}
+	replayed := event
+	// A slow CI machine can push command preparation past the 250 ms
+	// activity-reporting delay in either direction.
+	replayed.Stderr = "still preparing publication: resolving trackers or packing repository\n"
+	if terminalFingerprint(event) != terminalFingerprint(replayed) {
+		t.Fatal("slow-machine publish activity report changed comparison")
+	}
+	cloned := event
+	cloned.ID = "consumer-clone"
+	cloned.Stderr = "still resolving repository or fetching snapshot\nCloning into 'publisher'...\n"
+	still := cloned
+	still.Stderr = "Cloning into 'publisher'...\n"
+	if terminalFingerprint(cloned) != terminalFingerprint(still) {
+		t.Fatal("slow-machine clone activity report changed comparison")
+	}
+	noisy := cloned
+	noisy.Stderr = "still resolving repository or fetching snapshot\nunexpected failure\n"
+	if terminalFingerprint(cloned) == terminalFingerprint(noisy) {
+		t.Fatal("unexpected stderr output was normalized away")
+	}
+}
+
 func TestRecordedProcessWaitsForAllUploadReports(t *testing.T) {
 	process := recordedProcess{
 		event:  TerminalEvent{ID: "publisher-publish"},
