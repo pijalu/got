@@ -201,6 +201,10 @@ func (r *Runner) Open(ctx context.Context, path string) (gitops.Repo, error) {
 	}
 	out, err := r.Output(ctx, path, "rev-parse", "--absolute-git-dir", "--is-bare-repository", "--show-object-format")
 	if err != nil {
+		var commandErr *CommandError
+		if errors.As(err, &commandErr) && strings.HasPrefix(commandErr.Stderr, "fatal: not a git repository") {
+			return nil, fmt.Errorf("%w at %s: run 'got init' there, or pass the path to a repository", gitops.ErrNotARepository, path)
+		}
 		return nil, fmt.Errorf("open repository at %s: %w", path, err)
 	}
 	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")

@@ -18,8 +18,12 @@ package gitops
 
 import (
 	"context"
+	"errors"
 	"io"
 )
+
+// ErrNotARepository is the engine-independent missing-repository failure.
+var ErrNotARepository = errors.New("not a git repository")
 
 // Repo is a discovered Git repository.
 type Repo interface {

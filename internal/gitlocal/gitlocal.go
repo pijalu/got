@@ -29,6 +29,7 @@ import (
 
 	"github.com/go-git/go-git/v6"
 	"github.com/go-git/go-git/v6/plumbing"
+	"github.com/pijalu/got/internal/gitops"
 )
 
 // Repo is a handle on a local repository.
@@ -65,7 +66,7 @@ func Init(path string, opts InitOptions) (*Repo, error) {
 }
 
 // ErrNotARepository reports a path that holds no Git repository.
-var ErrNotARepository = git.ErrRepositoryNotExists
+var ErrNotARepository = gitops.ErrNotARepository
 
 // CreateIfMissing opens the repository at path, creating one when path holds
 // none. It lets one command serve a fresh directory and an existing checkout.
