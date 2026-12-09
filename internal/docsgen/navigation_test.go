@@ -104,8 +104,8 @@ func TestGeneratedTopicPagesAndBreadcrumbs(t *testing.T) {
 
 // TestDocumentationSidebarLinksLandingPage keeps exactly one clearly labelled
 // landing-page link inside the shared documentation sidebar, ahead of the topic
-// list, on every page that renders the sidebar; the landing page itself has no
-// sidebar and must not link to itself.
+// list, on every page that renders the sidebar; the landing page renders the
+// same sidebar but must not link to itself.
 func TestDocumentationSidebarLinksLandingPage(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {

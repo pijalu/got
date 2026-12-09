@@ -1,1 +1,6 @@
-{{ define "main" }}<main id="content">{{ .Content }}</main>{{ end }}
+{{ define "main" }}
+<div class="document-layout">
+{{ partial "sidebar.html" . }}
+<main class="document-main" id="content">{{ .Content }}</main>
+</div>
+{{ end }}

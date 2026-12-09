@@ -7,11 +7,9 @@ own commands to consume one: `git-remote-got` is a standard Git remote helper, s
 when it holds the repository's key ([Push](#push)); without one it is refused with the remedy.
 
 This page is about that integration. For publishing, sharing and the protocol itself, read
-[`seeding.md`](seeding.md) and [`concepts.md`](concepts.md).
-
-> **Terminal provenance:** `console` blocks are historical protocol-v1 interoperability captures,
-> not output asserted against the current build. The [real terminal recording](quickstart-transcript.md)
-> contains current named executions; command-only blocks remain syntax to adapt.
+[`seeding.md`](seeding.md) and [`concepts.md`](concepts.md). Console blocks show real commands
+and their recorded output from an isolated real workflow; the complete recording is
+[quickstart-transcript.md](quickstart-transcript.md), and command-only blocks are syntax to adapt.
 
 ## Install Git integration
 
@@ -181,7 +179,8 @@ Merge made by the 'ort' strategy.
 ```
 
 A `got` clone in the same position is offered `got pull --merge` and `got rebase` instead of
-being left to figure it out — [`seeding.md`](seeding.md) §*Updating a clone* shows both. Which
+being left to figure it out — [`seeding.md`](seeding.md#advanced-consumers-forks-and-divergence)
+shows both. Which
 remedy a publisher prefers is the publisher's call, which is why the publish warns.
 
 ## Push
@@ -191,7 +190,8 @@ publish into it. The write path is the seeding daemon that holds the repository'
 has it registered writable — `git push` to a `got::` remote hands git's receive-pack conversation
 to that daemon, which validates the pushed pack, commits the refs, signs the next sequence and
 starts seeding it. The push is the publication; there is no server involved. The full walkthrough
-with the daemon-side story and every refusal is [`seeding.md`](seeding.md) §7b; the git-side
+with the daemon-side story and every refusal is
+[`seeding.md`](seeding.md#advanced-pushing-through-the-daemon); the git-side
 shape:
 
 ```console
@@ -223,7 +223,8 @@ Fast-forward
 (The clones were made with `GOT_PEERS=<the daemon's swarm address> git clone "got::…", because
 this run's publisher had already left the foreground — the daemon keeps seeding, and `GOT_PEERS`
 is the git-side way to hand a client its address. The daemon-side story and the resolve/clone
-steps proving sequence 2 are in [`seeding.md`](seeding.md) §7b.)
+steps proving sequence 2 are in
+[`seeding.md`](seeding.md#advanced-pushing-through-the-daemon).)
 
 What you get without a daemon that holds the key:
 
@@ -313,13 +314,13 @@ be polluted.
 | --- | --- |
 | `exec: "git-remote-got": executable file not found in $PATH` | install the helper, or put the directory holding it on `PATH` |
 | `git push needs the repository's own pointer file: got::<git-dir>/got/pointer.json` | the origin is a pin (`follow:…`) or another locator; pushes read the pointer file — `git remote set-url origin got::<path>/pointer.json` ([Push](#push)) |
-| `git push needs a running daemon with the repository registered` | no daemon answered at the state root: start one and register the repository (the full remedy list in [`seeding.md`](seeding.md) §7b) |
+| `git push needs a running daemon with the repository registered` | no daemon answered at the state root: start one and register the repository (the full remedy list in [`seeding.md`](seeding.md#advanced-pushing-through-the-daemon)) |
 | `remote is read-only: the daemon serving this pointer does not accept pushes` | the daemon reached does not hold this repository's writable registration with the signing key — push through the daemon that does ([Push](#push)) |
 | `git push needs a canonical git on PATH` / `receive-pack requires canonical git` | push is the one `got` flow that needs git, on both the client and the daemon host; install git ≥ 2.40 there |
 | `got: no dht item found for repository …` | name-only URLs need discovery: set `GOT_DHT_BOOTSTRAP`, or use a pointer/magnet/`gotp1:` link instead of `got1…` |
 | `got: cannot follow got1…: … dht discovery is disabled …; using the publication the origin pins` | a warning: `GOT_DHT=off` (or no reachable DHT) means the pinned publication answered from the cache. Nothing failed |
 | `got: following got1…: … timed out …; using the publication the origin pins (if the publisher is on this network, add --peer ADDR and run again)` | the name resolved to an address this machine cannot dial (typical on the publisher's own LAN). Add `GOT_PEERS=<lan-address:port>` |
-| `invalid magnet link: parameter "ws" is not supported in magnet v1` | got honours `tr=` (trackers, [`seeding.md`](seeding.md#trackers)) but has no webseed or discovery service; remove `ws`/`as`/`xs` rather than expecting them to be ignored |
+| `invalid magnet link: parameter "ws" is not supported in magnet v1` | got honours `tr=` only (trackers — see [`seeding.md`](seeding.md#advanced-trackers) for the tracker flags); it has no webseed or discovery service, so remove `ws`/`as`/`xs` rather than expecting them to be ignored |
 | clone hangs after `Cloning into …` | no reachable peer holding the bytes. Check a seeder is alive (`got daemon status`, or start one with `got serve`) and that its address is reachable from this machine; `GOT_PEERS` names one directly |
 
 ## Limits worth knowing before you plan around this

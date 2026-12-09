@@ -51,7 +51,7 @@
       "audience": "Operators",
       "description": "Run daemons, inspect caches, and understand platform and support boundaries.",
       "items": [
-        {"label": "Daemon and cache operations", "source": "docs/seeding.md", "fragment": "7b-the-daemon-seeding-that-outlives-your-terminal", "secondary": true, "description": "Manage persistent seeding, registered sources, jobs, and retention."},
+        {"label": "Daemon and cache operations", "source": "docs/seeding.md", "fragment": "advanced-the-seeding-daemon", "secondary": true, "description": "Manage persistent seeding, registered sources, jobs, and retention."},
         {"label": "Platform support", "source": "docs/platforms.md", "description": "Check supported targets and measured network interoperability."},
         {"label": "Production readiness", "source": "docs/production-readiness.md", "description": "Review operational limits before depending on a deployment."}
       ]
@@ -74,6 +74,7 @@
       "description": "Look up commands, recorded examples, licenses, and contributor material.",
       "items": [
         {"label": "Command reference", "source": "docs/reference.md", "description": "Find every got command grouped by task."},
+        {"label": "Cheat sheet", "source": "docs/cheat-sheet.md", "description": "The essential got commands on one printable page."},
         {"label": "Recorded terminal examples", "source": "docs/quickstart-transcript.md", "description": "Inspect commands and captured output from an isolated real workflow."},
         {"label": "Licensing", "source": "docs/licensing.md", "description": "Review project and dependency license audits."},
         {"label": "GPL license text", "source": "LICENSE", "description": "Read the complete GNU General Public License, version 3."}

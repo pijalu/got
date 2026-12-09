@@ -18,12 +18,22 @@ func TestHugoSiteLeadsWithInstallAndCollapsesSidebar(t *testing.T) {
 	if !strings.Contains(firstAction, `href="docs/install.html"`) || !strings.Contains(firstAction, ">Install<") {
 		t.Fatalf("landing actions do not lead with Install:\n%s", actions)
 	}
-	gettingStarted := betweenTestMarkup(t, landing, `data-topic="getting-started"`, `</section>`)
+	// The landing page carries the same documentation table of contents as
+	// the guide pages, so the FIRST data-topic="getting-started" marker is
+	// the sidebar's; the topic-index section further down must still lead
+	// with the focused Install page.
+	gettingStarted := betweenTestMarkup(t, landing[strings.Index(landing, "landing-topics"):], `data-topic="getting-started"`, `</section>`)
 	firstItem := betweenTestMarkup(t, gettingStarted, `<ul class="topic-links">`, `</ul>`)
 	if !strings.Contains(firstItem, `href="docs/install.html"`) || !strings.Contains(firstItem, ">Install<") {
 		t.Fatalf("Get started does not lead with focused Install page:\n%s", firstItem)
 	}
 
+	// The landing page carries the same documentation table of contents as
+	// the guide pages; only the self-referential "Project home" link is
+	// suppressed there (TestDocumentationSidebarLinksLandingPage).
+	if !strings.Contains(landing, `<aside class="document-index" id="documentation-sidebar"`) {
+		t.Error("landing page lacks the documentation table of contents sidebar")
+	}
 	if strings.Contains(landing, `class="sidebar-toggle"`) {
 		t.Error("landing page must not render a sidebar trigger without a documentation sidebar")
 	}

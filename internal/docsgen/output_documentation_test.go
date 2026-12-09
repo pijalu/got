@@ -38,14 +38,9 @@ func TestCurrentOutputDocumentationMatchesReplayedFields(t *testing.T) {
 			notWant: []string{"inferred `got1` destination"},
 		},
 		{
-			name: "docs/seeding.md",
-			want: []string{
-				"historical `repository` corresponds to current `beacon`",
-				"historical `share` corresponds to current `packed`",
-				"still preparing publication: resolving trackers or packing repository",
-				"`upload <info-hash> <bytes>`",
-			},
-			notWant: []string{"those labels name this same key"},
+			name:    "docs/seeding.md",
+			want:    []string{"still preparing publication: resolving trackers or packing repository", "`upload <info-hash> <bytes>`"},
+			notWant: []string{"historical `repository` corresponds to current `beacon`", "historical `share` corresponds to current `packed`", "those labels name this same key", "historical protocol-v1 development captures"},
 		},
 		{
 			name: "skills/got/SKILL.md",

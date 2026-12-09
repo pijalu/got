@@ -40,5 +40,5 @@ publication. Consumers then run `got pull` or `git pull`.
 A stranger's checkout receives a read-only refusal. Deleting refs and non-fast-forward updates are
 denied by default. `got init` in that checkout creates a different fork identity; it does not grant
 permission. See [Git interoperability](../git.md) and the
-[daemon operations guide](../seeding.md#7b-the-daemon-seeding-that-outlives-your-terminal) for
+[daemon operations guide](../seeding.md#advanced-the-seeding-daemon) for
 remote administration and explicit policy overrides.
