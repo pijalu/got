@@ -673,10 +673,14 @@ a partially applicable ref set:
    formats and ref syntax, and enforce repository policy. Quarantine
    environment variables and all object reads must remain scoped to the push.
 4. Acquire the per-repository update/publication lock, excluding both other
-   pushes and ordinary `got publish`. Compare every expected old OID with the
-   current value and reject stale/non-fast-forward updates by default. Persist
-   a transaction record containing the session ID, expected/proposed refs, and
-   current snapshot sequence/digest.
+   pushes and ordinary `got publish`. A push waits out short holders — the
+   automatic source-refresh poll and recovery scans hold it across one
+   freshness probe — for a bounded interval, then refuses the session when a
+   holder still owns it; the staleness bound reclaims a crashed holder.
+   Compare every expected old OID with the current value and reject
+   stale/non-fast-forward updates by default. Persist a transaction record
+   containing the session ID, expected/proposed refs, and current snapshot
+   sequence/digest.
 5. Build a **frozen candidate** from the proposed ref view plus quarantined
    objects without changing live refs or the pointer. Run the normal publisher
    plan/build/strict index/fsck/exact-ref checks, stage all content-addressed
