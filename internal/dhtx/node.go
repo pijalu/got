@@ -345,14 +345,19 @@ func (n *Node) queryGet(ctx context.Context, addr krpc.NodeAddr, target bep44.Ta
 // selectItem validates replies and picks the newest sequence, rejecting
 // equivocation (one sequence, two info-hashes) outright.
 func selectItem(pub []byte, replies []reply) (Item, error) {
+	return selectItemWithDecoder(pub, replies, Salt, DecodeItem)
+}
+
+func selectItemWithDecoder(pub []byte, replies []reply, salt string, decode func([]byte) (Item, error)) (Item, error) {
 	var valid []Item
 	var rejected []error
 	for _, r := range replies {
-		item, err := validateReply(pub, r)
+		item, err := validateReplyWithDecoder(pub, r, salt, decode)
 		if err != nil {
 			rejected = append(rejected, err)
 			continue
 		}
+		item.Sequence = r.seq
 		valid = append(valid, item)
 	}
 	if len(valid) == 0 {
@@ -380,23 +385,29 @@ func selectItem(pub []byte, replies []reply) (Item, error) {
 
 // validateReply turns one observed item into a verified Item or an explanation.
 func validateReply(pub []byte, r reply) (Item, error) {
+	item, err := validateReplyWithDecoder(pub, r, Salt, DecodeItem)
+	item.Sequence = r.seq
+	return item, err
+}
+
+func validateReplyWithDecoder[T any](pub []byte, r reply, salt string, decode func([]byte) (T, error)) (T, error) {
+	var zero T
 	if !bytes.Equal(r.key[:], pub) {
-		return Item{}, fmt.Errorf("%w: item from %s claims key %x", ErrUnsigned, r.from, r.key)
+		return zero, fmt.Errorf("%w: item from %s claims key %x", ErrUnsigned, r.from, r.key)
 	}
 	// A get reply carries the bencoded value, so the signature covers the
 	// encoded form: decode first, then re-encode inside the signing buffer.
 	var value []byte
 	if err := bencode.Unmarshal(r.value, &value); err != nil {
-		return Item{}, fmt.Errorf("%w: item from %s carries an undecodable value: %v", ErrBadItem, r.from, err)
+		return zero, fmt.Errorf("%w: item from %s carries an undecodable value: %v", ErrBadItem, r.from, err)
 	}
-	if !VerifyItem(pub, r.seq, value, r.sig[:]) {
-		return Item{}, fmt.Errorf("%w: item from %s carries a bad signature", ErrUnsigned, r.from)
+	if !verifyItemAtSalt(pub, salt, r.seq, value, r.sig[:]) {
+		return zero, fmt.Errorf("%w: item from %s carries a bad signature", ErrUnsigned, r.from)
 	}
-	item, err := DecodeItem(value)
+	item, err := decode(value)
 	if err != nil {
-		return Item{}, err
+		return zero, err
 	}
-	item.Sequence = r.seq
 	return item, nil
 }
 

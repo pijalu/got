@@ -30,8 +30,9 @@ import (
 // several traversals — a few seconds, which is invisible against the alternative of
 // telling a user their freshly published repository does not exist.
 const (
-	peerAttempts   = 6
-	peerRetryDelay = 400 * time.Millisecond
+	peerAttempts          = 6
+	peerRetryDelay        = 400 * time.Millisecond
+	peerHintLookupTimeout = 3 * time.Second
 )
 
 // Resolver turns a repository ID into snapshot bytes and peers using nothing but
@@ -115,6 +116,7 @@ func (r *Resolver) Resolve(ctx context.Context) (pointer.Snapshot, error) {
 	if verified := r.verifiedSequence(); item.Sequence < verified {
 		return r.staleItem(item, verified)
 	}
+	r.loadPeerHints(ctx, item)
 	peers, err := r.PeersFor(ctx, item.InfoHash)
 	if err != nil {
 		return pointer.Snapshot{}, err
@@ -123,6 +125,22 @@ func (r *Resolver) Resolve(ctx context.Context) (pointer.Snapshot, error) {
 		return r.noPeers(item)
 	}
 	return r.download(ctx, item, peers)
+}
+
+// loadPeerHints adds the publisher's signed locator hints before falling back
+// to BEP-5. An older publisher has no auxiliary record, so a miss is not a
+// warning and the existing peer lookup remains the compatibility path.
+func (r *Resolver) loadPeerHints(ctx context.Context, item Item) {
+	timeout := r.timeout()
+	if timeout > peerHintLookupTimeout {
+		timeout = peerHintLookupTimeout
+	}
+	hintCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	peers, err := r.Node.PeerHints(hintCtx, r.RepoID, item)
+	if err == nil && len(peers) > 0 {
+		r.storeHint(item.InfoHash, peers)
+	}
 }
 
 // MetainfoFor resolves an artifact's info dict from the peers announced for its

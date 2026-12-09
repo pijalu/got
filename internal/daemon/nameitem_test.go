@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -126,6 +127,30 @@ func rewritePublisherState(t *testing.T, gitDir string, sequence int64, infoHash
 	}
 }
 
+func TestNameItemPublisherAddsCurrentPeerHints(t *testing.T) {
+	key, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	node := &fakeDiscoveryNode{}
+	publisher := newNamePublisher(node, time.Minute, func(msg string) { t.Log(msg) })
+	publisher.peerHints = func() []string { return []string{"192.168.0.137:57742", "203.0.113.7:57742"} }
+	spec := nameItemSpec{repoID: key.ID(), sequence: 4, infoHash: "0000000000000000000000000000000000000000", key: key}
+
+	if err := publisher.publishOne(context.Background(), key.ID(), spec); err != nil {
+		t.Fatalf("publishOne: %v", err)
+	}
+	node.mu.Lock()
+	defer node.mu.Unlock()
+	if len(node.hintPuts) != 1 {
+		t.Fatalf("peer hint puts = %d, want 1", len(node.hintPuts))
+	}
+	hints := node.hintPuts[0]
+	if hints.Sequence != spec.sequence || hints.InfoHash != spec.infoHash || !slices.Equal(hints.Peers, publisher.peerHints()) {
+		t.Fatalf("peer hints = %+v, want sequence %d, hash %s, current addresses", hints, spec.sequence, spec.infoHash)
+	}
+}
+
 // TestDaemonRefreshesThePublisherNameItem proves the daemon owns the signed
 // name after a registration: it puts the durable publisher state's sequence
 // and info-hash with the repository's own key, keeps refreshing on the
@@ -176,6 +201,12 @@ func TestNoAnnounceStillRefreshesNameItems(t *testing.T) {
 	held, starts := probe.node.snapshot()
 	if starts != 0 || len(held) != 0 {
 		t.Fatalf("no-announce daemon announced %v (%d starts), want silence", held, starts)
+	}
+	probe.node.mu.Lock()
+	hintPuts := len(probe.node.hintPuts)
+	probe.node.mu.Unlock()
+	if hintPuts != 0 {
+		t.Fatalf("no-announce daemon published %d peer hint records, want silence", hintPuts)
 	}
 }
 

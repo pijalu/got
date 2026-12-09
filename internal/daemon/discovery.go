@@ -32,6 +32,7 @@ type discoveryNode interface {
 // key loaded from its durable state.
 type nameItemPutter interface {
 	Put(ctx context.Context, key *identity.Key, item dhtx.Item) error
+	PutPeerHints(ctx context.Context, key *identity.Key, item dhtx.PeerHintItem) error
 }
 
 // discovery is the daemon-owned DHT participant: one node for the whole

@@ -5,6 +5,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strconv"
 	"sync"
@@ -83,12 +84,13 @@ type namePublisher struct {
 	pending map[string]nameItemSpec
 	// stage counts the prompt retries already spent in this episode; the
 	// ladder allows three before the cadence takes over.
-	stage   int
-	timer   *time.Timer
-	wake    chan struct{}
-	node    discoveryNode
-	refresh time.Duration
-	warn    func(string)
+	stage     int
+	timer     *time.Timer
+	wake      chan struct{}
+	node      discoveryNode
+	peerHints func() []string
+	refresh   time.Duration
+	warn      func(string)
 }
 
 func newNamePublisher(node discoveryNode, refresh time.Duration, warn func(string)) *namePublisher {
@@ -196,14 +198,36 @@ func (n *namePublisher) publishOne(ctx context.Context, id string, spec nameItem
 	if n.node == nil {
 		return nil
 	}
+	hintErr := n.putPeerHints(ctx, spec)
 	putCtx, cancel := context.WithTimeout(ctx, itemPublishTimeout)
-	defer cancel()
-	if err := n.node.Put(putCtx, spec.key, spec.item()); err != nil {
+	itemErr := n.node.Put(putCtx, spec.key, spec.item())
+	cancel()
+	if err := errors.Join(hintErr, itemErr); err != nil {
 		n.warn("dht name item not published for " + id + " (seq " +
 			strconv.FormatInt(spec.sequence, 10) + "): " + err.Error())
 		return err
 	}
 	return nil
+}
+
+// putPeerHints refreshes the addresses from the live engine, not the stale
+// port stored in an earlier publication. The ordinary item is still attempted
+// when this optional record fails.
+func (n *namePublisher) putPeerHints(ctx context.Context, spec nameItemSpec) error {
+	if n.peerHints == nil {
+		return nil
+	}
+	peers := n.peerHints()
+	if len(peers) == 0 {
+		return nil
+	}
+	hintCtx, cancel := context.WithTimeout(ctx, itemPublishTimeout)
+	defer cancel()
+	return n.node.PutPeerHints(hintCtx, spec.key, dhtx.PeerHintItem{
+		Sequence: spec.sequence,
+		InfoHash: spec.infoHash,
+		Peers:    peers,
+	})
 }
 
 // desiredAll snapshots everything the node wants published.
@@ -336,7 +360,7 @@ func (n *namePublisher) run(ctx context.Context) {
 // a node there is nothing to publish against, and an offline daemon keeps
 // that silence. A zero interval keeps the default, or GOT_DHT_ITEM_REFRESH
 // when the operator set one.
-func newNamePublisherFor(disc *discovery, optionInterval time.Duration) *namePublisher {
+func newNamePublisherFor(disc *discovery, optionInterval time.Duration, peerHints func() []string) *namePublisher {
 	if disc == nil || disc.node == nil {
 		return nil
 	}
@@ -344,7 +368,11 @@ func newNamePublisherFor(disc *discovery, optionInterval time.Duration) *namePub
 	if interval == 0 {
 		interval = itemRefreshIntervalFromEnv()
 	}
-	return newNamePublisher(disc.node, interval, func(msg string) { logx.Infof("%s", msg) })
+	names := newNamePublisher(disc.node, interval, func(msg string) { logx.Infof("%s", msg) })
+	if disc.announcer != nil {
+		names.peerHints = peerHints
+	}
+	return names
 }
 
 // WithItemRefreshInterval pins the signed name-item cadence. Zero keeps the

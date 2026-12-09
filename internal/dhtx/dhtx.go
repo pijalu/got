@@ -79,7 +79,11 @@ type Item struct {
 
 // Target returns the rendezvous point for a repository public key.
 func Target(pub ed25519.PublicKey) bep44.Target {
-	return sha1.Sum(append(append([]byte{}, pub...), []byte(Salt)...))
+	return targetAtSalt(pub, Salt)
+}
+
+func targetAtSalt(pub ed25519.PublicKey, salt string) bep44.Target {
+	return sha1.Sum(append(append([]byte{}, pub...), []byte(salt)...))
 }
 
 // TargetForRepoID returns the rendezvous point named by a repository ID.
@@ -158,14 +162,22 @@ func signBuffer(salt []byte, seq int64, value []byte) []byte {
 
 // SignItem signs an encoded value for seq with a repository key.
 func SignItem(key *identity.Key, seq int64, value []byte) []byte {
-	return key.Sign(signBuffer([]byte(Salt), seq, value))
+	return signItemAtSalt(key, Salt, seq, value)
+}
+
+func signItemAtSalt(key *identity.Key, salt string, seq int64, value []byte) []byte {
+	return key.Sign(signBuffer([]byte(salt), seq, value))
 }
 
 // VerifyItem reports whether sig is a valid repository signature over value at
 // seq. It is the only binding between an item and a repository ID.
 func VerifyItem(pub ed25519.PublicKey, seq int64, value, sig []byte) bool {
+	return verifyItemAtSalt(pub, Salt, seq, value, sig)
+}
+
+func verifyItemAtSalt(pub ed25519.PublicKey, salt string, seq int64, value, sig []byte) bool {
 	if len(pub) != ed25519.PublicKeySize || len(sig) != ed25519.SignatureSize {
 		return false
 	}
-	return ed25519.Verify(pub, signBuffer([]byte(Salt), seq, value), sig)
+	return ed25519.Verify(pub, signBuffer([]byte(salt), seq, value), sig)
 }

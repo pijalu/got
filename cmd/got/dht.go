@@ -131,10 +131,12 @@ func startDiscovery(ctx context.Context, result *publish.Result, repoPath string
 		return nil, nil, err
 	}
 	d := &discovery{
-		node: node,
-		key:  key,
-		item: dhtx.Item{Sequence: result.Sequence, InfoHash: result.SnapshotArtifact.InfoHash},
-		port: port,
+		node:     node,
+		key:      key,
+		item:     dhtx.Item{Sequence: result.Sequence, InfoHash: result.SnapshotArtifact.InfoHash},
+		peers:    result.Seeder.Addrs(),
+		port:     port,
+		announce: flags.announcing(),
 		// Everything the seeder holds: one publication for a publish, every
 		// recorded publication a resume revived, so pinned links for older
 		// sequences stay findable too.
@@ -167,9 +169,11 @@ type discovery struct {
 	port      int
 	announces *swarm.Announces
 
-	mu     sync.Mutex
-	item   dhtx.Item
-	hashes []string
+	mu       sync.Mutex
+	item     dhtx.Item
+	peers    []string
+	hashes   []string
+	announce bool
 }
 
 // update advances discovery only after a refreshed publication is seeded and
@@ -177,6 +181,8 @@ type discovery struct {
 func (d *discovery) update(ctx context.Context, result *publish.Result, announce bool) {
 	d.mu.Lock()
 	d.item = dhtx.Item{Sequence: result.Sequence, InfoHash: result.SnapshotArtifact.InfoHash}
+	d.announce = announce
+	d.peers = result.Seeder.Addrs()
 	d.hashes = result.Seeder.Hashes()
 	hashes := append([]string(nil), d.hashes...)
 	d.mu.Unlock()
@@ -191,7 +197,21 @@ func (d *discovery) update(ctx context.Context, result *publish.Result, announce
 func (d *discovery) publishItem(ctx context.Context) {
 	d.mu.Lock()
 	item := d.item
+	peers := append([]string(nil), d.peers...)
+	announce := d.announce
 	d.mu.Unlock()
+	if announce && len(peers) > 0 {
+		hintCtx, cancel := context.WithTimeout(ctx, publishTimeout)
+		err := d.node.PutPeerHints(hintCtx, d.key, dhtx.PeerHintItem{
+			Sequence: item.Sequence,
+			InfoHash: item.InfoHash,
+			Peers:    peers,
+		})
+		cancel()
+		if err != nil {
+			warnf("dht peer hints not published: %v", err)
+		}
+	}
 	putCtx, cancel := context.WithTimeout(ctx, publishTimeout)
 	defer cancel()
 	if err := d.node.Put(putCtx, d.key, item); err != nil {

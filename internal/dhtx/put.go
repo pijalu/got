@@ -78,12 +78,16 @@ func (n *Node) Put(ctx context.Context, key *identity.Key, it Item) error {
 	if err != nil {
 		return err
 	}
-	signature := SignItem(key, it.Sequence, value)
+	return n.putValue(ctx, key, it, Salt, value, DecodeItem)
+}
+
+func (n *Node) putValue(ctx context.Context, key *identity.Key, it Item, salt string, value []byte, decode func([]byte) (Item, error)) error {
+	signature := signItemAtSalt(key, salt, it.Sequence, value)
 	// The traversals below read their logger from the context, so this is where the
 	// library's per-node warnings are filtered out.
 	ctx = log.ContextWithLogger(ctx, quietLogger())
 	for attempt := 0; ; attempt++ {
-		_, done, err := n.putAttempt(ctx, key, it, value, signature, attempt)
+		_, done, err := n.putAttempt(ctx, key, it, salt, value, signature, decode, attempt)
 		if err != nil {
 			return err
 		}
@@ -98,9 +102,9 @@ func (n *Node) Put(ctx context.Context, key *identity.Key, it Item) error {
 // sequence. A nil error with done false means the attempt failed but another
 // one is worthwhile (no node answered yet, or the network still serves an
 // older sequence).
-func (n *Node) putAttempt(ctx context.Context, key *identity.Key, it Item, value, signature []byte, attempt int) (int64, bool, error) {
+func (n *Node) putAttempt(ctx context.Context, key *identity.Key, it Item, salt string, value, signature []byte, decode func([]byte) (Item, error), attempt int) (int64, bool, error) {
 	var putErr error
-	stats, err := n.putOnce(ctx, key.Public(), it, value, signature, &putErr)
+	stats, err := n.putOnce(ctx, key.Public(), it, salt, value, signature, &putErr)
 	if putErr != nil {
 		return 0, false, putErr
 	}
@@ -114,7 +118,7 @@ func (n *Node) putAttempt(ctx context.Context, key *identity.Key, it Item, value
 		}
 		return 0, false, nil
 	}
-	visible, err := n.storedSequence(ctx, key.Public())
+	visible, err := n.storedSequence(ctx, key.Public(), salt, decode)
 	if err != nil {
 		return 0, false, fmt.Errorf("confirm dht item for %s: %w", key.ID(), err)
 	}
@@ -130,12 +134,12 @@ func (n *Node) putAttempt(ctx context.Context, key *identity.Key, it Item, value
 
 // putOnce performs one put attempt and hands back the rollback refusal, if the
 // target already holds a higher sequence.
-func (n *Node) putOnce(ctx context.Context, pub []byte, it Item, value, signature []byte,
+func (n *Node) putOnce(ctx context.Context, pub []byte, it Item, salt string, value, signature []byte,
 	putErr *error,
 ) (*traversal.Stats, error) {
 	var key32 [32]byte
 	copy(key32[:], pub)
-	return getput.Put(ctx, krpc.ID(Target(pub)), n.srv, []byte(Salt), func(autoSeq int64) bep44.Put {
+	return getput.Put(ctx, krpc.ID(targetAtSalt(pub, salt)), n.srv, []byte(salt), func(autoSeq int64) bep44.Put {
 		if autoSeq > it.Sequence {
 			*putErr = fmt.Errorf("%w: the dht already holds sequence %d, refusing to publish %d",
 				ErrRollback, autoSeq, it.Sequence)
@@ -144,7 +148,7 @@ func (n *Node) putOnce(ctx context.Context, pub []byte, it Item, value, signatur
 		put := bep44.Put{
 			V:    value,
 			K:    &key32,
-			Salt: []byte(Salt),
+			Salt: []byte(salt),
 			Seq:  it.Sequence,
 			// No Cas: the zero value is omitted on the wire (krpc Cas is
 			// omitempty), and a stored CAS is what refuses updates forever.
@@ -157,14 +161,14 @@ func (n *Node) putOnce(ctx context.Context, pub []byte, it Item, value, signatur
 // storedSequence reads the newest sequence currently visible at the target
 // derived from the publisher's public key. It is the confirmation half of a
 // put: the traversal a reader would run, judged on the sequence alone.
-func (n *Node) storedSequence(ctx context.Context, pub []byte) (int64, error) {
-	target := Target(pub)
+func (n *Node) storedSequence(ctx context.Context, pub []byte, salt string, decode func([]byte) (Item, error)) (int64, error) {
+	target := targetAtSalt(pub, salt)
 	ctx, cancel := context.WithTimeout(ctx, putConfirmTimeout)
 	defer cancel()
 	ctx = log.ContextWithLogger(ctx, quietLogger())
 	replies, err := n.replies(ctx, target)
 	if len(replies) > 0 {
-		item, err := selectItem(pub, replies)
+		item, err := selectItemWithDecoder(pub, replies, salt, decode)
 		if err != nil {
 			return 0, err
 		}

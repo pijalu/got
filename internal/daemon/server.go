@@ -490,7 +490,7 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 		countersDown: baseDown,
 		network:      network,
 		discovery:    disc,
-		names:        newNamePublisherFor(disc, o.itemRefreshInterval),
+		names:        newNamePublisherFor(disc, o.itemRefreshInterval, engine.AdvertiseAddrs),
 		pushSems:     newPushSessions(),
 		pushPolicy:   mergePushPolicy(o.push),
 	}, nil

@@ -20,9 +20,10 @@ import (
 // failure handling without touching a socket.
 type fakeDiscoveryNode struct {
 	*recordingAnnouncer
-	mu     sync.Mutex
-	closes int
-	puts   *putRecorder
+	mu       sync.Mutex
+	closes   int
+	puts     *putRecorder
+	hintPuts []dhtx.PeerHintItem
 }
 
 func (f *fakeDiscoveryNode) Close() error {
@@ -43,6 +44,14 @@ func (f *fakeDiscoveryNode) Put(ctx context.Context, key *identity.Key, item dht
 	if f.puts.err != nil {
 		return f.puts.err
 	}
+	return nil
+}
+
+func (f *fakeDiscoveryNode) PutPeerHints(_ context.Context, _ *identity.Key, item dhtx.PeerHintItem) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	item.Peers = append([]string(nil), item.Peers...)
+	f.hintPuts = append(f.hintPuts, item)
 	return nil
 }
 
