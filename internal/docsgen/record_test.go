@@ -54,7 +54,7 @@ func TestRedactTerminalPublicAddressesIncludesMagnets(t *testing.T) {
 }
 
 func TestTerminalComparisonNormalizesHostDependentAdvertisedAddressLists(t *testing.T) {
-	ipv4Only := "seeders [192.168.0.137:6881]\nswarm: announced at 192.168.0.137:6881 (private)\n"
+	ipv4Only := "seeders [192.168.0.137:6881]\nswarm: announced at 192.168.0.137:6881 (private)\nswarm reachability: private-only; forward the swarm port\n"
 	publicAndPrivate := "seeders [[2a02:1811:2c0b:d200::1]:6881 10.0.0.2:6881]\nswarm: announced at [2001:db8::1]:6881 (public), 10.0.0.2:6881 (private)\n"
 	if normalizeTerminalComparison(ipv4Only) != normalizeTerminalComparison(publicAndPrivate) {
 		t.Fatalf("host-dependent addresses changed the replay:\n%q\n%q", normalizeTerminalComparison(ipv4Only), normalizeTerminalComparison(publicAndPrivate))

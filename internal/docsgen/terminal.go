@@ -155,6 +155,9 @@ var terminalComparisonPatterns = []struct {
 	// excerpts retain the captured values; replay compares the output label.
 	{regexp.MustCompile(`(?m)^seeders \[[^\n]*$`), "seeders <addrs>"},
 	{regexp.MustCompile(`(?m)^swarm: announced at [^\n]+$`), "swarm: announced at <addrs>"},
+	// Whether this explanatory line exists depends on the recording host's
+	// router and public interfaces. Focused CLI tests pin its exact guidance.
+	{regexp.MustCompile(`(?m)^swarm reachability: [^\n]*(?:\n|$)`), ""},
 	{regexp.MustCompile(`\[[0-9A-Fa-f:.]+\]:\d+`), "<addr>"},
 	{regexp.MustCompile(`(?:\d{1,3}\.){3}\d{1,3}:\d+`), "<addr>"},
 	{regexp.MustCompile(`127\.0\.0\.1:[0-9]+`), "127.0.0.1:<port>"},
