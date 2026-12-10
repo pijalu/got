@@ -221,8 +221,8 @@ Each keystone is committed only after its listed focused checks are green. A lat
 
 | Keystone | Commit contents | Required evidence before commit | Restart state |
 | --- | --- | --- | --- |
-| P0 — specification | This plan, the three-role policy edits, navigation to the plan | Documentation formatting/link checks; no production behavior change | **This specification is the P0 commit.** Implementation remains unmerged. |
-| P1 — stateless transport | `internal/gotproxy`, key files, protocol/adversarial/concurrency/reconnect tests | Focused package tests and race tests, including real half-close and restart cases | Code exists and focused transport evidence is green; latest full lint/check still pending. |
+| P0 — specification | This plan, the three-role policy edits, navigation to the plan | Documentation formatting/link checks; no production behavior change | **Landed as `0decc67` and pushed.** Implementation remains unmerged. |
+| P1 — stateless transport | `internal/gotproxy`, key files, protocol/adversarial/concurrency/reconnect tests | Focused package tests and race tests, including real half-close and restart cases | **This is the P1 keystone.** Focused transport and race evidence plus the current full `make check` are green; not merged. |
 | P2 — torrent publisher listener | `internal/torrentx` proxy configuration, lazy registration, hints, lifecycle, real transfer tests | Real anacrolix proxy-only transfer; two hashes/reconnect/drop/close; race tests | Focused real-transfer and restart tests are green; not yet merged or publicly reachable. |
 | P3 — Got lifecycle/control | publish/seed/transfer/daemon flags, persistence, protobuf status, CLI tests | Publisher-only CLI rejection matrix; daemon persistence/conflict/detach tests; direct `got seed` session accounting resolved | Implementation is present; complete final gates and multi-cache direct-seed accounting remain. |
 | P4 — standalone distribution | `cmd/got-proxy`, Makefile, release packaging, dependency/license audit | Binary dependency/size evidence and six-target cross-build | Standalone binary and packaging are present; final audit/count corrections remain. |

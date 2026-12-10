@@ -376,7 +376,7 @@ Each row is one reviewable commit after its tests are green. Update this table w
 
 | Keystone | Scope and commit boundary | Gate required before commit | Current state |
 | --- | --- | --- | --- |
-| V0 — specification | This document and navigation/policy links only; no v2 production code | Documentation validation and maintainer-approved compatibility decision | **This document is the V0 commit; implementation not started.** |
+| V0 — specification | This document and navigation/policy links only; no v2 production code | Documentation validation and maintainer-approved compatibility decision | **Landed as `0decc67` and pushed; implementation not started.** |
 | V1 — metainfo core | Artifact hash-pair type, explicit hybrid builder/parser/verifier, vectors, hostile/fuzz tests | §10.1 RED then green; legacy artifact suite; package race test | Not started |
 | V2 — signed schema/state | Snapshot extension, dual lookup, hybrid publish option, staging/reopen persistence | §10.2 and §10.6 focused tests RED then green; legacy signature fixtures | Not started |
 | V3 — real transfer | Torrentx dual identity mounting, metadata/download APIs, v1/dual/v2-only real clients | §10.3 normal and race tests; no discovery/proxy shortcut | Not started |
@@ -391,7 +391,7 @@ Commit messages should use `docs: specify BitTorrent v2 hybrid support`, `feat: 
 
 Issue #120 can close only when:
 
-- [ ] V0 specification is committed and linked.
+- [x] V0 specification is committed and linked (`0decc67`).
 - [ ] Legacy v1 publication fixtures and real transfer still pass unchanged.
 - [ ] Explicit hybrid construction/parsing, signed full v2 hashes, strict hostile-input refusals, and persistence pass.
 - [ ] Real v1, dual, and v2-only anacrolix consumer transfers pass against hybrid metainfo.

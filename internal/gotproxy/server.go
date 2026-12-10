@@ -1,0 +1,429 @@
+// Copyright (C) 2026 Pierre Poissinger
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package gotproxy
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"io"
+	"net"
+	"sync"
+	"time"
+
+	"github.com/hashicorp/yamux"
+)
+
+// Config bounds public listener setup and relay resources. Zero limits select
+// conservative defaults. Key must contain exactly 32 bytes.
+type Config struct {
+	ListenAddr          string
+	Key                 []byte
+	SetupTimeout        time.Duration
+	MaxSetup            int
+	MaxSetupPerIP       int
+	MaxIdle             int
+	MaxIdlePerPublisher int
+	MaxActive           int
+}
+
+// Server is one public TCP listener for both publishers and ordinary peers.
+type Server struct {
+	listener net.Listener
+	config   Config
+
+	ctxDone chan struct{}
+	once    sync.Once
+	wg      sync.WaitGroup
+	setup   chan struct{}
+	active  chan struct{}
+
+	mu           sync.Mutex
+	perIP        map[string]int
+	conns        map[net.Conn]struct{}
+	routes       map[[20]byte]*route
+	routeChanged chan struct{}
+	idle         int
+}
+
+type route struct {
+	idle    []*registration
+	holders map[*publisherSession]struct{}
+}
+
+type publisherSession struct {
+	server *Server
+	regs   map[*registration]struct{}
+	idle   int
+}
+
+type registration struct {
+	server    *Server
+	publisher *publisherSession
+	hash      [20]byte
+	stream    net.Conn
+	done      chan struct{}
+
+	mu       sync.Mutex
+	consumer net.Conn
+	closed   bool
+}
+
+// Listen validates cfg and binds the public listener. Serve must still be run.
+func Listen(cfg Config) (*Server, error) {
+	if len(cfg.Key) != KeySize {
+		return nil, errors.New("got-proxy key must be exactly 32 bytes")
+	}
+	if cfg.ListenAddr == "" {
+		cfg.ListenAddr = ":7443"
+	}
+	cfg = withDefaults(cfg)
+	listener, err := net.Listen("tcp", cfg.ListenAddr)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Key = append([]byte(nil), cfg.Key...)
+	return &Server{
+		listener: listener, config: cfg, ctxDone: make(chan struct{}),
+		setup: make(chan struct{}, cfg.MaxSetup), active: make(chan struct{}, cfg.MaxActive),
+		perIP: make(map[string]int), conns: make(map[net.Conn]struct{}),
+		routes: make(map[[20]byte]*route), routeChanged: make(chan struct{}),
+	}, nil
+}
+
+func withDefaults(cfg Config) Config {
+	if cfg.SetupTimeout <= 0 {
+		cfg.SetupTimeout = DefaultSetupLimit
+	}
+	if cfg.MaxSetup <= 0 {
+		cfg.MaxSetup = 64
+	}
+	if cfg.MaxSetupPerIP <= 0 {
+		cfg.MaxSetupPerIP = 8
+	}
+	if cfg.MaxIdle <= 0 {
+		cfg.MaxIdle = 1024
+	}
+	if cfg.MaxIdlePerPublisher <= 0 {
+		cfg.MaxIdlePerPublisher = 256
+	}
+	if cfg.MaxActive <= 0 {
+		cfg.MaxActive = 128
+	}
+	return cfg
+}
+
+// Addr is the actual bound address, including an assigned ephemeral port.
+func (s *Server) Addr() net.Addr { return s.listener.Addr() }
+
+// Serve accepts until Close or context cancellation. Client handshake and
+// authentication failures affect only the offending connection.
+func (s *Server) Serve(ctx context.Context) error {
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		select {
+		case <-ctx.Done():
+			_ = s.Close()
+		case <-stop:
+		}
+	}()
+	for {
+		conn, err := s.listener.Accept()
+		if err != nil {
+			select {
+			case <-s.ctxDone:
+				return nil
+			default:
+				return err
+			}
+		}
+		if !s.beginSetup(conn) {
+			_ = conn.Close()
+			continue
+		}
+		s.wg.Add(1)
+		go s.handle(conn)
+	}
+}
+
+// Close stops accepts, wakes all routes, closes live connections, and waits for
+// handlers. It is safe to call more than once.
+func (s *Server) Close() error {
+	s.once.Do(func() {
+		close(s.ctxDone)
+		_ = s.listener.Close()
+		s.mu.Lock()
+		s.signalRoutesLocked()
+		connections := make([]net.Conn, 0, len(s.conns))
+		for conn := range s.conns {
+			connections = append(connections, conn)
+		}
+		s.mu.Unlock()
+		for _, conn := range connections {
+			_ = conn.Close()
+		}
+	})
+	s.wg.Wait()
+	return nil
+}
+
+func (s *Server) beginSetup(conn net.Conn) bool {
+	select {
+	case s.setup <- struct{}{}:
+	case <-s.ctxDone:
+		return false
+	default:
+		return false
+	}
+	host := remoteHost(conn.RemoteAddr())
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.perIP[host] >= s.config.MaxSetupPerIP {
+		<-s.setup
+		return false
+	}
+	s.perIP[host]++
+	s.conns[conn] = struct{}{}
+	return true
+}
+
+func remoteHost(addr net.Addr) string {
+	host, _, err := net.SplitHostPort(addr.String())
+	if err == nil {
+		return host
+	}
+	return addr.String()
+}
+
+func (s *Server) handle(conn net.Conn) {
+	defer s.wg.Done()
+	host := remoteHost(conn.RemoteAddr())
+	setup := true
+	defer func() {
+		if setup {
+			s.releaseSetup(host)
+		}
+		s.mu.Lock()
+		delete(s.conns, conn)
+		s.mu.Unlock()
+		_ = conn.Close()
+	}()
+	_ = conn.SetDeadline(time.Now().Add(s.config.SetupTimeout))
+	first := []byte{0}
+	if _, err := io.ReadFull(conn, first); err != nil {
+		return
+	}
+	switch first[0] {
+	case 19:
+		s.handleConsumer(conn, first[0], &setup, host)
+	case publisherMagic[0]:
+		s.handlePublisher(conn, first[0])
+	default:
+	}
+}
+
+func (s *Server) releaseSetup(host string) {
+	s.mu.Lock()
+	if s.perIP[host] <= 1 {
+		delete(s.perIP, host)
+	} else {
+		s.perIP[host]--
+	}
+	s.mu.Unlock()
+	<-s.setup
+}
+
+func (s *Server) handlePublisher(conn net.Conn, first byte) {
+	prefixed := &prefixedConn{Conn: conn, prefix: []byte{first}}
+	if err := serverAuthenticate(prefixed, s.config.Key); err != nil {
+		return
+	}
+	_ = conn.SetDeadline(time.Time{})
+	session, err := yamux.Server(conn, multiplexConfig(s.config.SetupTimeout, s.config.MaxIdlePerPublisher))
+	if err != nil {
+		return
+	}
+	publisher := &publisherSession{server: s, regs: make(map[*registration]struct{})}
+	defer s.closePublisher(publisher, session)
+	for {
+		stream, err := session.AcceptStream()
+		if err != nil {
+			return
+		}
+		reg := &registration{server: s, publisher: publisher, stream: stream, done: make(chan struct{})}
+		s.wg.Add(1)
+		go s.serveRegistration(reg)
+	}
+}
+
+type prefixedConn struct {
+	net.Conn
+	prefix []byte
+}
+
+func (c *prefixedConn) Read(p []byte) (int, error) {
+	if len(c.prefix) == 0 {
+		return c.Conn.Read(p)
+	}
+	n := copy(p, c.prefix)
+	c.prefix = c.prefix[n:]
+	return n, nil
+}
+
+func (s *Server) serveRegistration(reg *registration) {
+	defer s.wg.Done()
+	if err := s.register(reg); err != nil {
+		_, _ = reg.stream.Write([]byte{0})
+		_ = reg.stream.Close()
+		return
+	}
+	if _, err := reg.stream.Write([]byte{1}); err != nil {
+		s.removeRegistration(reg)
+		_ = reg.stream.Close()
+		return
+	}
+	s.readPublisher(reg)
+}
+
+func (s *Server) register(reg *registration) error {
+	_ = reg.stream.SetDeadline(time.Now().Add(s.config.SetupTimeout))
+	reader := bufio.NewReader(reg.stream)
+	frame := make([]byte, registrationSize)
+	if _, err := io.ReadFull(reader, frame); err != nil {
+		return err
+	}
+	if frame[0] != 1 || reader.Buffered() != 0 {
+		return errors.New("invalid registration frame")
+	}
+	copy(reg.hash[:], frame[1:])
+	s.mu.Lock()
+	stale, err := s.installRegistrationLocked(reg)
+	if err == nil {
+		s.signalRoutesLocked()
+	}
+	s.mu.Unlock()
+	if stale != nil {
+		_ = stale.Close()
+	}
+	if err != nil {
+		return err
+	}
+	return reg.stream.SetDeadline(time.Time{})
+}
+
+// installRegistrationLocked replaces an old idle stream for the same
+// publisher/hash instead of racing a drop followed immediately by re-add.
+// Counts stay unchanged on replacement; a malicious duplicate cannot retain
+// the detached old stream because the caller closes it after unlocking.
+func (s *Server) installRegistrationLocked(reg *registration) (net.Conn, error) {
+	r := s.routes[reg.hash]
+	if r != nil {
+		for i, existing := range r.idle {
+			if existing.publisher != reg.publisher {
+				continue
+			}
+			existing.mu.Lock()
+			existing.closed = true
+			existing.mu.Unlock()
+			delete(reg.publisher.regs, existing)
+			r.idle[i] = reg
+			reg.publisher.regs[reg] = struct{}{}
+			return existing.stream, nil
+		}
+	}
+	if s.idle >= s.config.MaxIdle || reg.publisher.idle >= s.config.MaxIdlePerPublisher {
+		return nil, errors.New("registered stream limit reached")
+	}
+	if r == nil {
+		r = &route{holders: make(map[*publisherSession]struct{})}
+		s.routes[reg.hash] = r
+	}
+	r.holders[reg.publisher] = struct{}{}
+	r.idle = append(r.idle, reg)
+	reg.publisher.regs[reg] = struct{}{}
+	reg.publisher.idle++
+	s.idle++
+	return nil, nil
+}
+
+func (s *Server) readPublisher(reg *registration) {
+	defer close(reg.done)
+	defer s.finishPublisherRead(reg)
+	buffer := make([]byte, 32*1024)
+	for {
+		n, readErr := reg.stream.Read(buffer)
+		consumer := reg.getConsumer()
+		if n > 0 && !relayPublisherBytes(reg, consumer, buffer[:n]) {
+			return
+		}
+		if readErr != nil {
+			if consumer != nil {
+				closeWrite(consumer)
+			}
+			return
+		}
+	}
+}
+
+func relayPublisherBytes(reg *registration, consumer net.Conn, data []byte) bool {
+	if consumer == nil {
+		_ = reg.stream.Close()
+		return false
+	}
+	if _, err := consumer.Write(data); err != nil {
+		_ = reg.stream.Close()
+		return false
+	}
+	return true
+}
+
+func (s *Server) finishPublisherRead(reg *registration) {
+	if reg.getConsumer() == nil {
+		s.removeRegistration(reg)
+	} else {
+		s.finishRegistration(reg)
+	}
+}
+
+func (r *registration) getConsumer() net.Conn {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.consumer
+}
+
+func (s *Server) handleConsumer(conn net.Conn, first byte, setup *bool, host string) {
+	prefixed := &prefixedConn{Conn: conn, prefix: []byte{first}}
+	handshake, hash, err := readConsumerHandshake(prefixed)
+	if err != nil {
+		return
+	}
+	select {
+	case s.active <- struct{}{}:
+	case <-s.ctxDone:
+		return
+	default:
+		return
+	}
+	defer func() { <-s.active }()
+	reg, err := s.claimRoute(hash, conn)
+	if err != nil {
+		return
+	}
+	s.releaseSetup(host)
+	*setup = false
+	_ = conn.SetDeadline(time.Time{})
+	_ = reg.stream.SetDeadline(time.Time{})
+	if _, err := reg.stream.Write(handshake); err != nil {
+		_ = reg.stream.Close()
+		return
+	}
+	_, _ = io.CopyBuffer(reg.stream, conn, make([]byte, 32*1024))
+	closeWrite(reg.stream)
+	select {
+	case <-reg.done:
+	case <-s.ctxDone:
+	}
+	_ = reg.stream.Close()
+}
