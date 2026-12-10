@@ -33,6 +33,38 @@ func openRepo(t *testing.T, r *Runner, dir string) gitops.Repo {
 	return repo
 }
 
+func TestNewHonoursNoGitEnv(t *testing.T) {
+	t.Setenv(EnvNoGit, "1")
+	// An empty PATH proves the explicit refusal happens before executable lookup.
+	t.Setenv("PATH", t.TempDir())
+	_, err := New(context.Background())
+	if !errors.Is(err, ErrDisabled) {
+		t.Fatalf("New error = %v, want ErrDisabled", err)
+	}
+}
+
+func TestDisabledValues(t *testing.T) {
+	for _, tc := range []struct {
+		value string
+		want  bool
+	}{
+		{value: "", want: false},
+		{value: "0", want: false},
+		{value: "false", want: false},
+		{value: "1", want: true},
+		{value: "true", want: true},
+		{value: " YES ", want: true},
+		{value: "on", want: true},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			t.Setenv(EnvNoGit, tc.value)
+			if got := Disabled(); got != tc.want {
+				t.Fatalf("Disabled() = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestVersion(t *testing.T) {
 	r := newRunner(t)
 	v, err := r.Version(context.Background())

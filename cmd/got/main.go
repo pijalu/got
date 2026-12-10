@@ -27,6 +27,7 @@ import (
 	"github.com/pijalu/got/internal/fetch"
 	"github.com/pijalu/got/internal/gitengine"
 	"github.com/pijalu/got/internal/gitlocal"
+	"github.com/pijalu/got/internal/gitx"
 	"github.com/pijalu/got/internal/logx"
 	"github.com/pijalu/got/internal/publish"
 	"github.com/pijalu/got/internal/source"
@@ -99,6 +100,7 @@ Help:
   got COMMAND --help      the same, without the help subcommand
 
 Most got workflows need only this binary and your existing Git identity.
+Set GOT_NO_GIT=1 to forbid canonical Git subprocesses and force built-in clone/push paths.
 Git-backed clone and push also need git-remote-got beside got or on PATH; no-Git clone does not:
   got init
   got add . && got commit -m "first commit"
@@ -585,6 +587,17 @@ func runResolve(args []string) error {
 	return nil
 }
 
+// canonicalGitAvailable keeps the direct clone/push routes behind the same
+// opt-out as engine selection. An installed git is deliberately invisible when
+// GOT_NO_GIT is enabled.
+func canonicalGitAvailable() bool {
+	if gitx.Disabled() {
+		return false
+	}
+	_, err := exec.LookPath("git")
+	return err == nil
+}
+
 func runClone(args []string) error {
 	fs := newFlagSet("clone")
 	var loc locators
@@ -620,9 +633,9 @@ func runClone(args []string) error {
 	}
 	logx.Infof("clone requested; destination=%s", target)
 	logx.Debugf("clone cache=%s", cacheRoot)
-	if _, err := exec.LookPath("git"); err != nil {
-		// No canonical git: fetch the verified mirror and build the working copy
-		// from it with the local backend, so cloning a snapshot is a base feature.
+	if !canonicalGitAvailable() {
+		// No usable canonical git: fetch the verified mirror and build the working
+		// copy with the local backend, so cloning a snapshot is a base feature.
 		return cloneWithoutGit(location, target, cacheRoot, &flags, daemonSettings)
 	}
 	helperDir, err := helperInstallDir()

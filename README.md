@@ -27,7 +27,9 @@ Project site: <https://pijalu.github.io/got/>
 
 `got` is the main CLI; `git-remote-got` is the helper for Git-backed `got clone`, `got push`, and
 plain Git operations on `got::` remotes. Got-only workflows and clones without Git need only `got`;
-plain Git needs Git and `git-remote-got`, not the `got` CLI. See [Install](docs/install.md) for the
+plain Git needs Git and `git-remote-got`, not the `got` CLI. Set `GOT_NO_GIT=1` to force got's
+built-in paths and forbid canonical Git subprocesses even when Git is installed.
+See [Install](docs/install.md) for the
 workflow matrix and recommended matching-version installation.
 
 ## Quick start

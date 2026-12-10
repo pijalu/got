@@ -7,7 +7,8 @@
 // are the reference implementation's, and interop tests compare against it. When
 // no `git` binary is on PATH — or the one that is there is older than got's
 // minimum — got falls back to the go-git backend, so init, publish, resolve and
-// clone keep working on a machine that has never installed Git.
+// clone keep working on a machine that has never installed Git. GOT_NO_GIT=1
+// selects that same backend explicitly, even when a usable Git is installed.
 //
 // Nothing above this package branches on which engine it got: both satisfy
 // gitops.Ops.
@@ -32,8 +33,8 @@ type Engine struct {
 	FallbackReason error
 }
 
-// Open selects an engine: canonical git when it is present and new enough,
-// otherwise the built-in go-git backend.
+// Open selects an engine: canonical git when it is present, new enough, and not
+// disabled by GOT_NO_GIT; otherwise the built-in go-git backend.
 func Open(ctx context.Context) (*Engine, error) {
 	runner, err := gitx.New(ctx)
 	if err == nil {

@@ -21,7 +21,8 @@ $ go install github.com/pijalu/got/cmd/git-remote-got@latest
 Git finds a remote helper by name: a URL starting with `got::` is handled by a program called
 `git-remote-got`. Plain Git needs Git and `git-remote-got` on `PATH`; it does not need the `got` CLI.
 For Git-backed `got clone` and `got push`, got looks next to itself first, then on `PATH`. If Git is
-absent, `got clone` uses the built-in engine and needs neither Git nor the helper. Install matching
+absent, `got clone` uses the built-in engine and needs neither Git nor the helper. `GOT_NO_GIT=1`
+forces that path even when Git is installed. Install matching
 versions for complete interoperability (or put `./bin` on `PATH` after `make build`).
 
 ```console
@@ -283,12 +284,18 @@ down.
 | `GOT_MAX_UPLOAD` | cap on what this node sends, e.g. `500k`, `2M` (plain bytes/s also accepted) | unlimited |
 | `GOT_MAX_DOWNLOAD` | cap on what this node receives | unlimited |
 | `GOT_MAX_PEERS` | established connections per torrent | the library's default |
+| `GOT_NO_GIT` | `1` forbids canonical Git subprocesses and selects the built-in engine and clone/push paths; Git-only operations refuse | unset |
 | `GOT_NO_DAEMON` | `1` runs the helper without any daemon: fetches stay in-process, pushes refuse with the remedy | unset |
 | `GOT_DAEMON_STATE_DIR` | which local daemon a push talks to (state root; also isolates a profile for every daemon-touching command) | `$XDG_STATE_HOME/got`, else `~/.local/state/got` |
 | `GOT_DAEMON_ENDPOINT` | address of a remote daemon for pushes; a fetch refuses it — the helper works on the local verified mirror | none |
 | `GOT_REMOTE_CA` | CA certificate (PEM) used to authenticate the remote daemon | system roots |
 | `GOT_REMOTE_USER` | Basic-auth user on the remote daemon | none |
 | `GOT_DAEMON_PASSWORD` | that user's password (a prompt without echo is offered when only the user is set) | none |
+
+`GOT_NO_GIT=1` applies to the got process that receives it and its children. Auto-started daemons
+inherit it; restart an already-running daemon with the variable if that daemon must also avoid Git.
+Plain Git URL pulls, helper `upload-pack`, and receive-pack have no built-in equivalent and refuse
+rather than bypassing the override.
 
 `GOT_PEERS` is the escape hatch for a network where discovery lands on an address the machine
 cannot dial:

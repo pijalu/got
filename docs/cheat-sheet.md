@@ -102,6 +102,7 @@ Needs Git ≥ 2.40 on both ends and the daemon holding the signing key. Refusals
 | Variable | Effect |
 | --- | --- |
 | `GOT_CACHE` | Cache directory (default `~/.cache/got`). |
+| `GOT_NO_GIT=1` | Forbid canonical Git subprocesses; force the built-in engine and clone/push paths. |
 | `GOT_NO_DAEMON=1` | Run one command without starting or contacting the daemon. |
 | `GOT_DAEMON_STATE_DIR` | Isolate a second daemon profile. |
 | `GOT_DHT=off` / `--offline` | Disable discovery (hints and trackers still work). |
