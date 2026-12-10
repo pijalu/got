@@ -86,7 +86,7 @@ func testDefaultCurrentDirectoryWorkflow(t *testing.T, withoutGit bool) {
 func verifyDefaultPublication(t *testing.T, publisherEnv, consumerEnv, base []string, publisher, consumers, gitBinary string) {
 	t.Helper()
 	publication := startProcessDir(t, publisherEnv, publisher, filepath.Join(binaries, "got"), "publish")
-	if err := publication.waitForOutput("serving; press ctrl-c to stop", 90*time.Second); err != nil {
+	if err := publication.waitForOutput("daemon is seeding repository; publish complete", 90*time.Second); err != nil {
 		t.Fatalf("default got publish: %v\n%s", err, publication.output())
 	}
 	// This workflow explicitly disables DHT, so it consumes the immutable
@@ -104,7 +104,9 @@ func verifyDefaultPublication(t *testing.T, publisherEnv, consumerEnv, base []st
 		t.Fatalf("clone did not retain the exact shared token:\n%s", remote)
 	}
 	mustDefaultGot(t, consumerEnv, clone, "pull")
-	publication.kill()
+	if err := publication.wait(); err != nil {
+		t.Fatalf("default publish did not return after handoff: %v\n%s", err, publication.output())
+	}
 
 	judge := exec.Command(gitBinary, "fsck", "--strict", "--no-dangling", "--no-progress")
 	judge.Dir = clone
