@@ -34,7 +34,7 @@ func TestPublishReportsCompletedTrackerDownload(t *testing.T) {
 	}
 }
 
-func TestCloneWithoutTargetReportsSlowResolution(t *testing.T) {
+func TestCloneWithoutTargetReportsResolutionPhase(t *testing.T) {
 	isolateActivityTest(t)
 	t.Setenv("GOT_FETCH_TIMEOUT", "1s")
 	key, err := identity.Generate()
@@ -55,8 +55,10 @@ func TestCloneWithoutTargetReportsSlowResolution(t *testing.T) {
 	if err == nil {
 		t.Fatal("clone unexpectedly succeeded without a DHT responder")
 	}
-	if !strings.Contains(stderr, "still resolving repository or fetching snapshot") {
-		t.Fatalf("slow clone stderr = %q, want an activity report (clone error: %v)", stderr, err)
+	for _, want := range []string{"preparing clone", "waiting for artifact metadata"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("clone stderr = %q, want actual phase %q (clone error: %v)", stderr, want, err)
+		}
 	}
 }
 

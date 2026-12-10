@@ -21,7 +21,7 @@ complete Git interoperability, or use the matrix below to install only what your
 | --- | --- |
 | Got-only local commands, `got publish`, `got serve`, `got seed`, `got resolve`, and `got pull` | `got` only; these commands use the built-in repository and transfer engines |
 | `got clone` with no `git` on `PATH` | `got` only; its built-in engine verifies the transfer and creates the checkout |
-| `got clone` when `git` is available | `got`, Git 2.40 or newer, and `git-remote-got` |
+| `got clone` when `git` is available | `got`; it uses Git 2.40+ and a usable `git-remote-got` when present, otherwise its built-in engine |
 | `got push` | `got`, Git 2.40 or newer, and `git-remote-got`; the publisher daemon and key requirements are in the [push guide](quickstart/push.md) |
 | Plain `git clone`, `fetch`, `pull`, or `ls-remote` with a `got::` URL | Git 2.40 or newer and `git-remote-got`; `got` is optional for this client |
 

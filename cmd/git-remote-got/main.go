@@ -20,6 +20,7 @@ import (
 
 	"github.com/pijalu/got/internal/fetch"
 	"github.com/pijalu/got/internal/helper"
+	"github.com/pijalu/got/internal/progresscli"
 )
 
 func main() {
@@ -40,6 +41,7 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	ctx = progresscli.WithWriter(ctx, os.Stderr)
 	return helper.Serve(ctx, os.Args[2], helper.Options{
 		Stdin:     os.Stdin,
 		Stdout:    os.Stdout,

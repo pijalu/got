@@ -95,7 +95,12 @@ func verifyDefaultPublication(t *testing.T, publisherEnv, consumerEnv, base []st
 	if !strings.HasPrefix(packed, "gotp1:") {
 		t.Fatalf("default publish did not print its packed offline locator:\n%s", publication.output())
 	}
-	mustDefaultGot(t, consumerEnv, consumers, "clone", packed)
+	cloneOutput := mustDefaultGot(t, consumerEnv, consumers, "clone", packed)
+	for _, want := range []string{"preparing clone", "downloading artifact", "verified artifact", "clone complete"} {
+		if !strings.Contains(cloneOutput, want) {
+			t.Errorf("clone did not report %q:\n%s", want, cloneOutput)
+		}
+	}
 	clone := filepath.Join(consumers, filepath.Base(publisher))
 	if data, err := os.ReadFile(filepath.Join(clone, "README.md")); err != nil || !strings.Contains(string(data), "ordinary defaults") {
 		t.Fatalf("inferred default clone %s: %v\n%s", clone, err, data)

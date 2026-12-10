@@ -209,6 +209,7 @@ var helpTopics = map[string]helpEntry{
 		},
 		notes: []string{
 			"With canonical Git available, runs `git clone` using `git-remote-got` beside `got` or on `PATH`.",
+			"If that helper is missing or cannot start, clone warns and falls back to the built-in checkout without creating a partial destination.",
 			"Without Git, the built-in engine verifies the transfer and creates the checkout itself, so it",
 			"needs neither Git nor the helper. GOT_NO_GIT=1 forces this path even when Git is installed.",
 			"Both paths produce an ordinary Git repository from a verified bare mirror in the cache.",

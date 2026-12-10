@@ -20,6 +20,7 @@ import (
 
 	"github.com/pijalu/got/internal/artifact"
 	"github.com/pijalu/got/internal/fsx"
+	"github.com/pijalu/got/internal/progress"
 )
 
 // ErrNoPeers reports a torrent nobody offered to serve: discovery was given its
@@ -462,11 +463,8 @@ func (p *Peer) Fetch(ctx context.Context, spec FetchSpec) (string, error) {
 	watch := startDiscovery(ctx, t, spec, p.dropSelf(peers))
 	defer watch.stop()
 	label := labelFor(spec, info)
+	progress.Report(ctx, "waiting for artifact metadata", label)
 	if err := waitForInfo(ctx, t, label); err != nil {
-		return "", watch.explain(err)
-	}
-	t.DownloadAll()
-	if err := waitForComplete(ctx, t, label); err != nil {
 		return "", watch.explain(err)
 	}
 	complete, err := infoFromTorrent(t)
@@ -477,10 +475,26 @@ func (p *Peer) Fetch(ctx context.Context, spec FetchSpec) (string, error) {
 	if spec.DataDir != "" {
 		verifyDir = spec.DataDir
 	}
+	progress.Report(ctx, "checking cached artifact", label)
+	if path, cacheErr := verifyArtifact(verifyDir, complete, spec.WantSHA256); cacheErr == nil {
+		progress.Report(ctx, "using cached artifact", label)
+		progress.Report(ctx, "verified artifact", label)
+		p.track(complete, t)
+		return path, nil
+	}
+	t.DownloadAll()
+	stopProgress := watchFetchProgress(ctx, t, label)
+	defer stopProgress()
+	if err := waitForComplete(ctx, t, label); err != nil {
+		return "", watch.explain(err)
+	}
+	stopProgress()
+	progress.Report(ctx, "verifying artifact", label)
 	path, err := verifyArtifact(verifyDir, complete, spec.WantSHA256)
 	if err != nil {
 		return "", err
 	}
+	progress.Report(ctx, "verified artifact", label)
 	p.track(complete, t)
 	if spec.OnDone != nil {
 		spec.OnDone(complete)
@@ -569,6 +583,7 @@ func (p *Peer) Metadata(ctx context.Context, spec FetchSpec) (artifact.Info, []b
 	t.AddPeers(p.dropSelf(peers))
 	watch := startDiscovery(ctx, t, spec, p.dropSelf(peers))
 	defer watch.stop()
+	progress.Report(ctx, "waiting for artifact metadata", spec.InfoHash)
 	if err := waitForInfo(ctx, t, spec.InfoHash); err != nil {
 		return artifact.Info{}, nil, watch.explain(err)
 	}

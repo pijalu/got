@@ -25,6 +25,7 @@ import (
 	"github.com/pijalu/got/internal/logx"
 	"github.com/pijalu/got/internal/mirror"
 	"github.com/pijalu/got/internal/pointer"
+	"github.com/pijalu/got/internal/progress"
 	"github.com/pijalu/got/internal/snapshot"
 	"github.com/pijalu/got/internal/state"
 	"github.com/pijalu/got/internal/swarm"
@@ -171,6 +172,7 @@ func Fetch(ctx context.Context, opts Options) (*Result, error) {
 	defer cancel()
 	logx.Infof("fetch started; cache=%s peer-hints=%d", opts.CacheDir, len(opts.Peers))
 	logx.Tracef("resolving snapshot source=%T", opts.Source)
+	progress.Report(ctx, "resolving repository", "")
 	resolved, cacheUnlock, err := resolveLocked(ctx, opts)
 	if err != nil {
 		return nil, err
@@ -202,6 +204,7 @@ func Fetch(ctx context.Context, opts Options) (*Result, error) {
 		return nil, err
 	}
 	defer unlock()
+	progress.Report(ctx, "starting local transfer peer", "")
 	serving, err := openServing(ctx, opts)
 	if err != nil {
 		return nil, err
@@ -258,21 +261,27 @@ func apply(ctx context.Context, opts Options, serving *Serving, dir string, snap
 		Cached:     fromCache,
 	}
 	if cached.IsUpToDate(snap.Sequence, digest) {
-		if _, err := os.Stat(result.MirrorDir); err == nil {
+		progress.Report(ctx, "verifying cached publication", "")
+		if err := validateCachedPublication(ctx, opts.CacheDir, snap, result.MirrorDir); err == nil {
+			progress.Report(ctx, "verified snapshot already cached", "")
 			result.UpToDate = true
-			// A cache that already holds the publication is exactly what the
-			// swarm needs: serve and announce it without transferring a byte.
+			// A fully verified cache can serve without transferring a byte.
 			serving.holdAll(ctx)
 			return result, nil
+		} else {
+			warnf(opts.Warn, "cached publication needs recovery: %v", err)
 		}
 	}
+	progress.Report(ctx, "fetching signed artifacts", "")
 	chunks, err := downloadArtifacts(ctx, opts, serving, snap, peers)
 	if err != nil {
 		return nil, err
 	}
+	progress.Report(ctx, "verifying repository mirror", "")
 	if err := buildMirror(ctx, dir, snap, result.MirrorDir, chunks); err != nil {
 		return nil, err
 	}
+	progress.Report(ctx, "recording verified snapshot", "")
 	if err := persistSnapshot(dir, snap, digest); err != nil {
 		return nil, err
 	}
@@ -427,6 +436,11 @@ func downloadArtifact(ctx context.Context, opts Options, serving *Serving, want 
 		// transferring them again.
 		serving.hold(ctx, miBytes)
 		return dest, nil
+	}
+	// A same-sized corrupt file otherwise looks complete to the torrent storage
+	// and fails signed verification again without contacting a peer.
+	if err := os.Remove(dest); err != nil && !os.IsNotExist(err) {
+		return "", fmt.Errorf("remove invalid cached artifact %s: %w", dest, err)
 	}
 	path, err := serving.Peer().Fetch(ctx, torrentx.FetchSpec{
 		InfoHash:   want.InfoHash,

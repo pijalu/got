@@ -22,7 +22,7 @@ func TestCurrentOutputDocumentationMatchesReplayedFields(t *testing.T) {
 			want: []string{
 				"signed source directory name",
 				"preparing publication", "resolving trackers", "packing repository",
-				"still resolving repository or fetching snapshot",
+				"preparing clone", "downloading artifact", "verified artifact", "clone complete",
 				"`beacon`", "`packed`", "`chunks`", "`infohash`", "`magnet`",
 				"`pointer`", "`seeders`", "`tracker`", "`upload`",
 			},
@@ -34,7 +34,7 @@ func TestCurrentOutputDocumentationMatchesReplayedFields(t *testing.T) {
 		},
 		{
 			name:    "docs/troubleshooting.md",
-			want:    []string{"signed source directory name", "still resolving repository or fetching snapshot"},
+			want:    []string{"signed source directory name", "preparing clone", "active peers", "verified cache reuse"},
 			notWant: []string{"inferred `got1` destination"},
 		},
 		{
@@ -43,10 +43,14 @@ func TestCurrentOutputDocumentationMatchesReplayedFields(t *testing.T) {
 			notWant: []string{"historical `repository` corresponds to current `beacon`", "historical `share` corresponds to current `packed`", "those labels name this same key", "historical protocol-v1 development captures"},
 		},
 		{
+			name: "docs/install.md",
+			want: []string{"`got clone` when `git` is available", "otherwise its built-in engine", "For Git-backed `got clone` and `got push`"},
+		},
+		{
 			name: "skills/got/SKILL.md",
 			want: []string{
 				"preparing publication", "resolving trackers", "packing repository",
-				"still resolving repository or fetching snapshot",
+				"preparing clone", "active-peer counts", "clone complete",
 				"`packed`", "`tracker`", "`upload <info-hash> <bytes>`",
 			},
 		},

@@ -7,26 +7,33 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 
 	"github.com/pijalu/got/internal/daemon"
 	"github.com/pijalu/got/internal/dhtx"
 	"github.com/pijalu/got/internal/fetch"
 	"github.com/pijalu/got/internal/gitlocal"
+	"github.com/pijalu/got/internal/progress"
 	"github.com/pijalu/got/internal/swarm"
 )
 
-// cloneWithoutGit is `got clone` with no usable or permitted git: the verified
-// bare mirror is fetched into the cache as usual, and the working copy is created from
-// that mirror by the local backend instead of by `git clone`. Same artifacts, same
-// verification order, no subprocess.
-//
-// The clone's `origin` is rewritten to the `got::` location, so a later `git
-// fetch` (on a machine that does have git) uses the remote helper rather than a
-// stale path into the cache.
-func cloneWithoutGit(location, target, cacheRoot string, flags *dhtFlags, daemonSettings daemon.Settings) error {
+// cloneWithAvailableHelper selects canonical Git only when its helper also
+// starts. The built-in result is returned as done=true after one verified route.
+func cloneWithAvailableHelper(ctx context.Context, location, target, cacheRoot string, flags *dhtFlags, daemonSettings daemon.Settings) (helperDir string, done bool, err error) {
+	if !canonicalGitAvailable() {
+		return "", true, cloneWithoutGit(ctx, location, target, cacheRoot, flags, daemonSettings)
+	}
+	helperDir, err = remoteHelperDir()
+	if err != nil {
+		warnRemoteHelperFallback(err)
+		return "", true, cloneWithoutGit(ctx, location, target, cacheRoot, flags, daemonSettings)
+	}
+	return helperDir, false, nil
+}
+
+// cloneWithoutGit creates the working copy from the verified bare mirror using
+// the local backend. Origin still names the got:: locator, never the cache path.
+func cloneWithoutGit(ctx context.Context, location, target, cacheRoot string, flags *dhtFlags, daemonSettings daemon.Settings) error {
 	if err := applyDiscoveryFlags(flags); err != nil {
 		return err
 	}
@@ -34,8 +41,6 @@ func cloneWithoutGit(location, target, cacheRoot string, flags *dhtFlags, daemon
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	defer fetch.CloseSource(source)
 	fmt.Printf("Cloning into '%s'...\n", target)
 	result, err := fetch.Fetch(ctx, fetch.Options{CacheDir: cacheRoot, Source: source})
@@ -43,6 +48,7 @@ func cloneWithoutGit(location, target, cacheRoot string, flags *dhtFlags, daemon
 		return err
 	}
 	defer result.Close()
+	progress.Report(ctx, "creating working copy", "")
 	repo, err := gitlocal.Clone(result.MirrorDir, target, gitlocal.CloneOptions{})
 	if err != nil {
 		return err
@@ -63,6 +69,7 @@ func cloneWithoutGit(location, target, cacheRoot string, flags *dhtFlags, daemon
 	fmt.Printf("sequence %d\nchecked out %s at %s\nremote origin %s\n", result.Sequence, ref, commit, "got::"+location)
 	// The clone's verified artifacts seed persistently from the daemon.
 	registerWithDaemon(daemonSettings, cacheRoot, "clone", daemon.OverridesFromEnv())
+	progress.Report(ctx, "clone complete", "")
 	return nil
 }
 

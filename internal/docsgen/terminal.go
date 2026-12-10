@@ -81,6 +81,10 @@ func terminalFingerprint(event TerminalEvent) string {
 	// pipes concurrently, so their relative order can differ between identical
 	// runs. Compare each stream exactly and ignore only the redundant merge.
 	event.Output = ""
+	// Transfer lines must be normalized before JSON escaping; the final marshal
+	// still normalizes dynamic values in every other event field.
+	event.Stdout = normalizeTerminalComparison(event.Stdout)
+	event.Stderr = normalizeTerminalComparison(event.Stderr)
 	data, _ := json.Marshal(event)
 	normalized := normalizeTerminalComparison(string(data))
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(normalized)))
@@ -124,7 +128,50 @@ func normalizeTerminalComparison(text string) string {
 	for _, normalization := range terminalComparisonPatterns {
 		text = normalization.pattern.ReplaceAllString(text, normalization.replacement)
 	}
-	return text
+	return normalizeTransferLines(text)
+}
+
+// Transfer cadence is scheduler-dependent. Keep the phase and artifact/source
+// label, normalize real counters, and collapse only identical adjacent samples.
+func normalizeTransferLines(text string) string {
+	lines := strings.Split(text, "\n")
+	out := make([]string, 0, len(lines))
+	lastTransfer := ""
+	for _, line := range lines {
+		normalized, transfer := normalizeTransferLine(line)
+		if !transfer {
+			lastTransfer = ""
+			out = append(out, line)
+			continue
+		}
+		if normalized == lastTransfer {
+			continue
+		}
+		lastTransfer = normalized
+		out = append(out, normalized)
+	}
+	return strings.Join(out, "\n")
+}
+
+func normalizeTransferLine(line string) (string, bool) {
+	artifact := strings.HasPrefix(line, "downloading artifact ")
+	tracker := strings.HasPrefix(line, "downloading tracker list ")
+	if !artifact && !tracker {
+		return line, false
+	}
+	if index := strings.LastIndex(line, " peers="); index >= 0 {
+		line = line[:index]
+	}
+	if start := strings.LastIndex(line, " ("); start >= 0 {
+		if end := strings.Index(line[start:], ")"); end >= 0 && strings.Contains(line[start:start+end], "/") {
+			line = line[:start]
+		}
+	}
+	line += " (bytes normalized)"
+	if artifact {
+		line += " peers=N"
+	}
+	return line, true
 }
 
 func RenderTerminalEvent(event TerminalEvent) string {

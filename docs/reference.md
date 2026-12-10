@@ -109,10 +109,11 @@ and its fast-forward/merge result, or `Already up to date.` Resolve prints `beac
 `cached`, refs, and artifacts; `cached true` identifies a verified local answer, not a fresh network response.
 
 Publish and serve print `preparing publication` followed by the actual current phase, such as `resolving trackers`,
-`packing repository`, `verifying staged chunks`, or `writing signed pointer`. Real tracker-list downloads report
-received bytes. These phase lines appear on stderr as work starts, not after an arbitrary delay. A slow clone prints
-`still resolving repository or fetching snapshot`. Progress is not an error or a replacement for the final result,
-and no `-v` flag is required.
+`packing repository`, `verifying staged chunks`, or `writing signed pointer`. Clone prints `preparing clone`, the
+real resolution phases, `downloading artifact` with changing bytes and active-peer counts, then `verified artifact` and
+`clone complete`. Cached artifacts report their verified reuse without fabricated network counters. Tracker-list
+downloads report received bytes. These stderr lines appear as work starts, are not errors or final results, and need
+no `-v` flag.
 
 ## Focused guides
 

@@ -67,17 +67,17 @@ $ got publish
 <span class="terminal-line terminal-output">registering repository</span>
 <span class="terminal-line terminal-output">daemon registration complete</span>
 <span class="terminal-line terminal-output">reading daemon seed addresses</span>
-<span class="terminal-line terminal-output">beacon got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx</span>
-<span class="terminal-line terminal-output">sequence 1</span>
-<span class="terminal-line terminal-output">packed gotp1:ARlTA1TkQmrpNxeuLC3ezn5PAdtSgMnFw0gx6_WANg-eDBErRqxIBP0clo3hhxfalE0hjyHAXpg0UdN_2MuGwhndk_CUmELcAo1Je91zFxh3AS8LFYG6pXDrhYWUraeyAK1OHgKOAQTAqACJx1Y</span>
-<span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash 2f0b1581baa570eb858594ada7b200ad4e1e028e</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:2f0b1581baa570eb858594ada7b200ad4e1e028e&amp;dn=got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx.1.snapshot.json&amp;xl=10459&amp;x.pe=192.168.0.137:51030&amp;tr=http%3A%2F%2F127.0.0.1%3A51027%2Fannounce</span>
-<span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:51030]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:51027/announce</span>
-<span class="terminal-line terminal-output">daemon is seeding repository; publish complete</span>
 <span class="terminal-line terminal-output">publication ready</span>
+<span class="terminal-line terminal-output">beacon got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3</span>
+<span class="terminal-line terminal-output">sequence 1</span>
+<span class="terminal-line terminal-output">packed gotp1:AecdroMcYH-t9NImHy-fUeMiIuupOB2xFN3fOTiROVEfmdX7cU9lGfqfDQ0BfPpXUoQwS6taf8g3vlwSl42qqV4WWzYW9XssJm7Aed--MuA7AVkf-M2I8yHDUoSwcbxjZAr80EKBAQTAqACJ3rA</span>
+<span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
+<span class="terminal-line terminal-output">infohash 591ff8cd88f321c35284b071bc63640afcd04281</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:591ff8cd88f321c35284b071bc63640afcd04281&amp;dn=got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json&amp;xl=10459&amp;x.pe=192.168.0.137:57008&amp;tr=http%3A%2F%2F127.0.0.1%3A57005%2Fannounce</span>
+<span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
+<span class="terminal-line terminal-output">seeders [192.168.0.137:57008]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:57005/announce</span>
+<span class="terminal-line terminal-output">daemon is seeding repository; publish complete</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -130,9 +130,34 @@ chunks are published, because chunk boundaries derive from the objects themselve
 `packed gotp1:…` line only when deliberately pinning one publication or transferring offline with peer hints.
 
 <!-- GOT_TERMINAL:consumer-clone -->
-<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx</span></span>
-<span class="terminal-line terminal-output">still resolving repository or fetching snapshot</span>
+<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3</span></span>
+<span class="terminal-line terminal-output">preparing clone</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata 591ff8cd88f321c35284b071bc63640afcd04281</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json</span>
+<span class="terminal-line terminal-output">checking cached artifact got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json</span>
+<span class="terminal-line terminal-output">downloading artifact got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json peers=1</span>
+<span class="terminal-line terminal-output">downloading artifact got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json (10.2KiB/10.2KiB) peers=0</span>
+<span class="terminal-line terminal-output">verifying artifact got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json</span>
+<span class="terminal-line terminal-output">verified artifact got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json</span>
 <span class="terminal-line terminal-output">Cloning into &#39;publisher&#39;...</span>
+<span class="terminal-line terminal-output">resolving repository</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata 591ff8cd88f321c35284b071bc63640afcd04281</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json</span>
+<span class="terminal-line terminal-output">checking cached artifact got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json</span>
+<span class="terminal-line terminal-output">using cached artifact got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json</span>
+<span class="terminal-line terminal-output">verified artifact got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json</span>
+<span class="terminal-line terminal-output">starting local transfer peer</span>
+<span class="terminal-line terminal-output">fetching signed artifacts</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata 4a26ce939b234e134bf95e49cf446ecd2c5fca6e</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata chunk-2d9cecde8088021ce5f2e1d778484e2789c756783d4e5699f447ec3230d96431.pack</span>
+<span class="terminal-line terminal-output">checking cached artifact chunk-2d9cecde8088021ce5f2e1d778484e2789c756783d4e5699f447ec3230d96431.pack</span>
+<span class="terminal-line terminal-output">downloading artifact chunk-2d9cecde8088021ce5f2e1d778484e2789c756783d4e5699f447ec3230d96431.pack peers=0</span>
+<span class="terminal-line terminal-output">downloading artifact chunk-2d9cecde8088021ce5f2e1d778484e2789c756783d4e5699f447ec3230d96431.pack (243B/243B) peers=0</span>
+<span class="terminal-line terminal-output">verifying artifact chunk-2d9cecde8088021ce5f2e1d778484e2789c756783d4e5699f447ec3230d96431.pack</span>
+<span class="terminal-line terminal-output">verified artifact chunk-2d9cecde8088021ce5f2e1d778484e2789c756783d4e5699f447ec3230d96431.pack</span>
+<span class="terminal-line terminal-output">verifying repository mirror</span>
+<span class="terminal-line terminal-output">recording verified snapshot</span>
+<span class="terminal-line terminal-output">clone complete</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -222,13 +247,14 @@ $ go install github.com/pijalu/got/cmd/got@latest
 $ go install github.com/pijalu/got/cmd/git-remote-got@latest
 ```
 
-Both binaries are needed: `got clone` drives `git-remote-got`, which must sit next to `got` or on
-`PATH`. From a checkout use `make build` (`./bin/`) or `make install`. Prebuilt archives for
-macOS, Linux and Windows on amd64/arm64 with `SHA256SUMS` are attached to every release.
+`got clone` falls back to its built-in verified checkout when `git-remote-got` is missing or cannot
+start. Git-backed `got push` still needs the helper; plain Git commands need only the helper, not the
+`got` CLI. Keep both binaries at the same version; the helper reuses only a compatible existing local
+daemon and otherwise keeps its own transfer peer alive for the connection.
 
 <!-- GOT_TERMINAL:publisher-version -->
 <div class="terminal" data-terminal-id="publisher-version" data-expected-status="0"><div class="terminal-meta"><span><strong>Print the got version</strong> · <code>publisher-version</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-version">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-version"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got version</span></span>
-<span class="terminal-line terminal-output">got v0.1.57-1-g5f2f8a6-dirty</span>
+<span class="terminal-line terminal-output">got v0.1.57-2-g37c9a29-dirty</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 

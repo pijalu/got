@@ -45,7 +45,7 @@ func RecordTerminals(workDir, binDir string) (TerminalRecording, error) {
 		Environment: r.disclosedEnvironment(),
 		Normalizations: []string{
 			"The recorder replaces only the temporary filesystem root with /work in displayed commands and output.",
-			"Comparison fingerprints normalize repository IDs, packed links, magnets, host:port addresses, object hashes, ports, PIDs, versions, uptime, transfer counters, and the scheduler-dependent foreground/daemon upload report set. Stdout and stderr are compared exactly after those normalizations; only their redundant, nondeterministically interleaved display merge is excluded. Rendered excerpts retain the captured values.",
+			"Comparison fingerprints normalize repository IDs, packed links, magnets, host:port addresses, object hashes, ports, PIDs, versions, uptime, transfer counters, and the scheduler-dependent foreground/daemon upload report set. Adjacent samples of the same transfer collapse only after byte/peer counters normalize; phase and artifact/source labels still compare. Stdout and stderr are compared exactly after those normalizations; only their redundant, nondeterministically interleaved display merge is excluded. Rendered excerpts retain every captured value and line.",
 			"The consumer clone consumes the exact beacon captured from publisher-publish; no locator is handwritten.",
 			"The named fork remote consumes the distinct beacon captured from consumer-fork-publish; the upstream origin remains unchanged.",
 		},
