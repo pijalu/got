@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -29,8 +31,40 @@ type discovery struct {
 	done   chan struct{}
 	cancel context.CancelFunc
 	hints  []torrent.PeerInfo
+	peer   *Peer
+	known  map[string]struct{}
 	added  bool
 	mu     sync.Mutex
+}
+
+// peerDiagnostics keeps discovery stages explicit. DialRequested means got
+// offered the address to the BitTorrent client; only Connected is proof that a
+// peer connection actually completed.
+type peerDiagnostics struct {
+	Announced     []string
+	Discovered    []string
+	DialRequested []string
+	Connected     []string
+	PrivateOnly   bool
+}
+
+func (d peerDiagnostics) String() string {
+	message := fmt.Sprintf("announced %s; discovered %s; dial requested %s; connected %s",
+		formatPeerAddrs(d.Announced), formatPeerAddrs(d.Discovered),
+		formatPeerAddrs(d.DialRequested), formatPeerAddrs(d.Connected))
+	if d.PrivateOnly {
+		message += "; private-only peer hints: the publisher must forward the swarm port and use --advertise/GOT_ADVERTISE if automatic router mapping is unavailable"
+	}
+	return message
+}
+
+func formatPeerAddrs(addrs []string) string {
+	if len(addrs) == 0 {
+		return "[]"
+	}
+	ordered := append([]string(nil), addrs...)
+	sort.Strings(ordered)
+	return "[" + strings.Join(ordered, " ") + "]"
 }
 
 // startDiscovery runs the refresh loop over the peers the caller already has.
@@ -42,7 +76,7 @@ type discovery struct {
 // thing that brings a starved transfer back once discovery is off (`--offline`) or was
 // never configured.
 func startDiscovery(ctx context.Context, t *torrent.Torrent, spec FetchSpec, hints []torrent.PeerInfo) *discovery {
-	d := &discovery{done: make(chan struct{}), hints: hints}
+	d := &discovery{done: make(chan struct{}), hints: hints, peer: spec.peer, known: make(map[string]struct{})}
 	if spec.Discover == nil && len(hints) == 0 {
 		close(d.done)
 		return d
@@ -59,10 +93,9 @@ func (d *discovery) run(ctx context.Context, t *torrent.Torrent, spec FetchSpec)
 	defer close(d.done)
 	ticker := time.NewTicker(peerRefresh)
 	defer ticker.Stop()
-	known := make(map[string]struct{})
 	for {
 		d.reoffer(t)
-		d.poll(ctx, t, spec, known)
+		d.poll(ctx, t, spec, d.known)
 		select {
 		case <-ctx.Done():
 			return
@@ -99,7 +132,9 @@ func (d *discovery) poll(ctx context.Context, t *torrent.Torrent, spec FetchSpec
 	if err != nil && spec.Warn != nil {
 		spec.Warn(fmt.Sprintf("discover peers for %s: %v", labelFor(spec, artifact.Info{}), err))
 	}
+	d.mu.Lock()
 	fresh := newPeers(peers, known)
+	d.mu.Unlock()
 	if len(fresh) == 0 {
 		return
 	}
@@ -138,15 +173,83 @@ func (d *discovery) stop() {
 // explain turns a transfer failure into an availability failure with a remedy
 // when discovery never found anybody, and leaves every other error alone so an
 // integrity failure is never downgraded (§9.5).
-func (d *discovery) explain(err error) error {
-	if d.anyAdded() || errors.Is(err, ErrArtifactMismatch) {
+func (d *discovery) explain(err error, t *torrent.Torrent) error {
+	if errors.Is(err, ErrArtifactMismatch) || !errors.Is(err, ErrDownloadTimeout) {
 		return err
 	}
-	if errors.Is(err, ErrDownloadTimeout) {
-		return fmt.Errorf("%w: %w (ask the publisher to run `got serve`, pass --peer, or set GOT_DHT_BOOTSTRAP)",
+	availability := err
+	if !d.anyAdded() {
+		availability = fmt.Errorf("%w: %w (ask the publisher to run `got serve`, pass --peer, or set GOT_DHT_BOOTSTRAP)",
 			ErrNoPeers, err)
 	}
-	return err
+	return fmt.Errorf("%w (%s)", availability, d.diagnostics(t).String())
+}
+
+func (d *discovery) diagnostics(t *torrent.Torrent) peerDiagnostics {
+	diagnostic := peerDiagnostics{DialRequested: make([]string, 0)}
+	seen := make(map[string]struct{})
+	for _, hint := range d.hints {
+		if hint.Addr == nil {
+			continue
+		}
+		addr := hint.Addr.String()
+		diagnostic.Announced = append(diagnostic.Announced, addr)
+		seen[addr] = struct{}{}
+	}
+	d.mu.Lock()
+	for addr := range d.known {
+		diagnostic.Discovered = append(diagnostic.Discovered, addr)
+		seen[addr] = struct{}{}
+	}
+	d.mu.Unlock()
+	for addr := range seen {
+		diagnostic.DialRequested = append(diagnostic.DialRequested, addr)
+	}
+	diagnostic.PrivateOnly = privateOnlyPeerAddrs(diagnostic.DialRequested)
+	diagnostic.Connected = d.connectedPeerAddrs(t)
+	return diagnostic
+}
+
+func (d *discovery) connectedPeerAddrs(t *torrent.Torrent) []string {
+	if t == nil {
+		return nil
+	}
+	connected := make(map[string]struct{})
+	var out []string
+	if d.peer != nil {
+		for _, addr := range d.peer.connectedPeers(t.InfoHash().String()) {
+			out = append(out, addr)
+			connected[addr] = struct{}{}
+		}
+	}
+	for _, conn := range t.PeerConns() {
+		if conn.RemoteAddr == nil {
+			continue
+		}
+		addr := conn.RemoteAddr.String()
+		if _, duplicate := connected[addr]; !duplicate {
+			out = append(out, addr)
+		}
+	}
+	return out
+}
+
+func privateOnlyPeerAddrs(addrs []string) bool {
+	private := false
+	for _, addr := range addrs {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil {
+			continue
+		}
+		ip := net.ParseIP(host)
+		if ip == nil || publicRoutableHost(host) {
+			return false
+		}
+		if !ip.IsLoopback() && !ip.IsUnspecified() {
+			private = true
+		}
+	}
+	return private
 }
 
 // newPeers returns the addresses not seen before and records them.

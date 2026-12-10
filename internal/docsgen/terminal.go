@@ -8,11 +8,64 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"net"
+	"net/url"
 	"regexp"
+	"sort"
 	"strings"
+
+	"github.com/pijalu/got/internal/torrentx"
 )
 
 const TerminalPrompt = "jon@thewall:~/myproject $"
+
+type terminalAddressReplacement struct{ actual, replacement string }
+
+func publicTerminalAddressReplacements() ([]terminalAddressReplacement, error) {
+	addresses, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]struct{})
+	var replacements []terminalAddressReplacement
+	for _, address := range addresses {
+		var ip net.IP
+		switch value := address.(type) {
+		case *net.IPNet:
+			ip = value.IP
+		case *net.IPAddr:
+			ip = value.IP
+		}
+		if ip == nil || !torrentx.PublicRoutableAddr(net.JoinHostPort(ip.String(), "0")) {
+			continue
+		}
+		actual := ip.String()
+		if _, duplicate := seen[actual]; duplicate {
+			continue
+		}
+		seen[actual] = struct{}{}
+		replacement := "2001:db8::1"
+		if ip.To4() != nil {
+			replacement = "192.0.2.1"
+		}
+		replacements = append(replacements, terminalAddressReplacement{actual: actual, replacement: replacement})
+	}
+	sort.Slice(replacements, func(i, j int) bool {
+		if len(replacements[i].actual) != len(replacements[j].actual) {
+			return len(replacements[i].actual) > len(replacements[j].actual)
+		}
+		return replacements[i].actual < replacements[j].actual
+	})
+	return replacements, nil
+}
+
+func redactTerminalPublicAddresses(text string, replacements []terminalAddressReplacement) string {
+	for _, replacement := range replacements {
+		text = strings.ReplaceAll(text, replacement.actual, replacement.replacement)
+		text = strings.ReplaceAll(text, url.QueryEscape(replacement.actual), url.QueryEscape(replacement.replacement))
+	}
+	return text
+}
 
 type TerminalRecording struct {
 	Schema         int             `json:"schema"`
@@ -97,10 +150,12 @@ var terminalComparisonPatterns = []struct {
 	{regexp.MustCompile(`gotp1:[A-Za-z0-9_-]+`), "<packed>"},
 	{regexp.MustCompile(`got1[a-z0-9]+`), "<repository>"},
 	{regexp.MustCompile(`magnet:\S+`), "<magnet>"},
-	// Announced and dialable addresses are host-dependent: the general
-	// captures carry the recording host's LAN address, the local variants carry
-	// loopback. Comparison normalizes every host:port pair; rendered excerpts
-	// retain the captured values.
+	// Announced and dialable addresses are host-dependent, including whether a
+	// direct public IPv6 address or a router mapping adds another hint. Rendered
+	// excerpts retain the captured values; replay compares the output label.
+	{regexp.MustCompile(`(?m)^seeders \[[^\n]*$`), "seeders <addrs>"},
+	{regexp.MustCompile(`(?m)^swarm: announced at [^\n]+$`), "swarm: announced at <addrs>"},
+	{regexp.MustCompile(`\[[0-9A-Fa-f:.]+\]:\d+`), "<addr>"},
 	{regexp.MustCompile(`(?:\d{1,3}\.){3}\d{1,3}:\d+`), "<addr>"},
 	{regexp.MustCompile(`127\.0\.0\.1:[0-9]+`), "127.0.0.1:<port>"},
 	{regexp.MustCompile(`got (v[^\\"\n]+|[0-9a-f]{7,64})`), "got <version>"},

@@ -62,11 +62,11 @@ got v0.1.2
 ```
 
 One limit to know before you plan anything: **a publication is reachable as far as its
-announced address is reachable.** `got` listens on every interface, asks the router to map
-the port over UPnP/NAT-PMP, and announces what the network sees. If a consumer cannot dial
-that address, it cannot clone — pass `--peer <address>` with an address it *can* reach, or
-forward the port. Everything a consumer accepts is verified no matter who served it, so an
-unreachable peer costs time, never integrity. Details:
+announced address is reachable.** `got` listens on every interface, tries UPnP and then
+NAT-PMP for a public mapping, and puts a proven router edge or directly bound public IPv4/IPv6
+address before private LAN hints. If the status says `private-only`, forward the swarm port or
+configure `--advertise`/`GOT_ADVERTISE` after forwarding. Everything a consumer accepts is verified
+no matter who served it, so an unreachable peer costs time, never integrity. Details:
 [Advanced: reachability and NAT](#advanced-reachability-and-nat).
 
 ---
@@ -262,7 +262,7 @@ $ got daemon start
 $ got daemon status
 daemon running: pid 45604, version v0.1.2, protocol 1, uptime 5s
 trackers: http://tracker.example:6969/announce
-swarm: announced at 192.168.0.137:61833 (public)
+swarm: announced at [2001:db8::10]:61833 (public), 192.168.0.137:61833 (private)
 $ got daemon repo add /path/to/repository/.git
 $ got daemon statistics
 verified downloaded 0 B, uploaded 0 B; repositories 1, torrents 4, peers 0, announces 4 (live 4), tracker_announcing 4
@@ -537,6 +537,21 @@ the publishing machine; use the `packed` link for a compact off-host equivalent.
 
 ## Advanced: reachability and NAT
 
+The advertisement ladder is explicit `--advertise`/`GOT_ADVERTISE`, an acknowledged public UPnP
+mapping, an acknowledged public NAT-PMP TCP mapping, a directly bound public IPv4/IPv6 interface,
+then private addresses as secondary same-network hints. NAT-PMP probes have bounded retries; an
+external-address answer without a TCP mapping, a refused gateway, and carrier-grade NAT never count
+as public reachability. UDP mapping is best effort after TCP succeeds.
+
+There is deliberately **no default ipify-style third-party request**. Such a service can observe an
+address but cannot prove that the external port reaches this socket, and contacting it would disclose
+publisher activity without improving that proof. DHT- and tracker-observed addresses are likewise
+hints, not forwarding evidence. Explicit operator configuration remains available for a manual forward.
+
+Local and remote status add `swarmReachability` and `swarmDiagnostic` to JSON and print the same
+private-only diagnosis in text. A `public` label means a publicly routed socket was selected; it is
+not an end-to-end service guarantee. Loopback remains loopback-only and receives no forwarding claim.
+
 - **What is proven**: a clone crossing a real NAT through a forwarded port; a publisher
   behind a NAT becoming reachable through its own UPnP mapping; a mainstream third-party
   client fetching a publication byte for byte given torrents and a tracker; three seeders
@@ -545,12 +560,11 @@ the publishing machine; use the `packed` link for a compact off-host equivalent.
 - **What is not**: carrier-grade or symmetric NAT traversal, peer-to-peer traversal across
   hostile networks, and magnet/DHT-only clients in a public swarm at scale.
   [`decentralization.md`](decentralization.md) states the boundary.
-- A name and a link disagree about which address is dialable, on purpose: a repository
-  name resolves through the DHT, which advertises your externally-visible address; a link
-  carries the address the publisher could dial, which on a LAN is the LAN one. A `follow:`
-  origin merges both — following works on a LAN without typing anything. When a bare
-  repository ID resolves to an address you cannot reach and there is no link to borrow
-  hints from, pass `--peer ADDR`.
+- A name and a link can carry the same public-first address list: a repository name resolves
+  through the DHT, while a link carries its locator hints. Private addresses remain available as
+  secondary same-network hints, and a `follow:` origin merges both sources. When only private
+  addresses exist, forwarding must be fixed on the publisher; a manual `--peer ADDR` is only an
+  explicit alternative for a known reachable socket.
 - Peer hints are validated, never refused for being non-loopback: any address another
   machine can dial is accepted, including DNS names.
 - Cap a seeder that saturates the link: `got serve --max-upload 500k --max-peers 20`, or

@@ -4,6 +4,7 @@
 package torrentx
 
 import (
+	"net"
 	"sync"
 	"time"
 
@@ -50,14 +51,19 @@ type NATMapper interface {
 // an edge address changed — is re-proved before the next publication trusts
 // it.
 type upnpMapper struct {
-	mu        sync.Mutex
-	proven    bool
-	provenAt  time.Time
-	edgeIP    string
-	extPort   int
-	device    upnp.Device
-	released  bool
-	verifyTTL time.Duration
+	mu           sync.Mutex
+	proven       bool
+	provenAt     time.Time
+	edgeIP       string
+	extPort      int
+	device       upnp.Device
+	released     bool
+	verifyTTL    time.Duration
+	port         int
+	pmpGateway   func() (net.IP, error)
+	pmpNew       func(net.IP, time.Duration) natPMPClient
+	upnpDiscover func() []upnp.Device
+	pmpClient    natPMPClient
 }
 
 // NewUPNPNATMapper returns the production mapper. It discovers lazily: the
@@ -77,6 +83,12 @@ func (m *upnpMapper) Map(internalPort int) (string, int, bool) {
 		return "", 0, false
 	}
 	if m.provenAt.IsZero() || time.Since(m.provenAt) > m.ttl() {
+		m.releaseNATPMP()
+		m.releaseUPnP()
+		m.proven = false
+		m.edgeIP = ""
+		m.extPort = 0
+		m.port = internalPort
 		// The timestamp moves even on failure: a refused mapping is retried
 		// at the same cadence as a proven one, not on every poll.
 		m.provenAt = time.Now()
@@ -120,8 +132,13 @@ func (m *upnpMapper) TryMap(internalPort int) (string, int, bool) {
 // answers the address question but refuses the mapping contributes nothing:
 // the address alone was never dialable.
 func (m *upnpMapper) discover(internalPort int) {
-	quiet := logx.Logger()
-	for _, device := range upnp.Discover(0, upnpDiscoverTimeout, quiet) {
+	discoverUPnP := m.upnpDiscover
+	if discoverUPnP == nil {
+		discoverUPnP = func() []upnp.Device {
+			return upnp.Discover(0, upnpDiscoverTimeout, logx.Logger())
+		}
+	}
+	for _, device := range discoverUPnP() {
 		ip, err := device.GetExternalIPAddress()
 		if err != nil || ip == nil || ip.IsUnspecified() {
 			continue
@@ -143,6 +160,11 @@ func (m *upnpMapper) discover(internalPort int) {
 		m.provenAt = time.Now()
 		return
 	}
+	m.discoverNATPMP(internalPort)
+	if m.pmpClient != nil {
+		m.proven = true
+		m.provenAt = time.Now()
+	}
 }
 
 // Release deletes the TCP and UDP mappings and stops the mapper advertising
@@ -152,16 +174,22 @@ func (m *upnpMapper) Release() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.released = true
-	if !m.proven || m.device == nil {
-		return
-	}
-	if err := m.device.DeletePortMapping(upnp.TCP, m.extPort); err != nil {
-		logx.Debugf("upnp delete tcp %d: %v", m.extPort, err)
-	}
-	// The UDP mapping rides the same external port; delete is best effort
-	// either way.
-	_ = m.device.DeletePortMapping(upnp.UDP, m.extPort)
+	m.releaseNATPMP()
+	m.releaseUPnP()
 	m.proven = false
+	m.edgeIP = ""
+	m.extPort = 0
+}
+
+func (m *upnpMapper) releaseUPnP() {
+	if m.proven && m.device != nil {
+		if err := m.device.DeletePortMapping(upnp.TCP, m.extPort); err != nil {
+			logx.Debugf("upnp delete tcp %d: %v", m.extPort, err)
+		}
+		// The UDP mapping rides the same external port; delete is best effort
+		// either way.
+		_ = m.device.DeletePortMapping(upnp.UDP, m.extPort)
+	}
 	m.device = nil
 }
 

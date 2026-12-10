@@ -13,7 +13,7 @@ $ got init
 
 <!-- GOT_TERMINAL:publisher-init -->
 <div class="terminal" data-terminal-id="publisher-init" data-expected-status="0"><div class="terminal-meta"><span><strong>Initialise a new repository</strong> · <code>publisher-init</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-init">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-init"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got init</span></span>
-<span class="terminal-line terminal-output">beacon got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4</span>
+<span class="terminal-line terminal-output">beacon got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq</span>
 <span class="terminal-line terminal-output">key /work/publisher/.git/got/keys/repository.mldsa87.pem</span>
 <span class="terminal-line terminal-output">contacting daemon</span>
 <span class="terminal-line terminal-output">waiting for daemon readiness</span>
@@ -48,7 +48,7 @@ $ got commit -m "first commit"
 
 <!-- GOT_TERMINAL:publisher-commit -->
 <div class="terminal" data-terminal-id="publisher-commit" data-expected-status="0"><div class="terminal-meta"><span><strong>Commit with global Git identity</strong> · <code>publisher-commit</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-commit">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-commit"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got commit -m &#39;first commit&#39;</span></span>
-<span class="terminal-line terminal-output">de5f15ee587e5c0f7e7c58af9ad2278e3cba906d</span>
+<span class="terminal-line terminal-output">a29903e1d8400f0fc1e871e4645a78b1ce749e44</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -75,15 +75,15 @@ Run `got publish` from the checkout:
 <span class="terminal-line terminal-output">registering repository</span>
 <span class="terminal-line terminal-output">daemon registration complete</span>
 <span class="terminal-line terminal-output">reading daemon seed addresses</span>
-<span class="terminal-line terminal-output">beacon got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4</span>
+<span class="terminal-line terminal-output">beacon got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq</span>
 <span class="terminal-line terminal-output">sequence 1</span>
-<span class="terminal-line terminal-output">packed gotp1:ARGzu9EtEJGdNC8YxZBpjYa5xjBCjgMaDdNTS0s7XgcExUjuHBanM7NGcBCBy6Lz56UofuyCZOHp_heqD6z8bV0amxMvWby_dGcuI70IxW8cAQzGNrNzSoPve44IjyEM-LR1MCvuAQTAqACJwN8</span>
+<span class="terminal-line terminal-output">packed gotp1:AeVMMYwXYdye3tcb0kwubgXgoc0f8CNMY72o7A_c14xx71gi3WGoOH_yLAEPidpLE9fi6bF6cH5oWmEAyj-va_lUuVxY3cBIaMydPjyW4G5QAQvfQqqtgfHweJY6eDJBB98zzyKZAgYqAhgRLAvSACCkUyB_nW0d5SAEwKgAieUg</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash 0cc636b3734a83ef7b8e088f210cf8b475302bee</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:0cc636b3734a83ef7b8e088f210cf8b475302bee&amp;dn=got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json&amp;xl=10459&amp;x.pe=192.168.0.137:49375&amp;tr=http%3A%2F%2F127.0.0.1%3A49372%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash 0bdf42aaad81f1f078963a78324107df33cf2299</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:0bdf42aaad81f1f078963a78324107df33cf2299&amp;dn=got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json&amp;xl=10459&amp;x.pe=[2001:db8::1]:58656&amp;x.pe=192.168.0.137:58656&amp;tr=http%3A%2F%2F127.0.0.1%3A58652%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:49375]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:49372/announce</span>
+<span class="terminal-line terminal-output">seeders [[2001:db8::1]:58656 192.168.0.137:58656]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:58652/announce</span>
 <span class="terminal-line terminal-output">daemon is seeding repository; publish complete</span>
 <span class="terminal-line terminal-output">publication ready</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
@@ -126,17 +126,17 @@ To publish this checkout while working in another directory, select it with
 <span class="terminal-line terminal-output">registering repository</span>
 <span class="terminal-line terminal-output">daemon registration complete</span>
 <span class="terminal-line terminal-output">reading daemon seed addresses</span>
-<span class="terminal-line terminal-output">publication ready</span>
-<span class="terminal-line terminal-output">beacon got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4</span>
+<span class="terminal-line terminal-output">beacon got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq</span>
 <span class="terminal-line terminal-output">sequence 2</span>
-<span class="terminal-line terminal-output">packed gotp1:ARGzu9EtEJGdNC8YxZBpjYa5xjBCjgMaDdNTS0s7XgcExUjuHBanM7NGcBCBy6Lz56UofuyCZOHp_heqD6z8bV0amxMvWby_dGcuI70IxW8cAlz4lwxsGnCawXnl5EkiusiAzya1AQTAqACJwN8</span>
+<span class="terminal-line terminal-output">packed gotp1:AeVMMYwXYdye3tcb0kwubgXgoc0f8CNMY72o7A_c14xx71gi3WGoOH_yLAEPidpLE9fi6bF6cH5oWmEAyj-va_lUuVxY3cBIaMydPjyW4G5QAssoQGhwKuTLoDiczDs3N-MvZbbQAgYqAhgRLAvSACCkUyB_nW0d5SAEwKgAieUg</span>
 <span class="terminal-line terminal-output">chunks 1 (new 0, already staged 1)</span>
-<span class="terminal-line terminal-output">infohash 5cf8970c6c1a709ac179e5e44922bac880cf26b5</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:5cf8970c6c1a709ac179e5e44922bac880cf26b5&amp;dn=got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.2.snapshot.json&amp;xl=10521&amp;x.pe=192.168.0.137:49375&amp;tr=http%3A%2F%2F127.0.0.1%3A49372%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash cb284068702ae4cba0389ccc3b3737e32f65b6d0</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:cb284068702ae4cba0389ccc3b3737e32f65b6d0&amp;dn=got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.2.snapshot.json&amp;xl=10521&amp;x.pe=[2001:db8::1]:58656&amp;x.pe=192.168.0.137:58656&amp;tr=http%3A%2F%2F127.0.0.1%3A58652%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:49375]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:49372/announce</span>
+<span class="terminal-line terminal-output">seeders [[2001:db8::1]:58656 192.168.0.137:58656]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:58652/announce</span>
 <span class="terminal-line terminal-output">daemon is seeding repository; publish complete</span>
+<span class="terminal-line terminal-output">publication ready</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -169,14 +169,14 @@ $ got publish --listen 127.0.0.1:0 --offline --no-tracker --no-daemon
 <span class="terminal-line terminal-output">writing signed pointer</span>
 <span class="terminal-line terminal-output">got: daemon handoff could not refresh publication hints: daemon has no dialable seeder address; remaining in the foreground</span>
 <span class="terminal-line terminal-output">publication ready</span>
-<span class="terminal-line terminal-output">beacon got1y3rmsybtjnascbw65eervekgchyyyr3sjtucrsca2vgxm5pfnstbttzqjkfuab6m2krmwrhxfj6p2byy5cvxzku6vzg4fu6hvibgjqavip25u3dxoqoo2y5hbnfoy2jb</span>
+<span class="terminal-line terminal-output">beacon got1in43zhdnwftghmtfbwdsyi3m7eb5vt7sbwlmmcy2cals4gpcxy5anfcry2hiqp4ozij4i7q7gqjjr4qanjvaloon2oadizvcc2a4nozff6gfzo64l5qkiyiabj5xqsfo</span>
 <span class="terminal-line terminal-output">sequence 1</span>
-<span class="terminal-line terminal-output">packed gotp1:AcbiyWAzS0EhBt7pCRqRRhHxjEdyTOgoyEDVTXZ15WymGc8wSotAB8zSostE9yp8_QcY6Kt8qp6uTcLTx6oCZMAVQ_XabHd0HO1jpwtK7GkhAWSn1sSv7aJUvZFfPOYJoZ_R1zfnAQR_AAABwic</span>
+<span class="terminal-line terminal-output">packed gotp1:AUN5vJxtsWZjsmUNhywjbPkD2s_yDZbGCxoQFy4Z4r46BpRRxo6IP47KE8R-HzQSmPIAamoFuc3TgDRmohaBxrslL4xcu9xfYKRhAAp7eEiuASAfnSfNJuAUZ0fJhswgo-7xcYkQAQR_AAAB5n8</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash 64a7d6c4afeda254bd915f3ce609a19fd1d737e7</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:64a7d6c4afeda254bd915f3ce609a19fd1d737e7&amp;dn=got1y3rmsybtjnascbw65eervekgchyyyr3sjtucrsca2vgxm5pfnstbttzqjkfuab6m2krmwrhxfj6p2byy5cvxzku6vzg4fu6hvibgjqavip25u3dxoqoo2y5hbnfoy2jb.1.snapshot.json&amp;xl=10465&amp;x.pe=127.0.0.1:49703</span>
+<span class="terminal-line terminal-output">infohash 201f9d27cd26e0146747c986cc20a3eef1718910</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:201f9d27cd26e0146747c986cc20a3eef1718910&amp;dn=got1in43zhdnwftghmtfbwdsyi3m7eb5vt7sbwlmmcy2cals4gpcxy5anfcry2hiqp4ozij4i7q7gqjjr4qanjvaloon2oadizvcc2a4nozff6gfzo64l5qkiyiabj5xqsfo.1.snapshot.json&amp;xl=10465&amp;x.pe=127.0.0.1:59007</span>
 <span class="terminal-line terminal-output">pointer /work/local-publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [127.0.0.1:49703]</span>
+<span class="terminal-line terminal-output">seeders [127.0.0.1:59007]</span>
 <span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
 <span class="terminal-line terminal-output">discovery is off; send the packed line above and provide a reachable seeder with --peer</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>

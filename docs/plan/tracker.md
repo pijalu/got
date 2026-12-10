@@ -156,6 +156,10 @@ field.
   client accept anything.
 - Announces reveal the publisher's/consumer's IP to the tracker operator —
   the same disclosure the DHT and PEX already make to peers. Docs state it.
+- Tracker and DHT announcements carry the shared public-first peer address list:
+  a proven public mapping or direct public interface precedes private LAN hints.
+  An address observed by a tracker/DHT node is never independent proof of TCP
+  forwarding, so it cannot promote itself to a public advertisement.
 - Statistics: `got daemon statistics` prints a `tracker_announcing` gauge in
   the same style as the existing announce count (`TrackerAnnouncing` in the
   `--json` document): how many mounted torrents carry announce URLs and are

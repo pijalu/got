@@ -51,7 +51,7 @@ func (p *Peer) announceAddrs(explicitHost string, prove func(int) (string, int, 
 	if len(set.out) > 0 || !wildcard {
 		return set.out
 	}
-	collectEdgeAddrs(set, port, prove)
+	p.collectEdgeAddrs(set, port, prove)
 	return set.out
 }
 
@@ -88,17 +88,34 @@ func (p *Peer) collectBoundAddrs(set *addrSet, port int) bool {
 	return wildcard
 }
 
-// collectEdgeAddrs adds rung 3 for a wildcard bind: the public edge a mapper
-// proved it forwards to first, then the primary outbound (LAN) address. A nil
-// prover (or a cached view with nothing proven yet) honestly contributes
-// nothing beyond the LAN address.
-func collectEdgeAddrs(set *addrSet, port int, prove func(int) (string, int, bool)) {
+// collectEdgeAddrs adds rung 3 for a wildcard bind. Router-proven and directly
+// bound public addresses come first; private addresses remain secondary hints
+// for peers on the same network, never substitutes for public reachability.
+func (p *Peer) collectEdgeAddrs(set *addrSet, port int, prove func(int) (string, int, bool)) {
+	mappedHost, mappedPort := "", 0
 	if prove != nil {
 		if edgeIP, extPort, ok := prove(port); ok {
-			set.add(edgeIP, extPort)
+			mappedHost, mappedPort = edgeIP, extPort
+			if publicRoutableHost(edgeIP) {
+				set.add(edgeIP, extPort)
+			}
 		}
 	}
-	set.add(primaryOutboundAddr(), port)
+	var outbound []string
+	if p.outboundAddrs != nil {
+		outbound = p.outboundAddrs()
+	}
+	for _, host := range outbound {
+		if publicRoutableHost(host) {
+			set.add(host, port)
+		}
+	}
+	set.add(mappedHost, mappedPort)
+	for _, host := range outbound {
+		if dialableOutboundHost(host) && !publicRoutableHost(host) {
+			set.add(host, port)
+		}
+	}
 }
 
 // addrSet collects announce addresses in publication order without
@@ -144,18 +161,65 @@ func dialableHost(host string) string {
 	return host
 }
 
-// primaryOutboundAddr reports the address the host would reach the internet from.
-// A UDP socket connected to a public address is enough: the kernel picks the source
-// address from the routing table and no packet is ever sent.
-func primaryOutboundAddr() string {
-	conn, err := net.DialTimeout("udp4", "203.0.113.1:9", publicProbeTimeout)
+// primaryOutboundAddrs reports the IPv4 and IPv6 interface addresses selected
+// by the kernel's routes. Connecting a UDP socket selects an address without
+// sending a packet, so these probes make no external service request.
+func primaryOutboundAddrs() []string {
+	var out []string
+	for _, probe := range []struct{ network, target string }{
+		{"udp4", "203.0.113.1:9"},
+		{"udp6", "[2001:db8::1]:9"},
+	} {
+		if addr := probeOutboundAddr(probe.network, probe.target); addr != "" {
+			out = append(out, addr)
+		}
+	}
+	return out
+}
+
+func probeOutboundAddr(network, target string) string {
+	conn, err := net.DialTimeout(network, target, publicProbeTimeout)
 	if err != nil {
 		return ""
 	}
 	defer func() { _ = conn.Close() }()
 	udp, ok := conn.LocalAddr().(*net.UDPAddr)
-	if !ok || udp.IP.IsUnspecified() || udp.IP.IsLoopback() {
+	if !ok || !dialableOutboundHost(udp.IP.String()) {
 		return ""
 	}
 	return udp.IP.String()
+}
+
+func dialableOutboundHost(host string) bool {
+	ip := outboundIP(host)
+	return ip != nil && !ip.IsUnspecified() && !ip.IsLoopback() &&
+		!ip.IsLinkLocalUnicast() && !ip.IsLinkLocalMulticast() && !ip.IsMulticast()
+}
+
+// PublicRoutableAddr reports whether a host:port address contains a publicly
+// routable IP literal. DNS names are valid peer hints but not public evidence.
+func PublicRoutableAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	return err == nil && publicRoutableHost(host)
+}
+
+func publicRoutableHost(host string) bool {
+	ip := outboundIP(host)
+	if ip == nil || !ip.IsGlobalUnicast() || ip.IsPrivate() || !dialableOutboundHost(host) {
+		return false
+	}
+	// Go intentionally does not classify shared carrier-grade NAT space as
+	// private; it is not a public Internet edge either.
+	if v4 := ip.To4(); v4 != nil && v4[0] == 100 && v4[1]&0xc0 == 64 {
+		return false
+	}
+	return true
+}
+
+func outboundIP(host string) net.IP {
+	host = dialableHost(host)
+	if zone := strings.LastIndex(host, "%"); zone >= 0 {
+		host = host[:zone]
+	}
+	return net.ParseIP(host)
 }

@@ -4,6 +4,7 @@
 package docsgen
 
 import (
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -34,6 +35,33 @@ func TestTerminalComparisonNormalizesJSONEncodedCacheBytes(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("normalized JSON %q lacks %q", got, want)
 		}
+	}
+}
+
+func TestRedactTerminalPublicAddressesIncludesMagnets(t *testing.T) {
+	actual := "2a02:1811:2c0b:d200::1234"
+	input := "seeders [[" + actual + "]:6881 192.168.0.137:6881]\n" +
+		"magnet:?x.pe=" + url.QueryEscape("["+actual+"]:6881") + "\n"
+	got := redactTerminalPublicAddresses(input, []terminalAddressReplacement{{actual: actual, replacement: "2001:db8::1"}})
+	if strings.Contains(got, actual) || strings.Contains(got, url.QueryEscape(actual)) {
+		t.Fatalf("recording retained the public interface address: %s", got)
+	}
+	for _, want := range []string{"[2001:db8::1]:6881", url.QueryEscape("[2001:db8::1]:6881"), "192.168.0.137:6881"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("redacted recording lacks %q: %s", want, got)
+		}
+	}
+}
+
+func TestTerminalComparisonNormalizesHostDependentAdvertisedAddressLists(t *testing.T) {
+	ipv4Only := "seeders [192.168.0.137:6881]\nswarm: announced at 192.168.0.137:6881 (private)\n"
+	publicAndPrivate := "seeders [[2a02:1811:2c0b:d200::1]:6881 10.0.0.2:6881]\nswarm: announced at [2001:db8::1]:6881 (public), 10.0.0.2:6881 (private)\n"
+	if normalizeTerminalComparison(ipv4Only) != normalizeTerminalComparison(publicAndPrivate) {
+		t.Fatalf("host-dependent addresses changed the replay:\n%q\n%q", normalizeTerminalComparison(ipv4Only), normalizeTerminalComparison(publicAndPrivate))
+	}
+	changed := strings.Replace(publicAndPrivate, "seeders [", "peers [", 1)
+	if normalizeTerminalComparison(ipv4Only) == normalizeTerminalComparison(changed) {
+		t.Fatal("address normalization hid an output-label change")
 	}
 }
 

@@ -10,6 +10,8 @@ require (
 	github.com/anacrolix/torrent v1.63.0
 	github.com/anacrolix/upnp v0.1.4
 	github.com/go-git/go-git/v6 v6.0.0-beta.1
+	github.com/jackpal/gateway v1.2.0
+	github.com/jackpal/go-nat-pmp v1.1.0
 	github.com/yuin/goldmark v1.7.13
 	golang.org/x/crypto v0.57.0
 	golang.org/x/net v0.60.0
