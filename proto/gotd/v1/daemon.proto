@@ -124,6 +124,27 @@ message StatisticsRequest {
   RequestHeader header = 1;
 }
 
+// ServedRepositoryStatistics describes what the daemon currently has mounted
+// for one registered source. Unmounted recovery candidates are not counted.
+message ServedRepositoryStatistics {
+  string repository_id = 1;
+  string uri = 2;
+  string kind = 3;
+  string source = 4;
+  string repository = 5;
+  repeated string repository_names = 6;
+  bool enabled = 7;
+  bool degraded = 8;
+  string last_error = 9;
+  int32 mounted_torrents = 10;
+  int32 snapshot_torrents = 11;
+  int32 chunk_torrents = 12;
+  int32 other_torrents = 13;
+  int64 verified_bytes_downloaded = 14;
+  int64 verified_bytes_uploaded = 15;
+  int32 active_peers = 16;
+}
+
 // StatisticsReply reports counters with explicit units. Downloaded/uploaded
 // byte counters are cumulative since first start and survive restart;
 // peer/announce/job gauges describe the live process only.
@@ -147,6 +168,8 @@ message StatisticsReply {
   // announce set, including entries still retrying their first successful
   // announce. A publication mid-retry is wanted, not gone.
   int64 announces_live = 12;
+  repeated ServedRepositoryStatistics served_repositories = 13;
+  int32 serving = 14;
 }
 
 // StopRequest begins a graceful drain: stop accepting new jobs, finish or

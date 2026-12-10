@@ -37,6 +37,20 @@ func TestTerminalComparisonNormalizesJSONEncodedCacheBytes(t *testing.T) {
 	}
 }
 
+func TestTerminalComparisonNormalizesOnlyRepositoryTransferCounters(t *testing.T) {
+	input := "  mounted 2 (snapshots 1, chunks 1, other 0); active peers 3\n  verified downloaded 123 bytes, uploaded 456 bytes\n"
+	got := normalizeTerminalComparison(input)
+	for _, want := range []string{"snapshots 1, chunks 1, other 0", "active peers <count>", "verified <repository-transfer-totals>"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("normalized statistics %q lacks %q", got, want)
+		}
+	}
+	changed := strings.Replace(input, "chunks 1", "chunks 2", 1)
+	if got == normalizeTerminalComparison(changed) {
+		t.Fatal("statistics normalization hid an artifact-count change")
+	}
+}
+
 func TestTerminalComparisonNormalizesBareRevisionVersion(t *testing.T) {
 	event := TerminalEvent{
 		ID: "publisher-version", Title: "Version", Directory: "publisher",

@@ -414,6 +414,17 @@ with units: verified bytes downloaded/uploaded, torrent/repository counts,
 active peers, announces, cache usage, job outcomes, and restart recovery
 failures. Counters survive restart; live gauges are explicitly marked.
 
+`StatisticsReply` additively includes `serving` and `served_repositories`. Each
+repository entry carries its beacon, available source/kind/name and health metadata,
+plus mounted snapshot/chunk/other torrent counts and real transfer/peer counters.
+Registered-only, disabled, and degraded records remain distinguishable from sources
+with mounted torrents. Remote replies omit daemon-local paths. Text retains the
+original aggregate line for compatibility, then labels DHT desired/live and tracker
+announce gauges and prints the per-repository breakdown. JSON likewise preserves
+the historical local Go-field aggregate names and remote protobuf aggregate names;
+the additive `serving` and `served_repositories` fields use protocol snake_case in
+both modes.
+
 For `init` (registration only), `clone`, `pull`, `resolve`, `publish`, `serve`,
 and `seed`, daemon mode is the default when a daemon is useful. Direct Git
 plumbing commands such as `config`, `log`, `show`, `branch`, and `commit`

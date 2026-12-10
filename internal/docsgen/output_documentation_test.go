@@ -34,12 +34,12 @@ func TestCurrentOutputDocumentationMatchesReplayedFields(t *testing.T) {
 		},
 		{
 			name:    "docs/troubleshooting.md",
-			want:    []string{"signed source directory name", "preparing clone", "active peers", "verified cache reuse"},
+			want:    []string{"signed source directory name", "preparing clone", "active peers", "verified cache reuse", "registered only", "mounted snapshot/chunk/other breakdown"},
 			notWant: []string{"inferred `got1` destination"},
 		},
 		{
 			name:    "docs/seeding.md",
-			want:    []string{"preparing publication", "actual current operation", "`upload <info-hash> <bytes>`"},
+			want:    []string{"preparing publication", "actual current operation", "`upload <info-hash> <bytes>`", "repositories 1 registered, 1 serving", "snapshots 1, chunks 3", "DHT announcements"},
 			notWant: []string{"historical `repository` corresponds to current `beacon`", "historical `share` corresponds to current `packed`", "those labels name this same key", "historical protocol-v1 development captures"},
 		},
 		{
@@ -52,6 +52,7 @@ func TestCurrentOutputDocumentationMatchesReplayedFields(t *testing.T) {
 				"preparing publication", "resolving trackers", "packing repository",
 				"preparing clone", "active-peer counts", "clone complete",
 				"`packed`", "`tracker`", "`upload <info-hash> <bytes>`",
+				"registered-only", "Mounted snapshot and chunk counts", "DHT desired/live",
 			},
 		},
 	}

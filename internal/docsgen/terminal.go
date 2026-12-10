@@ -116,6 +116,8 @@ var terminalComparisonPatterns = []struct {
 	{regexp.MustCompile(`total [0-9]+ bytes`), "total <cache-bytes>"},
 	{regexp.MustCompile(` {2}bytes [0-9]+`), "  bytes <cache-bytes>"},
 	{regexp.MustCompile(`verified downloaded [^;]+; repositories [0-9]+, torrents [0-9]+, peers [0-9]+, announces [0-9]+ \(live [0-9]+\), tracker_announcing [0-9]+`), "verified <transfer-totals>"},
+	{regexp.MustCompile(`verified downloaded [0-9]+ bytes, uploaded [0-9]+ bytes`), "verified <repository-transfer-totals>"},
+	{regexp.MustCompile(`active peers [0-9]+`), "active peers <count>"},
 	// The slow-activity reporter prints one stderr line only when command
 	// preparation outlasts the 250 ms activity delay. Its presence depends on
 	// machine speed, not on the documented behavior; comparison ignores it the
