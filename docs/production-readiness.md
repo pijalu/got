@@ -74,14 +74,25 @@ Worth stating so the list above is not mistaken for "nothing works":
   mapping and third-party client interop are measured
   ([`platforms.md`](platforms.md)), and swarm concurrency is asserted by a test that runs inside
   `make e2e`.
+- **Availability roles have separate proofs**: a full remote daemon persists and serves its verified
+  cache after the submitting client exits; the optional `got-proxy` relays real proxy-only publication
+  and daemon transfers with no repository store. Resource bounds, authentication, reconnect, half-close,
+  one-session route accounting, HEAD, and content are covered by focused/race/e2e tests. See
+  [`proxy.md`](proxy.md).
 
 ## What remains unproven
 
 Stated precisely instead of as a category:
 
 - **Real-internet scale**: thousands of peers across networks has not been run.
-- **Carrier-grade or symmetric NATs**: traversal is proven through a forwarding router and UPnP,
-  not through carrier-grade NAT.
+- **Public `got-proxy` reachability and capacity**: all proxy transfers so far are loopback. No
+  current-main beacon-only clone has crossed a deployed public proxy to Segfault, and the default
+  connection/stream limits have not been sized by an Internet load test. A loopback clone is not a
+  substitute for that acceptance.
+- **Carrier-grade or symmetric NATs**: direct traversal is proven through a forwarding router and
+  UPnP tests, not by making a CGNAT listener publicly reachable. A publisher may instead use a
+  genuinely public `got-proxy` or a persistent remote-daemon seedbox; those choices improve
+  availability, never repository authority.
 - **Magnet/DHT-only clients in a public swarm**: third-party clients are proven over the tracker
   path (`make e2e-interop`), not by discovering the seeder through the DHT alone.
 
@@ -98,5 +109,6 @@ are supported, and nobody has to run a tracker server ([`plan/tracker.md`](plan/
 
 - [`platforms.md`](platforms.md) — what runs where, and the cross-machine clone proof.
 - [`seeding.md`](seeding.md) — the publisher guide: commands, sharing, troubleshooting, security.
+- [`proxy.md`](proxy.md) — stateless publisher exits, persistent remote seedboxes, and their limits.
 - [`concepts.md`](concepts.md) — snapshots, chunks, cache layout, verification order.
 - [`decentralization.md`](decentralization.md) — the no-server model and its threat model.

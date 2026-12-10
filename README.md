@@ -27,9 +27,11 @@ Project site: <https://pijalu.github.io/got/>
 
 `got` is the main CLI; `git-remote-got` is the helper for Git-backed `got clone`, `got push`, and
 plain Git operations on `got::` remotes. Got-only workflows and clones without Git need only `got`;
-plain Git needs Git and `git-remote-got`, not the `got` CLI. Set `GOT_NO_GIT=1` to force got's
-built-in paths and forbid canonical Git subprocesses even when Git is installed.
-See [Install](docs/install.md) for the
+plain Git needs Git and `git-remote-got`, not the `got` CLI. The optional `got-proxy` addon gives a
+blocked publisher an authenticated public packet exit; it stores no repository data and consumers
+never install or configure it. A full remote Got daemon is the different, persistent-seedbox option.
+Set `GOT_NO_GIT=1` to force got's built-in paths and forbid canonical Git subprocesses even when Git
+is installed. See [Install](docs/install.md) for the
 workflow matrix and recommended matching-version installation.
 
 ## Quick start
@@ -190,6 +192,10 @@ Run `got serve` in the publisher checkout to re-seed recorded publications witho
 sequence. `got daemon stop` deliberately stops daemon seeding. Explicit repository, pointer,
 listener, discovery, tracker, and daemon overrides belong to the
 [publishing guide](docs/seeding.md) and [command reference](docs/reference.md), not the ordinary path.
+If inbound connections are blocked, configure the publisher with `--proxy HOST:PORT` and
+`--proxy-key-file PATH`; direct public seeding remains the default. Alternatively, a remote daemon
+can retain and reseed its own verified copy. The [proxy and seedbox guide](docs/proxy.md) explains the
+boundary: the proxy relays packets and stores nothing, while the remote daemon stores verified data.
 
 ## Diagnostics and verbosity
 
@@ -249,8 +255,10 @@ $ go install github.com/pijalu/got/cmd/git-remote-got@latest
 
 `got clone` falls back to its built-in verified checkout when `git-remote-got` is missing or cannot
 start. Git-backed `got push` still needs the helper; plain Git commands need only the helper, not the
-`got` CLI. Keep both binaries at the same version; the helper reuses only a compatible existing local
-daemon and otherwise keeps its own transfer peer alive for the connection.
+`got` CLI. Keep both Got binaries at the same version; the helper reuses only a compatible existing local
+daemon and otherwise keeps its own transfer peer alive for the connection. Proxy operators can install
+only the optional addon with `go install github.com/pijalu/got/cmd/got-proxy@latest`; release archives
+also contain it.
 
 <!-- GOT_TERMINAL:publisher-version -->
 <div class="terminal" data-terminal-id="publisher-version" data-expected-status="0"><div class="terminal-meta"><span><strong>Print the got version</strong> · <code>publisher-version</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-version">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-version"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got version</span></span>
@@ -270,6 +278,8 @@ daemon and otherwise keeps its own transfer peer alive for the connection.
 | re-seed every recorded publication | `got serve` |
 | serve everything this cache holds | `got seed` |
 | keep seeding after ctrl-c | the daemon does it — check with `got daemon status` · `got daemon statistics`, stop with `got daemon stop`, run one explicitly with `got daemon start` |
+| give a blocked publisher a public exit | `got daemon start --proxy HOST:PORT --proxy-key-file PATH`; no proxy credential or flag on consumers |
+| keep a persistent community seedbox | Run a full remote Got daemon and submit a verified remote clone/pull; this is not `got-proxy` |
 | push a commit into the swarm | `got push origin main` (drives `git push`; the publisher's daemon holds the key) |
 | share it with someone | send the stable `beacon got1…` line; use `packed gotp1:…` only for an immutable/offline pin |
 | clone from a key, link, pointer, or torrent file | `got clone got1…` · `got clone gotp1:…` · `got clone --pointer p.json` · `got clone 'magnet:?xt=…'` · `got clone --torrent repo.torrent` (append a directory to override the inferred destination) |
@@ -293,6 +303,7 @@ The README stops at "it works, here is how to drive it". Everything else has its
 | understand how it works before trusting it | [`docs/concepts.md`](docs/concepts.md) — snapshots, chunks, cache layout, verification order, security model |
 | publish, re-seed, share and troubleshoot | [`docs/seeding.md`](docs/seeding.md) — the publisher guide, every command and error |
 | keep a seed alive after you close the terminal | [`docs/seeding.md`](docs/seeding.md) — the daemon, its registry and jobs, remote daemons, authenticated push (design in [`docs/plan/daemon.md`](docs/plan/daemon.md)) |
+| run a stateless public exit or persistent remote seedbox | [`docs/proxy.md`](docs/proxy.md) — three availability roles, setup, federation, security and reachability limits |
 | use the protocol with plain `git` | [`docs/git.md`](docs/git.md) — `git-remote-got`, `got::` URLs, `git clone/fetch/pull`, pushing through the daemon, env vars |
 | know why there is no server and what that costs | [`docs/decentralization.md`](docs/decentralization.md) — identity, discovery, threat model, offline behaviour |
 | run it on macOS, Linux or Windows | [`docs/platforms.md`](docs/platforms.md) — per-target test status and platform-specific code |

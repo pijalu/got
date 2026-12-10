@@ -151,7 +151,7 @@ Direct and proxy dials are all hints. Source merging, caps, timeout behavior, an
 
 - Opening a proxy-enabled peer installs the custom listener but opens no session until the first held hash.
 - Initial registration is bounded by the publish/seed context. A configured proxy that cannot complete initial authentication returns a clear error; it is never advertised as though registration had succeeded.
-- After initial readiness, network failure invalidates the shared session. All affected workers reconnect with bounded exponential backoff and jitter, and re-register only hashes still held.
+- After initial readiness, network failure invalidates the shared session. All affected workers reconnect with bounded exponential backoff and re-register only hashes still held.
 - A session-generation check prevents an old worker from closing or replacing a newer session.
 - `Drop` cancels registration and replenishment for that hash. Active torrent connections remain owned by the torrent engine.
 - `Peer.Close` stops accepting/replenishing proxy streams, closes the shared session, closes the torrent client, and releases router mappings. It is idempotent and leaves no accept/read goroutine behind.
@@ -167,6 +167,7 @@ Safe defaults, independently testable and operator-configurable:
 | Connection/stream setup deadline | 10s |
 | Concurrent setting-up connections | 64 globally, 8 per remote IP |
 | Idle registered streams | 1024 globally, 256 per publisher |
+| In-progress registration setup | 1024 globally, 256 per publisher, separate from idle so stalled streams are also bounded |
 | Active proxied consumer sessions | 128 |
 | Copy buffer | 32 KiB per direction |
 | Publisher reconnect backoff | 1s initially, 30s maximum |
@@ -222,11 +223,11 @@ Each keystone is committed only after its listed focused checks are green. A lat
 | Keystone | Commit contents | Required evidence before commit | Restart state |
 | --- | --- | --- | --- |
 | P0 — specification | This plan, the three-role policy edits, navigation to the plan | Documentation formatting/link checks; no production behavior change | **Landed as `0decc67` and pushed.** Implementation remains unmerged. |
-| P1 — stateless transport | `internal/gotproxy`, key files, protocol/adversarial/concurrency/reconnect tests | Focused package tests and race tests, including real half-close and restart cases | **This is the P1 keystone.** Focused transport and race evidence plus the current full `make check` are green; not merged. |
-| P2 — torrent publisher listener | `internal/torrentx` proxy configuration, lazy registration, hints, lifecycle, real transfer tests | Real anacrolix proxy-only transfer; two hashes/reconnect/drop/close; race tests | Focused real-transfer and restart tests are green; not yet merged or publicly reachable. |
-| P3 — Got lifecycle/control | publish/seed/transfer/daemon flags, persistence, protobuf status, CLI tests | Publisher-only CLI rejection matrix; daemon persistence/conflict/detach tests; direct `got seed` session accounting resolved | Implementation is present; complete final gates and multi-cache direct-seed accounting remain. |
-| P4 — standalone distribution | `cmd/got-proxy`, Makefile, release packaging, dependency/license audit | Binary dependency/size evidence and six-target cross-build | Standalone binary and packaging are present; final audit/count corrections remain. |
-| P5 — operator/user documentation | All §10 deliverables and plan status update | Site, navigation, help, and documentation tests | Partially present; README, seedbox, readiness, and skill updates remain. |
+| P1 — stateless transport | `internal/gotproxy`, key files, protocol/adversarial/concurrency/reconnect tests | Focused package tests and race tests, including real half-close and restart cases | **Landed as `c27b5b0`; hardening as `067e034`.** Capacity tests/fixes cover setup-slot release, stalled registration bounds, slow consumers, and Unix key permissions. |
+| P2 — torrent publisher listener | `internal/torrentx` proxy configuration, lazy registration, hints, lifecycle, real transfer tests | Real anacrolix proxy-only transfer; two hashes/reconnect/drop/close; race tests | **Landed as `8eff8db`.** Real-transfer, restart, and race evidence is green; not yet merged or publicly reachable. |
+| P3 — Got lifecycle/control | publish/seed/transfer/daemon flags, persistence, protobuf status, CLI tests | Publisher-only CLI rejection matrix; daemon persistence/conflict/detach tests; direct `got seed` session accounting resolved | **Landed as `db7b6f1`.** Direct multi-cache seed was RED at two TCP sessions and is green at one session/two routes; daemon proxy-only e2e independently measures one session/two routes. |
+| P4 — standalone distribution | `cmd/got-proxy`, Makefile, release packaging, dependency/license audit | Binary dependency/size evidence and six-target cross-build | **Landed as `5dca9d3`.** All six targets build; 95 module paths/94 dependencies reconcile, and the measured macOS arm64 binary is 3.82 MiB. |
+| P5 — operator/user documentation | All §10 deliverables and plan status update | Site, navigation, help, and documentation tests | **This is the P5 keystone.** README, seedbox, readiness, platforms, operator guide, CLI help, and skill updates pass site/help/documentation checks. |
 | P6 — merge and public proof | Final plan status with commit/PR/check URLs and acceptance transcript identifiers | `make check`, `make e2e`, race, site, cross-build; green PR; fresh two-network beacon-only clone | **Not done.** No public proxy host or current-main Segfault acceptance exists yet. |
 
 ## 12. Completion checklist
@@ -235,8 +236,8 @@ Each keystone is committed only after its listed focused checks are green. A lat
 - [x] Focused real anacrolix proxy-only transfer and publisher reconnect exercised locally.
 - [x] Existing remote-daemon persistent pull-and-serve behavior exercised by its real E2E test.
 - [ ] Latest complete lint, race, `make check`, `make e2e`, site, and cross-compilation gates green on the final proxy tree.
-- [ ] All §10 documentation delivered and all dependency counts reconciled.
-- [ ] One publisher TCP session and measured stream counts recorded for daemon and direct multi-cache `got seed` paths.
+- [x] All §10 documentation delivered and all dependency counts reconciled.
+- [x] One publisher TCP session and measured route counts recorded for daemon and direct multi-cache `got seed` paths (two held v1 torrents → two idle registrations on one authenticated TCP session).
 - [ ] PR #115 open with green cross-platform CI, reviewed, and merged; issue closed with evidence.
 - [ ] `got-proxy` deployed on a genuinely public TCP host.
 - [ ] Fresh publication from merged current `main` on local macOS; fresh-HOME/cache Segfault clone using only its beacon; HEAD and content hash match.
@@ -245,8 +246,8 @@ Only the final two boxes establish public proxy reachability. Local tests, a rem
 
 ## 13. Merge sequence
 
-1. Merge the independent docsgen natural-exit fix #119 after all required checks pass.
-2. Rebase/update PCP PR #117 onto that result, require green checks, and merge #116/#117.
-3. Finish and rebase the proxy keystones, require green CI, and merge #115.
+1. **Done:** independent docsgen natural-exit fix #119 merged as `6e3e738` after all checks, including the original macOS E2E failure, passed.
+2. **Done:** PCP PR #117 updated onto that result and merged as `90f5f5d` with all six checks green; #116 closed with protocol/physical-router evidence separated.
+3. Update the proxy keystones onto that main, require green CI, and merge #115.
 4. Implement BitTorrent v2 only from its separately committed specification, on a base containing merged proxy support.
 5. Run the final current-main public acceptance after the relevant changes are merged. If no mutually reachable public TCP host is available, leave the gate explicitly unverified.

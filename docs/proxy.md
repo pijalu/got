@@ -44,8 +44,9 @@ $ go install github.com/pijalu/got/cmd/got-proxy@latest
    checkout, or Got identity is needed on the proxy host.
 4. Keep the service's default bounds or set `-setup-timeout`, `-max-setup`, `-max-setup-per-ip`,
    `-max-idle`, `-max-idle-per-publisher`, and `-max-active`. `got-proxy -help` prints the current
-   defaults. The standalone binary is about 3.9 MiB in the measured macOS build and does not link Got's
-   repository engines or the anacrolix torrent client.
+   defaults. The measured macOS arm64 development build is 4,005,666 bytes (3.82 MiB) and does not
+   link Got's repository engines or the anacrolix torrent client. Successful and in-progress
+   registrations each have bounded global/per-publisher slots; slow setup also has a hard deadline.
 
 The control protocol is deliberately Got-specific, not SOCKS, HTTP proxying, a VPN, or arbitrary TCP
 forwarding. Publisher authentication uses a fresh challenge and HMAC-SHA-256. Registrations select only
@@ -98,6 +99,10 @@ The public listener accepts only bounded publisher authentication and standard B
 a registered infohash. It does not expose repository storage, signing keys, proxy credentials to
 consumers, arbitrary file access, remote administration, or general-purpose network egress.
 
-Current publication/transfer coverage is real loopback BitTorrent, concurrent hashes/consumers, large
-half-closed transfers, proxy restart/reconnect, and one-session route replenishment. Public-cloud and
-Internet-scale behavior must be measured for the chosen deployment before it is claimed.
+Current coverage includes real loopback BitTorrent, proxy-only publication and daemon clones with
+matching HEAD/content, concurrent hashes/consumers, slow consumers, large half-closed transfers,
+authentication/key-permission refusal, setup/idle/pending/active resource bounds, restart/reconnect,
+and clean shutdown. Measured daemon and direct multi-cache `got seed` fixtures each hold two torrents
+with two idle route registrations on **one** authenticated publisher TCP session. These are precise
+local measurements, not an Internet capacity claim. Public-cloud reachability, fresh beacon-only
+Segfault acceptance, and Internet-scale behavior must still be measured for the chosen deployment.
