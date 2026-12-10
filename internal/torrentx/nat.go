@@ -19,7 +19,7 @@ import (
 // without a proven mapping is the same lie as advertising a LAN address for a
 // loopback-bound socket: the peer dials it and gets connection refused.
 //
-// Production wires the UPnP implementation; tests inject fakes to pin the
+// Production tries UPnP, PCP, then NAT-PMP; tests inject fakes to pin the
 // ladder's ordering without touching a network.
 type NATMapper interface {
 	// Map forwards internalPort on the gateway and returns the public edge
@@ -43,8 +43,8 @@ type NATMapper interface {
 	Release()
 }
 
-// upnpMapper is the production NATMapper. One UPnP gateway discovery per
-// mapper, one TCP mapping — the carrier peers dial — plus a best-effort UDP
+// upnpMapper is the production NATMapper. It tries one UPnP, PCP, or NAT-PMP
+// TCP mapping — the carrier peers dial — plus a best-effort UDP
 // mapping for uTP, which shares the same port. The result, including failure,
 // is cached for a verify TTL: a router that refuses once is not asked again
 // on every status poll, and a mapping that went stale — a gateway rebooted,
@@ -62,8 +62,12 @@ type upnpMapper struct {
 	port         int
 	pmpGateway   func() (net.IP, error)
 	pmpNew       func(net.IP, time.Duration) natPMPClient
+	pcpNew       func(net.IP, time.Duration) pcpClient
 	upnpDiscover func() []upnp.Device
 	pmpClient    natPMPClient
+	pcpClient    pcpClient
+	pcpTCP       *pcpMapping
+	pcpUDP       *pcpMapping
 }
 
 // NewUPNPNATMapper returns the production mapper. It discovers lazily: the
@@ -83,16 +87,19 @@ func (m *upnpMapper) Map(internalPort int) (string, int, bool) {
 		return "", 0, false
 	}
 	if m.provenAt.IsZero() || time.Since(m.provenAt) > m.ttl() {
-		m.releaseNATPMP()
-		m.releaseUPnP()
-		m.proven = false
-		m.edgeIP = ""
-		m.extPort = 0
-		m.port = internalPort
-		// The timestamp moves even on failure: a refused mapping is retried
-		// at the same cadence as a proven one, not on every poll.
-		m.provenAt = time.Now()
-		m.discover(internalPort)
+		if !m.renewPCP(internalPort) {
+			m.releasePCP()
+			m.releaseNATPMP()
+			m.releaseUPnP()
+			m.proven = false
+			m.edgeIP = ""
+			m.extPort = 0
+			m.port = internalPort
+			// The timestamp moves even on failure: a refused mapping is retried
+			// at the same cadence as a proven one, not on every poll.
+			m.provenAt = time.Now()
+			m.discover(internalPort)
+		}
 	}
 	if !m.proven {
 		return "", 0, false
@@ -160,6 +167,12 @@ func (m *upnpMapper) discover(internalPort int) {
 		m.provenAt = time.Now()
 		return
 	}
+	m.discoverPCP(internalPort)
+	if m.pcpClient != nil {
+		m.proven = true
+		m.provenAt = time.Now()
+		return
+	}
 	m.discoverNATPMP(internalPort)
 	if m.pmpClient != nil {
 		m.proven = true
@@ -174,6 +187,7 @@ func (m *upnpMapper) Release() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.released = true
+	m.releasePCP()
 	m.releaseNATPMP()
 	m.releaseUPnP()
 	m.proven = false

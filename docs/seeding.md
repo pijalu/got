@@ -62,7 +62,7 @@ got v0.1.2
 ```
 
 One limit to know before you plan anything: **a publication is reachable as far as its
-announced address is reachable.** `got` listens on every interface, tries UPnP and then
+announced address is reachable.** `got` listens on every interface, tries UPnP, PCP, then
 NAT-PMP for a public mapping, and puts a proven router edge or directly bound public IPv4/IPv6
 address before private LAN hints. If the status says `private-only`, forward the swarm port or
 configure `--advertise`/`GOT_ADVERTISE` after forwarding. Everything a consumer accepts is verified
@@ -538,10 +538,11 @@ the publishing machine; use the `packed` link for a compact off-host equivalent.
 ## Advanced: reachability and NAT
 
 The advertisement ladder is explicit `--advertise`/`GOT_ADVERTISE`, an acknowledged public UPnP
-mapping, an acknowledged public NAT-PMP TCP mapping, a directly bound public IPv4/IPv6 interface,
-then private addresses as secondary same-network hints. NAT-PMP probes have bounded retries; an
-external-address answer without a TCP mapping, a refused gateway, and carrier-grade NAT never count
-as public reachability. UDP mapping is best effort after TCP succeeds.
+mapping, an acknowledged public PCP TCP mapping, an acknowledged public NAT-PMP TCP mapping, a
+directly bound public IPv4/IPv6 interface, then private addresses as secondary same-network hints.
+PCP and NAT-PMP probes have bounded deadlines; an external-address answer without a TCP mapping, a
+refused gateway, and carrier-grade NAT never count as public reachability. UDP mapping is best
+effort after TCP succeeds.
 
 There is deliberately **no default ipify-style third-party request**. Such a service can observe an
 address but cannot prove that the external port reaches this socket, and contacting it would disclose
