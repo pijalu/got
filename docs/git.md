@@ -187,10 +187,10 @@ remedy a publisher prefers is the publisher's call, which is why the publish war
 
 The anonymous swarm stays read-only: a BitTorrent peer can fetch and seed, but there is no way to
 publish into it. The write path is the seeding daemon that holds the repository's signing key and
-has it registered writable — `git push` to a `got::` remote hands git's receive-pack conversation
-to that daemon, which validates the pushed pack, commits the refs, signs the next sequence and
-starts seeding it. The push is the publication; there is no server involved. The full walkthrough
-with the daemon-side story and every refusal is
+has it registered writable — a push to a `got::` remote hands the receive-pack conversation to that
+daemon, which validates the pushed pack, commits the refs, signs the next sequence and starts
+seeding it. The push is the publication; there is no server involved. The full walkthrough with the
+daemon-side story and every refusal is
 [`seeding.md`](seeding.md#advanced-pushing-through-the-daemon); the git-side
 shape:
 
@@ -206,6 +206,28 @@ $ git push origin main
 To got::/tmp/got-g11/pointer.json
    4f2bebd..e7313ac  main -> main
 ```
+
+With canonical git on PATH, `got push` is that same `git push` — every argument passes through,
+refspecs, `--force` and progress included.
+
+Without git, `got push` runs the receive-pack conversation itself: it reads the daemon's ref
+advertisement, computes the objects the daemon is missing, streams a pack, and reports per-ref
+results. A machine with nothing but the got binary can therefore clone, commit and push end to
+end:
+
+```console
+$ got clone got::/tmp/got-g11/pointer.json gitless-clone
+$ cd gitless-clone
+$ printf 'pushed without git\n' > pushed.txt
+$ got add .
+$ got commit -m "pushed without git"
+$ got push origin main
+pushed refs/heads/main
+```
+
+The built-in push accepts the plain forms — `got push`, `got push origin`,
+`got push origin main`, `got push origin main:other` — plus `--force` for a non-fast-forward
+update. A non-got remote always needs canonical git.
 
 A second client that cloned the publication before the push just pulls:
 

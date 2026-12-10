@@ -5,10 +5,12 @@ path is to commit in the registered source checkout and run `got publish` there.
 
 Authenticated push requires all of the following:
 
-- Git 2.40 or newer on the pushing machine and the publisher daemon host;
-- `git-remote-got` beside `got` or on `PATH` on the pushing machine;
 - a running publisher daemon registered with the source checkout;
-- the repository's ML-DSA-87 private key in that registered source, never in the consumer checkout.
+- the repository's ML-DSA-87 private key in that registered source, never in the consumer checkout;
+- to push with `git push` instead of `got push`: Git 2.40 or newer and `git-remote-got` beside
+  `got` or on `PATH` on the pushing machine. Without git, `got push` runs the receive-pack
+  conversation itself — the built-in engine accepts the plain forms (`got push origin main`,
+  `--force`) and needs nothing but the got binary.
 
 From a directory containing the publisher's pointer file, create a second checkout and configure its
 push remote once:

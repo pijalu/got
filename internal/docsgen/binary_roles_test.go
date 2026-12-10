@@ -50,7 +50,7 @@ func TestDocumentationExplainsBinaryRolesAndRequirements(t *testing.T) {
 			name: "skills/got/SKILL.md",
 			want: []string{
 				"Git-backed `got clone`, `got push`, and plain Git",
-				"got-only local, publish, serve, pull, and no-Git clone operations need only `got`",
+				"got-only local, publish, serve, pull, push, and no-Git clone operations need only `got`",
 				"plain Git needs Git and the helper on `PATH`, not the `got` CLI",
 			},
 			notWant: []string{"Both executables must be installed"},
