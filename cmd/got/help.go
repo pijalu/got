@@ -398,6 +398,31 @@ var helpTopics = map[string]helpEntry{
 			"With git on PATH, all other arguments are passed through to `git push` unchanged.",
 		},
 	},
+	"info": {
+		summary: "verify a beacon and report what it is and whether it is alive",
+		usage: []string{
+			"got info BEACON [--timeout 2m]",
+			"got info --pointer PATH | --magnet URI | --packed gotp1:… | --torrent FILE | --id got1…",
+		},
+		notes: []string{
+			"BEACON is any locator: a pointer path, a magnet link, a packed gotp1: link, a .torrent",
+			"file, or a got1… repository id (positional or flag). The beacon is verified first —",
+			"the signature, the sequence guard and any locator digest — then described: repository,",
+			"display name, sequence, digest, head, every published ref, every artifact.",
+			"",
+			"The live swarm follows: the seeders and leechers the publication's tracker reports",
+			"(one announce with numwant=0 per tracker; the strongest answer wins and a tracker that",
+			"does not answer is a line saying so, never a failure), and the peers discovery names",
+			"when the locator resolves through the DHT. A publication with no tracker reports",
+			"`seeders unknown leechers unknown` and explains why.",
+			"",
+			"Swarm lines are best-effort by design; the signed facts above them are not.",
+		},
+		flags: []string{
+			`--timeout DURATION   bound on a magnet resolution (default 2m, $GOT_FETCH_TIMEOUT)`,
+			daemonFlagsHelp,
+		},
+	},
 	"add": {
 		summary: "stage changes (all of them by default)",
 		usage: []string{

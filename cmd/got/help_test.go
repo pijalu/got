@@ -15,7 +15,7 @@ import (
 func TestEveryCommandHasAHelpTopic(t *testing.T) {
 	dispatched := map[string]bool{
 		"init": true, "publish": true, "serve": true, "seed": true,
-		"resolve": true, "clone": true, "pull": true, "push": true,
+		"resolve": true, "info": true, "clone": true, "pull": true, "push": true,
 		"cache": true, "daemon": true, "version": true, "help": true,
 	}
 	for name := range localCommands {

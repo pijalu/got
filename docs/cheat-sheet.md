@@ -84,6 +84,7 @@ Closing the terminal does not stop daemon seeding; `got publish` hands the seed 
 | `got cache prune --keep 2` | Keep the newest N snapshots (stop the daemon first; see below). |
 | `got cache prune --dry-run` | Show what would go. |
 | `got resolve --pointer .git/got/pointer.json` | Verify and print a publication exactly as a consumer sees it. |
+| `got info --pointer .git/got/pointer.json` | The beacon report: what it is (head, refs, artifacts) and whether it is alive (seeders/leechers). |
 | `got log --oneline` / `got diff` / `got show` | Inspect history — all without Git installed. |
 
 ## Push (advanced)

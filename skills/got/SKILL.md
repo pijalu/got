@@ -117,7 +117,11 @@ Append an explicit destination only when the user chooses one. The initial check
 verified publication. Later `got pull` operations follow the newest publication and fall back to the
 pin when discovery cannot answer. `Already up to date.` is a successful no-op. Inspect a publication
 without changing the checkout with `got resolve --packed 'gotp1:…'`; `cached true` means a verified
-local copy answered, not that a remote seeder is online.
+local copy answered, not that a remote seeder is online. When the question is whether a beacon is
+alive rather than what it contains, answer it with `got info`: the beacon form follows the same
+locators (`got info --pointer PATH`, `got info --packed 'gotp1:…'`, or a positional BEACON), and
+the swarm lines report the tracker's `seeders`/`leechers` counts and discovery's peers. The swarm
+lines are best-effort; the signed facts above them are not.
 
 After the publisher's command-line seeding has handed over to their daemon, the beacon alone
 is enough — no packed locator, no pointer, no explicit peer:
