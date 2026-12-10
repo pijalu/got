@@ -378,6 +378,9 @@ type daemonStatusJSON struct {
 	SwarmBinds        []string `json:"swarmBindAddrs,omitempty"`
 	SwarmReachability string   `json:"swarmReachability,omitempty"`
 	SwarmDiagnostic   string   `json:"swarmDiagnostic,omitempty"`
+	ProxyEndpoint     string   `json:"proxyEndpoint,omitempty"`
+	ProxyConnected    bool     `json:"proxyConnected,omitempty"`
+	ProxyRegistered   int      `json:"proxyRegisteredHashes,omitempty"`
 	Trackers          []string `json:"trackers,omitempty"`
 	NoTrackers        bool     `json:"noTrackers,omitempty"`
 	StateDir          string   `json:"stateDir,omitempty"`
@@ -445,6 +448,9 @@ func localDaemonStatus(stateDir string) daemonStatusJSON {
 	st.UptimeSecs = health.UptimeSeconds
 	st.SwarmAddrs = health.SwarmAddrs
 	st.SwarmBinds = health.SwarmBindAddrs
+	st.ProxyEndpoint = health.ProxyEndpoint
+	st.ProxyConnected = health.ProxyConnected
+	st.ProxyRegistered = health.ProxyRegistered
 	return st
 }
 
@@ -469,6 +475,9 @@ func printDaemonStatusText(stateDir string, st daemonStatusJSON) {
 }
 
 func printDaemonSwarmText(st daemonStatusJSON) {
+	if st.ProxyEndpoint != "" {
+		fmt.Printf("got-proxy: %s; connected %t; registered hashes %d\n", st.ProxyEndpoint, st.ProxyConnected, st.ProxyRegistered)
+	}
 	if len(st.SwarmAddrs) > 0 {
 		fmt.Printf("swarm: announced at %s\n", describeAdvertised(st.SwarmAddrs))
 	} else if len(st.SwarmBinds) > 0 {
@@ -571,15 +580,18 @@ func remoteDaemonStatus(ctx context.Context, settings daemon.Settings, remote re
 		return fmt.Errorf("remote daemon at %s: %w", settings.Endpoint, err)
 	}
 	doc := daemonStatusJSON{
-		Running:    st.GetRunning(),
-		PID:        int(st.GetPid()),
-		Version:    st.GetVersion(),
-		Protocol:   int(daemon.ProtocolVersion),
-		Endpoint:   settings.Endpoint,
-		Listen:     st.GetListen(),
-		UptimeSecs: st.GetUptimeSeconds(),
-		SwarmAddrs: st.GetSwarmAddrs(),
-		SwarmBinds: st.GetSwarmBindAddrs(),
+		Running:         st.GetRunning(),
+		PID:             int(st.GetPid()),
+		Version:         st.GetVersion(),
+		Protocol:        int(daemon.ProtocolVersion),
+		Endpoint:        settings.Endpoint,
+		Listen:          st.GetListen(),
+		UptimeSecs:      st.GetUptimeSeconds(),
+		SwarmAddrs:      st.GetSwarmAddrs(),
+		SwarmBinds:      st.GetSwarmBindAddrs(),
+		ProxyEndpoint:   st.GetProxyEndpoint(),
+		ProxyConnected:  st.GetProxyConnected(),
+		ProxyRegistered: int(st.GetProxyRegisteredHashes()),
 	}
 	doc = withSwarmDiagnostics(doc)
 	if asJSON {

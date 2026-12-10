@@ -484,18 +484,21 @@ func runSeedCommand(args []string, command string, run func(context.Context, pub
 		return err
 	}
 
+	proxyEndpoint, proxyKeyFile := proxyFromDHTFlags(&flags.dht)
 	opts := publish.Options{
-		RepoPath:    flags.repo,
-		PointerPath: flags.pointer,
-		ListenAddr:  flags.listen,
-		TorrentPath: flags.torrent,
-		Limits:      limits,
-		ChunkBytes:  chunkBytes,
-		Trackers:    trackerTiers,
-		NoTrackers:  noTrackers,
-		NoAnnounce:  !flags.dht.announcing(),
-		Advertise:   advertiseFromDHTFlags(&flags.dht),
-		Warn:        warn,
+		RepoPath:      flags.repo,
+		PointerPath:   flags.pointer,
+		ListenAddr:    flags.listen,
+		TorrentPath:   flags.torrent,
+		Limits:        limits,
+		ChunkBytes:    chunkBytes,
+		Trackers:      trackerTiers,
+		NoTrackers:    noTrackers,
+		NoAnnounce:    !flags.dht.announcing(),
+		Advertise:     advertiseFromDHTFlags(&flags.dht),
+		ProxyEndpoint: proxyEndpoint,
+		ProxyKeyFile:  proxyKeyFile,
+		Warn:          warn,
 	}
 	result, err := run(ctx, opts)
 	if err != nil {

@@ -32,6 +32,11 @@ var daemonFlagsHelp = strings.Join([]string{
 	`--daemon-state-dir DIR  daemon state root (isolates registry, cache, IPC, logs)`,
 }, "\n")
 
+var proxyFlagsHelp = strings.Join([]string{
+	`--proxy HOST:PORT   authenticated got-proxy public exit for this publisher (default $GOT_PROXY)`,
+	`--proxy-key-file PATH  owner-only 32-byte publisher key (default $GOT_PROXY_KEY_FILE; never logged)`,
+}, "\n")
+
 var trackerFlagsHelp = strings.Join([]string{
 	`--tracker URL        announce tier instead of the default list; repeatable, commas join siblings (default $GOT_TRACKERS)`,
 	`--tracker-list FILE_OR_URL  read announce tiers from a file or HTTP(S) URL (default $GOT_TRACKER_LIST)`,
@@ -72,6 +77,7 @@ var helpTopics = map[string]helpEntry{
 		summary: "publish a snapshot of the repository and seed it",
 		usage: []string{
 			"got publish [--repo PATH] [--pointer PATH] [--listen ADDR] [--torrent PATH]",
+			"            [--proxy HOST:PORT --proxy-key-file PATH]",
 			"            [--bootstrap NODES] [--peer ADDRS] [--tracker URL] [--no-announce] [--offline]",
 		},
 		notes: []string{
@@ -101,6 +107,7 @@ var helpTopics = map[string]helpEntry{
 			`--pointer PATH       pointer file location (default <git-dir>/got/pointer.json)`,
 			`--listen ADDR        torrent listen address (default ":0", every interface)`,
 			`--torrent PATH       also write the publication as a .torrent file at this path`,
+			proxyFlagsHelp,
 			daemonFlagsHelp,
 			`--bootstrap NODES    comma-separated DHT nodes to start from (default: the public routers)`,
 			`--peer ADDRS         comma-separated peer addresses to dial directly (no discovery needed)`,
@@ -117,6 +124,7 @@ var helpTopics = map[string]helpEntry{
 		summary: "re-seed every recorded publication and keep the source current",
 		usage: []string{
 			"got serve [--repo PATH] [--pointer PATH] [--listen ADDR] [--torrent PATH]",
+			"          [--proxy HOST:PORT --proxy-key-file PATH]",
 			"          [--bootstrap NODES] [--peer ADDRS] [--tracker URL] [--no-announce] [--offline]",
 		},
 		notes: []string{
@@ -134,6 +142,7 @@ var helpTopics = map[string]helpEntry{
 			`--pointer PATH       pointer file to re-seed (default <git-dir>/got/pointer.json)`,
 			`--listen ADDR        torrent listen address (default ":0", every interface)`,
 			`--torrent PATH       also write the publication as a .torrent file at this path`,
+			proxyFlagsHelp,
 			`--bootstrap NODES    comma-separated DHT nodes to start from (default: the public routers)`,
 			`--peer ADDRS         comma-separated peer addresses to dial directly`,
 			trackerFlagsHelp,
@@ -147,7 +156,8 @@ var helpTopics = map[string]helpEntry{
 	"seed": {
 		summary: "serve and announce everything the cache holds (be a peer)",
 		usage: []string{
-			"got seed [--cache DIR] [--listen ADDR] [--bootstrap NODES] [--tracker URL] [--no-announce] [--offline]",
+			"got seed [--cache DIR] [--listen ADDR] [--proxy HOST:PORT --proxy-key-file PATH]",
+			"         [--bootstrap NODES] [--tracker URL] [--no-announce] [--offline]",
 		},
 		notes: []string{
 			"Serves the chunks and snapshot documents already downloaded into the got cache, so a",
@@ -157,6 +167,7 @@ var helpTopics = map[string]helpEntry{
 			`--cache DIR          cache root to serve (default GOT_CACHE or the XDG cache)`,
 			daemonFlagsHelp,
 			`--listen ADDR        torrent listen address (default ":0", every interface)`,
+			proxyFlagsHelp,
 			`--bootstrap NODES    comma-separated DHT nodes to start from (default: the public routers)`,
 			`--peer ADDRS         comma-separated peer addresses to dial directly`,
 			trackerFlagsHelp,
@@ -280,6 +291,7 @@ var helpTopics = map[string]helpEntry{
 		summary: "control the local seeding daemon",
 		usage: []string{
 			"got daemon start [--foreground] [--tracker URL]",
+			"got daemon start [--proxy HOST:PORT --proxy-key-file PATH]",
 			"got daemon start --remote-listen ADDR --remote-tls-cert FILE --remote-tls-key FILE",
 			"                 --remote-basic-file FILE [--remote-source-roots DIRS] [--remote-public]",
 			"got daemon stop",
@@ -300,9 +312,15 @@ var helpTopics = map[string]helpEntry{
 			"password from $GOT_DAEMON_PASSWORD or an echo-free terminal prompt. start/stop always",
 			"administer the local host and refuse a remote endpoint. A wildcard remote bind needs",
 			"the explicit --remote-public confirmation.",
+			"",
+			"--proxy and --proxy-key-file select an optional stateless public publisher exit. The proxy",
+			"stores no repository data; consumers need no proxy flag or key. A full remote daemon used as",
+			"a seedbox is separate: it verifies and persists its own mirror and cache. Status reports",
+			"proxyEndpoint, proxyConnected, and proxyRegisteredHashes without exposing key contents.",
 		},
 		flags: []string{
 			`--foreground         run in this terminal instead of detaching (service managers use this)`,
+			proxyFlagsHelp,
 			trackerFlagsHelp,
 			`--json               machine-readable output (status, statistics, repo list/show, jobs list/show)`,
 			`--remote-listen ADDR  opt-in remote control listener, host:port (requires the other remote flags)`,

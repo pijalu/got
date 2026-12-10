@@ -54,16 +54,19 @@ func runSeedCache(args []string) error {
 	if err != nil {
 		return err
 	}
+	proxyEndpoint, proxyKeyFile := proxyFromDHTFlags(&in.flags)
 	server, err := seed.Serve(ctx, seed.Options{
-		CacheRoot:  in.cacheRoot,
-		ListenAddr: in.listen,
-		Announce:   announceTarget(node, in.flags.announcing()),
-		Trackers:   trackerTiers,
-		NoTrackers: noTrackers,
-		NoAnnounce: !in.flags.announcing(),
-		Advertise:  advertiseFromDHTFlags(&in.flags),
-		Limits:     in.limits,
-		Warn:       warn,
+		CacheRoot:     in.cacheRoot,
+		ListenAddr:    in.listen,
+		Announce:      announceTarget(node, in.flags.announcing()),
+		Trackers:      trackerTiers,
+		NoTrackers:    noTrackers,
+		NoAnnounce:    !in.flags.announcing(),
+		Advertise:     advertiseFromDHTFlags(&in.flags),
+		ProxyEndpoint: proxyEndpoint,
+		ProxyKeyFile:  proxyKeyFile,
+		Limits:        in.limits,
+		Warn:          warn,
 	})
 	if err != nil {
 		return err

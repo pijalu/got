@@ -64,6 +64,9 @@ type Config struct {
 	// NoTrackers is the daemon's --no-tracker switch, including suppression of
 	// announce URLs already present in old metainfo.
 	NoTrackers bool
+	// NoAnnounce disables tracker announcing even when metainfo carries URLs.
+	// DHT announcing remains independently controlled by Announcer.
+	NoAnnounce bool
 	// Announcer hands seed info-hashes to discovery (DHT). A nil announcer
 	// keeps the engine out of the DHT entirely.
 	Announcer swarm.Announcer
@@ -78,6 +81,10 @@ type Config struct {
 	// announce-ip): the operator's static public IP behind a manually
 	// forwarded router. Empty keeps the automatic ladder.
 	Advertise string
+	// ProxyEndpoint and ProxyKeyFile enable the publisher's authenticated
+	// outbound got-proxy listener. Both must be set together.
+	ProxyEndpoint string
+	ProxyKeyFile  string
 	// Warn receives discovery complaints; nil discards them.
 	Warn func(string)
 }
@@ -123,15 +130,18 @@ func New(cfg Config) (*Engine, error) {
 	}
 	routing := newRootStorage()
 	peer, err := torrentx.OpenPeer(torrentx.PeerConfig{
-		DataDir:    cfg.DataDir,
-		ListenAddr: cfg.ListenAddr,
-		Public:     cfg.Public,
-		Limits:     cfg.Limits,
-		Trackers:   cfg.Trackers,
-		NoTrackers: cfg.NoTrackers,
-		Storage:    routing,
-		NATMapper:  cfg.NATMapper,
-		Advertise:  cfg.Advertise,
+		DataDir:       cfg.DataDir,
+		ListenAddr:    cfg.ListenAddr,
+		Public:        cfg.Public,
+		Limits:        cfg.Limits,
+		Trackers:      cfg.Trackers,
+		NoTrackers:    cfg.NoTrackers,
+		NoAnnounce:    cfg.NoAnnounce,
+		Storage:       routing,
+		NATMapper:     cfg.NATMapper,
+		Advertise:     cfg.Advertise,
+		ProxyEndpoint: cfg.ProxyEndpoint,
+		ProxyKeyFile:  cfg.ProxyKeyFile,
 	})
 	if err != nil {
 		return nil, err
@@ -387,6 +397,9 @@ func (e *Engine) AdvertiseAddrs() []string { return e.peer.AdvertiseAddrs() }
 // A control RPC must answer inside the dial timeout, so it reports the
 // proven-so-far advertisement and never waits on a gateway round-trip.
 func (e *Engine) AdvertiseAddrsCached() []string { return e.peer.AdvertiseAddrsCached() }
+
+// ProxyState exposes publisher relay readiness without blocking control RPCs.
+func (e *Engine) ProxyState() (string, bool, int) { return e.peer.ProxyState() }
 
 // Port is the port the engine's BitTorrent socket listens on.
 func (e *Engine) Port() int { return e.port }
