@@ -202,15 +202,21 @@ func Seed(ctx context.Context, dataDir, listenAddr string, metainfos ...[]byte) 
 // host:port consumers should dial; empty keeps automatic address selection.
 func SeedWithLimits(ctx context.Context, dataDir, listenAddr string, limits Limits,
 	trackers [][]string, noTrackers, noAnnounce bool, advertise string, metainfos ...[]byte) (*Seeder, error) {
+	return SeedWithPeerConfig(ctx, PeerConfig{DataDir: dataDir, ListenAddr: listenAddr, Public: true, Limits: limits,
+		Trackers: trackers, NoTrackers: noTrackers, NoAnnounce: noAnnounce, Advertise: advertise}, metainfos...)
+}
+
+// SeedWithPeerConfig is Seed with the complete publisher listener policy,
+// including an optional authenticated outbound got-proxy.
+func SeedWithPeerConfig(ctx context.Context, cfg PeerConfig, metainfos ...[]byte) (*Seeder, error) {
 	if len(metainfos) == 0 {
 		return nil, errors.New("seed: no metainfo supplied")
 	}
-	peer, err := OpenPeer(PeerConfig{DataDir: dataDir, ListenAddr: listenAddr, Public: true, Limits: limits,
-		Trackers: trackers, NoTrackers: noTrackers, NoAnnounce: noAnnounce, Advertise: advertise})
+	peer, err := OpenPeer(cfg)
 	if err != nil {
 		return nil, err
 	}
-	seeder := &Seeder{peer: peer, listenHost: listenHostOf(listenAddr)}
+	seeder := &Seeder{peer: peer, listenHost: listenHostOf(cfg.ListenAddr)}
 	if err := seeder.Add(ctx, metainfos...); err != nil {
 		_ = peer.Close()
 		return nil, err

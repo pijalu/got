@@ -44,12 +44,12 @@ func (p *Peer) announceAddrs(explicitHost string, prove func(int) (string, int, 
 	// Rungs 0 and 1: a knowing override (operator pin, explicit bind) is
 	// announced verbatim and nothing else is guessed.
 	if pinned := p.pinnedAddrs(explicitHost, port, prove); len(pinned) > 0 {
-		return pinned
+		return p.appendProxyAddr(pinned)
 	}
 	set := newAddrSet()
 	wildcard := p.collectBoundAddrs(set, port)
 	if len(set.out) > 0 || !wildcard {
-		return set.out
+		return p.appendProxyAddr(set.out)
 	}
 	p.collectEdgeAddrs(set, port, prove)
 	return set.out
@@ -111,6 +111,7 @@ func (p *Peer) collectEdgeAddrs(set *addrSet, port int, prove func(int) (string,
 		}
 	}
 	set.add(mappedHost, mappedPort)
+	p.addProxyAddr(set)
 	for _, host := range outbound {
 		if dialableOutboundHost(host) && !publicRoutableHost(host) {
 			set.add(host, port)
