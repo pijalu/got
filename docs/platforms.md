@@ -232,7 +232,7 @@ install. The first two stay unproven by construction; the third is proven next.
 ## Asking the router for a port, like a home router does
 
 `docs/seeding.md` promises that a publisher behind a home router seeds without touching the router,
-because got asks for a port mapping over UPnP, with NAT-PMP as a bounded fallback. That promise used to rest on code
+because got asks for a port mapping over UPnP, with bounded PCP and then NAT-PMP fallbacks. That promise used to rest on code
 compiling: on every machine this project is developed on there is no gateway to ask, so discovery
 returned nothing and nothing happened.
 
@@ -270,8 +270,9 @@ Four things are asserted here, and the third is the one that could quietly be a 
   it verifies against the signed refs and `git fsck --strict` is clean.
 
 What this still does not prove: every real router's quirks (some report a double NAT address, some
-require the description over `WANPPPConnection`, many rate-limit control requests), a real NAT-PMP
-gateway, and mapping renewal after a lease expires. NAT-PMP success, refusal, CGNAT rejection,
+require the description over `WANPPPConnection`, many rate-limit control requests), a real PCP or
+NAT-PMP gateway, and mapping renewal after a lease expires. PCP has deterministic real-UDP wire,
+renewal, and deletion tests plus mapper fallback tests; NAT-PMP success, refusal, CGNAT rejection,
 fallback caching, and release have deterministic mapper tests; the nftables transfer
 transcript above specifically proves UPnP end to end against a gateway that changes the network.
 

@@ -101,7 +101,7 @@ The pieces, in plain language:
 - `got serve` seeds and dials with equal standing. There is no "server mode" and no consumer tier
   that depends on someone else's infrastructure: once you verify chunks, you can serve them.
 - **NAT is a cost, not a wall.** Outbound alone is enough to consume. To be *dialled* you need a
-  mapped port (UPnP/NAT-PMP where available). Behind a symmetric NAT you can fetch and cannot be
+  mapped port (UPnP/PCP/NAT-PMP where available). Behind a symmetric NAT you can fetch and cannot be
   reached — a limitation of the network, not of the design. Relays are deliberately excluded,
   because a relay is just a server with extra steps.
 - **What a swarm address claims is checked.** Binding is not announcing: a socket that listens on
@@ -262,7 +262,7 @@ pin the new got1 identity.
 | Signed snapshots, rollback protection, chunk digests | shipped | — |
 | Magnet link (snapshot-as-torrent) and pointer file | shipped | — |
 | Cache-only offline work, `cached true`, plain bare mirror | shipped | — |
-| Peers with real (non-loopback) addresses | shipped: every interface is bound, DHT/PEX/uTP/IPv6 are on, UPnP/NAT-PMP maps the port, and any address another machine can dial is accepted | — |
+| Peers with real (non-loopback) addresses | shipped: every interface is bound, DHT/PEX/uTP/IPv6 are on, UPnP/PCP/NAT-PMP maps the port, and any address another machine can dial is accepted | — |
 | Resolving a repository ID to its newest snapshot | shipped (signed DHT record) | — |
 | Peer discovery for an info-hash | shipped (`get_peers`/`announce_peer` per info-hash, so two seeders with disjoint chunk sets both serve, plus PEX) | — |
 | `git clone got::<repoID>` | shipped (name resolution half) | — |

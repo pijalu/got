@@ -313,7 +313,8 @@ against real `git`. These limits are deliberate scope, not bugs:
 - **SHA-1 repositories only.** SHA-256 repositories are refused at init and at publish.
 - **Networking works, and the proof has widened.** `got` listens on every interface by default,
   advertises a routable address (a bound host, the host's outbound address, or the router's
-  external address over UPnP) and discovers peers through the DHT. Four things are now measured
+  external address over UPnP, PCP, or NAT-PMP) and discovers peers through the DHT. Four things are
+  now measured
   rather than asserted: a clone that crosses a real NAT through a forwarded port (`make e2e-nat`),
   a publisher behind a NAT becoming reachable through its own UPnP mapping with the consumer
   holding nothing but a share string (same target), a mainstream third-party BitTorrent client

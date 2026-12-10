@@ -68,6 +68,10 @@ func testPMPMapper(client *fakePMP) *upnpMapper {
 			client.timeout = timeout
 			return client
 		},
+		// Keep the NAT-PMP fixture hermetic when testing the full ladder.
+		pcpNew: func(net.IP, time.Duration) pcpClient {
+			return &fakePCP{mapErr: errors.New("PCP disabled in NAT-PMP fixture")}
+		},
 	}
 }
 

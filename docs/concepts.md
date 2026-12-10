@@ -419,6 +419,7 @@ matrix in [`platforms.md`](platforms.md).
 Not proven: real-internet scale (thousands of peers across networks), carrier-grade or symmetric
 NAT traversal, and clients that would have to reach the seeder by magnet or DHT alone. `got` listens
 on every interface by default and advertises a routable address (the host it was told to bind, else
-the host's outbound address, else the router's external address over UPnP), so a publication is
+the host's outbound address, else the router's external address over UPnP, PCP, or NAT-PMP), so a
+publication is
 consumable from another machine on the same network, or through a router that maps ports — the
 transcripts for each of those claims are in [`platforms.md`](platforms.md).
