@@ -156,7 +156,9 @@ func TestMapFailedReprobeDoesNotReuseStalePublicProof(t *testing.T) {
 	if _, _, ok := mapper.Map(4040); !ok {
 		t.Fatal("initial NAT-PMP proof failed")
 	}
-	mapper.provenAt = time.Now().Add(-natVerifyTTL)
+	// Use an unambiguously expired proof: Windows clock granularity can keep an
+	// exactly-at-TTL timestamp inside the fresh window.
+	mapper.provenAt = time.Now().Add(-2 * natVerifyTTL)
 	client.externalErr = errors.New("gateway no longer answers")
 	if edge, port, ok := mapper.Map(4040); ok || edge != "" || port != 0 {
 		t.Fatalf("failed re-probe reused stale public edge %q:%d, %v", edge, port, ok)
