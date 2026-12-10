@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Package gitx runs canonical Git as a subprocess: got's authoritative engine
-// when a `git` binary is on PATH. Every command goes through this package with
-// an argument array and no shell.
+// when a `git` binary is on PATH and GOT_NO_GIT does not forbid it. Every
+// command goes through this package with an argument array and no shell.
 //
 // Since M18 (plan.md §3.4) canonical git is no longer the only engine: when it
-// is absent, internal/gitlocal answers the same gitops.Ops contract on go-git.
+// is absent or disabled, internal/gitlocal answers the same gitops.Ops contract
+// on go-git.
 // Both engines satisfy gitops.Ops, which is what makes the transition invisible
 // to the pipeline above them.
 package gitx
@@ -29,14 +30,20 @@ import (
 // go-git backend implements, so callers never branch on which one they got.
 var _ gitops.Ops = (*Runner)(nil)
 
-// MinVersion is the oldest canonical Git this build supports.
-const MinVersion = "2.40.0"
+const (
+	// MinVersion is the oldest canonical Git this build supports.
+	MinVersion = "2.40.0"
+	// EnvNoGit disables every canonical Git invocation, even when git is installed.
+	EnvNoGit = "GOT_NO_GIT"
+)
 
 var (
 	// ErrUnsupportedObjectFormat reports a non-SHA-1 repository.
 	ErrUnsupportedObjectFormat = errors.New("unsupported git object format")
 	// ErrEmptyRepository reports a repository with no published refs.
 	ErrEmptyRepository = errors.New("repository has no refs in the published namespaces")
+	// ErrDisabled reports an explicit request to avoid the installed Git binary.
+	ErrDisabled = errors.New("canonical git disabled by GOT_NO_GIT")
 )
 
 // Runner executes git commands.
@@ -45,8 +52,21 @@ type Runner struct {
 	Git string
 }
 
-// New locates git and verifies that it is new enough.
+// Disabled reports whether the caller forbade canonical Git subprocesses.
+func Disabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(EnvNoGit))) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
+// New locates git and verifies that it is new enough unless explicitly disabled.
 func New(ctx context.Context) (*Runner, error) {
+	if Disabled() {
+		return nil, ErrDisabled
+	}
 	path, err := exec.LookPath("git")
 	if err != nil {
 		return nil, fmt.Errorf("locate git executable: %w", err)

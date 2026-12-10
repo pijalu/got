@@ -27,7 +27,9 @@ programs for complete Git interoperability. However, got-only local, publish, se
 no-Git clone operations need only `got`; `got push` without git runs the receive-pack conversation
 with the built-in engine. Git-backed `got clone` and `got push` also need Git 2.40+
 and the helper; plain Git needs Git and the helper on `PATH`, not the `got` CLI. `got clone` looks for
-`git-remote-got` next to `got` and then on `PATH`. Keep `GOT_CACHE` and, for isolated tests,
+`git-remote-got` next to `got` and then on `PATH`. `GOT_NO_GIT=1` forces the built-in engine and
+clone/push paths and forbids canonical Git subprocesses even when Git is installed.
+Keep `GOT_CACHE` and, for isolated tests,
 `GOT_DAEMON_STATE_DIR` explicit.
 
 ## Publisher quickstart
@@ -368,6 +370,7 @@ configuration through the environment because canonical Git cannot pass CLI flag
 | `GOT_DHT_BOOTSTRAP` | Comma-separated DHT bootstrap nodes; public routers. |
 | `GOT_DHT_LISTEN` | DHT UDP bind address; empty/all interfaces. |
 | `GOT_PEERS` | Comma-separated direct peer hints merged with discovered peers; none. |
+| `GOT_NO_GIT` | `1` forbids canonical Git subprocesses and forces built-in engine/clone/push paths; Git-only operations refuse. Set it on each existing daemon that must also avoid Git. |
 | `GOT_NO_TRACKER` | `1` disables all configured and carried trackers; unset. |
 | `GOT_TRACKERS`, `GOT_TRACKER_LIST` | Explicit announce tiers or a tracker-list file/URL; refreshed public default. |
 | `GOT_DAEMON` | Daemon policy `auto`, `off`, `local`, or `remote`; `auto`. |

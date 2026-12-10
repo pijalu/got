@@ -18,8 +18,8 @@ import (
 	"github.com/pijalu/got/internal/swarm"
 )
 
-// cloneWithoutGit is `got clone` on a machine that has no git: the verified bare
-// mirror is fetched into the cache as usual, and the working copy is created from
+// cloneWithoutGit is `got clone` with no usable or permitted git: the verified
+// bare mirror is fetched into the cache as usual, and the working copy is created from
 // that mirror by the local backend instead of by `git clone`. Same artifacts, same
 // verification order, no subprocess.
 //

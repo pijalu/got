@@ -214,7 +214,7 @@ func (r *terminalRecorder) localLoopbackEnvironment(prefix string) []string {
 // baseRecordingEnvironment drops the host's identity and got configuration so
 // every recorded command starts from the documented defaults.
 func baseRecordingEnvironment(bin, global, home string) []string {
-	drop := []string{"GIT_AUTHOR_NAME=", "GIT_AUTHOR_EMAIL=", "GIT_COMMITTER_NAME=", "GIT_COMMITTER_EMAIL=", "GIT_CONFIG_GLOBAL=", "GIT_CONFIG_SYSTEM=", "HOME=", "GOT_CACHE=", "GOT_DAEMON_STATE_DIR=", "GOT_DHT=", "GOT_DHT_BOOTSTRAP=", "GOT_TRACKERS=", "GOT_NO_TRACKER=", "GOT_DAEMON_PROFILE=", "GOT_ADVERTISE="}
+	drop := []string{"GIT_AUTHOR_NAME=", "GIT_AUTHOR_EMAIL=", "GIT_COMMITTER_NAME=", "GIT_COMMITTER_EMAIL=", "GIT_CONFIG_GLOBAL=", "GIT_CONFIG_SYSTEM=", "HOME=", "GOT_CACHE=", "GOT_DAEMON_STATE_DIR=", "GOT_NO_GIT=", "GOT_DHT=", "GOT_DHT_BOOTSTRAP=", "GOT_TRACKERS=", "GOT_NO_TRACKER=", "GOT_DAEMON_PROFILE=", "GOT_ADVERTISE="}
 	var base []string
 	for _, entry := range os.Environ() {
 		replaced := false

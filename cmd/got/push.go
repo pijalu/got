@@ -4,8 +4,8 @@
 package main
 
 // `got push` updates a publication through the daemon's authenticated
-// receive-pack (§12.2). With canonical git on PATH the push rides Git's own
-// send-pack through the remote helper, exactly like a plain `git push`:
+// receive-pack (§12.2). With canonical git on PATH and not disabled, the push
+// rides Git's own send-pack through the remote helper, exactly like a plain `git push`:
 // refspecs, --force, progress. Without git, the built-in engine runs the same
 // conversation itself — read the advertisement, compute the missing objects,
 // stream a pack, report per-ref results — so a machine with nothing but the
@@ -37,7 +37,7 @@ const pushZeroOID = "0000000000000000000000000000000000000000"
 const builtinCapabilities = "report-status object-format=sha1"
 
 func runPush(args []string) error {
-	if _, err := exec.LookPath("git"); err != nil {
+	if !canonicalGitAvailable() {
 		return builtinPush(args)
 	}
 	helperDir, err := helperInstallDir()

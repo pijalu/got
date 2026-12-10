@@ -321,8 +321,14 @@ repealed for that question. The boundary moves, the authority does not.
 | integrity check | `gitops.Ops.Fsck` — canonical `git fsck --strict --no-dangling` when present, otherwise `internal/gitlocal`'s re-hash walk plus the strict content checks (`internal/gitlocal/fsck_strict.go`: tree ordering and raw-name duplicates, zero-padded modes, entry names that resolve to `.git`, commit header grammar, ident and date shape, tag grammar) | the integrity claim in §9.5 is phrased in terms of real `git`, which is why the canonical engine is preferred and why the interop test judges go-git-backed mirrors with real `git`; the built-in check matches git's verdicts — it refuses what `git fsck --strict` refuses and accepts what git accepts, including the shapes git only warns about (a parity test in `fsck_strict_test.go` runs every crafted case past both engines, and the cross-engine test in `crossengine_test.go` makes each engine verify the other's pack) |
 | `upload-pack` (wire protocol) | canonical `git` — `internal/gitx/repo.go`: `Runner.UploadPack`, driven by `internal/helper/helper.go` | the helper's contract is "behave exactly like a Git remote" (§3.1 step 6); protocol drift is invisible to `got`'s own tests and visible to every client |
 | bundle creation and `bundle verify` (§8) | canonical `git`, alongside `Runner.PackObjects`/`Runner.IndexPack` in `internal/gitx/pack.go` if a bundle format is ever added (no bundle code exists today) | a bundle is a published artifact format, not a local convenience: it carries refs inside the artifact and is verified as one, so it belongs with the bytes `got` signs |
-| engine selection | `internal/gitengine` (`Open`) | one place decides which engine answers, so no command can grow its own `git` dependency by accident |
+| engine selection | `internal/gitengine` (`Open`), with `GOT_NO_GIT=1` enforced by `internal/gitx` and the direct clone/push route selector | one place decides which engine answers; the explicit override makes an installed canonical Git unavailable without changing repository or verification semantics |
 | the rule itself | `internal/gitlocal/boundary_test.go`: `TestGoGitStaysBehindTheBoundary` plus the compile-time `var _ gitops.Ops` assertions | a boundary nobody can violate silently; it fails `make check` on any of the rows above drifting |
+
+`GOT_NO_GIT=1` is the process-wide explicit opt-out: it selects the built-in engine and forces
+`got clone`/`got push` away from their canonical-Git paths even when `git` is installed. Operations
+with no built-in implementation (ordinary Git URL fetch, helper upload-pack, and receive-pack)
+refuse rather than executing Git. Auto-started children inherit the variable; an existing daemon
+must be restarted with it. The default preference for canonical Git is unchanged.
 
 Consequences that are the point of the rule:
 

@@ -9,6 +9,16 @@ import (
 	"testing"
 )
 
+func TestNoGitEnvForcesBuiltInCommandPaths(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no canonical git on PATH to override")
+	}
+	t.Setenv("GOT_NO_GIT", "1")
+	if canonicalGitAvailable() {
+		t.Fatal("clone/push still consider canonical Git available with GOT_NO_GIT=1")
+	}
+}
+
 // TestBaseCommandsWithoutGitOnPath walks the local vocabulary with PATH
 // scrubbed: the same commands the canonical-git test drives, this time on a
 // machine that has no `git` at all. It is the CLI half of M18 — the pipeline
