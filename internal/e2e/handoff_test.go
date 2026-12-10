@@ -141,6 +141,52 @@ func TestE2EHandoffNameOnlyCloneAfterPublisherExits(t *testing.T) {
 	assertDaemonUploadedTheClone(t, h, stateDir)
 }
 
+// TestE2EHandoffPackedCloneAfterPublisherExits proves that the packed locator
+// printed by a returning publish names the live daemon, not its closing
+// foreground listener. No DHT, pointer file, manual peer, or shared cache is used.
+func TestE2EHandoffPackedCloneAfterPublisherExits(t *testing.T) {
+	h := newHarness(t)
+	gittest.Commit(t, h.repoDir, "handoff.txt", "daemon handoff payload\n", "handoff commit")
+	relay := routableDHTRelay(t)
+	head := strings.TrimSpace(h.mustGit(h.repoDir, "rev-parse", "HEAD"))
+	mainOID := strings.TrimSpace(h.mustGit(h.repoDir, "rev-parse", "refs/heads/main"))
+	stateDir := filepath.Join(h.root, "publisher-daemon")
+	publisher := startProcess(t, handoffPublisherEnv(h, relay, stateDir), filepath.Join(binaries, "got"),
+		"publish", "--repo", h.repoDir, "--pointer", h.pointer, "--bootstrap", relay)
+	if err := publisher.waitForOutput("daemon is seeding repository; publish complete", 90*time.Second); err != nil {
+		t.Fatalf("packed publish never completed its daemon handoff: %v\n%s", err, publisher.output())
+	}
+	if err := publisher.wait(); err != nil {
+		t.Fatalf("packed publisher did not exit: %v\n%s", err, publisher.output())
+	}
+	var packed string
+	for _, line := range strings.Split(publisher.output(), "\n") {
+		if strings.HasPrefix(line, "packed gotp1:") {
+			packed = strings.TrimSpace(strings.TrimPrefix(line, "packed "))
+		}
+	}
+	if packed == "" {
+		t.Fatalf("publisher printed no packed locator:\n%s", publisher.output())
+	}
+	cloneEnv := envWith(h.gitEnv(),
+		"GOT_NO_DAEMON=1", "GOT_DHT=off", "GOT_NO_TRACKER=1",
+		"GOT_CACHE="+filepath.Join(h.root, "packed-consumer-cache"), "GOT_FETCH_TIMEOUT=60s")
+	cloneDir := filepath.Join(h.root, "packed-handoff-clone")
+	if out, err := runGot(t, cloneEnv, "clone", "--offline", packed, cloneDir); err != nil {
+		status, _ := runGot(t, daemonEnv(h, stateDir), "daemon", "status")
+		repositories, _ := runGot(t, daemonEnv(h, stateDir), "daemon", "repo", "list")
+		t.Fatalf("packed-only clone after publisher exit: %v\n%s\npublisher:\n%s\ndaemon:\n%s\nrepositories:\n%s", err, out, publisher.output(), status, repositories)
+	}
+	h.mustGit(cloneDir, "fsck", "--strict", "--no-dangling", "--no-progress")
+	if got := strings.TrimSpace(h.mustGit(cloneDir, "rev-parse", "HEAD")); got != head {
+		t.Fatalf("packed handoff clone HEAD = %s, want %s", got, head)
+	}
+	if got := strings.TrimSpace(h.mustGit(cloneDir, "rev-parse", "refs/heads/main")); got != mainOID {
+		t.Fatalf("packed handoff clone main = %s, want %s", got, mainOID)
+	}
+	assertDaemonUploadedTheClone(t, h, stateDir)
+}
+
 // publishAndHandOff waits for the daemon's verified seeding handoff and the
 // publisher's natural exit, then proves the signed name item landed on the relay.
 func publishAndHandOff(t *testing.T, h *harness, relay, stateDir string) *process {

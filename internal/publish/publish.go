@@ -119,6 +119,9 @@ type Result struct {
 	TorrentPath      string
 	PointerPath      string
 	Seeder           *torrentx.Seeder
+	// PeerHints replaces the closing foreground seeder's addresses after a
+	// daemon handoff. Empty keeps reporting the foreground seeder directly.
+	PeerHints []string
 	// RewrittenRefs lists the public refs this publication moved without a
 	// fast-forward (a rebase, an amend). Empty for a normal publication.
 	RewrittenRefs []string

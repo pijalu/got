@@ -66,17 +66,18 @@ $ got publish
 <span class="terminal-line terminal-output">connecting to daemon</span>
 <span class="terminal-line terminal-output">registering repository</span>
 <span class="terminal-line terminal-output">daemon registration complete</span>
-<span class="terminal-line terminal-output">publication ready</span>
-<span class="terminal-line terminal-output">beacon got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy</span>
+<span class="terminal-line terminal-output">reading daemon seed addresses</span>
+<span class="terminal-line terminal-output">beacon got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx</span>
 <span class="terminal-line terminal-output">sequence 1</span>
-<span class="terminal-line terminal-output">packed gotp1:AVjg_TaRYy9GTNK7aLvxP5bvKZSTMhtV7viTxU2xQUFPpy95CnBfMi3HrjGJMoMsjftN2812BdwoTma0EkWKOMiqVJXn2GZtW2eyudNGVN34AYclSWa9xMeKJNPYWDAT2LYsUyBsAQTAqACJ_ZY</span>
+<span class="terminal-line terminal-output">packed gotp1:ARlTA1TkQmrpNxeuLC3ezn5PAdtSgMnFw0gx6_WANg-eDBErRqxIBP0clo3hhxfalE0hjyHAXpg0UdN_2MuGwhndk_CUmELcAo1Je91zFxh3AS8LFYG6pXDrhYWUraeyAK1OHgKOAQTAqACJx1Y</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash 87254966bdc4c78a24d3d8583013d8b62c53206c</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:87254966bdc4c78a24d3d8583013d8b62c53206c&amp;dn=got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy.1.snapshot.json&amp;xl=10459&amp;x.pe=192.168.0.137:64918&amp;tr=http%3A%2F%2F127.0.0.1%3A64914%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash 2f0b1581baa570eb858594ada7b200ad4e1e028e</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:2f0b1581baa570eb858594ada7b200ad4e1e028e&amp;dn=got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx.1.snapshot.json&amp;xl=10459&amp;x.pe=192.168.0.137:51030&amp;tr=http%3A%2F%2F127.0.0.1%3A51027%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:64918]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:64914/announce</span>
+<span class="terminal-line terminal-output">seeders [192.168.0.137:51030]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:51027/announce</span>
 <span class="terminal-line terminal-output">daemon is seeding repository; publish complete</span>
+<span class="terminal-line terminal-output">publication ready</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -129,7 +130,7 @@ chunks are published, because chunk boundaries derive from the objects themselve
 `packed gotp1:…` line only when deliberately pinning one publication or transferring offline with peer hints.
 
 <!-- GOT_TERMINAL:consumer-clone -->
-<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy</span></span>
+<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx</span></span>
 <span class="terminal-line terminal-output">still resolving repository or fetching snapshot</span>
 <span class="terminal-line terminal-output">Cloning into &#39;publisher&#39;...</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
@@ -227,7 +228,7 @@ macOS, Linux and Windows on amd64/arm64 with `SHA256SUMS` are attached to every 
 
 <!-- GOT_TERMINAL:publisher-version -->
 <div class="terminal" data-terminal-id="publisher-version" data-expected-status="0"><div class="terminal-meta"><span><strong>Print the got version</strong> · <code>publisher-version</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-version">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-version"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got version</span></span>
-<span class="terminal-line terminal-output">got v0.1.57-dirty</span>
+<span class="terminal-line terminal-output">got v0.1.57-1-g5f2f8a6-dirty</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 

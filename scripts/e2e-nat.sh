@@ -137,12 +137,12 @@ ip netns exec lan ping -c1 -W2 198.51.100.2 >/dev/null 2>&1 || fail "lan cannot 
 note "lan reaches wan and is masqueraded"
 
 # --- publish from behind the NAT --------------------------------------------
-# The port is pinned so the forward can name it; everything else is the default path.
+# The port is pinned so the forward can name it; explicit foreground mode keeps that listener alive.
 # Caches live on the container's own filesystem: the torrent database is mmap'd, and
 # a bind mount from the host (virtiofs) faults instead of reading. /e2e is only for
 # the binaries and the repository under test.
 ip netns exec lan env GOT_CACHE=/tmp/pubcache GOT_DHT=off \
-	/e2e/linux/got publish --repo /tmp/origin.git --listen 0.0.0.0:6881 --offline \
+	/e2e/linux/got publish --repo /tmp/origin.git --listen 0.0.0.0:6881 --offline --no-daemon \
 	--pointer /tmp/pointer.json --torrent /tmp/repo.torrent > /tmp/pub.log 2>&1 &
 PUB=$!
 trap 'kill $PUB 2>/dev/null || true' EXIT INT TERM
@@ -243,7 +243,7 @@ head -1 /tmp/igd.log >&2
 
 # Publish again on a fresh port. Nothing forwards 6882 by hand: only the gateway can.
 ip netns exec lan env GOT_CACHE=/tmp/pubcache2 GOT_DHT=off \
-	/e2e/linux/got publish --repo /tmp/origin.git --listen 0.0.0.0:6882 --offline \
+	/e2e/linux/got publish --repo /tmp/origin.git --listen 0.0.0.0:6882 --offline --no-daemon \
 	--pointer /tmp/pointer2.json > /tmp/pub2.log 2>&1 &
 PUB2=$!
 trap 'kill $PUB2 $IGD 2>/dev/null || true' EXIT INT TERM

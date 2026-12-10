@@ -61,7 +61,7 @@ git -C "$WORK/origin.git" symbolic-ref HEAD refs/heads/main || fail "HEAD symref
 "$WORK/bin/got" init --repo "$WORK/origin.git" --bare --user "e2e <e2e@example.invalid>" >/dev/null \
 	|| fail "got init"
 GOT_CACHE="$WORK/pubcache" "$WORK/bin/got" publish --repo "$WORK/origin.git" \
-	--pointer "$WORK/pointer.json" --torrent "$WORK/repo.torrent" > "$WORK/pub.log" 2>&1 &
+	--pointer "$WORK/pointer.json" --torrent "$WORK/repo.torrent" --no-daemon > "$WORK/pub.log" 2>&1 &
 PUBPID=$!
 i=0
 while [ "$i" -lt 120 ]; do

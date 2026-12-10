@@ -363,6 +363,17 @@ func registerWithDaemonStatus(ctx context.Context, settings daemon.Settings, pat
 	return true
 }
 
+// registerWithDaemonPeers returns the live addresses of the daemon that
+// accepted the publication, rather than the closing foreground seeder's peers.
+func registerWithDaemonPeers(ctx context.Context, settings daemon.Settings, path, command string, network daemon.PolicyOverrides) (bool, []string) {
+	peers, err := daemon.RegisterForPublish(ctx, settings, path, func(msg string) { warnf("daemon registration after %s: %s", command, msg) }, network)
+	if err != nil {
+		warnf("daemon registration after %s failed: %v", command, err)
+		return false, nil
+	}
+	return true, peers
+}
+
 // resolvePublishTrackers is the publish-side tracker resolution: the tier set
 // the publication carries and the flat list the output line prints. Both come
 // from the same flags, so a bad URL fails once, before any staging starts.
@@ -407,16 +418,36 @@ func reportPublishResult(result *publish.Result, trackerList []string) {
 		warnf("ref %s moved without a fast-forward in sequence %d: clones that hold the previous publication cannot fast-forward to this one; they will need 'got pull --merge' (or a re-clone)",
 			ref, result.Sequence)
 	}
+	peerHints := result.PeerHints
+	if len(peerHints) == 0 {
+		peerHints = result.Seeder.Addrs()
+	}
 	fmt.Printf("beacon %s\nsequence %d\npacked %s\nchunks %d (new %d, already staged %d)\ninfohash %s\nmagnet %s\npointer %s\nseeders %v\n",
 		result.Repository, result.Sequence, result.Packed, len(result.Chunks), result.NewChunkCount(),
 		result.ReusedChunks, result.SnapshotArtifact.InfoHash, result.Magnet, result.PointerPath,
-		result.Seeder.Addrs())
+		peerHints)
 	// One line per tracker the publication names, parseable like every other
 	// `key value` line — a publisher confirms at a glance where the swarm
 	// also lives (plan/tracker.md §5).
 	for _, url := range trackerList {
 		fmt.Printf("tracker %s\n", url)
 	}
+}
+
+func registerPublication(ctx context.Context, command string, settings daemon.Settings, result *publish.Result, flags *seedFlags) bool {
+	network := mergeOverrides(daemon.OverridesFromEnv(), networkOverridesFromDHTFlags(&flags.dht))
+	if command != "publish" {
+		return registerWithDaemonStatus(ctx, settings, result.GitDir, command, network)
+	}
+	registered, peers := registerWithDaemonPeers(ctx, settings, result.GitDir, command, network)
+	if !registered {
+		return false
+	}
+	if err := publish.RefreshDaemonHandoff(result, peers); err != nil {
+		warnf("daemon handoff could not refresh publication hints: %v; remaining in the foreground", err)
+		return false
+	}
+	return true
 }
 
 func runSeedCommand(args []string, command string, run func(context.Context, publish.Options) (*publish.Result, error)) error {
@@ -477,8 +508,7 @@ func runSeedCommand(args []string, command string, run func(context.Context, pub
 	// stage → verify → seed → pointer-last is publish's own and unchanged.
 	// The daemon registers the git dir — where the staged bytes live — not
 	// the working-copy path the command was given.
-	registered := registerWithDaemonStatus(ctx, daemonSettings, result.GitDir, command,
-		mergeOverrides(daemon.OverridesFromEnv(), networkOverridesFromDHTFlags(&flags.dht)))
+	registered := registerPublication(ctx, command, daemonSettings, result, &flags)
 	reportPublishResult(result, trackerList)
 	// A resume that revived more than the newest publication says so: each of
 	// these sequences answers the pinned links that name it.

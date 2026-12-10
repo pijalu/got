@@ -91,6 +91,34 @@ func registerAfterCommand(ctx context.Context, settings Settings, path string, w
 	return nil
 }
 
+// RegisterForPublish performs the verified handoff and returns the accepting
+// daemon's current advertised peer addresses. Those addresses, not the closing
+// foreground listener's, must be carried by the returned publication's locators.
+func RegisterForPublish(ctx context.Context, settings Settings, path string, warn func(string), ov PolicyOverrides) ([]string, error) {
+	if !settings.UseDaemon || settings.IsRemote() {
+		return nil, nil
+	}
+	if err := registerAfterCommand(ctx, settings, path, warn, ov); err != nil {
+		return nil, err
+	}
+	progress.Report(ctx, "reading daemon seed addresses", "")
+	rpcCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	client, err := DialLocal(rpcCtx, settings.StateDir)
+	if err != nil {
+		return nil, fmt.Errorf("connect to registered daemon: %w", err)
+	}
+	defer func() { _ = client.Close() }()
+	status, err := client.Status(rpcCtx)
+	if err != nil {
+		return nil, fmt.Errorf("read registered daemon addresses: %w", err)
+	}
+	if !status.GetRunning() {
+		return nil, fmt.Errorf("registered daemon is not running")
+	}
+	return status.GetSwarmAddrs(), nil
+}
+
 // ensureRegistered makes the local daemon know path: reuse or start it, then
 // add the record. Start is idempotent, so concurrent registering commands
 // share one daemon. The policy arguments reach a fresh child on its command

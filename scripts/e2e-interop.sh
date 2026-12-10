@@ -62,7 +62,7 @@ git -C "$WORK/origin.git" symbolic-ref HEAD refs/heads/main || fail "HEAD symref
 # A small chunk target so the publication has several pack torrents rather than one: the
 # point is exchanging many pieces with an outside client, not exchanging one file.
 GOT_CACHE="$WORK/pubcache" "$WORK/bin/got" publish --repo "$WORK/origin.git" \
-	--listen 0.0.0.0:0 --offline --chunk-bytes 64k \
+	--listen 0.0.0.0:0 --offline --chunk-bytes 64k --no-daemon \
 	--torrent "$WORK/pub/snapshot.torrent" > "$WORK/pub.log" 2>&1 &
 PUBPID=$!
 cleanup() {

@@ -3,8 +3,8 @@
   "name": "cross-network-private-dht-v1",
   "description": "Real executions with isolated global identity, caches, and daemon state. The general workflow runs the public-capable default argv — no loopback, offline, or no-tracker flags — while discovery and announces resolve through a private in-process DHT bootstrap node and a private HTTP tracker. Those are test-only substitutions for the public DHT routers and public tracker lists, disclosed here; a private-DHT capture is not a public-Internet capture. The swarm addresses in the excerpts are the recording host's LAN address. The loopback/offline local variants run in a separate offline configuration and are labeled loopback (local test). The temporary root is normalized to /work.",
   "environment": [
-    "GOT_DHT_BOOTSTRAP=192.168.0.137:55570",
-    "GOT_TRACKERS=http://127.0.0.1:64914/announce",
+    "GOT_DHT_BOOTSTRAP=192.168.0.137:57175",
+    "GOT_TRACKERS=http://127.0.0.1:51027/announce",
     "GOT_FETCH_TIMEOUT=120s",
     "GOT_CACHE=/work/\u003crole\u003e-cache",
     "GOT_DAEMON_STATE_DIR=/work/\u003crole\u003e-state"
@@ -26,9 +26,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "got v0.1.57-dirty\n",
+      "stdout": "got v0.1.57-1-g5f2f8a6-dirty\n",
       "stderr": "",
-      "output": "got v0.1.57-dirty\n",
+      "output": "got v0.1.57-1-g5f2f8a6-dirty\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "0d758e1314dd2bd636f06f1f564a832b1b789b7c772ba7126fec03df7bbff0e2"
     },
@@ -42,9 +42,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "beacon got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy\nkey /work/publisher/.git/got/keys/repository.mldsa87.pem\n",
+      "stdout": "beacon got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx\nkey /work/publisher/.git/got/keys/repository.mldsa87.pem\n",
       "stderr": "contacting daemon\nwaiting for daemon readiness\nstarting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\n",
-      "output": "beacon got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy\nkey /work/publisher/.git/got/keys/repository.mldsa87.pem\ncontacting daemon\nwaiting for daemon readiness\nstarting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\n",
+      "output": "beacon got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx\nkey /work/publisher/.git/got/keys/repository.mldsa87.pem\ncontacting daemon\nwaiting for daemon readiness\nstarting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "58b31700cfb4fdd3e37cfb5325745ed68c0f6d04790619cb8483123c43feef14"
     },
@@ -77,9 +77,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "1c3cfeb0c7d87025f548805da607d2d6e3e70609\n",
+      "stdout": "244851bd73d4782d9e4a2070484eba4ab89b9e23\n",
       "stderr": "",
-      "output": "1c3cfeb0c7d87025f548805da607d2d6e3e70609\n",
+      "output": "244851bd73d4782d9e4a2070484eba4ab89b9e23\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "007cebbcca8cce4a3ebad5d392d2963f64fe1b38337a6e37e85d9097bc3db755"
     },
@@ -109,11 +109,11 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "beacon got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy\nsequence 1\npacked gotp1:AVjg_TaRYy9GTNK7aLvxP5bvKZSTMhtV7viTxU2xQUFPpy95CnBfMi3HrjGJMoMsjftN2812BdwoTma0EkWKOMiqVJXn2GZtW2eyudNGVN34AYclSWa9xMeKJNPYWDAT2LYsUyBsAQTAqACJ_ZY\nchunks 1 (new 1, already staged 0)\ninfohash 87254966bdc4c78a24d3d8583013d8b62c53206c\nmagnet magnet:?xt=urn:btih:87254966bdc4c78a24d3d8583013d8b62c53206c\u0026dn=got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy.1.snapshot.json\u0026xl=10459\u0026x.pe=192.168.0.137:64918\u0026tr=http%3A%2F%2F127.0.0.1%3A64914%2Fannounce\npointer /work/publisher/.git/got/pointer.json\nseeders [192.168.0.137:64918]\ntracker http://127.0.0.1:64914/announce\ndaemon is seeding repository; publish complete\n",
-      "stderr": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\npublication ready\n",
-      "output": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\npublication ready\nbeacon got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy\nsequence 1\npacked gotp1:AVjg_TaRYy9GTNK7aLvxP5bvKZSTMhtV7viTxU2xQUFPpy95CnBfMi3HrjGJMoMsjftN2812BdwoTma0EkWKOMiqVJXn2GZtW2eyudNGVN34AYclSWa9xMeKJNPYWDAT2LYsUyBsAQTAqACJ_ZY\nchunks 1 (new 1, already staged 0)\ninfohash 87254966bdc4c78a24d3d8583013d8b62c53206c\nmagnet magnet:?xt=urn:btih:87254966bdc4c78a24d3d8583013d8b62c53206c\u0026dn=got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy.1.snapshot.json\u0026xl=10459\u0026x.pe=192.168.0.137:64918\u0026tr=http%3A%2F%2F127.0.0.1%3A64914%2Fannounce\npointer /work/publisher/.git/got/pointer.json\nseeders [192.168.0.137:64918]\ntracker http://127.0.0.1:64914/announce\ndaemon is seeding repository; publish complete\n",
+      "stdout": "beacon got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx\nsequence 1\npacked gotp1:ARlTA1TkQmrpNxeuLC3ezn5PAdtSgMnFw0gx6_WANg-eDBErRqxIBP0clo3hhxfalE0hjyHAXpg0UdN_2MuGwhndk_CUmELcAo1Je91zFxh3AS8LFYG6pXDrhYWUraeyAK1OHgKOAQTAqACJx1Y\nchunks 1 (new 1, already staged 0)\ninfohash 2f0b1581baa570eb858594ada7b200ad4e1e028e\nmagnet magnet:?xt=urn:btih:2f0b1581baa570eb858594ada7b200ad4e1e028e\u0026dn=got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx.1.snapshot.json\u0026xl=10459\u0026x.pe=192.168.0.137:51030\u0026tr=http%3A%2F%2F127.0.0.1%3A51027%2Fannounce\npointer /work/publisher/.git/got/pointer.json\nseeders [192.168.0.137:51030]\ntracker http://127.0.0.1:51027/announce\ndaemon is seeding repository; publish complete\n",
+      "stderr": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\nreading daemon seed addresses\npublication ready\n",
+      "output": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\nreading daemon seed addresses\nbeacon got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx\nsequence 1\npacked gotp1:ARlTA1TkQmrpNxeuLC3ezn5PAdtSgMnFw0gx6_WANg-eDBErRqxIBP0clo3hhxfalE0hjyHAXpg0UdN_2MuGwhndk_CUmELcAo1Je91zFxh3AS8LFYG6pXDrhYWUraeyAK1OHgKOAQTAqACJx1Y\nchunks 1 (new 1, already staged 0)\ninfohash 2f0b1581baa570eb858594ada7b200ad4e1e028e\nmagnet magnet:?xt=urn:btih:2f0b1581baa570eb858594ada7b200ad4e1e028e\u0026dn=got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx.1.snapshot.json\u0026xl=10459\u0026x.pe=192.168.0.137:51030\u0026tr=http%3A%2F%2F127.0.0.1%3A51027%2Fannounce\npointer /work/publisher/.git/got/pointer.json\nseeders [192.168.0.137:51030]\ntracker http://127.0.0.1:51027/announce\ndaemon is seeding repository; publish complete\npublication ready\n",
       "capture": "private DHT + private tracker",
-      "fingerprint": "7d893d64834f4121c3539faf3cccc09366cd5dd995b139e4157b810c6ac3e9f2"
+      "fingerprint": "d56cc3310cf35ea43e9d2f945650106611dfed065f9b799f2ff345694fddcaab"
     },
     {
       "id": "consumer-clone",
@@ -122,7 +122,7 @@
       "argv": [
         "got",
         "clone",
-        "got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy"
+        "got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx"
       ],
       "exit_status": 0,
       "expected_status": 0,
@@ -142,9 +142,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "origin\tgot::got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy\n",
+      "stdout": "origin\tgot::got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx\n",
       "stderr": "",
-      "output": "origin\tgot::got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy\n",
+      "output": "origin\tgot::got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "a5bce7dd28c231bbd87f9260a21f5a6aa50b443fa819a152629f02f2b7d427b5"
     },
@@ -175,9 +175,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "daemon running: pid 19220, version v0.1.57-dirty, protocol 1, uptime 9s\ntrackers: http://127.0.0.1:64914/announce\nswarm: announced at 192.168.0.137:64917 (private)\n",
+      "stdout": "daemon running: pid 73742, version v0.1.57-1-g5f2f8a6-dirty, protocol 1, uptime 9s\ntrackers: http://127.0.0.1:51027/announce\nswarm: announced at 192.168.0.137:51030 (private)\n",
       "stderr": "",
-      "output": "daemon running: pid 19220, version v0.1.57-dirty, protocol 1, uptime 9s\ntrackers: http://127.0.0.1:64914/announce\nswarm: announced at 192.168.0.137:64917 (private)\n",
+      "output": "daemon running: pid 73742, version v0.1.57-1-g5f2f8a6-dirty, protocol 1, uptime 9s\ntrackers: http://127.0.0.1:51027/announce\nswarm: announced at 192.168.0.137:51030 (private)\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "b65ac4c54f8918de066c472007c49b8e1c28fdaebad1c03ddcf83db5023f9e64"
     },
@@ -209,9 +209,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "cache /work/consumer-cache\nchunks 1 packs 244 bytes\nrepositories 1 total 39817 bytes\nbeacon got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy\n  sequence 1\n  snapshots 1 1\n  bytes 39573\n",
+      "stdout": "cache /work/consumer-cache\nchunks 1 packs 244 bytes\nrepositories 1 total 39817 bytes\nbeacon got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx\n  sequence 1\n  snapshots 1 1\n  bytes 39573\n",
       "stderr": "",
-      "output": "cache /work/consumer-cache\nchunks 1 packs 244 bytes\nrepositories 1 total 39817 bytes\nbeacon got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy\n  sequence 1\n  snapshots 1 1\n  bytes 39573\n",
+      "output": "cache /work/consumer-cache\nchunks 1 packs 244 bytes\nrepositories 1 total 39817 bytes\nbeacon got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx\n  sequence 1\n  snapshots 1 1\n  bytes 39573\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "451559a6ee2aac18427cdb1457b7a3ddb423e63fdfe83fb67771d883df80a25d"
     },
@@ -222,7 +222,7 @@
       "argv": [
         "got",
         "clone",
-        "got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy"
+        "got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx"
       ],
       "exit_status": 0,
       "expected_status": 0,
@@ -244,11 +244,11 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "beacon got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy\nsequence 2\npacked gotp1:AVjg_TaRYy9GTNK7aLvxP5bvKZSTMhtV7viTxU2xQUFPpy95CnBfMi3HrjGJMoMsjftN2812BdwoTma0EkWKOMiqVJXn2GZtW2eyudNGVN34ArbbVgAkaol7O9DgX9Ew0qcse5GQAQTAqACJ_eM\nchunks 1 (new 0, already staged 1)\ninfohash b6db5600246a897b3bd0e05fd130d2a72c7b9190\nmagnet magnet:?xt=urn:btih:b6db5600246a897b3bd0e05fd130d2a72c7b9190\u0026dn=got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy.2.snapshot.json\u0026xl=10521\u0026x.pe=192.168.0.137:64995\u0026tr=http%3A%2F%2F127.0.0.1%3A64914%2Fannounce\npointer /work/publisher/.git/got/pointer.json\nseeders [192.168.0.137:64995]\ntracker http://127.0.0.1:64914/announce\ndaemon is seeding repository; publish complete\n",
-      "stderr": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\npublication ready\n",
-      "output": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\nbeacon got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy\nsequence 2\npacked gotp1:AVjg_TaRYy9GTNK7aLvxP5bvKZSTMhtV7viTxU2xQUFPpy95CnBfMi3HrjGJMoMsjftN2812BdwoTma0EkWKOMiqVJXn2GZtW2eyudNGVN34ArbbVgAkaol7O9DgX9Ew0qcse5GQAQTAqACJ_eM\nchunks 1 (new 0, already staged 1)\ninfohash b6db5600246a897b3bd0e05fd130d2a72c7b9190\nmagnet magnet:?xt=urn:btih:b6db5600246a897b3bd0e05fd130d2a72c7b9190\u0026dn=got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy.2.snapshot.json\u0026xl=10521\u0026x.pe=192.168.0.137:64995\u0026tr=http%3A%2F%2F127.0.0.1%3A64914%2Fannounce\npointer /work/publisher/.git/got/pointer.json\nseeders [192.168.0.137:64995]\ntracker http://127.0.0.1:64914/announce\ndaemon is seeding repository; publish complete\npublication ready\n",
+      "stdout": "beacon got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx\nsequence 2\npacked gotp1:ARlTA1TkQmrpNxeuLC3ezn5PAdtSgMnFw0gx6_WANg-eDBErRqxIBP0clo3hhxfalE0hjyHAXpg0UdN_2MuGwhndk_CUmELcAo1Je91zFxh3Aizj4Jd-MAXlHNH6D8TE4KlMe8wRAQTAqACJx1Y\nchunks 1 (new 0, already staged 1)\ninfohash 2ce3e0977e3005e51cd1fa0fc4c4e0a94c7bcc11\nmagnet magnet:?xt=urn:btih:2ce3e0977e3005e51cd1fa0fc4c4e0a94c7bcc11\u0026dn=got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx.2.snapshot.json\u0026xl=10521\u0026x.pe=192.168.0.137:51030\u0026tr=http%3A%2F%2F127.0.0.1%3A51027%2Fannounce\npointer /work/publisher/.git/got/pointer.json\nseeders [192.168.0.137:51030]\ntracker http://127.0.0.1:51027/announce\ndaemon is seeding repository; publish complete\n",
+      "stderr": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\nreading daemon seed addresses\npublication ready\n",
+      "output": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\nreading daemon seed addresses\npublication ready\nbeacon got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx\nsequence 2\npacked gotp1:ARlTA1TkQmrpNxeuLC3ezn5PAdtSgMnFw0gx6_WANg-eDBErRqxIBP0clo3hhxfalE0hjyHAXpg0UdN_2MuGwhndk_CUmELcAo1Je91zFxh3Aizj4Jd-MAXlHNH6D8TE4KlMe8wRAQTAqACJx1Y\nchunks 1 (new 0, already staged 1)\ninfohash 2ce3e0977e3005e51cd1fa0fc4c4e0a94c7bcc11\nmagnet magnet:?xt=urn:btih:2ce3e0977e3005e51cd1fa0fc4c4e0a94c7bcc11\u0026dn=got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx.2.snapshot.json\u0026xl=10521\u0026x.pe=192.168.0.137:51030\u0026tr=http%3A%2F%2F127.0.0.1%3A51027%2Fannounce\npointer /work/publisher/.git/got/pointer.json\nseeders [192.168.0.137:51030]\ntracker http://127.0.0.1:51027/announce\ndaemon is seeding repository; publish complete\n",
       "capture": "private DHT + private tracker",
-      "fingerprint": "45e655942c0baf637ea3ccbafa3520d3743c65a0f6718c8631d43b57956fe606"
+      "fingerprint": "8d724bbdc09a42df19e248d1f08ba90ac6394de191d04006b215d0d2223c78e0"
     },
     {
       "id": "publisher-second-clone",
@@ -264,8 +264,8 @@
       "exit_status": 0,
       "expected_status": 0,
       "stdout": "remote origin got::follow:/work/publisher/.git/got/pointer.json\n",
-      "stderr": "Cloning into '/work/publisher-checkout'...\ngot: daemon registration after clone: daemon did not accept verified seeding for /work/publisher-cache: seed from /work/publisher-cache/chunks: info-hash already bound to a different root: 1df85702fbf4ab95320f74f93035e01173223491 is seeded from /work/publisher/.git/got/data, not /work/publisher-cache/chunks\ngot: daemon registration after clone failed: daemon did not accept verified seeding for /work/publisher-cache: seed from /work/publisher-cache/chunks: info-hash already bound to a different root: 1df85702fbf4ab95320f74f93035e01173223491 is seeded from /work/publisher/.git/got/data, not /work/publisher-cache/chunks\n",
-      "output": "Cloning into '/work/publisher-checkout'...\ngot: daemon registration after clone: daemon did not accept verified seeding for /work/publisher-cache: seed from /work/publisher-cache/chunks: info-hash already bound to a different root: 1df85702fbf4ab95320f74f93035e01173223491 is seeded from /work/publisher/.git/got/data, not /work/publisher-cache/chunks\ngot: daemon registration after clone failed: daemon did not accept verified seeding for /work/publisher-cache: seed from /work/publisher-cache/chunks: info-hash already bound to a different root: 1df85702fbf4ab95320f74f93035e01173223491 is seeded from /work/publisher/.git/got/data, not /work/publisher-cache/chunks\nremote origin got::follow:/work/publisher/.git/got/pointer.json\n",
+      "stderr": "Cloning into '/work/publisher-checkout'...\ngot: daemon registration after clone: daemon did not accept verified seeding for /work/publisher-cache: seed from /work/publisher-cache/chunks: info-hash already bound to a different root: 359045b6524d9b758528e625baa67a72433e9f67 is seeded from /work/publisher/.git/got/data, not /work/publisher-cache/chunks\ngot: daemon registration after clone failed: daemon did not accept verified seeding for /work/publisher-cache: seed from /work/publisher-cache/chunks: info-hash already bound to a different root: 359045b6524d9b758528e625baa67a72433e9f67 is seeded from /work/publisher/.git/got/data, not /work/publisher-cache/chunks\n",
+      "output": "Cloning into '/work/publisher-checkout'...\ngot: daemon registration after clone: daemon did not accept verified seeding for /work/publisher-cache: seed from /work/publisher-cache/chunks: info-hash already bound to a different root: 359045b6524d9b758528e625baa67a72433e9f67 is seeded from /work/publisher/.git/got/data, not /work/publisher-cache/chunks\ngot: daemon registration after clone failed: daemon did not accept verified seeding for /work/publisher-cache: seed from /work/publisher-cache/chunks: info-hash already bound to a different root: 359045b6524d9b758528e625baa67a72433e9f67 is seeded from /work/publisher/.git/got/data, not /work/publisher-cache/chunks\nremote origin got::follow:/work/publisher/.git/got/pointer.json\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "1abed65a7d4cf993d8f82f02a5a881659d9295adb5f02e8e215f51e253467a20"
     },
@@ -317,9 +317,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "2e8db8f293059dd8b876f685c9055bede8779e89\n",
+      "stdout": "486e87783aea8c025d9bbe63072fc914cb379a91\n",
       "stderr": "",
-      "output": "2e8db8f293059dd8b876f685c9055bede8779e89\n",
+      "output": "486e87783aea8c025d9bbe63072fc914cb379a91\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "873b959d72aa1615f49fec374fe24f97272cff7f7ac028456196dd1a299ec4c4"
     },
@@ -336,8 +336,8 @@
       "exit_status": 0,
       "expected_status": 0,
       "stdout": "",
-      "stderr": "To got::/work/publisher/.git/got/pointer.json\n   1c3cfeb..2e8db8f  main -\u003e main\n",
-      "output": "To got::/work/publisher/.git/got/pointer.json\n   1c3cfeb..2e8db8f  main -\u003e main\n",
+      "stderr": "To got::/work/publisher/.git/got/pointer.json\n   244851b..486e877  main -\u003e main\n",
+      "output": "To got::/work/publisher/.git/got/pointer.json\n   244851b..486e877  main -\u003e main\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "443d42fd796ca2e77c5210103c63b80ded40bb9e572d928fcc2829213525ef6b"
     },
@@ -370,9 +370,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "a48868ce85ed6b4f391351874bcea5303343d5b5\n",
+      "stdout": "b87e137257b0d70bd3cae2cd3e527a1ceb025ac2\n",
       "stderr": "",
-      "output": "a48868ce85ed6b4f391351874bcea5303343d5b5\n",
+      "output": "b87e137257b0d70bd3cae2cd3e527a1ceb025ac2\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "a085fa5771b7cd027d851d2f390f7ca53393b2661cc854ec70e976cde7e1cd5e"
     },
@@ -388,8 +388,8 @@
       "exit_status": 0,
       "expected_status": 0,
       "stdout": "",
-      "stderr": "To got::/work/publisher/.git/got/pointer.json\n   2e8db8f..a48868c  main -\u003e main\n",
-      "output": "To got::/work/publisher/.git/got/pointer.json\n   2e8db8f..a48868c  main -\u003e main\n",
+      "stderr": "To got::/work/publisher/.git/got/pointer.json\n   486e877..b87e137  main -\u003e main\n",
+      "output": "To got::/work/publisher/.git/got/pointer.json\n   486e877..b87e137  main -\u003e main\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "7348f1bc583096eb7ac752b59af9d2db0d591ac821f6c4d0d31273e30b488546"
     },
@@ -403,9 +403,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "from 1c3cfeb\nto a48868c\nref refs/heads/main\nfast-forward 1c3cfeb..a48868c\n",
+      "stdout": "from 244851b\nto b87e137\nref refs/heads/main\nfast-forward 244851b..b87e137\n",
       "stderr": "",
-      "output": "from 1c3cfeb\nto a48868c\nref refs/heads/main\nfast-forward 1c3cfeb..a48868c\n",
+      "output": "from 244851b\nto b87e137\nref refs/heads/main\nfast-forward 244851b..b87e137\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "bab3214748ef8d20118cf5fdfd36cf042d516e5ebfa3101c43e8202b6b6c6c86"
     },
@@ -492,9 +492,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "95a18b1093a45c27e946efefcd3696335c8e48bf\n",
+      "stdout": "dbf53eec588aa75c9ffc220d7d732a13bfb86cba\n",
       "stderr": "",
-      "output": "95a18b1093a45c27e946efefcd3696335c8e48bf\n",
+      "output": "dbf53eec588aa75c9ffc220d7d732a13bfb86cba\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "2ddac98dcce8bbf174f3745d6abe16850bd32b4d9d98fefccb31f23cd584db70"
     },
@@ -527,9 +527,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "10a63b795c352d70f11751cbb0054c32bb03ad14\n",
+      "stdout": "64621e43ce165d113a428787ce3f943ebd1bc091\n",
       "stderr": "",
-      "output": "10a63b795c352d70f11751cbb0054c32bb03ad14\n",
+      "output": "64621e43ce165d113a428787ce3f943ebd1bc091\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "fe74d75fc4a27538462085155bf22e947071d574310abaad719dd8498d6fa99d"
     },
@@ -546,8 +546,8 @@
       "exit_status": 0,
       "expected_status": 0,
       "stdout": "",
-      "stderr": "To got::/work/publisher/.git/got/pointer.json\n   a48868c..10a63b7  main -\u003e main\n",
-      "output": "To got::/work/publisher/.git/got/pointer.json\n   a48868c..10a63b7  main -\u003e main\n",
+      "stderr": "To got::/work/publisher/.git/got/pointer.json\n   b87e137..64621e4  main -\u003e main\n",
+      "output": "To got::/work/publisher/.git/got/pointer.json\n   b87e137..64621e4  main -\u003e main\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "f0d10e782346e6285ebec6b1fc0468164b750b8083f2eccb5e8c05bb3c2db41e"
     },
@@ -577,9 +577,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "rebased 1 commit(s) onto 64ba969\n",
+      "stdout": "rebased 1 commit(s) onto 5ce9ceb\n",
       "stderr": "",
-      "output": "rebased 1 commit(s) onto 64ba969\n",
+      "output": "rebased 1 commit(s) onto 5ce9ceb\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "cad07a01c190f44772e76c890a7b21b25b8359e7c48aa2c33d7ec995e09116ee"
     },
@@ -630,9 +630,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "cache /work/consumer-cache\ntorrents 6\nseeders [192.168.0.137:65074 192.168.0.137:65089]\ntorrent 1df85702fbf4ab95320f74f93035e01173223491\ntorrent 298708eb3c9d4e1002b63fb047fef9030838d263\ntorrent 7a979dd7ddc31e57d45cd2f88793dfda6ab46ab9\ntorrent 87254966bdc4c78a24d3d8583013d8b62c53206c\ntorrent 8bd32d62e8b679217a3a72d6cda89419985174bb\ntorrent c49c1fc8c720af64c4772cb628b40c7ad9afcfb6\nserving; press ctrl-c to stop\n",
+      "stdout": "cache /work/consumer-cache\ntorrents 6\nseeders [192.168.0.137:51197 192.168.0.137:51213]\ntorrent 27665e55248ef0a02e5d8726f0284f4dbaaf67ed\ntorrent 2f0b1581baa570eb858594ada7b200ad4e1e028e\ntorrent 359045b6524d9b758528e625baa67a72433e9f67\ntorrent 79676cdc46b44d8925d747de1c3aaf16884647fa\ntorrent 9f94449feff839bba8e7e86ecfd1e60878216050\ntorrent f08944483a4ec456954b528751c4aa7fb2a59f4d\nserving; press ctrl-c to stop\n",
       "stderr": "",
-      "output": "cache /work/consumer-cache\ntorrents 6\nseeders [192.168.0.137:65074 192.168.0.137:65089]\ntorrent 1df85702fbf4ab95320f74f93035e01173223491\ntorrent 298708eb3c9d4e1002b63fb047fef9030838d263\ntorrent 7a979dd7ddc31e57d45cd2f88793dfda6ab46ab9\ntorrent 87254966bdc4c78a24d3d8583013d8b62c53206c\ntorrent 8bd32d62e8b679217a3a72d6cda89419985174bb\ntorrent c49c1fc8c720af64c4772cb628b40c7ad9afcfb6\nserving; press ctrl-c to stop\n",
+      "output": "cache /work/consumer-cache\ntorrents 6\nseeders [192.168.0.137:51197 192.168.0.137:51213]\ntorrent 27665e55248ef0a02e5d8726f0284f4dbaaf67ed\ntorrent 2f0b1581baa570eb858594ada7b200ad4e1e028e\ntorrent 359045b6524d9b758528e625baa67a72433e9f67\ntorrent 79676cdc46b44d8925d747de1c3aaf16884647fa\ntorrent 9f94449feff839bba8e7e86ecfd1e60878216050\ntorrent f08944483a4ec456954b528751c4aa7fb2a59f4d\nserving; press ctrl-c to stop\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "9ea0ce89cce3782ff6a0e7efd45b1cfc22f4feb511ff98ae5079eb3dd7b68139"
     },
@@ -663,9 +663,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "beacon got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy\nsequence 5\npacked gotp1:AVjg_TaRYy9GTNK7aLvxP5bvKZSTMhtV7viTxU2xQUFPpy95CnBfMi3HrjGJMoMsjftN2812BdwoTma0EkWKOMiqVJXn2GZtW2eyudNGVN34BYvTLWLotnkhejpy1s2olBmYUXS7AQTAqACJ_k8\nchunks 1 (new 0, already staged 1)\ninfohash 8bd32d62e8b679217a3a72d6cda89419985174bb\nmagnet magnet:?xt=urn:btih:8bd32d62e8b679217a3a72d6cda89419985174bb\u0026dn=got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy.5.snapshot.json\u0026xl=10522\u0026x.pe=192.168.0.137:65103\u0026tr=http%3A%2F%2F127.0.0.1%3A64914%2Fannounce\npointer /work/publisher/.git/got/pointer.json\nseeders [192.168.0.137:65103]\ntracker http://127.0.0.1:64914/announce\npublications [1 2 3 4 5]\nserving; press ctrl-c to stop\nto let someone else clone this repository, send them the beacon line above\n",
-      "stderr": "preparing publication\nresolving trackers\nloading recorded publications\nstarting seeder\nwriting signed pointer\ncontacting daemon\nwaiting for daemon readiness\nstarting daemon\nconnecting to daemon\nregistering repository\ngot: daemon registration after serve: daemon did not accept verified seeding for /work/publisher/.git: seed from /work/publisher/.git/got/data: info-hash already bound to a different root: 1df85702fbf4ab95320f74f93035e01173223491 is seeded from /work/publisher-cache/chunks, not /work/publisher/.git/got/data\ngot: daemon registration after serve failed: daemon did not accept verified seeding for /work/publisher/.git: seed from /work/publisher/.git/got/data: info-hash already bound to a different root: 1df85702fbf4ab95320f74f93035e01173223491 is seeded from /work/publisher-cache/chunks, not /work/publisher/.git/got/data\npublication ready\n",
-      "output": "preparing publication\nresolving trackers\nloading recorded publications\nstarting seeder\nwriting signed pointer\ncontacting daemon\nwaiting for daemon readiness\nstarting daemon\nconnecting to daemon\nregistering repository\ngot: daemon registration after serve: daemon did not accept verified seeding for /work/publisher/.git: seed from /work/publisher/.git/got/data: info-hash already bound to a different root: 1df85702fbf4ab95320f74f93035e01173223491 is seeded from /work/publisher-cache/chunks, not /work/publisher/.git/got/data\ngot: daemon registration after serve failed: daemon did not accept verified seeding for /work/publisher/.git: seed from /work/publisher/.git/got/data: info-hash already bound to a different root: 1df85702fbf4ab95320f74f93035e01173223491 is seeded from /work/publisher-cache/chunks, not /work/publisher/.git/got/data\npublication ready\nbeacon got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy\nsequence 5\npacked gotp1:AVjg_TaRYy9GTNK7aLvxP5bvKZSTMhtV7viTxU2xQUFPpy95CnBfMi3HrjGJMoMsjftN2812BdwoTma0EkWKOMiqVJXn2GZtW2eyudNGVN34BYvTLWLotnkhejpy1s2olBmYUXS7AQTAqACJ_k8\nchunks 1 (new 0, already staged 1)\ninfohash 8bd32d62e8b679217a3a72d6cda89419985174bb\nmagnet magnet:?xt=urn:btih:8bd32d62e8b679217a3a72d6cda89419985174bb\u0026dn=got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy.5.snapshot.json\u0026xl=10522\u0026x.pe=192.168.0.137:65103\u0026tr=http%3A%2F%2F127.0.0.1%3A64914%2Fannounce\npointer /work/publisher/.git/got/pointer.json\nseeders [192.168.0.137:65103]\ntracker http://127.0.0.1:64914/announce\npublications [1 2 3 4 5]\nserving; press ctrl-c to stop\nto let someone else clone this repository, send them the beacon line above\n",
+      "stdout": "beacon got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx\nsequence 5\npacked gotp1:ARlTA1TkQmrpNxeuLC3ezn5PAdtSgMnFw0gx6_WANg-eDBErRqxIBP0clo3hhxfalE0hjyHAXpg0UdN_2MuGwhndk_CUmELcAo1Je91zFxh3BSdmXlUkjvCgLl2HJvAoT026r2ftAQTAqACJyBo\nchunks 1 (new 0, already staged 1)\ninfohash 27665e55248ef0a02e5d8726f0284f4dbaaf67ed\nmagnet magnet:?xt=urn:btih:27665e55248ef0a02e5d8726f0284f4dbaaf67ed\u0026dn=got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx.5.snapshot.json\u0026xl=10522\u0026x.pe=192.168.0.137:51226\u0026tr=http%3A%2F%2F127.0.0.1%3A51027%2Fannounce\npointer /work/publisher/.git/got/pointer.json\nseeders [192.168.0.137:51226]\ntracker http://127.0.0.1:51027/announce\npublications [1 2 3 4 5]\nserving; press ctrl-c to stop\nto let someone else clone this repository, send them the beacon line above\n",
+      "stderr": "preparing publication\nresolving trackers\nloading recorded publications\nstarting seeder\nwriting signed pointer\ncontacting daemon\nwaiting for daemon readiness\nstarting daemon\nconnecting to daemon\nregistering repository\ngot: daemon registration after serve: daemon did not accept verified seeding for /work/publisher/.git: seed from /work/publisher/.git/got/data: info-hash already bound to a different root: 359045b6524d9b758528e625baa67a72433e9f67 is seeded from /work/publisher-cache/chunks, not /work/publisher/.git/got/data\ngot: daemon registration after serve failed: daemon did not accept verified seeding for /work/publisher/.git: seed from /work/publisher/.git/got/data: info-hash already bound to a different root: 359045b6524d9b758528e625baa67a72433e9f67 is seeded from /work/publisher-cache/chunks, not /work/publisher/.git/got/data\npublication ready\n",
+      "output": "preparing publication\nresolving trackers\nloading recorded publications\nstarting seeder\nwriting signed pointer\ncontacting daemon\nwaiting for daemon readiness\nstarting daemon\nconnecting to daemon\nregistering repository\nbeacon got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx\nsequence 5\npacked gotp1:ARlTA1TkQmrpNxeuLC3ezn5PAdtSgMnFw0gx6_WANg-eDBErRqxIBP0clo3hhxfalE0hjyHAXpg0UdN_2MuGwhndk_CUmELcAo1Je91zFxh3BSdmXlUkjvCgLl2HJvAoT026r2ftAQTAqACJyBo\nchunks 1 (new 0, already staged 1)\ninfohash 27665e55248ef0a02e5d8726f0284f4dbaaf67ed\nmagnet magnet:?xt=urn:btih:27665e55248ef0a02e5d8726f0284f4dbaaf67ed\u0026dn=got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx.5.snapshot.json\u0026xl=10522\u0026x.pe=192.168.0.137:51226\u0026tr=http%3A%2F%2F127.0.0.1%3A51027%2Fannounce\npointer /work/publisher/.git/got/pointer.json\nseeders [192.168.0.137:51226]\ntracker http://127.0.0.1:51027/announce\npublications [1 2 3 4 5]\ngot: daemon registration after serve: daemon did not accept verified seeding for /work/publisher/.git: seed from /work/publisher/.git/got/data: info-hash already bound to a different root: 359045b6524d9b758528e625baa67a72433e9f67 is seeded from /work/publisher-cache/chunks, not /work/publisher/.git/got/data\ngot: daemon registration after serve failed: daemon did not accept verified seeding for /work/publisher/.git: seed from /work/publisher/.git/got/data: info-hash already bound to a different root: 359045b6524d9b758528e625baa67a72433e9f67 is seeded from /work/publisher-cache/chunks, not /work/publisher/.git/got/data\npublication ready\nserving; press ctrl-c to stop\nto let someone else clone this repository, send them the beacon line above\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "4da190a7b23508ee6c5d93ed6afd5d60d2faff4501321c5a4714c4c06db71915"
     },
@@ -679,9 +679,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "beacon got1frxdl4xsdj7jijvfjf7zvhha5mnqprlp4ghoejevsjbrnwsr6mutff4ymj5426upcidx2udvjkykbor2w6sq7gryuzigixxlj5hr4jrzlcdszvbbyqgwhcybv3ardfmm\nkey /work/consumer-root/publisher/.git/got/keys/repository.mldsa87.pem\n",
+      "stdout": "beacon got1t6h3rsqyuo2hfbo24qtuv3sxbxjiiiuh6hj5w4y4jis72fydxdwe7mtmjygyfgfkfmde6cvodrnauqwe5u452jqlj67n7nupvqnhukxzj55xgb3jndcm5ubev7zgweet\nkey /work/consumer-root/publisher/.git/got/keys/repository.mldsa87.pem\n",
       "stderr": "contacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\n",
-      "output": "beacon got1frxdl4xsdj7jijvfjf7zvhha5mnqprlp4ghoejevsjbrnwsr6mutff4ymj5426upcidx2udvjkykbor2w6sq7gryuzigixxlj5hr4jrzlcdszvbbyqgwhcybv3ardfmm\nkey /work/consumer-root/publisher/.git/got/keys/repository.mldsa87.pem\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\n",
+      "output": "beacon got1t6h3rsqyuo2hfbo24qtuv3sxbxjiiiuh6hj5w4y4jis72fydxdwe7mtmjygyfgfkfmde6cvodrnauqwe5u452jqlj67n7nupvqnhukxzj55xgb3jndcm5ubev7zgweet\nkey /work/consumer-root/publisher/.git/got/keys/repository.mldsa87.pem\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "5201dc1ab89cc83aa322393ead422fbde1d4e31c430b78e4fd2c6919b8277e9e"
     },
@@ -714,9 +714,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "3bd56f3b07c9474aa9458b97d1019718dbe0170c\n",
+      "stdout": "7b88b6235a4c4f803250b51a035248c320af292e\n",
       "stderr": "",
-      "output": "3bd56f3b07c9474aa9458b97d1019718dbe0170c\n",
+      "output": "7b88b6235a4c4f803250b51a035248c320af292e\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "d6fb41d2c81e03057a86d2022539bf47fe3fe805168f0def3e96a483be739064"
     },
@@ -730,11 +730,11 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "beacon got1frxdl4xsdj7jijvfjf7zvhha5mnqprlp4ghoejevsjbrnwsr6mutff4ymj5426upcidx2udvjkykbor2w6sq7gryuzigixxlj5hr4jrzlcdszvbbyqgwhcybv3ardfmm\nsequence 1\npacked gotp1:ASxuNfLyGn6UJqVJf5qc4OsbB8Vv4Y7iJJWSQxbaUfMpMpeYYnvNeo8SB31QdUqwoLo6t6UPmjimUGRe609PHiY5WIcs1CHEDWOLAa7BEZWMAbhiYYWakOXceRYmEsEG1ySIy2veAQTAqACJ_ps\nchunks 1 (new 1, already staged 0)\ninfohash b86261859a90e5dc79162612c106d72488cb6bde\nmagnet magnet:?xt=urn:btih:b86261859a90e5dc79162612c106d72488cb6bde\u0026dn=got1frxdl4xsdj7jijvfjf7zvhha5mnqprlp4ghoejevsjbrnwsr6mutff4ymj5426upcidx2udvjkykbor2w6sq7gryuzigixxlj5hr4jrzlcdszvbbyqgwhcybv3ardfmm.1.snapshot.json\u0026xl=10460\u0026x.pe=192.168.0.137:65179\u0026tr=http%3A%2F%2F127.0.0.1%3A64914%2Fannounce\npointer /work/consumer-root/publisher/.git/got/pointer.json\nseeders [192.168.0.137:65179]\ntracker http://127.0.0.1:64914/announce\ndaemon is seeding repository; publish complete\n",
-      "stderr": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\npublication ready\n",
-      "output": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\npublication ready\nbeacon got1frxdl4xsdj7jijvfjf7zvhha5mnqprlp4ghoejevsjbrnwsr6mutff4ymj5426upcidx2udvjkykbor2w6sq7gryuzigixxlj5hr4jrzlcdszvbbyqgwhcybv3ardfmm\nsequence 1\npacked gotp1:ASxuNfLyGn6UJqVJf5qc4OsbB8Vv4Y7iJJWSQxbaUfMpMpeYYnvNeo8SB31QdUqwoLo6t6UPmjimUGRe609PHiY5WIcs1CHEDWOLAa7BEZWMAbhiYYWakOXceRYmEsEG1ySIy2veAQTAqACJ_ps\nchunks 1 (new 1, already staged 0)\ninfohash b86261859a90e5dc79162612c106d72488cb6bde\nmagnet magnet:?xt=urn:btih:b86261859a90e5dc79162612c106d72488cb6bde\u0026dn=got1frxdl4xsdj7jijvfjf7zvhha5mnqprlp4ghoejevsjbrnwsr6mutff4ymj5426upcidx2udvjkykbor2w6sq7gryuzigixxlj5hr4jrzlcdszvbbyqgwhcybv3ardfmm.1.snapshot.json\u0026xl=10460\u0026x.pe=192.168.0.137:65179\u0026tr=http%3A%2F%2F127.0.0.1%3A64914%2Fannounce\npointer /work/consumer-root/publisher/.git/got/pointer.json\nseeders [192.168.0.137:65179]\ntracker http://127.0.0.1:64914/announce\ndaemon is seeding repository; publish complete\n",
+      "stdout": "beacon got1t6h3rsqyuo2hfbo24qtuv3sxbxjiiiuh6hj5w4y4jis72fydxdwe7mtmjygyfgfkfmde6cvodrnauqwe5u452jqlj67n7nupvqnhukxzj55xgb3jndcm5ubev7zgweet\nsequence 1\npacked gotp1:AZ-PuMoYo7RyhdrkJ0ruVw3ShCKH8dPbcxxKJf0XA7jsT7JsTg2CmKorBk8KrhxaCkLE7TndJgtPvt-2j6waeir5T3tzB2loxM7QJK_yaxCTAarnQlmwsvWYDUDaFdPREoS1D9k2AQTAqACJx34\nchunks 1 (new 1, already staged 0)\ninfohash aae74259b0b2f5980d40da15d3d11284b50fd936\nmagnet magnet:?xt=urn:btih:aae74259b0b2f5980d40da15d3d11284b50fd936\u0026dn=got1t6h3rsqyuo2hfbo24qtuv3sxbxjiiiuh6hj5w4y4jis72fydxdwe7mtmjygyfgfkfmde6cvodrnauqwe5u452jqlj67n7nupvqnhukxzj55xgb3jndcm5ubev7zgweet.1.snapshot.json\u0026xl=10460\u0026x.pe=192.168.0.137:51070\u0026tr=http%3A%2F%2F127.0.0.1%3A51027%2Fannounce\npointer /work/consumer-root/publisher/.git/got/pointer.json\nseeders [192.168.0.137:51070]\ntracker http://127.0.0.1:51027/announce\ndaemon is seeding repository; publish complete\n",
+      "stderr": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\nreading daemon seed addresses\npublication ready\n",
+      "output": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\nreading daemon seed addresses\nbeacon got1t6h3rsqyuo2hfbo24qtuv3sxbxjiiiuh6hj5w4y4jis72fydxdwe7mtmjygyfgfkfmde6cvodrnauqwe5u452jqlj67n7nupvqnhukxzj55xgb3jndcm5ubev7zgweet\nsequence 1\npacked gotp1:AZ-PuMoYo7RyhdrkJ0ruVw3ShCKH8dPbcxxKJf0XA7jsT7JsTg2CmKorBk8KrhxaCkLE7TndJgtPvt-2j6waeir5T3tzB2loxM7QJK_yaxCTAarnQlmwsvWYDUDaFdPREoS1D9k2AQTAqACJx34\nchunks 1 (new 1, already staged 0)\ninfohash aae74259b0b2f5980d40da15d3d11284b50fd936\nmagnet magnet:?xt=urn:btih:aae74259b0b2f5980d40da15d3d11284b50fd936\u0026dn=got1t6h3rsqyuo2hfbo24qtuv3sxbxjiiiuh6hj5w4y4jis72fydxdwe7mtmjygyfgfkfmde6cvodrnauqwe5u452jqlj67n7nupvqnhukxzj55xgb3jndcm5ubev7zgweet.1.snapshot.json\u0026xl=10460\u0026x.pe=192.168.0.137:51070\u0026tr=http%3A%2F%2F127.0.0.1%3A51027%2Fannounce\npointer /work/consumer-root/publisher/.git/got/pointer.json\nseeders [192.168.0.137:51070]\ntracker http://127.0.0.1:51027/announce\ndaemon is seeding repository; publish complete\npublication ready\n",
       "capture": "private DHT + private tracker",
-      "fingerprint": "0cc7952e825289db8bfc65f32d095881131a4e42ecb5f95265d9d05fd1111c37"
+      "fingerprint": "bdaada72707b9f985304de76f616bbaae39cd7c05ff7f80a24c06426040db64b"
     },
     {
       "id": "consumer-fork-reader-clone",
@@ -743,7 +743,7 @@
       "argv": [
         "got",
         "clone",
-        "got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy",
+        "got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx",
         "/work/consumer-root/fork-reader"
       ],
       "exit_status": 0,
@@ -763,7 +763,7 @@
         "remote",
         "add",
         "fork",
-        "got::got1frxdl4xsdj7jijvfjf7zvhha5mnqprlp4ghoejevsjbrnwsr6mutff4ymj5426upcidx2udvjkykbor2w6sq7gryuzigixxlj5hr4jrzlcdszvbbyqgwhcybv3ardfmm"
+        "got::got1t6h3rsqyuo2hfbo24qtuv3sxbxjiiiuh6hj5w4y4jis72fydxdwe7mtmjygyfgfkfmde6cvodrnauqwe5u452jqlj67n7nupvqnhukxzj55xgb3jndcm5ubev7zgweet"
       ],
       "exit_status": 0,
       "expected_status": 0,
@@ -783,9 +783,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "fork\tgot::got1frxdl4xsdj7jijvfjf7zvhha5mnqprlp4ghoejevsjbrnwsr6mutff4ymj5426upcidx2udvjkykbor2w6sq7gryuzigixxlj5hr4jrzlcdszvbbyqgwhcybv3ardfmm\norigin\tgot::got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy\n",
+      "stdout": "fork\tgot::got1t6h3rsqyuo2hfbo24qtuv3sxbxjiiiuh6hj5w4y4jis72fydxdwe7mtmjygyfgfkfmde6cvodrnauqwe5u452jqlj67n7nupvqnhukxzj55xgb3jndcm5ubev7zgweet\norigin\tgot::got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx\n",
       "stderr": "",
-      "output": "fork\tgot::got1frxdl4xsdj7jijvfjf7zvhha5mnqprlp4ghoejevsjbrnwsr6mutff4ymj5426upcidx2udvjkykbor2w6sq7gryuzigixxlj5hr4jrzlcdszvbbyqgwhcybv3ardfmm\norigin\tgot::got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy\n",
+      "output": "fork\tgot::got1t6h3rsqyuo2hfbo24qtuv3sxbxjiiiuh6hj5w4y4jis72fydxdwe7mtmjygyfgfkfmde6cvodrnauqwe5u452jqlj67n7nupvqnhukxzj55xgb3jndcm5ubev7zgweet\norigin\tgot::got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "4cd9c9da5526e8074c7c4439e2a812f28b025cd789230f3aa78102b5bf22fa90"
     },
@@ -801,8 +801,8 @@
       "exit_status": 0,
       "expected_status": 0,
       "stdout": "",
-      "stderr": "From got::got1frxdl4xsdj7jijvfjf7zvhha5mnqprlp4ghoejevsjbrnwsr6mutff4ymj5426upcidx2udvjkykbor2w6sq7gryuzigixxlj5hr4jrzlcdszvbbyqgwhcybv3ardfmm\n * [new branch]      main       -\u003e fork/main\n",
-      "output": "From got::got1frxdl4xsdj7jijvfjf7zvhha5mnqprlp4ghoejevsjbrnwsr6mutff4ymj5426upcidx2udvjkykbor2w6sq7gryuzigixxlj5hr4jrzlcdszvbbyqgwhcybv3ardfmm\n * [new branch]      main       -\u003e fork/main\n",
+      "stderr": "From got::got1t6h3rsqyuo2hfbo24qtuv3sxbxjiiiuh6hj5w4y4jis72fydxdwe7mtmjygyfgfkfmde6cvodrnauqwe5u452jqlj67n7nupvqnhukxzj55xgb3jndcm5ubev7zgweet\n * [new branch]      main       -\u003e fork/main\n",
+      "output": "From got::got1t6h3rsqyuo2hfbo24qtuv3sxbxjiiiuh6hj5w4y4jis72fydxdwe7mtmjygyfgfkfmde6cvodrnauqwe5u452jqlj67n7nupvqnhukxzj55xgb3jndcm5ubev7zgweet\n * [new branch]      main       -\u003e fork/main\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "31dc9894e4161bd10fa80aed2ece85a0b44a6205427a5e588f10f1c608abf9f5"
     },
@@ -817,9 +817,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "from 10a63b7\nto 3bd56f3\nref refs/heads/main\nfast-forward 10a63b7..3bd56f3\n",
-      "stderr": "got: daemon registration after pull: daemon did not accept verified seeding for /work/consumer-cache: seed from /work/consumer-cache/chunks: info-hash already bound to a different root: 8ca6fac094be1818d79e73a517211ab20ee3e5d7 is seeded from /work/consumer-root/publisher/.git/got/data, not /work/consumer-cache/chunks\ngot: daemon registration after pull failed: daemon did not accept verified seeding for /work/consumer-cache: seed from /work/consumer-cache/chunks: info-hash already bound to a different root: 8ca6fac094be1818d79e73a517211ab20ee3e5d7 is seeded from /work/consumer-root/publisher/.git/got/data, not /work/consumer-cache/chunks\n",
-      "output": "from 10a63b7\nto 3bd56f3\nref refs/heads/main\nfast-forward 10a63b7..3bd56f3\ngot: daemon registration after pull: daemon did not accept verified seeding for /work/consumer-cache: seed from /work/consumer-cache/chunks: info-hash already bound to a different root: 8ca6fac094be1818d79e73a517211ab20ee3e5d7 is seeded from /work/consumer-root/publisher/.git/got/data, not /work/consumer-cache/chunks\ngot: daemon registration after pull failed: daemon did not accept verified seeding for /work/consumer-cache: seed from /work/consumer-cache/chunks: info-hash already bound to a different root: 8ca6fac094be1818d79e73a517211ab20ee3e5d7 is seeded from /work/consumer-root/publisher/.git/got/data, not /work/consumer-cache/chunks\n",
+      "stdout": "from 64621e4\nto 7b88b62\nref refs/heads/main\nfast-forward 64621e4..7b88b62\n",
+      "stderr": "got: daemon registration after pull: daemon did not accept verified seeding for /work/consumer-cache: seed from /work/consumer-cache/chunks: info-hash already bound to a different root: 8a3313f568d64160aeff4bb6361bdb73b7d74783 is seeded from /work/consumer-root/publisher/.git/got/data, not /work/consumer-cache/chunks\ngot: daemon registration after pull failed: daemon did not accept verified seeding for /work/consumer-cache: seed from /work/consumer-cache/chunks: info-hash already bound to a different root: 8a3313f568d64160aeff4bb6361bdb73b7d74783 is seeded from /work/consumer-root/publisher/.git/got/data, not /work/consumer-cache/chunks\n",
+      "output": "from 64621e4\nto 7b88b62\nref refs/heads/main\nfast-forward 64621e4..7b88b62\ngot: daemon registration after pull: daemon did not accept verified seeding for /work/consumer-cache: seed from /work/consumer-cache/chunks: info-hash already bound to a different root: 8a3313f568d64160aeff4bb6361bdb73b7d74783 is seeded from /work/consumer-root/publisher/.git/got/data, not /work/consumer-cache/chunks\ngot: daemon registration after pull failed: daemon did not accept verified seeding for /work/consumer-cache: seed from /work/consumer-cache/chunks: info-hash already bound to a different root: 8a3313f568d64160aeff4bb6361bdb73b7d74783 is seeded from /work/consumer-root/publisher/.git/got/data, not /work/consumer-cache/chunks\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "cd0d447dfa4fb7465ea0aabb56585125b71ea340d56eb4fd9a20547926655e6d"
     },
@@ -833,9 +833,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "beacon got1lun5ma2q2jlbxrlfizerbg4gjcy5e5abvtskeccncmbockul76tmkpymuhebqbrrhzz3hyewxcxdyzebhu6zuip4cj7zxhegihvifkeoks2b473mephwzdvbjjrzwyw5\nkey /work/local-publisher/.git/got/keys/repository.mldsa87.pem\n",
+      "stdout": "beacon got15t6zufdaxthiq4ch6ul6hu3ottceapfeen4a7st5ipfzfek5izmkmfxdcm3pbfgvwielqxpbb2gh27mwobkud4xvs5wlbtuvhyi6ycaytstxa4mtmqzniex3lpl2vp7g\nkey /work/local-publisher/.git/got/keys/repository.mldsa87.pem\n",
       "stderr": "contacting daemon\nwaiting for daemon readiness\nstarting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\n",
-      "output": "beacon got1lun5ma2q2jlbxrlfizerbg4gjcy5e5abvtskeccncmbockul76tmkpymuhebqbrrhzz3hyewxcxdyzebhu6zuip4cj7zxhegihvifkeoks2b473mephwzdvbjjrzwyw5\nkey /work/local-publisher/.git/got/keys/repository.mldsa87.pem\ncontacting daemon\nwaiting for daemon readiness\nstarting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\n",
+      "output": "beacon got15t6zufdaxthiq4ch6ul6hu3ottceapfeen4a7st5ipfzfek5izmkmfxdcm3pbfgvwielqxpbb2gh27mwobkud4xvs5wlbtuvhyi6ycaytstxa4mtmqzniex3lpl2vp7g\nkey /work/local-publisher/.git/got/keys/repository.mldsa87.pem\ncontacting daemon\nwaiting for daemon readiness\nstarting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\n",
       "capture": "loopback (local test)",
       "fingerprint": "b473addb2d328c2026442dc4ced522138d158fd747e9fedbd65b13408215cec1"
     },
@@ -868,9 +868,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "cb5bf9ababf6779a1f6549ae91d92713009fed80\n",
+      "stdout": "4e09304d3ef9e59d08be41e18606d89d264352a3\n",
       "stderr": "",
-      "output": "cb5bf9ababf6779a1f6549ae91d92713009fed80\n",
+      "output": "4e09304d3ef9e59d08be41e18606d89d264352a3\n",
       "capture": "loopback (local test)",
       "fingerprint": "78be8c2c30fa6fab2ed2e5aaa7c2ec68de9198aa996e321bb35a50afb48d4d43"
     },
@@ -889,11 +889,11 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "beacon got1lun5ma2q2jlbxrlfizerbg4gjcy5e5abvtskeccncmbockul76tmkpymuhebqbrrhzz3hyewxcxdyzebhu6zuip4cj7zxhegihvifkeoks2b473mephwzdvbjjrzwyw5\nsequence 1\npacked gotp1:AV0b1gNQ0lYbxWVGSRCbhkix0nQBrOSiCE0TAuEqi_-mxT8MocgYBjE-c7PglriuPGSBPT2aIfwSf5uchkHqgqiOVLQef2wjz2yOoUpjm2LdAV74A-4IncFNrJKKAxuqTNM2y0xjAQR_AAAB_tk\nchunks 1 (new 1, already staged 0)\ninfohash 5ef803ee089dc14dac928a031baa4cd336cb4c63\nmagnet magnet:?xt=urn:btih:5ef803ee089dc14dac928a031baa4cd336cb4c63\u0026dn=got1lun5ma2q2jlbxrlfizerbg4gjcy5e5abvtskeccncmbockul76tmkpymuhebqbrrhzz3hyewxcxdyzebhu6zuip4cj7zxhegihvifkeoks2b473mephwzdvbjjrzwyw5.1.snapshot.json\u0026xl=10465\u0026x.pe=127.0.0.1:65241\npointer /work/local-publisher/.git/got/pointer.json\nseeders [127.0.0.1:65241]\nserving; press ctrl-c to stop\ndiscovery is off; send the packed line above and provide a reachable seeder with --peer\n",
-      "stderr": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\npublication ready\n",
-      "output": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\npublication ready\nbeacon got1lun5ma2q2jlbxrlfizerbg4gjcy5e5abvtskeccncmbockul76tmkpymuhebqbrrhzz3hyewxcxdyzebhu6zuip4cj7zxhegihvifkeoks2b473mephwzdvbjjrzwyw5\nsequence 1\npacked gotp1:AV0b1gNQ0lYbxWVGSRCbhkix0nQBrOSiCE0TAuEqi_-mxT8MocgYBjE-c7PglriuPGSBPT2aIfwSf5uchkHqgqiOVLQef2wjz2yOoUpjm2LdAV74A-4IncFNrJKKAxuqTNM2y0xjAQR_AAAB_tk\nchunks 1 (new 1, already staged 0)\ninfohash 5ef803ee089dc14dac928a031baa4cd336cb4c63\nmagnet magnet:?xt=urn:btih:5ef803ee089dc14dac928a031baa4cd336cb4c63\u0026dn=got1lun5ma2q2jlbxrlfizerbg4gjcy5e5abvtskeccncmbockul76tmkpymuhebqbrrhzz3hyewxcxdyzebhu6zuip4cj7zxhegihvifkeoks2b473mephwzdvbjjrzwyw5.1.snapshot.json\u0026xl=10465\u0026x.pe=127.0.0.1:65241\npointer /work/local-publisher/.git/got/pointer.json\nseeders [127.0.0.1:65241]\nserving; press ctrl-c to stop\ndiscovery is off; send the packed line above and provide a reachable seeder with --peer\n",
+      "stdout": "beacon got15t6zufdaxthiq4ch6ul6hu3ottceapfeen4a7st5ipfzfek5izmkmfxdcm3pbfgvwielqxpbb2gh27mwobkud4xvs5wlbtuvhyi6ycaytstxa4mtmqzniex3lpl2vp7g\nsequence 1\npacked gotp1:Aez9mhRgvM6IcEf1F-PTbpzEQDykI3gPyn1Dy5KRXUZYphbjEzbwlNWyCLhd4Q6MfX2WcFVB8vWXbLDOlT4R7AgYnKdwcZNkMtQS-1vXqr_mAWfjrwYdIVSbpYirUt1pksjPjZENAQR_AAAByKM\nchunks 1 (new 1, already staged 0)\ninfohash 67e3af061d21549ba588ab52dd6992c8cf8d910d\nmagnet magnet:?xt=urn:btih:67e3af061d21549ba588ab52dd6992c8cf8d910d\u0026dn=got15t6zufdaxthiq4ch6ul6hu3ottceapfeen4a7st5ipfzfek5izmkmfxdcm3pbfgvwielqxpbb2gh27mwobkud4xvs5wlbtuvhyi6ycaytstxa4mtmqzniex3lpl2vp7g.1.snapshot.json\u0026xl=10465\u0026x.pe=127.0.0.1:51363\npointer /work/local-publisher/.git/got/pointer.json\nseeders [127.0.0.1:51363]\nserving; press ctrl-c to stop\ndiscovery is off; send the packed line above and provide a reachable seeder with --peer\n",
+      "stderr": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ngot: daemon handoff could not refresh publication hints: daemon has no dialable seeder address; remaining in the foreground\npublication ready\n",
+      "output": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ngot: daemon handoff could not refresh publication hints: daemon has no dialable seeder address; remaining in the foreground\npublication ready\nbeacon got15t6zufdaxthiq4ch6ul6hu3ottceapfeen4a7st5ipfzfek5izmkmfxdcm3pbfgvwielqxpbb2gh27mwobkud4xvs5wlbtuvhyi6ycaytstxa4mtmqzniex3lpl2vp7g\nsequence 1\npacked gotp1:Aez9mhRgvM6IcEf1F-PTbpzEQDykI3gPyn1Dy5KRXUZYphbjEzbwlNWyCLhd4Q6MfX2WcFVB8vWXbLDOlT4R7AgYnKdwcZNkMtQS-1vXqr_mAWfjrwYdIVSbpYirUt1pksjPjZENAQR_AAAByKM\nchunks 1 (new 1, already staged 0)\ninfohash 67e3af061d21549ba588ab52dd6992c8cf8d910d\nmagnet magnet:?xt=urn:btih:67e3af061d21549ba588ab52dd6992c8cf8d910d\u0026dn=got15t6zufdaxthiq4ch6ul6hu3ottceapfeen4a7st5ipfzfek5izmkmfxdcm3pbfgvwielqxpbb2gh27mwobkud4xvs5wlbtuvhyi6ycaytstxa4mtmqzniex3lpl2vp7g.1.snapshot.json\u0026xl=10465\u0026x.pe=127.0.0.1:51363\npointer /work/local-publisher/.git/got/pointer.json\nseeders [127.0.0.1:51363]\nserving; press ctrl-c to stop\ndiscovery is off; send the packed line above and provide a reachable seeder with --peer\n",
       "capture": "loopback (local test)",
-      "fingerprint": "6db0f3cc402402593965af235009f19c3b6cd323a3decdb1fbaca7d6fbd82009"
+      "fingerprint": "ce01df79998838bd1b1afae492df1c693d349d16322a27a1e9b90bac9219aa27"
     },
     {
       "id": "local-consumer-clone",
@@ -905,14 +905,14 @@
         "--offline",
         "--no-tracker",
         "--peer",
-        "127.0.0.1:65241",
-        "gotp1:AV0b1gNQ0lYbxWVGSRCbhkix0nQBrOSiCE0TAuEqi_-mxT8MocgYBjE-c7PglriuPGSBPT2aIfwSf5uchkHqgqiOVLQef2wjz2yOoUpjm2LdAV74A-4IncFNrJKKAxuqTNM2y0xjAQR_AAAB_tk"
+        "127.0.0.1:51363",
+        "gotp1:Aez9mhRgvM6IcEf1F-PTbpzEQDykI3gPyn1Dy5KRXUZYphbjEzbwlNWyCLhd4Q6MfX2WcFVB8vWXbLDOlT4R7AgYnKdwcZNkMtQS-1vXqr_mAWfjrwYdIVSbpYirUt1pksjPjZENAQR_AAAByKM"
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "remote origin got::follow:gotp1:AV0b1gNQ0lYbxWVGSRCbhkix0nQBrOSiCE0TAuEqi_-mxT8MocgYBjE-c7PglriuPGSBPT2aIfwSf5uchkHqgqiOVLQef2wjz2yOoUpjm2LdAV74A-4IncFNrJKKAxuqTNM2y0xjAQR_AAAB_tk\n",
+      "stdout": "remote origin got::follow:gotp1:Aez9mhRgvM6IcEf1F-PTbpzEQDykI3gPyn1Dy5KRXUZYphbjEzbwlNWyCLhd4Q6MfX2WcFVB8vWXbLDOlT4R7AgYnKdwcZNkMtQS-1vXqr_mAWfjrwYdIVSbpYirUt1pksjPjZENAQR_AAAByKM\n",
       "stderr": "Cloning into 'local-publisher'...\n",
-      "output": "Cloning into 'local-publisher'...\nremote origin got::follow:gotp1:AV0b1gNQ0lYbxWVGSRCbhkix0nQBrOSiCE0TAuEqi_-mxT8MocgYBjE-c7PglriuPGSBPT2aIfwSf5uchkHqgqiOVLQef2wjz2yOoUpjm2LdAV74A-4IncFNrJKKAxuqTNM2y0xjAQR_AAAB_tk\n",
+      "output": "Cloning into 'local-publisher'...\nremote origin got::follow:gotp1:Aez9mhRgvM6IcEf1F-PTbpzEQDykI3gPyn1Dy5KRXUZYphbjEzbwlNWyCLhd4Q6MfX2WcFVB8vWXbLDOlT4R7AgYnKdwcZNkMtQS-1vXqr_mAWfjrwYdIVSbpYirUt1pksjPjZENAQR_AAAByKM\n",
       "capture": "loopback (local test)",
       "fingerprint": "1188a3e4e80a58f29b9cd355c4675f26cef0755950fe04cddd1adf9596c1643c"
     },
@@ -926,7 +926,7 @@
         "--pointer",
         "/work/local-publisher/.git/got/pointer.json",
         "--peer",
-        "127.0.0.1:65241",
+        "127.0.0.1:51363",
         "--offline",
         "--no-tracker"
       ],
@@ -986,9 +986,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "[trunk (root-commit) 270e035] initial Git commit\n 1 file changed, 1 insertion(+)\n create mode 100644 README.md\n",
+      "stdout": "[trunk (root-commit) b662cbc] initial Git commit\n 1 file changed, 1 insertion(+)\n create mode 100644 README.md\n",
       "stderr": "",
-      "output": "[trunk (root-commit) 270e035] initial Git commit\n 1 file changed, 1 insertion(+)\n create mode 100644 README.md\n",
+      "output": "[trunk (root-commit) b662cbc] initial Git commit\n 1 file changed, 1 insertion(+)\n create mode 100644 README.md\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "986fe508e53aede95670b86fad6d903cb7276bbf698261dbaf7015127a430fc2"
     },
@@ -1002,9 +1002,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "beacon got13pwfbbyyq53glgzxtgn2onu7beesyfhsw4cgd3krm6fphpok5uiaa3qryrozzf4aawkqzzailq5qncz76idavhthqqstn2sdmvkxkb5uhkzgsxns46meo243smseh2gg\nkey /work/existing/.git/got/keys/repository.mldsa87.pem\n",
+      "stdout": "beacon got1uxcsoob5l2xmxa6ywtypdty7wioplr4w47clj7llmtrdihxwfcviaaaxjyd6wuatl5ffdskc3qtziuuzyit4i5y75hz5osxwjtlg2qxcyjrekxacc3yqgpkjsvlnk3z4\nkey /work/existing/.git/got/keys/repository.mldsa87.pem\n",
       "stderr": "contacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\n",
-      "output": "beacon got13pwfbbyyq53glgzxtgn2onu7beesyfhsw4cgd3krm6fphpok5uiaa3qryrozzf4aawkqzzailq5qncz76idavhthqqstn2sdmvkxkb5uhkzgsxns46meo243smseh2gg\nkey /work/existing/.git/got/keys/repository.mldsa87.pem\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\n",
+      "output": "beacon got1uxcsoob5l2xmxa6ywtypdty7wioplr4w47clj7llmtrdihxwfcviaaaxjyd6wuatl5ffdskc3qtziuuzyit4i5y75hz5osxwjtlg2qxcyjrekxacc3yqgpkjsvlnk3z4\nkey /work/existing/.git/got/keys/repository.mldsa87.pem\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "3e680d421bfbe96bb5c672d08f9324ef1391b80dca90080f7c57261c4d9b92c7"
     },
@@ -1018,9 +1018,9 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "beacon got13pwfbbyyq53glgzxtgn2onu7beesyfhsw4cgd3krm6fphpok5uiaa3qryrozzf4aawkqzzailq5qncz76idavhthqqstn2sdmvkxkb5uhkzgsxns46meo243smseh2gg\nkey /work/existing/.git/got/keys/repository.mldsa87.pem\n",
+      "stdout": "beacon got1uxcsoob5l2xmxa6ywtypdty7wioplr4w47clj7llmtrdihxwfcviaaaxjyd6wuatl5ffdskc3qtziuuzyit4i5y75hz5osxwjtlg2qxcyjrekxacc3yqgpkjsvlnk3z4\nkey /work/existing/.git/got/keys/repository.mldsa87.pem\n",
       "stderr": "contacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\n",
-      "output": "beacon got13pwfbbyyq53glgzxtgn2onu7beesyfhsw4cgd3krm6fphpok5uiaa3qryrozzf4aawkqzzailq5qncz76idavhthqqstn2sdmvkxkb5uhkzgsxns46meo243smseh2gg\nkey /work/existing/.git/got/keys/repository.mldsa87.pem\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\n",
+      "output": "beacon got1uxcsoob5l2xmxa6ywtypdty7wioplr4w47clj7llmtrdihxwfcviaaaxjyd6wuatl5ffdskc3qtziuuzyit4i5y75hz5osxwjtlg2qxcyjrekxacc3yqgpkjsvlnk3z4\nkey /work/existing/.git/got/keys/repository.mldsa87.pem\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\n",
       "capture": "private DHT + private tracker",
       "fingerprint": "3f48765db9d289d061064a59b72d7cc41a1f7f05ba1b8eb8268207243372c377"
     },
@@ -1034,11 +1034,11 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "beacon got13pwfbbyyq53glgzxtgn2onu7beesyfhsw4cgd3krm6fphpok5uiaa3qryrozzf4aawkqzzailq5qncz76idavhthqqstn2sdmvkxkb5uhkzgsxns46meo243smseh2gg\nsequence 1\npacked gotp1:AdvsUIcYh3ZlmzeZm6c2nwkJLBTytwRh7VFnivO9yu0QAG4RxF2cl4AFlQzkCFw7Bos_8gYKnmeEJTbqQ2VVdQe0OrJpXbLnmEdrm5MkQ-jGAWPN3yoXjIPy6oj23Ik3tEY9SRHwAQTAqACJ_ug\nchunks 1 (new 1, already staged 0)\ninfohash 63cddf2a178c83f2ea88f6dc8937b4463d4911f0\nmagnet magnet:?xt=urn:btih:63cddf2a178c83f2ea88f6dc8937b4463d4911f0\u0026dn=got13pwfbbyyq53glgzxtgn2onu7beesyfhsw4cgd3krm6fphpok5uiaa3qryrozzf4aawkqzzailq5qncz76idavhthqqstn2sdmvkxkb5uhkzgsxns46meo243smseh2gg.1.snapshot.json\u0026xl=10460\u0026x.pe=192.168.0.137:65256\u0026tr=http%3A%2F%2F127.0.0.1%3A64914%2Fannounce\npointer /work/existing/.git/got/pointer.json\nseeders [192.168.0.137:65256]\ntracker http://127.0.0.1:64914/announce\ndaemon is seeding repository; publish complete\n",
-      "stderr": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\npublication ready\n",
-      "output": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\npublication ready\nbeacon got13pwfbbyyq53glgzxtgn2onu7beesyfhsw4cgd3krm6fphpok5uiaa3qryrozzf4aawkqzzailq5qncz76idavhthqqstn2sdmvkxkb5uhkzgsxns46meo243smseh2gg\nsequence 1\npacked gotp1:AdvsUIcYh3ZlmzeZm6c2nwkJLBTytwRh7VFnivO9yu0QAG4RxF2cl4AFlQzkCFw7Bos_8gYKnmeEJTbqQ2VVdQe0OrJpXbLnmEdrm5MkQ-jGAWPN3yoXjIPy6oj23Ik3tEY9SRHwAQTAqACJ_ug\nchunks 1 (new 1, already staged 0)\ninfohash 63cddf2a178c83f2ea88f6dc8937b4463d4911f0\nmagnet magnet:?xt=urn:btih:63cddf2a178c83f2ea88f6dc8937b4463d4911f0\u0026dn=got13pwfbbyyq53glgzxtgn2onu7beesyfhsw4cgd3krm6fphpok5uiaa3qryrozzf4aawkqzzailq5qncz76idavhthqqstn2sdmvkxkb5uhkzgsxns46meo243smseh2gg.1.snapshot.json\u0026xl=10460\u0026x.pe=192.168.0.137:65256\u0026tr=http%3A%2F%2F127.0.0.1%3A64914%2Fannounce\npointer /work/existing/.git/got/pointer.json\nseeders [192.168.0.137:65256]\ntracker http://127.0.0.1:64914/announce\ndaemon is seeding repository; publish complete\n",
+      "stdout": "beacon got1uxcsoob5l2xmxa6ywtypdty7wioplr4w47clj7llmtrdihxwfcviaaaxjyd6wuatl5ffdskc3qtziuuzyit4i5y75hz5osxwjtlg2qxcyjrekxacc3yqgpkjsvlnk3z4\nsequence 1\npacked gotp1:AaXFJzg9Xq7Lg9i08PHPH7Ic9ceW58S0_Wtk4jQe9iiqgAAXTgfrUBNfSlHJQtwnlFKZwifEdx_p89dK9kzWbULiwmJFXAIW8QM9SZVW1W88Ab4hsW8kLGdsxQnKkQBPOpkYgzIOAQTAqACJyEQ\nchunks 1 (new 1, already staged 0)\ninfohash be21b16f242c676cc509ca91004f3a991883320e\nmagnet magnet:?xt=urn:btih:be21b16f242c676cc509ca91004f3a991883320e\u0026dn=got1uxcsoob5l2xmxa6ywtypdty7wioplr4w47clj7llmtrdihxwfcviaaaxjyd6wuatl5ffdskc3qtziuuzyit4i5y75hz5osxwjtlg2qxcyjrekxacc3yqgpkjsvlnk3z4.1.snapshot.json\u0026xl=10460\u0026x.pe=192.168.0.137:51268\u0026tr=http%3A%2F%2F127.0.0.1%3A51027%2Fannounce\npointer /work/existing/.git/got/pointer.json\nseeders [192.168.0.137:51268]\ntracker http://127.0.0.1:51027/announce\ndaemon is seeding repository; publish complete\n",
+      "stderr": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\nreading daemon seed addresses\npublication ready\n",
+      "output": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\nreading daemon seed addresses\npublication ready\nbeacon got1uxcsoob5l2xmxa6ywtypdty7wioplr4w47clj7llmtrdihxwfcviaaaxjyd6wuatl5ffdskc3qtziuuzyit4i5y75hz5osxwjtlg2qxcyjrekxacc3yqgpkjsvlnk3z4\nsequence 1\npacked gotp1:AaXFJzg9Xq7Lg9i08PHPH7Ic9ceW58S0_Wtk4jQe9iiqgAAXTgfrUBNfSlHJQtwnlFKZwifEdx_p89dK9kzWbULiwmJFXAIW8QM9SZVW1W88Ab4hsW8kLGdsxQnKkQBPOpkYgzIOAQTAqACJyEQ\nchunks 1 (new 1, already staged 0)\ninfohash be21b16f242c676cc509ca91004f3a991883320e\nmagnet magnet:?xt=urn:btih:be21b16f242c676cc509ca91004f3a991883320e\u0026dn=got1uxcsoob5l2xmxa6ywtypdty7wioplr4w47clj7llmtrdihxwfcviaaaxjyd6wuatl5ffdskc3qtziuuzyit4i5y75hz5osxwjtlg2qxcyjrekxacc3yqgpkjsvlnk3z4.1.snapshot.json\u0026xl=10460\u0026x.pe=192.168.0.137:51268\u0026tr=http%3A%2F%2F127.0.0.1%3A51027%2Fannounce\npointer /work/existing/.git/got/pointer.json\nseeders [192.168.0.137:51268]\ntracker http://127.0.0.1:51027/announce\ndaemon is seeding repository; publish complete\n",
       "capture": "private DHT + private tracker",
-      "fingerprint": "dcfe7a58124f1333c69d741113fe4f925b206bc64ad68fbbb85c252e41ececd7"
+      "fingerprint": "a769c75842a537c3438d3266f29acef93ed25939e085ad139941c9891ce125f3"
     },
     {
       "id": "existing-git-clone",
@@ -1089,11 +1089,11 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "beacon got13pwfbbyyq53glgzxtgn2onu7beesyfhsw4cgd3krm6fphpok5uiaa3qryrozzf4aawkqzzailq5qncz76idavhthqqstn2sdmvkxkb5uhkzgsxns46meo243smseh2gg\nsequence 2\npacked gotp1:AdvsUIcYh3ZlmzeZm6c2nwkJLBTytwRh7VFnivO9yu0QAG4RxF2cl4AFlQzkCFw7Bos_8gYKnmeEJTbqQ2VVdQe0OrJpXbLnmEdrm5MkQ-jGAlHPOMK_KsTZtKQAg4j-6nOmDN-MAQTAqACJ_v0\nchunks 1 (new 0, already staged 1)\ninfohash 51cf38c2bf2ac4d9b4a4008388feea73a60cdf8c\nmagnet magnet:?xt=urn:btih:51cf38c2bf2ac4d9b4a4008388feea73a60cdf8c\u0026dn=got13pwfbbyyq53glgzxtgn2onu7beesyfhsw4cgd3krm6fphpok5uiaa3qryrozzf4aawkqzzailq5qncz76idavhthqqstn2sdmvkxkb5uhkzgsxns46meo243smseh2gg.2.snapshot.json\u0026xl=10522\u0026x.pe=192.168.0.137:65277\u0026tr=http%3A%2F%2F127.0.0.1%3A64914%2Fannounce\npointer /work/existing/.git/got/pointer.json\nseeders [192.168.0.137:65277]\ntracker http://127.0.0.1:64914/announce\ndaemon is seeding repository; publish complete\n",
-      "stderr": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\npublication ready\n",
-      "output": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\npublication ready\nbeacon got13pwfbbyyq53glgzxtgn2onu7beesyfhsw4cgd3krm6fphpok5uiaa3qryrozzf4aawkqzzailq5qncz76idavhthqqstn2sdmvkxkb5uhkzgsxns46meo243smseh2gg\nsequence 2\npacked gotp1:AdvsUIcYh3ZlmzeZm6c2nwkJLBTytwRh7VFnivO9yu0QAG4RxF2cl4AFlQzkCFw7Bos_8gYKnmeEJTbqQ2VVdQe0OrJpXbLnmEdrm5MkQ-jGAlHPOMK_KsTZtKQAg4j-6nOmDN-MAQTAqACJ_v0\nchunks 1 (new 0, already staged 1)\ninfohash 51cf38c2bf2ac4d9b4a4008388feea73a60cdf8c\nmagnet magnet:?xt=urn:btih:51cf38c2bf2ac4d9b4a4008388feea73a60cdf8c\u0026dn=got13pwfbbyyq53glgzxtgn2onu7beesyfhsw4cgd3krm6fphpok5uiaa3qryrozzf4aawkqzzailq5qncz76idavhthqqstn2sdmvkxkb5uhkzgsxns46meo243smseh2gg.2.snapshot.json\u0026xl=10522\u0026x.pe=192.168.0.137:65277\u0026tr=http%3A%2F%2F127.0.0.1%3A64914%2Fannounce\npointer /work/existing/.git/got/pointer.json\nseeders [192.168.0.137:65277]\ntracker http://127.0.0.1:64914/announce\ndaemon is seeding repository; publish complete\n",
+      "stdout": "beacon got1uxcsoob5l2xmxa6ywtypdty7wioplr4w47clj7llmtrdihxwfcviaaaxjyd6wuatl5ffdskc3qtziuuzyit4i5y75hz5osxwjtlg2qxcyjrekxacc3yqgpkjsvlnk3z4\nsequence 2\npacked gotp1:AaXFJzg9Xq7Lg9i08PHPH7Ic9ceW58S0_Wtk4jQe9iiqgAAXTgfrUBNfSlHJQtwnlFKZwifEdx_p89dK9kzWbULiwmJFXAIW8QM9SZVW1W88Au5dKeQX7Y_gQH-I2NnIGo_FxA8VAQTAqACJyEQ\nchunks 1 (new 0, already staged 1)\ninfohash ee5d29e417ed8fe0407f88d8d9c81a8fc5c40f15\nmagnet magnet:?xt=urn:btih:ee5d29e417ed8fe0407f88d8d9c81a8fc5c40f15\u0026dn=got1uxcsoob5l2xmxa6ywtypdty7wioplr4w47clj7llmtrdihxwfcviaaaxjyd6wuatl5ffdskc3qtziuuzyit4i5y75hz5osxwjtlg2qxcyjrekxacc3yqgpkjsvlnk3z4.2.snapshot.json\u0026xl=10522\u0026x.pe=192.168.0.137:51268\u0026tr=http%3A%2F%2F127.0.0.1%3A51027%2Fannounce\npointer /work/existing/.git/got/pointer.json\nseeders [192.168.0.137:51268]\ntracker http://127.0.0.1:51027/announce\ndaemon is seeding repository; publish complete\n",
+      "stderr": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\nreading daemon seed addresses\npublication ready\n",
+      "output": "preparing publication\nresolving trackers\nreading repository refs\npacking repository\nverifying staged chunks\nsigning snapshot\nstaging snapshot\nstarting seeder\nwriting signed pointer\ncontacting daemon\nconnecting to daemon\nregistering repository\ndaemon registration complete\nreading daemon seed addresses\npublication ready\nbeacon got1uxcsoob5l2xmxa6ywtypdty7wioplr4w47clj7llmtrdihxwfcviaaaxjyd6wuatl5ffdskc3qtziuuzyit4i5y75hz5osxwjtlg2qxcyjrekxacc3yqgpkjsvlnk3z4\nsequence 2\npacked gotp1:AaXFJzg9Xq7Lg9i08PHPH7Ic9ceW58S0_Wtk4jQe9iiqgAAXTgfrUBNfSlHJQtwnlFKZwifEdx_p89dK9kzWbULiwmJFXAIW8QM9SZVW1W88Au5dKeQX7Y_gQH-I2NnIGo_FxA8VAQTAqACJyEQ\nchunks 1 (new 0, already staged 1)\ninfohash ee5d29e417ed8fe0407f88d8d9c81a8fc5c40f15\nmagnet magnet:?xt=urn:btih:ee5d29e417ed8fe0407f88d8d9c81a8fc5c40f15\u0026dn=got1uxcsoob5l2xmxa6ywtypdty7wioplr4w47clj7llmtrdihxwfcviaaaxjyd6wuatl5ffdskc3qtziuuzyit4i5y75hz5osxwjtlg2qxcyjrekxacc3yqgpkjsvlnk3z4.2.snapshot.json\u0026xl=10522\u0026x.pe=192.168.0.137:51268\u0026tr=http%3A%2F%2F127.0.0.1%3A51027%2Fannounce\npointer /work/existing/.git/got/pointer.json\nseeders [192.168.0.137:51268]\ntracker http://127.0.0.1:51027/announce\ndaemon is seeding repository; publish complete\n",
       "capture": "private DHT + private tracker",
-      "fingerprint": "5acc7408432170c66bba38adc48fda62452e19b8baa6804fed8eb9bd85f994f3"
+      "fingerprint": "3f4dab72ac32429210b8a0a810494676980738a4c7597eb95831c9830dd884cd"
     }
   ]
 }

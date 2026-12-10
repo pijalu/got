@@ -72,7 +72,7 @@ wait_for_serving() {
   log=$1
   pid=$2
   count=0
-  while ! grep -q 'serving; press ctrl-c to stop' "$log" 2>/dev/null; do
+  while ! grep -q -e 'serving; press ctrl-c to stop' -e 'daemon is seeding repository; publish complete' "$log" 2>/dev/null; do
     if ! kill -0 "$pid" 2>/dev/null; then
       cat "$log"
       return 1
@@ -85,6 +85,10 @@ wait_for_serving() {
     fi
     sleep 0.1
   done
+  if grep -q 'daemon is seeding repository; publish complete' "$log"; then
+    wait "$pid"
+    BG_PID=
+  fi
   cat "$log"
 }
 
@@ -144,8 +148,12 @@ printf '\n# Consumer: clone only the shared gotp1 locator\n'
 run_con got clone --offline --no-tracker "$PACKED" "$CONSUMER"
 run_git -C "$CONSUMER" log --oneline -1
 
-printf '\n# Publisher: Ctrl-C hands the foreground seed to the daemon\n'
-stop_background "$BG_PID"
+if [ -n "$BG_PID" ]; then
+  printf '\n# Publisher: stop the foreground seed; the daemon remains available\n'
+  stop_background "$BG_PID"
+else
+  printf '\n# Publisher: publish returned after the verified daemon handoff\n'
+fi
 run_pub got daemon status
 run_pub got daemon statistics
 run_pub got daemon jobs list
