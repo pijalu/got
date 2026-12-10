@@ -141,30 +141,67 @@ func TestE2EHandoffNameOnlyCloneAfterPublisherExits(t *testing.T) {
 	assertDaemonUploadedTheClone(t, h, stateDir)
 }
 
-// publishAndHandOff runs the foreground publisher to its serving state, proves
-// the name item landed on the relay, then interrupts the CLI and waits for a
-// clean exit — the documented handoff.
+// TestE2EHandoffPackedCloneAfterPublisherExits proves that the packed locator
+// printed by a returning publish names the live daemon, not its closing
+// foreground listener. No DHT, pointer file, manual peer, or shared cache is used.
+func TestE2EHandoffPackedCloneAfterPublisherExits(t *testing.T) {
+	h := newHarness(t)
+	gittest.Commit(t, h.repoDir, "handoff.txt", "daemon handoff payload\n", "handoff commit")
+	relay := routableDHTRelay(t)
+	head := strings.TrimSpace(h.mustGit(h.repoDir, "rev-parse", "HEAD"))
+	mainOID := strings.TrimSpace(h.mustGit(h.repoDir, "rev-parse", "refs/heads/main"))
+	stateDir := filepath.Join(h.root, "publisher-daemon")
+	publisher := startProcess(t, handoffPublisherEnv(h, relay, stateDir), filepath.Join(binaries, "got"),
+		"publish", "--repo", h.repoDir, "--pointer", h.pointer, "--bootstrap", relay)
+	if err := publisher.waitForOutput("daemon is seeding repository; publish complete", 90*time.Second); err != nil {
+		t.Fatalf("packed publish never completed its daemon handoff: %v\n%s", err, publisher.output())
+	}
+	if err := publisher.wait(); err != nil {
+		t.Fatalf("packed publisher did not exit: %v\n%s", err, publisher.output())
+	}
+	var packed string
+	for _, line := range strings.Split(publisher.output(), "\n") {
+		if strings.HasPrefix(line, "packed gotp1:") {
+			packed = strings.TrimSpace(strings.TrimPrefix(line, "packed "))
+		}
+	}
+	if packed == "" {
+		t.Fatalf("publisher printed no packed locator:\n%s", publisher.output())
+	}
+	cloneEnv := envWith(h.gitEnv(),
+		"GOT_NO_DAEMON=1", "GOT_DHT=off", "GOT_NO_TRACKER=1",
+		"GOT_CACHE="+filepath.Join(h.root, "packed-consumer-cache"), "GOT_FETCH_TIMEOUT=60s")
+	cloneDir := filepath.Join(h.root, "packed-handoff-clone")
+	if out, err := runGot(t, cloneEnv, "clone", "--offline", packed, cloneDir); err != nil {
+		status, _ := runGot(t, daemonEnv(h, stateDir), "daemon", "status")
+		repositories, _ := runGot(t, daemonEnv(h, stateDir), "daemon", "repo", "list")
+		t.Fatalf("packed-only clone after publisher exit: %v\n%s\npublisher:\n%s\ndaemon:\n%s\nrepositories:\n%s", err, out, publisher.output(), status, repositories)
+	}
+	h.mustGit(cloneDir, "fsck", "--strict", "--no-dangling", "--no-progress")
+	if got := strings.TrimSpace(h.mustGit(cloneDir, "rev-parse", "HEAD")); got != head {
+		t.Fatalf("packed handoff clone HEAD = %s, want %s", got, head)
+	}
+	if got := strings.TrimSpace(h.mustGit(cloneDir, "rev-parse", "refs/heads/main")); got != mainOID {
+		t.Fatalf("packed handoff clone main = %s, want %s", got, mainOID)
+	}
+	assertDaemonUploadedTheClone(t, h, stateDir)
+}
+
+// publishAndHandOff waits for the daemon's verified seeding handoff and the
+// publisher's natural exit, then proves the signed name item landed on the relay.
 func publishAndHandOff(t *testing.T, h *harness, relay, stateDir string) *process {
 	t.Helper()
 	publisher := startProcess(t, handoffPublisherEnv(h, relay, stateDir), filepath.Join(binaries, "got"),
 		"publish", "--repo", h.repoDir, "--pointer", h.pointer, "--bootstrap", relay)
-	// The foreground item must be published before the signal can cost it
-	// anything; its absence would mask the daemon-side defects. The publisher
-	// is serving (registration included) once "serving;" is on the wire.
-	if err := publisher.waitForOutput("serving;", 90*time.Second); err != nil {
-		t.Fatalf("publish never reached serving state: %v\n%s", err, publisher.output())
+	if err := publisher.waitForOutput("daemon is seeding repository; publish complete", 90*time.Second); err != nil {
+		t.Fatalf("publish never completed its daemon handoff: %v\n%s", err, publisher.output())
+	}
+	if err := publisher.wait(); err != nil {
+		t.Fatalf("publisher did not exit after the daemon handoff: %v\n%s", err, publisher.output())
 	}
 	waitForItem(t, relay, h.pubKey, 1)
 	if strings.Contains(publisher.output(), "dht item not published") {
 		t.Fatalf("publisher failed to publish the name item:\n%s", publisher.output())
-	}
-
-	// Handoff means the CLI goes away on purpose: the graceful interrupt is
-	// the documented exit ("press ctrl-c"), and the daemon must be what
-	// remains.
-	publisher.interrupt()
-	if err := publisher.wait(); err != nil {
-		t.Fatalf("publisher did not exit cleanly after ctrl-c: %v\n%s", err, publisher.output())
 	}
 	return publisher
 }

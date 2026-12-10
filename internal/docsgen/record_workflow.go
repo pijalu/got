@@ -45,7 +45,7 @@ func RecordTerminals(workDir, binDir string) (TerminalRecording, error) {
 		Environment: r.disclosedEnvironment(),
 		Normalizations: []string{
 			"The recorder replaces only the temporary filesystem root with /work in displayed commands and output.",
-			"Comparison fingerprints normalize repository IDs, packed links, magnets, host:port addresses, object hashes, ports, PIDs, versions, uptime, transfer counters, and the scheduler-dependent foreground/daemon upload report set; rendered excerpts retain the captured values.",
+			"Comparison fingerprints normalize repository IDs, packed links, magnets, host:port addresses, object hashes, ports, PIDs, versions, uptime, transfer counters, and the scheduler-dependent foreground/daemon upload report set. Stdout and stderr are compared exactly after those normalizations; only their redundant, nondeterministically interleaved display merge is excluded. Rendered excerpts retain the captured values.",
 			"The consumer clone consumes the exact beacon captured from publisher-publish; no locator is handwritten.",
 			"The named fork remote consumes the distinct beacon captured from consumer-fork-publish; the upstream origin remains unchanged.",
 		},
@@ -89,10 +89,12 @@ func (r *terminalRecorder) recordInitialWorkflow() error {
 	if _, err := os.Stat(filepath.Join(r.checkout, "README.md")); err != nil {
 		return fmt.Errorf("inferred consumer checkout: %w", err)
 	}
-	// The clone proves both artifacts arrived. Let any foreground upload reports
-	// settle before interrupting the server; its daemon may have served everything.
-	if err := publish.waitForUploadReports(3*time.Second, 90*time.Second); err != nil {
-		return err
+	// A foreground publisher needs its upload reports settled before interruption.
+	// A daemon-backed publication has already exited and needs no such wait.
+	if !publish.finished {
+		if err := publish.waitForUploadReports(3*time.Second, 90*time.Second); err != nil {
+			return err
+		}
 	}
 	if err := publish.stop(backgroundExitStatus()); err != nil {
 		return err
@@ -161,17 +163,30 @@ func (r *terminalRecorder) handoffToDaemonAndCloneByID() error {
 	)
 }
 
-// servePublish starts a foreground publish, waits until it reports that it is
-// serving, and returns the running process for handoff or shutdown.
+// servePublish records either a returning daemon-backed publish or a running
+// foreground publish, according to the lifecycle the real command selects.
 func (r *terminalRecorder) servePublish(env []string, capture, id, title, cwdLabel, cwd string, extra ...string) (*recordedProcess, error) {
 	publish, err := r.start(env, capture, id, title, cwdLabel, cwd, r.got(), append([]string{"publish"}, extra...)...)
 	if err != nil {
 		return nil, err
 	}
-	if err := publish.waitFor("serving; press ctrl-c to stop"); err != nil {
-		return nil, err
+	deadline := time.Now().Add(90 * time.Second)
+	for time.Now().Before(deadline) {
+		output := publish.output.String()
+		if strings.Contains(output, "daemon is seeding repository; publish complete") {
+			return publish, publish.stop(0)
+		}
+		if strings.Contains(output, "serving; press ctrl-c to stop") {
+			return publish, nil
+		}
+		select {
+		case err := <-publish.done:
+			return nil, fmt.Errorf("publish exited before its lifecycle was clear: %v\n%s", err, output)
+		default:
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
-	return publish, nil
+	return nil, fmt.Errorf("publish never reported its lifecycle\n%s", publish.output.String())
 }
 
 func (r *terminalRecorder) recordPushAndDivergence() error {
@@ -324,12 +339,9 @@ func (r *terminalRecorder) recordLocalVariants() error {
 	); err != nil {
 		return err
 	}
-	publish, err := r.start(r.localEnv, CaptureLoopback, "local-publisher-publish", "Publish confined to loopback with discovery off", "local publisher", localPublisher, r.got(),
-		"publish", "--listen", "127.0.0.1:0", "--offline", "--no-tracker")
+	publish, err := r.servePublish(r.localEnv, CaptureLoopback, "local-publisher-publish", "Publish confined to loopback with discovery off", "local publisher", localPublisher,
+		"--listen", "127.0.0.1:0", "--offline", "--no-tracker", "--no-daemon")
 	if err != nil {
-		return err
-	}
-	if err := publish.waitFor("serving; press ctrl-c to stop"); err != nil {
 		return err
 	}
 	// Offline mode cannot resolve a bare repository key through the DHT, so
@@ -381,11 +393,8 @@ func (r *terminalRecorder) recordExistingGitWorkflow() error {
 	); err != nil {
 		return err
 	}
-	publish, err := r.start(r.pubEnv, CapturePrivateDHT, "existing-git-publish", "Publish the existing Git repository", "existing Git publisher", r.existing, r.got(), "publish")
+	publish, err := r.servePublish(r.pubEnv, CapturePrivateDHT, "existing-git-publish", "Publish the existing Git repository", "existing Git publisher", r.existing)
 	if err != nil {
-		return err
-	}
-	if err := publish.waitFor("serving; press ctrl-c to stop"); err != nil {
 		return err
 	}
 	consumer := filepath.Join(r.root, "existing-consumer")
@@ -398,11 +407,8 @@ func (r *terminalRecorder) recordExistingGitWorkflow() error {
 	if err := r.run(r.conEnv, CapturePrivateDHT, "existing-git-fsck", "Verify the canonical Git clone", "existing Git consumer", consumer, 0, "git", "fsck", "--strict", "--no-dangling", "--no-progress"); err != nil {
 		return err
 	}
-	outside, err := r.start(r.pubEnv, CapturePrivateDHT, "existing-git-publish-outside", "Publish the existing Git checkout from outside with --repo", "work root", r.root, r.got(), "publish", "--repo", r.existing)
+	outside, err := r.servePublish(r.pubEnv, CapturePrivateDHT, "existing-git-publish-outside", "Publish the existing Git checkout from outside with --repo", "work root", r.root, "--repo", r.existing)
 	if err != nil {
-		return err
-	}
-	if err := outside.waitFor("serving; press ctrl-c to stop"); err != nil {
 		return err
 	}
 	return outside.stop(backgroundExitStatus())

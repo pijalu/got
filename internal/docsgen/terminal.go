@@ -77,6 +77,10 @@ func validateTerminalRecording(recording TerminalRecording) error {
 
 func terminalFingerprint(event TerminalEvent) string {
 	event.Fingerprint = ""
+	// Output is the display-only merge of stdout and stderr. os/exec copies those
+	// pipes concurrently, so their relative order can differ between identical
+	// runs. Compare each stream exactly and ignore only the redundant merge.
+	event.Output = ""
 	data, _ := json.Marshal(event)
 	normalized := normalizeTerminalComparison(string(data))
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(normalized)))

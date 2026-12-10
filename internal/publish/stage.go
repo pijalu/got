@@ -16,6 +16,7 @@ import (
 	"github.com/pijalu/got/internal/fsx"
 	"github.com/pijalu/got/internal/gitops"
 	"github.com/pijalu/got/internal/magnet"
+	"github.com/pijalu/got/internal/progress"
 )
 
 // DataDir is the publisher's seeding directory: every file it serves lives here
@@ -50,11 +51,13 @@ func stageChunks(ctx context.Context, runner gitops.Ops, repo gitops.Repo, refSe
 	scratch := filepath.Join(stateDir, "scratch", strconv.FormatInt(sequence, 10))
 	defer func() { _ = os.RemoveAll(scratch) }()
 
+	progress.Report(ctx, "packing repository", "")
 	packs, err := chunk.PlanRepository(ctx, runner, repo, refSet.Refs, scratch,
 		chunk.Options{TargetBytes: chunkBytes})
 	if err != nil {
 		return nil, err
 	}
+	progress.Report(ctx, "verifying staged chunks", "")
 	if err := chunk.Verify(ctx, runner, scratch, packs, refSet.Head, refSet.Refs); err != nil {
 		return nil, err
 	}

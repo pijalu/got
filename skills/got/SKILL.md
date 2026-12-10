@@ -62,7 +62,8 @@ $ git commit -m "prepare public release"
 $ got publish
 ```
 
-Wait for `serving; press ctrl-c to stop`. Copy the complete **`beacon got1…`** line to the consumer.
+Wait for `daemon is seeding repository; publish complete` (default), or `serving; press ctrl-c to stop`
+(foreground mode). Copy the complete **`beacon got1…`** line to the consumer.
 A beacon is the stable, unique, public key identifying one repository, not the private signing key,
 a peer address, a packed pin, or the DHT announcement. Copy the key without the word `beacon`;
 the consumer uses the untruncated beacon as the locator. The same beacon clones the newest
@@ -86,9 +87,9 @@ $ got resolve --packed 'gotp1:…'
 
 A running daemon with at least one repository and torrent is the basic health check. `peers 0` is
 normal when idle; uploaded bytes increase after a peer actually receives verified content. `no jobs`
-means no background work is pending, not that seeding stopped. Ctrl-C on `got publish` hands seeding
-to the automatically started per-user daemon. With daemon use disabled, stopping the foreground
-process stops that source of bytes. Run `got serve` from the publisher checkout to re-seed recorded
+means no background work is pending, not that seeding stopped. A successful `got publish` hands verified
+seeding to the automatically started per-user daemon and returns. With daemon use disabled or a failed handoff,
+stopping the foreground process stops that source of bytes. Run `got serve` from the publisher checkout to re-seed recorded
 publications without creating a sequence; share its fresh `packed` locator if addresses changed.
 
 For authenticated push, use the focused [publisher push guide](../../docs/quickstart/push.md). It
@@ -395,10 +396,11 @@ the snapshot torrent's hash, while `chunks` reports total/new/already-staged cou
 `publications` when old pinned sequences are available again. During serving, `upload <info-hash> <bytes>`
 reports growing verified upload totals as peer activity occurs.
 
-After 250 ms of slow work, publish/serve prints `still preparing publication: resolving trackers or packing
-repository`, and clone prints `still resolving repository or fetching snapshot`. These one-line stderr reports
-are progress, not errors or final results; fast commands omit them. Clone's `Cloning into …` line names the
-explicit destination or the verified snapshot's signed source directory name.
+Publish/serve prints `preparing publication` and then each actual current phase (`resolving trackers`,
+`packing repository`, verification, seeding, and pointer writing), with byte counts for real tracker-list downloads.
+Clone prints `still resolving repository or fetching snapshot` after a slow delay. These stderr reports are progress,
+not errors or final results. Clone's `Cloning into …` line names the explicit destination or the verified snapshot's
+signed source directory name.
 
 `got resolve` reports beacon, sequence, digest, head, refs, artifacts, and `cached`. A nonzero exit
 or missing expected head is not success. For a cloned result, also check:

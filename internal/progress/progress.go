@@ -1,0 +1,52 @@
+// Copyright (C) 2026 Pierre Poissinger
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Package progress carries operational phase and transfer events through a
+// context without coupling libraries to a terminal or logging package.
+package progress
+
+import "context"
+
+// Event describes work that is running now. Completed and Total are byte counts
+// for transfer events; Total is negative when the size is unknown. Final forces
+// the last transfer update to be delivered even when a UI throttles updates.
+type Event struct {
+	Phase     string
+	Detail    string
+	Completed int64
+	Total     int64
+	Final     bool
+}
+
+// Func receives one progress event.
+type Func func(Event)
+
+type contextKey struct{}
+
+// WithFunc returns a context that reports events to fn. A nil function leaves
+// the parent context unchanged.
+func WithFunc(ctx context.Context, fn Func) context.Context {
+	if fn == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, contextKey{}, fn)
+}
+
+// Report announces the actual phase being entered.
+func Report(ctx context.Context, phase, detail string) {
+	emit(ctx, Event{Phase: phase, Detail: detail, Total: -1})
+}
+
+// Transfer reports changing byte counts for a real network or disk transfer.
+func Transfer(ctx context.Context, phase string, completed, total int64, final bool) {
+	emit(ctx, Event{Phase: phase, Completed: completed, Total: total, Final: final})
+}
+
+func emit(ctx context.Context, event Event) {
+	if event.Phase == "" {
+		return
+	}
+	if fn, ok := ctx.Value(contextKey{}).(Func); ok && fn != nil {
+		fn(event)
+	}
+}

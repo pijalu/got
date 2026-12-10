@@ -31,6 +31,7 @@ import (
 	"github.com/pijalu/got/internal/gitengine"
 	"github.com/pijalu/got/internal/gitops"
 	"github.com/pijalu/got/internal/identity"
+	"github.com/pijalu/got/internal/progress"
 	"github.com/pijalu/got/internal/snapshot"
 	"github.com/pijalu/got/internal/state"
 	"github.com/pijalu/got/internal/torrentx"
@@ -118,6 +119,9 @@ type Result struct {
 	TorrentPath      string
 	PointerPath      string
 	Seeder           *torrentx.Seeder
+	// PeerHints replaces the closing foreground seeder's addresses after a
+	// daemon handoff. Empty keeps reporting the foreground seeder directly.
+	PeerHints []string
 	// RewrittenRefs lists the public refs this publication moved without a
 	// fast-forward (a rebase, an amend). Empty for a normal publication.
 	RewrittenRefs []string
@@ -134,6 +138,7 @@ func (r *Result) NewChunkCount() int { return len(r.Chunks) - r.ReusedChunks }
 // An archived publication whose files are gone is skipped with a warning, never a
 // failure: the newest one must still come up.
 func Resume(ctx context.Context, opts Options) (*Result, error) {
+	progress.Report(ctx, "loading recorded publications", "")
 	runner, err := gitengine.Open(ctx)
 	if err != nil {
 		return nil, err
@@ -155,6 +160,7 @@ func Resume(ctx context.Context, opts Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	progress.Report(ctx, "starting seeder", "")
 	seeder, err := torrentx.SeedWithLimits(ctx, DataDir(stateDir), opts.ListenAddr, opts.Limits, opts.Trackers, opts.NoTrackers, opts.NoAnnounce, opts.Advertise,
 		seedMetainfos(archived, previous)...)
 	if err != nil {
@@ -240,7 +246,7 @@ func seedMetainfos(archived []*previousPublication, previous *previousPublicatio
 func republish(ctx context.Context, opts Options, key *identity.Key, stateDir string,
 	previous *previousPublication, seeder *torrentx.Seeder,
 ) error {
-	_ = ctx
+	progress.Report(ctx, "writing signed pointer", "")
 	pointerFile, err := pointerPath(opts, stateDir)
 	if err != nil {
 		return err
@@ -365,6 +371,7 @@ func publish(ctx context.Context, opts Options, onlyChanged bool) (*Result, bool
 	if err != nil {
 		return nil, false, err
 	}
+	progress.Report(ctx, "reading repository refs", "")
 	refSet, err := repo.PublicRefs(ctx)
 	if err != nil {
 		return nil, false, err
@@ -399,6 +406,7 @@ func publishSnapshot(ctx context.Context, opts Options, key *identity.Key, refSe
 	stateDir string, prev *state.Publisher, sequence int64, staged *stagedPublication, rewritten []string,
 	name, gitDir string,
 ) (*Result, error) {
+	progress.Report(ctx, "signing snapshot", "")
 	snap, err := buildSnapshot(opts, key, refSet, prev, sequence, name, staged.Chunks)
 	if err != nil {
 		return nil, err
@@ -411,10 +419,12 @@ func publishSnapshot(ctx context.Context, opts Options, key *identity.Key, refSe
 	if err != nil {
 		return nil, err
 	}
+	progress.Report(ctx, "staging snapshot", "")
 	snapDesc, err := stageSnapshotDoc(stateDir, key.ID(), sequence, snapshotBytes, opts.Trackers)
 	if err != nil {
 		return nil, err
 	}
+	progress.Report(ctx, "starting seeder", "")
 	seeder := opts.Seeder
 	if seeder == nil {
 		seeder, err = torrentx.SeedWithLimits(ctx, DataDir(stateDir), opts.ListenAddr, opts.Limits, opts.Trackers, opts.NoTrackers, opts.NoAnnounce, opts.Advertise,
@@ -425,7 +435,7 @@ func publishSnapshot(ctx context.Context, opts Options, key *identity.Key, refSe
 	if err != nil {
 		return nil, err
 	}
-	result, err := recordPublication(opts, key, snap, digest, stateDir, staged.Chunks, snapDesc, seeder, rewritten, gitDir)
+	result, err := recordPublication(ctx, opts, key, snap, digest, stateDir, staged.Chunks, snapDesc, seeder, rewritten, gitDir)
 	if err != nil {
 		if opts.Seeder == nil {
 			seeder.Close()
@@ -447,10 +457,11 @@ func chunkMetainfos(chunks []artifact.Descriptor, snapDesc artifact.Descriptor) 
 }
 
 // recordPublication persists the publication and advertises it.
-func recordPublication(opts Options, key *identity.Key, snap *snapshot.Snapshot, digest, stateDir string,
+func recordPublication(ctx context.Context, opts Options, key *identity.Key, snap *snapshot.Snapshot, digest, stateDir string,
 	chunks []artifact.Descriptor, snapDesc artifact.Descriptor, seeder *torrentx.Seeder, rewritten []string,
 	gitDir string,
 ) (*Result, error) {
+	progress.Report(ctx, "writing signed pointer", "")
 	pointerFile, err := pointerPath(opts, stateDir)
 	if err != nil {
 		return nil, err
