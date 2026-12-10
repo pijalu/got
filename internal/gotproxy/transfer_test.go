@@ -200,6 +200,41 @@ func acceptTestPublisherHandshake(t *testing.T, publisher *Publisher, consumer n
 	return accepted
 }
 
+func TestRelaySlowConsumerReceivesEveryByte(t *testing.T) {
+	key := testKey(t)
+	server := startTestServer(t, Config{Key: key})
+	publisher := dialTestPublisher(t, server, key)
+	hash := [20]byte{6, 7, 8}
+	registerTestHash(t, publisher, hash)
+	consumer := dialConsumer(t, server.Addr().String(), hash)
+	defer consumer.Close()
+	accepted := acceptTestPublisherHandshake(t, publisher, consumer, hash)
+	defer accepted.Close()
+
+	payload := bytes.Repeat([]byte("slow-consumer-payload"), 16*1024)
+	written := make(chan error, 1)
+	go func() {
+		_, err := io.Copy(accepted, bytes.NewReader(payload))
+		closeWrite(accepted)
+		written <- err
+	}()
+	received := make([]byte, len(payload))
+	for offset := 0; offset < len(received); offset += 1024 {
+		if _, err := io.ReadFull(consumer, received[offset:offset+1024]); err != nil {
+			t.Fatal(err)
+		}
+		if offset%4096 == 0 {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	if !bytes.Equal(received, payload) {
+		t.Fatal("slow consumer received changed or truncated data")
+	}
+	if err := <-written; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRelayPreservesLargeTransferAndHalfClose(t *testing.T) {
 	key := testKey(t)
 	server := startTestServer(t, Config{Key: key})

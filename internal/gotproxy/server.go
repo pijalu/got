@@ -45,6 +45,9 @@ type Server struct {
 	routes       map[[20]byte]*route
 	routeChanged chan struct{}
 	idle         int
+	pending      int
+
+	publisherSessions int64
 }
 
 type route struct {
@@ -53,9 +56,10 @@ type route struct {
 }
 
 type publisherSession struct {
-	server *Server
-	regs   map[*registration]struct{}
-	idle   int
+	server  *Server
+	regs    map[*registration]struct{}
+	idle    int
+	pending int
 }
 
 type registration struct {
@@ -219,7 +223,7 @@ func (s *Server) handle(conn net.Conn) {
 	case 19:
 		s.handleConsumer(conn, first[0], &setup, host)
 	case publisherMagic[0]:
-		s.handlePublisher(conn, first[0])
+		s.handlePublisher(conn, first[0], &setup, host)
 	default:
 	}
 }
@@ -235,11 +239,16 @@ func (s *Server) releaseSetup(host string) {
 	<-s.setup
 }
 
-func (s *Server) handlePublisher(conn net.Conn, first byte) {
+func (s *Server) handlePublisher(conn net.Conn, first byte, setup *bool, host string) {
 	prefixed := &prefixedConn{Conn: conn, prefix: []byte{first}}
 	if err := serverAuthenticate(prefixed, s.config.Key); err != nil {
 		return
 	}
+	s.releaseSetup(host)
+	*setup = false
+	s.mu.Lock()
+	s.publisherSessions++
+	s.mu.Unlock()
 	_ = conn.SetDeadline(time.Time{})
 	session, err := yamux.Server(conn, multiplexConfig(s.config.SetupTimeout, s.config.MaxIdlePerPublisher))
 	if err != nil {
@@ -274,7 +283,12 @@ func (c *prefixedConn) Read(p []byte) (int, error) {
 
 func (s *Server) serveRegistration(reg *registration) {
 	defer s.wg.Done()
-	if err := s.register(reg); err != nil {
+	err := s.reserveRegistration(reg)
+	if err == nil {
+		err = s.register(reg)
+		s.releaseRegistration(reg)
+	}
+	if err != nil {
 		_, _ = reg.stream.Write([]byte{0})
 		_ = reg.stream.Close()
 		return
@@ -285,6 +299,24 @@ func (s *Server) serveRegistration(reg *registration) {
 		return
 	}
 	s.readPublisher(reg)
+}
+
+func (s *Server) reserveRegistration(reg *registration) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pending >= s.config.MaxIdle || reg.publisher.pending >= s.config.MaxIdlePerPublisher {
+		return errors.New("pending registration limit reached")
+	}
+	s.pending++
+	reg.publisher.pending++
+	return nil
+}
+
+func (s *Server) releaseRegistration(reg *registration) {
+	s.mu.Lock()
+	s.pending--
+	reg.publisher.pending--
+	s.mu.Unlock()
 }
 
 func (s *Server) register(reg *registration) error {
