@@ -266,6 +266,13 @@ swarm: announced at 192.168.0.137:61833 (public)
 $ got daemon repo add /path/to/repository/.git
 $ got daemon statistics
 verified downloaded 0 B, uploaded 0 B; repositories 1, torrents 4, peers 0, announces 4 (live 4), tracker_announcing 4
+repositories 1 registered, 1 serving; mounted 4 (snapshots 1, chunks 3, other 0)
+DHT announcements 4 desired, 4 live; tracker announcements: 4 torrents
+repository got1… (publisher): serving
+  publisher example
+  source got1…
+  mounted 4 (snapshots 1, chunks 3, other 0); active peers 0
+  verified downloaded 0 bytes, uploaded 0 bytes
 $ got daemon stop
 daemon stopped
 ```

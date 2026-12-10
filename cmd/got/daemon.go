@@ -569,11 +569,9 @@ func runDaemonStatistics(args []string) error {
 	if *asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
-		return enc.Encode(stats)
+		return enc.Encode(daemonStatisticsJSON(stats, true))
 	}
-	fmt.Printf("verified downloaded %d B, uploaded %d B; repositories %d, torrents %d, peers %d, announces %d (live %d), tracker_announcing %d\n",
-		stats.VerifiedBytesDownloaded, stats.VerifiedBytesUploaded,
-		stats.Repositories, stats.Torrents, stats.ActivePeers, stats.Announces, stats.AnnouncesLive, stats.TrackerAnnouncing)
+	printDaemonStatistics(stats)
 	return nil
 }
 
@@ -592,11 +590,9 @@ func remoteDaemonStatistics(ctx context.Context, settings daemon.Settings, remot
 	if asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
-		return enc.Encode(raw)
+		return enc.Encode(daemonStatisticsJSON(raw, false))
 	}
-	fmt.Printf("remote daemon at %s: verified downloaded %d B, uploaded %d B; repositories %d, torrents %d, peers %d, announces %d (live %d), tracker_announcing %d\n",
-		settings.Endpoint,
-		raw.GetVerifiedBytesDownloaded(), raw.GetVerifiedBytesUploaded(),
-		raw.GetRepositories(), raw.GetTorrents(), raw.GetActivePeers(), raw.GetAnnounces(), raw.GetAnnouncesLive(), raw.GetTrackerAnnouncing())
+	fmt.Printf("remote daemon at %s:\n", settings.Endpoint)
+	printDaemonStatistics(raw)
 	return nil
 }

@@ -5,6 +5,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -264,6 +265,8 @@ func TestCLIRemoteStatusViaEndpoint(t *testing.T) {
 		t.Fatalf("remote status fell back to the empty local state:\n%s", out)
 	}
 
+	assertRemoteStatisticsRedactPaths(t, bin, stateDir, clientState, addr, cert)
+
 	// Wrong password: the refusal names the endpoint, not the credential.
 	out, err = runGotEnv(t, bin, clientState, map[string]string{
 		"GOT_DAEMON_ENDPOINT": addr,
@@ -281,5 +284,53 @@ func TestCLIRemoteStatusViaEndpoint(t *testing.T) {
 			t.Fatalf("remote serve exited: %v", err)
 		}
 	default:
+	}
+}
+
+func assertRemoteStatisticsRedactPaths(t *testing.T, bin, stateDir, clientState, addr, cert string) {
+	t.Helper()
+	local, err := DialLocal(context.Background(), stateDir)
+	if err != nil {
+		t.Fatalf("local administration for remote statistics: %v", err)
+	}
+	gitDir := publisherFixture(t, stateDir, "remote-stats", "remote-stats")
+	addSource(t, local, gitDir)
+	_ = local.Close()
+	statsJSON, err := runGotEnv(t, bin, clientState, map[string]string{
+		"GOT_DAEMON_ENDPOINT": addr,
+		"GOT_REMOTE_CA":       cert,
+		"GOT_REMOTE_USER":     "client",
+		"GOT_DAEMON_PASSWORD": "client-pw",
+	}, "daemon", "statistics", "--json")
+	if err != nil {
+		t.Fatalf("remote statistics: %v\n%s", err, statsJSON)
+	}
+	var payload struct {
+		ServedRepositories []struct {
+			RepositoryID string `json:"repository_id"`
+			URI          string `json:"uri"`
+			Source       string `json:"source"`
+		} `json:"served_repositories"`
+	}
+	if err := json.Unmarshal([]byte(statsJSON), &payload); err != nil {
+		t.Fatalf("remote statistics JSON: %v\n%s", err, statsJSON)
+	}
+	if len(payload.ServedRepositories) != 1 || payload.ServedRepositories[0].RepositoryID == "" {
+		t.Fatalf("remote statistics omitted repository identity: %+v", payload)
+	}
+	if detail := payload.ServedRepositories[0]; detail.URI != "" || detail.Source != "" {
+		t.Fatalf("remote statistics exposed daemon-local paths: %+v", detail)
+	}
+	statsText, err := runGotEnv(t, bin, clientState, map[string]string{
+		"GOT_DAEMON_ENDPOINT": addr,
+		"GOT_REMOTE_CA":       cert,
+		"GOT_REMOTE_USER":     "client",
+		"GOT_DAEMON_PASSWORD": "client-pw",
+	}, "daemon", "statistics")
+	if err != nil {
+		t.Fatalf("remote statistics text: %v\n%s", err, statsText)
+	}
+	if strings.Contains(statsJSON, gitDir) || strings.Contains(statsText, gitDir) || strings.Contains(statsText, stateDir) {
+		t.Fatalf("remote statistics leaked a local path:\nJSON: %s\ntext: %s", statsJSON, statsText)
 	}
 }

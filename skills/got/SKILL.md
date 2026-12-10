@@ -86,8 +86,10 @@ $ got cache info
 $ got resolve --packed 'gotp1:…'
 ```
 
-A running daemon with at least one repository and torrent is the basic health check. `peers 0` is
-normal when idle; uploaded bytes increase after a peer actually receives verified content. `no jobs`
+A running daemon with at least one repository and torrent is the basic health check. Statistics identify
+each beacon and distinguish registered-only, serving, disabled, and degraded records. Mounted snapshot and
+chunk counts explain the artifact totals; DHT desired/live and tracker announcement gauges are labeled in
+user terms. `peers 0` is normal when idle; uploaded bytes increase after a peer actually receives verified content. `no jobs`
 means no background work is pending, not that seeding stopped. A successful `got publish` hands verified
 seeding to the automatically started per-user daemon and returns. With daemon use disabled or a failed handoff,
 stopping the foreground process stops that source of bytes. Run `got serve` from the publisher checkout to re-seed recorded

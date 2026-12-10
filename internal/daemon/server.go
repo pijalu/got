@@ -561,7 +561,7 @@ func (s *server) reconcileInterruptedPushes() error {
 // seeding failure degrades the record; it never fails the daemon, because one
 // bad source must not take down the seeds of every other repository.
 func (s *server) recoverRecord(rec *Repository) {
-	if !rec.Enabled {
+	if !rec.Enabled || rec.Degraded {
 		return
 	}
 	if err := s.seedRecord(rec); err != nil {
@@ -748,7 +748,10 @@ func (s *server) Status(ctx context.Context, req *gotdv1.StatusRequest) (*gotdv1
 func (s *server) Statistics(ctx context.Context, req *gotdv1.StatisticsRequest) (*gotdv1.StatisticsReply, error) {
 	reply := &gotdv1.StatisticsReply{}
 	if s.reg != nil {
-		reply.Repositories = int32(len(s.reg.List()))
+		details, registered, serving := s.repositoryStatistics(callerIsRemote(ctx))
+		reply.Repositories = int32(registered)
+		reply.Serving = int32(serving)
+		reply.ServedRepositories = details
 	}
 	// Torrent and peer gauges come from the engine; byte counters are
 	// cumulative across restarts: the counters.json base plus the engine's

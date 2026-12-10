@@ -65,7 +65,7 @@ Keep `<git-dir>/got/keys/` private and backed up. Losing it makes the project a 
 | Command | What it does |
 | --- | --- |
 | `got daemon status` | Is the background seeder running, and where is it listening? |
-| `got daemon statistics` | Verified upload/download totals, torrents, peers, announces. |
+| `got daemon statistics` | What each repository is serving: snapshot/chunk mounts, health, peers, verified totals, and discovery gauges. |
 | `got daemon repo add /path/.git` | Register a repository (or cache root) for permanent seeding. |
 | `got daemon repo list` / `rescan` | What is registered / re-check it. |
 | `got daemon jobs list` | Work in flight. |

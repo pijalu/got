@@ -113,6 +113,8 @@ $ got cache info
 ```
 
 A running daemon with the expected repository and at least one torrent is the basic healthy state.
+Statistics identify each beacon and distinguish `registered only`, `serving`, `disabled`, and `degraded`;
+the mounted snapshot/chunk/other breakdown explains why one publication can have several torrents.
 `no jobs` means no background work is pending. Zero peers is normal while idle. Verified upload bytes
 rise when another peer fetches content. `cached true` from `got resolve` means a verified local copy
 answered; it does not prove that a remote publisher is online.

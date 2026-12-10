@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	gotdv1 "github.com/pijalu/got/internal/gotd/v1"
 	"github.com/pijalu/got/internal/logx"
 	"github.com/pijalu/got/internal/progress"
 )
@@ -277,22 +278,6 @@ func tryStarterLock(stateDir string) (release func(), busy bool, err error) {
 	}, false, nil
 }
 
-// LocalStats is the CLI-facing snapshot of daemon counters and gauges.
-type LocalStats struct {
-	VerifiedBytesDownloaded int64
-	VerifiedBytesUploaded   int64
-	Repositories            int32
-	Torrents                int32
-	ActivePeers             int32
-	Announces               int64
-	AnnouncesLive           int64
-	TrackerAnnouncing       int64
-	CacheBytes              int64
-	JobsSucceeded           int64
-	JobsFailed              int64
-	RestartRecoveryFailures int32
-}
-
 // Probe reports the daemon's health snapshot; an absent daemon is an error.
 func Probe(stateDir string) (*HealthSnapshot, error) {
 	st, err := tryStatus(stateDir)
@@ -385,7 +370,7 @@ func StopLocal(stateDir string, wait time.Duration) error {
 }
 
 // StatisticsLocal reports the daemon's counters and gauges.
-func StatisticsLocal(stateDir string) (*LocalStats, error) {
+func StatisticsLocal(stateDir string) (*gotdv1.StatisticsReply, error) {
 	if _, err := tryHealth(stateDir); err != nil {
 		return nil, fmt.Errorf("no ready daemon at %s: %w", stateDir, err)
 	}
@@ -400,18 +385,5 @@ func StatisticsLocal(stateDir string) (*LocalStats, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &LocalStats{
-		VerifiedBytesDownloaded: raw.VerifiedBytesDownloaded,
-		VerifiedBytesUploaded:   raw.VerifiedBytesUploaded,
-		Repositories:            raw.Repositories,
-		Torrents:                raw.Torrents,
-		ActivePeers:             raw.ActivePeers,
-		Announces:               raw.Announces,
-		AnnouncesLive:           raw.AnnouncesLive,
-		TrackerAnnouncing:       raw.TrackerAnnouncing,
-		CacheBytes:              raw.CacheBytes,
-		JobsSucceeded:           raw.JobsSucceeded,
-		JobsFailed:              raw.JobsFailed,
-		RestartRecoveryFailures: raw.RestartRecoveryFailures,
-	}, nil
+	return raw, nil
 }
