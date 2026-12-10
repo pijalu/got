@@ -46,9 +46,11 @@ Closing the terminal does not take a daemon-seeded repository offline — see
 ## Before you start
 
 You need `got` installed. Only Git-backed `got clone` and `got push` use `git-remote-got` among
-`got`'s own commands; plain Git with `got::` URLs also invokes it. Git ≥ 2.40 is needed for
-plain-git interop (`git clone got://…`) and for `got push`; every other workflow, publishing
-included, runs without Git. Install both binaries from a checkout, or just `got` from the module:
+`got`'s own commands. `got clone` uses `git-remote-got` when it can start and otherwise falls
+back to the built-in verified checkout. Plain Git with `got::` URLs and Git-backed `got push` require
+the helper. Git ≥ 2.40 is needed for plain-git interop (`git clone got://…`) and Git-backed push;
+every other workflow, publishing included, runs without Git. Install both binaries from a checkout,
+or just `got` from the module:
 
 ```console
 $ make build && make install   # ./bin/got and ./bin/git-remote-got, then both onto your PATH
@@ -599,7 +601,7 @@ Consequences for you as a publisher:
 | `git push needs a running daemon with the repository registered` | No daemon answered at the state root: start one (`got daemon start`) and make sure the repository is registered — `init`, `publish` and `serve` register automatically, or `got daemon repo add <git-dir>`. |
 | `remote is read-only: the daemon serving this pointer does not accept pushes` | The daemon you reached does not hold this repository's writable registration with the signing key. Push through the daemon on the machine that holds the key, or register the publisher source there (`got daemon repo add`; remote administrators do it over TLS). |
 | `got push needs a canonical git on PATH` / `receive-pack requires canonical git; this host has only the built-in engine` | Push is the one `got` flow that needs git: install git ≥ 2.40 on the pushing machine and on the daemon host that receives. Everything else, the daemon included, runs without it. |
-| Consumer says `Already up to date.` | Correct: the cache holds that exact snapshot. Commit a source change and let the registered or foreground watcher publish the next sequence. |
+| Consumer says `Already up to date.` | The signed artifact digests, mirror refs, and `git fsck --strict --no-dangling` object check were all verified again for that exact snapshot. Commit a source change and let the publisher publish it to advance. A missing or corrupt cache/mirror warns, refetches damaged artifacts as needed, and rebuilds instead of printing false success. |
 | `dht discovery is disabled: the locator names no peers and discovery is off …` | A magnet with no `x.pe` needs discovery to find its swarm: set `GOT_DHT=on` (and `GOT_DHT_BOOTSTRAP` for a private swarm), pass `--peer <addr>`, or use the `packed` line `got publish`/`got serve` printed, which carries the publisher's address. |
 | `magnet could not be resolved and nothing is cached` | The publisher is gone and this cache never verified that info-hash: restart it (`got serve`) and use the `packed` line it prints. |
 | `got resolve --magnet` prints `cached true` | The publisher was unreachable; the descriptor came from the local cache. It is a cache hit, not proof the publication is still being served. |
@@ -609,7 +611,7 @@ Consequences for you as a publisher:
 | Output is noisier than expected, or you want the libraries' own detail in a bug report | Run the same command with `GOT_DEBUG=1`. The torrent libraries are silent by default, so anything they print then is theirs, not `got`'s. |
 | `parameter "ws" is not supported in magnet v1` | This build honours `tr=` (trackers, [Advanced: trackers](#advanced-trackers)) but has no webseed or discovery service; remove `ws`/`as`/`xs` rather than expecting them to be ignored. |
 | `got clone 'magnet:…'` / `got clone 'gotp1:…'` printed an "invalid magnet/packed link" refusal | Locator parsing is strict on purpose — unknown parameters and malformed links are rejected with a reason instead of being half-honoured. Check the link for typos; see [concepts.md](concepts.md#locators-packed-link-pointer-magnet-torrent-file-name) for what each form accepts. |
-| `git-remote-got not found next to got in ...; run make build first` | This error applies to `got clone` when Git is available: that path uses the remote helper. Install `git-remote-got` beside `got` or on `PATH` with `make build`/`make install`, not a bare `go build ./cmd/got`. Without Git, `got clone` uses its built-in engine instead. |
+| `got clone` warns that the remote helper is missing or unavailable | Expected fallback: the command continues through its built-in verified checkout. Install a matching `git-remote-got` beside `got` or on `PATH` if you also need plain-Git `got::` commands or Git-backed push; the helper remains mandatory for those routes. |
 
 ---
 

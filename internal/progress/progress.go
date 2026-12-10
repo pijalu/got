@@ -15,7 +15,9 @@ type Event struct {
 	Detail    string
 	Completed int64
 	Total     int64
-	Final     bool
+	// Peers is the current active-peer count, or negative when not applicable.
+	Peers int
+	Final bool
 }
 
 // Func receives one progress event.
@@ -34,12 +36,17 @@ func WithFunc(ctx context.Context, fn Func) context.Context {
 
 // Report announces the actual phase being entered.
 func Report(ctx context.Context, phase, detail string) {
-	emit(ctx, Event{Phase: phase, Detail: detail, Total: -1})
+	emit(ctx, Event{Phase: phase, Detail: detail, Total: -1, Peers: -1})
 }
 
 // Transfer reports changing byte counts for a real network or disk transfer.
 func Transfer(ctx context.Context, phase string, completed, total int64, final bool) {
-	emit(ctx, Event{Phase: phase, Completed: completed, Total: total, Final: final})
+	emit(ctx, Event{Phase: phase, Completed: completed, Total: total, Peers: -1, Final: final})
+}
+
+// Swarm reports real torrent completion bytes and active peers for an artifact.
+func Swarm(ctx context.Context, detail string, completed, total int64, peers int, final bool) {
+	emit(ctx, Event{Phase: "downloading artifact", Detail: detail, Completed: completed, Total: total, Peers: peers, Final: final})
 }
 
 func emit(ctx context.Context, event Event) {

@@ -101,7 +101,7 @@ Help:
 
 Most got workflows need only this binary and your existing Git identity.
 Set GOT_NO_GIT=1 to forbid canonical Git subprocesses and force built-in clone/push paths.
-Git-backed clone and push also need git-remote-got beside got or on PATH; no-Git clone does not:
+Git-backed clone uses git-remote-got when usable, otherwise its built-in clone. Git-backed push needs the helper; built-in push does not:
   got init
   got add . && got commit -m "first commit"
   got branch topic && got checkout topic && got log --oneline && got diff
@@ -664,24 +664,21 @@ func runClone(args []string) error {
 	if err != nil {
 		return err
 	}
-	stopActivity := reportSlowActivity("still resolving repository or fetching snapshot")
-	defer stopActivity()
-	target, cacheRoot, err := prepareCloneTarget(location, target, &flags)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx = withPhaseActivity(ctx, os.Stderr)
+	progress.Report(ctx, "preparing clone", "")
+	target, cacheRoot, err := prepareCloneTarget(ctx, location, target, &flags)
 	if err != nil {
 		return err
 	}
 	logx.Infof("clone requested; destination=%s", target)
 	logx.Debugf("clone cache=%s", cacheRoot)
-	if !canonicalGitAvailable() {
-		// No usable canonical git: fetch the verified mirror and build the working
-		// copy with the local backend, so cloning a snapshot is a base feature.
-		return cloneWithoutGit(location, target, cacheRoot, &flags, daemonSettings)
-	}
-	helperDir, err := helperInstallDir()
-	if err != nil {
+	helperDir, builtIn, err := cloneWithAvailableHelper(ctx, location, target, cacheRoot, &flags, daemonSettings)
+	if builtIn {
 		return err
 	}
-	cmd := exec.Command("git", "clone", "got::"+location, target)
+	cmd := exec.CommandContext(ctx, "git", "clone", "got::"+location, target)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Stdin = os.Stdin
@@ -712,7 +709,11 @@ func runClone(args []string) error {
 	// The helper fetched into the shared cache: the daemon takes over the
 	// persistent seeding when the helper's process goes away.
 	registerWithDaemon(daemonSettings, cacheRoot, "clone", daemon.OverridesFromEnv())
-	return recordFollowOrigin(target, location)
+	if err := recordFollowOrigin(target, location); err != nil {
+		return err
+	}
+	progress.Report(ctx, "clone complete", "")
+	return nil
 }
 
 // recordFollowOrigin points the clone's origin at the locator it came from, marked to
@@ -788,7 +789,7 @@ func helperInstallDir() (string, error) {
 		return filepath.Dir(path), nil
 	}
 	dir := filepath.Dir(os.Args[0])
-	return "", fmt.Errorf("git-remote-got not found next to got in %s or on PATH; run `make build` or `make install` first", dir)
+	return "", fmt.Errorf("%w next to got in %s or on PATH; run `make build` or `make install` first", errRemoteHelperNotFound, dir)
 }
 
 func sortedRefNames(refs map[string]string) []string {

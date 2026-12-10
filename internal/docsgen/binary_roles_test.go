@@ -28,7 +28,7 @@ func TestDocumentationExplainsBinaryRolesAndRequirements(t *testing.T) {
 				"`got clone` with no `git` on `PATH`",
 				"`got` only; its built-in engine",
 				"`got clone` when `git` is available",
-				"`got`, Git 2.40 or newer, and `git-remote-got`",
+				"otherwise its built-in engine",
 				"`got` is optional for this client",
 				"beside `got` first, then on `PATH`",
 				"plain Git finds the helper only on `PATH`",
@@ -60,6 +60,7 @@ func TestDocumentationExplainsBinaryRolesAndRequirements(t *testing.T) {
 			want: []string{
 				"Plain Git needs Git and `git-remote-got` on `PATH`; it does not need the `got` CLI",
 				"If Git is absent, `got clone` uses the built-in engine and needs neither Git nor the helper",
+				"missing or cannot start", "Git-backed push retains its helper requirement",
 			},
 			notWant: []string{"both binaries must be installed"},
 		},
@@ -67,9 +68,10 @@ func TestDocumentationExplainsBinaryRolesAndRequirements(t *testing.T) {
 			name: "docs/seeding.md",
 			want: []string{
 				"Only Git-backed `got clone` and `got push` use `git-remote-got`",
-				"This error applies to `got clone` when Git is available",
+				"falls back to the built-in verified checkout",
+				"the helper remains mandatory for those routes",
 			},
-			notWant: []string{"`got` also needs `git-remote-got` next to it"},
+			notWant: []string{"`got` also needs `git-remote-got` next to it", "This error applies to `got clone` when Git is available"},
 		},
 		{
 			name: "docs/quickstart/push.md",

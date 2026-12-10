@@ -33,7 +33,7 @@ func (s *cloneTargetSource) Close() error {
 
 func TestPrepareCloneTargetPreservesExplicitDestination(t *testing.T) {
 	t.Setenv("GOT_CACHE", t.TempDir())
-	target, _, err := prepareCloneTarget("not-a-locator", "chosen", &dhtFlags{})
+	target, _, err := prepareCloneTarget(context.Background(), "not-a-locator", "chosen", &dhtFlags{})
 	if err != nil || target != "chosen" {
 		t.Fatalf("explicit target = %q, %v; want chosen without resolution", target, err)
 	}

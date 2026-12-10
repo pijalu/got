@@ -39,7 +39,7 @@ those captured endpoints are valid only in that test setup, not as public-Intern
 </details>
 <!-- GOT_TERMINAL:publisher-publish#beacon+sequence+chunks+pointer -->
 <div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish sequence 1 and print its beacon</strong> · <code>publisher-publish</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
-<span class="terminal-line terminal-output">beacon got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx</span>
+<span class="terminal-line terminal-output">beacon got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3</span>
 <span class="terminal-line terminal-output">sequence 1</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
 <span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
@@ -72,9 +72,34 @@ lines; the publishing guide documents the full output field by field.
 the checkout, got verifies the repository identity, signature, sequence, artifact hashes, and Git object integrity.
 The destination comes from the <strong>signed repository name</strong>, not text invented from the locator.</p>
 <!-- GOT_TERMINAL:consumer-clone -->
-<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1dfjqgvheijvosnyxvywc3xwopzhqdw2sqde4lq2ighv7labwb6payejli2weqbh5dsli3ymhc7njitjbr4q4axuygri5g76yzodmego5spyjjgcc3qbi2sl33vzrogdx</span></span>
-<span class="terminal-line terminal-output">still resolving repository or fetching snapshot</span>
+<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3</span></span>
+<span class="terminal-line terminal-output">preparing clone</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata 591ff8cd88f321c35284b071bc63640afcd04281</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json</span>
+<span class="terminal-line terminal-output">checking cached artifact got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json</span>
+<span class="terminal-line terminal-output">downloading artifact got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json peers=1</span>
+<span class="terminal-line terminal-output">downloading artifact got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json (10.2KiB/10.2KiB) peers=0</span>
+<span class="terminal-line terminal-output">verifying artifact got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json</span>
+<span class="terminal-line terminal-output">verified artifact got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json</span>
 <span class="terminal-line terminal-output">Cloning into &#39;publisher&#39;...</span>
+<span class="terminal-line terminal-output">resolving repository</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata 591ff8cd88f321c35284b071bc63640afcd04281</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json</span>
+<span class="terminal-line terminal-output">checking cached artifact got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json</span>
+<span class="terminal-line terminal-output">using cached artifact got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json</span>
+<span class="terminal-line terminal-output">verified artifact got144o25ay4mb7235gseyps7h2r4mrcf25jhao3cfg5344trejzkepztvp3ofhwkgp2t4gq2al47jlvfbbqjovvu76ig67fyeuxrwvksxqwlm3bn5l3fqtg5qdz367dfyb3.1.snapshot.json</span>
+<span class="terminal-line terminal-output">starting local transfer peer</span>
+<span class="terminal-line terminal-output">fetching signed artifacts</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata 4a26ce939b234e134bf95e49cf446ecd2c5fca6e</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata chunk-2d9cecde8088021ce5f2e1d778484e2789c756783d4e5699f447ec3230d96431.pack</span>
+<span class="terminal-line terminal-output">checking cached artifact chunk-2d9cecde8088021ce5f2e1d778484e2789c756783d4e5699f447ec3230d96431.pack</span>
+<span class="terminal-line terminal-output">downloading artifact chunk-2d9cecde8088021ce5f2e1d778484e2789c756783d4e5699f447ec3230d96431.pack peers=0</span>
+<span class="terminal-line terminal-output">downloading artifact chunk-2d9cecde8088021ce5f2e1d778484e2789c756783d4e5699f447ec3230d96431.pack (243B/243B) peers=0</span>
+<span class="terminal-line terminal-output">verifying artifact chunk-2d9cecde8088021ce5f2e1d778484e2789c756783d4e5699f447ec3230d96431.pack</span>
+<span class="terminal-line terminal-output">verified artifact chunk-2d9cecde8088021ce5f2e1d778484e2789c756783d4e5699f447ec3230d96431.pack</span>
+<span class="terminal-line terminal-output">verifying repository mirror</span>
+<span class="terminal-line terminal-output">recording verified snapshot</span>
+<span class="terminal-line terminal-output">clone complete</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 <p><code>Cloning into …</code> names the new checkout. <code>got remote</code> shows the stable

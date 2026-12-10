@@ -143,6 +143,33 @@ func TestTerminalFingerprintIgnoresOnlyCombinedStreamInterleaving(t *testing.T) 
 	}
 }
 
+func TestNormalizeTerminalCollapsesOnlyAdjacentTransferSamples(t *testing.T) {
+	input := "downloading artifact pack (1.0KiB/4.0KiB) peers=1\n" +
+		"downloading artifact pack (2.0KiB/4.0KiB) peers=1\n" +
+		"downloading artifact pack (4.0KiB/4.0KiB) peers=1\n" +
+		"verified artifact pack\n"
+	want := "downloading artifact pack (bytes normalized) peers=N\nverified artifact pack\n"
+	if got := normalizeTerminalComparison(input); got != want {
+		t.Fatalf("normalized transfer = %q, want %q", got, want)
+	}
+	other := strings.ReplaceAll(input, "artifact pack", "artifact other")
+	if normalizeTerminalComparison(input) == normalizeTerminalComparison(other) {
+		t.Fatal("transfer normalization hid an artifact-label change")
+	}
+}
+
+func TestTerminalFingerprintNormalizesTransferCadenceBeforeJSONEscaping(t *testing.T) {
+	first := TerminalEvent{ID: "clone", Argv: []string{"got", "clone"}, Stderr: "downloading artifact pack peers=0\ndownloading artifact pack (2.0KiB/4.0KiB) peers=1\ndownloading artifact pack (4.0KiB/4.0KiB) peers=0\nverified artifact pack\n"}
+	second := TerminalEvent{ID: "clone", Argv: []string{"got", "clone"}, Stderr: "downloading artifact pack (4.0KiB/4.0KiB) peers=1\nverified artifact pack\n"}
+	if terminalFingerprint(first) != terminalFingerprint(second) {
+		t.Fatal("transfer cadence escaped documented normalization")
+	}
+	second.Stderr = strings.Replace(second.Stderr, "artifact pack", "artifact changed", 1)
+	if terminalFingerprint(first) == terminalFingerprint(second) {
+		t.Fatal("fingerprint normalization hid an artifact-label change")
+	}
+}
+
 func TestCompareTerminalRecordingsIncludesExpectedFailures(t *testing.T) {
 	recording := TerminalRecording{Schema: 1, Name: "test", Events: []TerminalEvent{
 		{ID: "clone", Title: "Clone", Directory: "consumer", Argv: []string{"got", "clone", "gotp1:first"}},

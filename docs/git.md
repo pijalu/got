@@ -20,10 +20,12 @@ $ go install github.com/pijalu/got/cmd/git-remote-got@latest
 
 Git finds a remote helper by name: a URL starting with `got::` is handled by a program called
 `git-remote-got`. Plain Git needs Git and `git-remote-got` on `PATH`; it does not need the `got` CLI.
-For Git-backed `got clone` and `got push`, got looks next to itself first, then on `PATH`. If Git is
-absent, `got clone` uses the built-in engine and needs neither Git nor the helper. `GOT_NO_GIT=1`
-forces that path even when Git is installed. Install matching
-versions for complete interoperability (or put `./bin` on `PATH` after `make build`).
+If Git is absent, `got clone` uses the built-in engine and needs neither Git nor the helper.
+For Git-backed `got clone` and `got push`, got looks next to itself first, then on `PATH`. Clone probes
+the helper before creating a destination and falls back to the same verified built-in checkout if it is
+missing or cannot start. Git-backed push retains its helper requirement. `GOT_NO_GIT=1` forces built-in
+clone/push even when Git is installed. Install matching versions for complete interoperability (or put
+`./bin` on `PATH` after `make build`).
 
 ```console
 $ git --version
@@ -334,8 +336,9 @@ connect
 - `connect git-receive-pack` (a push) is piped byte for byte through the daemon's authenticated
   receive-pack ([Push](#push)); with no daemon to receive it, refused with the remedy above.
 
-Warnings go to stderr prefixed with `got:`, because stdout carries the Git protocol and must never
-be polluted.
+Warnings and progress go to stderr because stdout carries the Git protocol and must never be polluted.
+The helper and `got clone` share the same renderer: resolution, real artifact bytes and active peers, signed-content
+verification, and mirror upload-pack setup. The direct built-in clone ends the same phases with `clone complete`.
 
 ## Troubleshooting
 

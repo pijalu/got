@@ -73,12 +73,16 @@ A `follow:` origin is for reading. An authorized second publisher checkout needs
 own `got::/absolute/path/pointer.json` push remote. Deletes and non-fast-forward updates are denied by
 default.
 
-## Publish or clone prints a `still …` line
+## Publish or clone reports its current phase
 
-`still preparing publication: resolving trackers or packing repository` and `still resolving repository or
-fetching snapshot` are one-line progress reports emitted after 250 ms of slow work. They are not errors and do
-not replace the final result. Fast runs omit them. If the operation does not finish, use the verbosity controls
-below and check tracker resolution, repository packing, discovery, and reachable seeders as indicated by the line.
+Publish/serve phase lines begin with `preparing publication`; clone begins with `preparing clone` and reports real
+resolution, artifact transfer, verification, and checkout work. Artifact transfer includes changing bytes and active
+peers; verified cache reuse does not invent network counters. These stderr reports are not errors and do not replace
+the final result. If the operation does not finish, use the verbosity controls below and investigate the phase shown.
+
+If clone warns that `git-remote-got` is missing or cannot start, the built-in verified checkout is the intentional
+fallback. Install matching `got`/`git-remote-got` binaries only when you also need Git-backed push or plain `git clone
+got::…`; `make build`, `make install`, and the module-install command for the helper are the available remedies.
 
 ## Need connection or daemon-start detail
 

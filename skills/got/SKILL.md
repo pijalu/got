@@ -23,12 +23,13 @@ Never send `.git/got/keys/`, an ML-DSA-87 private key, or daemon credentials. Ba
 key privately; losing it means a new repository identity.
 
 Start with `got version`, `got help`, and `got help COMMAND`. Install matching versions of both
-programs for complete Git interoperability. However, got-only local, publish, serve, pull, push, and
-no-Git clone operations need only `got`; `got push` without git runs the receive-pack conversation
-with the built-in engine. Git-backed `got clone` and `got push` also need Git 2.40+
-and the helper; plain Git needs Git and the helper on `PATH`, not the `got` CLI. `got clone` looks for
-`git-remote-got` next to `got` and then on `PATH`. `GOT_NO_GIT=1` forces the built-in engine and
-clone/push paths and forbids canonical Git subprocesses even when Git is installed.
+programs for complete Git interoperability. However, got-only local, publish, serve, pull, push, and no-Git clone operations
+need only `got`; `got push` without git uses the built-in engine. Git-backed `got clone`, `got push`, and plain Git
+use the helper; only clone has an automatic fallback. Git-backed `got push` needs Git
+2.40+ and the helper; plain Git needs Git and the helper on `PATH`, not the `got` CLI. `got clone`
+uses a usable `git-remote-got` next to `got` or on `PATH`, but falls back to the same verified
+built-in checkout when the helper is missing or broken. `GOT_NO_GIT=1` forces the built-in engine
+and clone/push paths and forbids canonical Git subprocesses even when Git is installed.
 Keep `GOT_CACHE` and, for isolated tests,
 `GOT_DAEMON_STATE_DIR` explicit.
 
@@ -398,9 +399,10 @@ reports growing verified upload totals as peer activity occurs.
 
 Publish/serve prints `preparing publication` and then each actual current phase (`resolving trackers`,
 `packing repository`, verification, seeding, and pointer writing), with byte counts for real tracker-list downloads.
-Clone prints `still resolving repository or fetching snapshot` after a slow delay. These stderr reports are progress,
-not errors or final results. Clone's `Cloning into …` line names the explicit destination or the verified snapshot's
-signed source directory name.
+Clone prints `preparing clone`, real resolution/transfer phases with changing bytes and active-peer counts, then
+verification and `clone complete`. Cached artifacts never fabricate network counters. These stderr reports are
+progress, not errors or final results. Clone's `Cloning into …` line names the explicit destination or the verified
+snapshot's signed source directory name.
 
 `got resolve` reports beacon, sequence, digest, head, refs, artifacts, and `cached`. A nonzero exit
 or missing expected head is not success. For a cloned result, also check:

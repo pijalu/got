@@ -183,6 +183,7 @@ func TestHelpExplainsWhenRemoteHelperIsNeeded(t *testing.T) {
 		"clone a published repository with Git or the built-in engine",
 		"With canonical Git available",
 		"`git-remote-got` beside `got` or on `PATH`",
+		"falls back to the built-in checkout",
 		"Without Git, the built-in engine",
 		"needs neither Git nor the helper",
 	} {
@@ -194,8 +195,15 @@ func TestHelpExplainsWhenRemoteHelperIsNeeded(t *testing.T) {
 		t.Errorf("clone help still makes the helper unconditional:\n%s", cloneHelp)
 	}
 	if !strings.Contains(usage, "Most got workflows need only this binary") ||
-		!strings.Contains(usage, "Git-backed clone and push also need git-remote-got") {
+		!strings.Contains(usage, "Git-backed clone uses git-remote-got when usable, otherwise its built-in clone") ||
+		!strings.Contains(usage, "Git-backed push needs the helper") {
 		t.Errorf("global help does not qualify the helper requirement:\n%s", usage)
+	}
+}
+
+func TestGlobalHelpDoesNotMakeCloneRequireTheHelper(t *testing.T) {
+	if strings.Contains(usage, "Git-backed clone and push also need git-remote-got") {
+		t.Fatalf("global help retains the unconditional clone requirement:\n%s", usage)
 	}
 }
 
