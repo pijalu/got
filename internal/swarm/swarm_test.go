@@ -32,6 +32,20 @@ func TestNormalizeMergesEverySource(t *testing.T) {
 	}
 }
 
+func TestNormalizePutsPublicPeersFirstWithoutTrustingSourceOrder(t *testing.T) {
+	private := "192.168.0.137:6881"
+	public := "[2a02:1811:2c0b:d200::1]:6881"
+	first, rejected := swarm.Normalize([]string{private, public})
+	if len(rejected) != 0 {
+		t.Fatalf("Normalize rejected %v", rejected)
+	}
+	second, _ := swarm.Normalize(nil, []string{public}, []string{private})
+	want := []string{public, private}
+	if strings.Join(first, ",") != strings.Join(want, ",") || strings.Join(second, ",") != strings.Join(want, ",") {
+		t.Fatalf("public-first Normalize = %v and %v, want %v", first, second, want)
+	}
+}
+
 // TestNormalizeRejectsUndialablePeers proves the dialability policy and the "no peer
 // address is a silent no-op" rule: what cannot be dialled is reported, not kept. A
 // LAN address, a public address and a DNS name are all kept, because reaching another

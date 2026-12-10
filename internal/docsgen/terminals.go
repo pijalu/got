@@ -87,8 +87,19 @@ func CompareTerminalRecordings(recorded, replayed TerminalRecording) error {
 }
 
 func WriteTerminalRecording(path string, recording TerminalRecording) error {
+	replacements, err := publicTerminalAddressReplacements()
+	if err != nil {
+		return fmt.Errorf("discover public addresses for documentation redaction: %w", err)
+	}
 	for i := range recording.Events {
-		recording.Events[i].Fingerprint = terminalFingerprint(recording.Events[i])
+		event := &recording.Events[i]
+		for arg := range event.Argv {
+			event.Argv[arg] = redactTerminalPublicAddresses(event.Argv[arg], replacements)
+		}
+		event.Stdout = redactTerminalPublicAddresses(event.Stdout, replacements)
+		event.Stderr = redactTerminalPublicAddresses(event.Stderr, replacements)
+		event.Output = redactTerminalPublicAddresses(event.Output, replacements)
+		event.Fingerprint = terminalFingerprint(*event)
 	}
 	if err := validateTerminalRecording(recording); err != nil {
 		return err

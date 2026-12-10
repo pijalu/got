@@ -424,13 +424,8 @@ func (r *Resolver) rememberedPeers() []string {
 }
 
 func mergePeers(lists ...[]string) []string {
-	seen := make(map[string]struct{})
-	for _, list := range lists {
-		for _, peer := range list {
-			seen[peer] = struct{}{}
-		}
-	}
-	return sortedKeys(seen)
+	peers, _ := swarm.Normalize(lists...)
+	return peers
 }
 
 // warnf reports a degraded result once per resolver.

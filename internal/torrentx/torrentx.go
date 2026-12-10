@@ -100,10 +100,10 @@ func LoopbackConfig(dataDir, listenAddr string) *torrent.ClientConfig {
 // is the ordinary BitTorrent contract. Explicit --no-announce sets
 // PeerConfig.NoAnnounce and turns even that off.
 //
-// Port forwarding is left to the library, which asks the router over UPnP/NAT-PMP
-// for the same port it listens on. A user behind a home router therefore seeds
-// without touching the router; when the request fails, transfers still work for
-// anyone who can reach the address that is announced.
+// The torrent library's implicit forwarding is disabled because got retains and
+// releases its own router mappings. Peer.AdvertiseAddrs tries UPnP, then bounded
+// NAT-PMP, and prefers a proven public edge or directly bound public address.
+// When neither is available, private addresses remain explicitly labeled hints.
 func PublicConfig(dataDir, listenAddr string) *torrent.ClientConfig {
 	cfg := torrent.NewDefaultClientConfig()
 	cfg.DataDir = dataDir

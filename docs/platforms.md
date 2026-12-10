@@ -232,7 +232,7 @@ install. The first two stay unproven by construction; the third is proven next.
 ## Asking the router for a port, like a home router does
 
 `docs/seeding.md` promises that a publisher behind a home router seeds without touching the router,
-because the BitTorrent client asks for a port mapping over UPnP. That promise used to rest on code
+because got asks for a port mapping over UPnP, with NAT-PMP as a bounded fallback. That promise used to rest on code
 compiling: on every machine this project is developed on there is no gateway to ask, so discovery
 returned nothing and nothing happened.
 
@@ -243,7 +243,7 @@ over `GetExternalIPAddress`, and — the part that makes the test real — insta
 DNAT rule for every port it is asked to map.
 
 ```
-nat: announced seed addresses: 10.9.0.2:6882 198.51.100.1:6882
+nat: announced seed addresses: 198.51.100.1:6882 10.9.0.2:6882
 nat: the gateway's own account of the exchange:
 testigd: ssdp: answered M-SEARCH from 10.9.0.2:40965
 testigd: http: served the device description
@@ -269,10 +269,11 @@ Four things are asserted here, and the third is the one that could quietly be a 
 - **the consumer needs nothing but the share string.** The clone runs with `--offline` and no hint;
   it verifies against the signed refs and `git fsck --strict` is clean.
 
-What this still does not prove: a real router's quirks (some report a double NAT address, some
-require the description over `WANPPPConnection`, many rate-limit control requests), NAT-PMP, and
-mapping renewal after a lease expires. It proves the protocol path this tool relies on end to end,
-against a gateway that changes the network rather than pretending to.
+What this still does not prove: every real router's quirks (some report a double NAT address, some
+require the description over `WANPPPConnection`, many rate-limit control requests), a real NAT-PMP
+gateway, and mapping renewal after a lease expires. NAT-PMP success, refusal, CGNAT rejection,
+fallback caching, and release have deterministic mapper tests; the nftables transfer
+transcript above specifically proves UPnP end to end against a gateway that changes the network.
 
 ## Talking to a BitTorrent client that is not this codebase
 

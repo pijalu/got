@@ -17,6 +17,7 @@ import (
 	"github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
+	"github.com/anacrolix/torrent/types/infohash"
 
 	"github.com/pijalu/got/internal/artifact"
 	"github.com/pijalu/got/internal/fsx"
@@ -101,9 +102,11 @@ type Peer struct {
 	// observed through ActivePeers.
 	announceEnabled bool
 
-	mu     sync.Mutex
-	hashes []string
-	byHash map[string]*torrent.Torrent
+	mu        sync.Mutex
+	hashes    []string
+	byHash    map[string]*torrent.Torrent
+	connMu    sync.RWMutex
+	connected map[string]map[string]struct{}
 
 	closeOnce sync.Once
 
@@ -116,6 +119,9 @@ type Peer struct {
 	// §8.3): the ladder advertises the edge it proves, and Release on Close
 	// unpunches the hole. nil means the peer never asks for a mapping.
 	nat NATMapper
+	// outboundAddrs discovers interface addresses through route selection.
+	// Tests replace it to pin public/private ordering hermetically.
+	outboundAddrs func() []string
 
 	// advertiseOverride is the operator-pinned announce address, announced
 	// verbatim with the advertised port. Empty means the ladder decides.
@@ -148,21 +154,30 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		// no tracker announce either, whatever the metainfo names.
 		clientCfg.DisableTrackers = true
 	}
-	client, err := torrent.NewClient(clientCfg)
-	if err != nil {
-		return nil, fmt.Errorf("start torrent peer: %w", err)
-	}
 	peer := &Peer{
-		client:            client,
 		dataDir:           cfg.DataDir,
-		addrs:             listenAddrs(client),
 		listenHost:        listenHostOf(cfg.ListenAddr),
 		trackers:          cfg.Trackers,
 		announceEnabled:   !clientCfg.DisableTrackers,
 		byHash:            make(map[string]*torrent.Torrent),
+		connected:         make(map[string]map[string]struct{}),
 		nat:               peerNAT(cfg),
+		outboundAddrs:     primaryOutboundAddrs,
 		advertiseOverride: cfg.Advertise,
 	}
+	previousHandshake := clientCfg.Callbacks.CompletedHandshake
+	clientCfg.Callbacks.CompletedHandshake = func(conn *torrent.PeerConn, hash infohash.T) {
+		if previousHandshake != nil {
+			previousHandshake(conn, hash)
+		}
+		peer.recordConnected(hash.String(), conn.RemoteAddr)
+	}
+	client, err := torrent.NewClient(clientCfg)
+	if err != nil {
+		return nil, fmt.Errorf("start torrent peer: %w", err)
+	}
+	peer.client = client
+	peer.addrs = listenAddrs(client)
 	if len(peer.addrs) == 0 {
 		partErr := peer.Close()
 		return nil, fmt.Errorf("torrent peer is not listening on any address: %v", partErr)
@@ -174,6 +189,39 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 // a wildcard bind these carry unspecified hosts ("0.0.0.0:port"): useful
 // diagnostics, never peer hints. AdvertiseAddrs is what other machines get told.
 func (p *Peer) ListenAddrs() []string { return append([]string(nil), p.addrs...) }
+
+const maxConnectedPeerDiagnostics = 64
+
+// recordConnected keeps completed handshakes after a connection closes. Current
+// PeerConns alone cannot explain a failed transfer because finished or refused
+// connections may already have disappeared by the time the error is rendered.
+func (p *Peer) recordConnected(infoHash string, addr fmt.Stringer) {
+	if addr == nil {
+		return
+	}
+	p.connMu.Lock()
+	defer p.connMu.Unlock()
+	peers := p.connected[infoHash]
+	if peers == nil {
+		peers = make(map[string]struct{})
+		p.connected[infoHash] = peers
+	}
+	if len(peers) >= maxConnectedPeerDiagnostics {
+		return
+	}
+	peers[addr.String()] = struct{}{}
+}
+
+func (p *Peer) connectedPeers(infoHash string) []string {
+	p.connMu.RLock()
+	defer p.connMu.RUnlock()
+	peers := p.connected[infoHash]
+	out := make([]string, 0, len(peers))
+	for addr := range peers {
+		out = append(out, addr)
+	}
+	return out
+}
 
 // AdvertiseAddrs returns the addresses other machines should be told, best
 // first: the explicitly bound host, the primary outbound address, or the
@@ -375,6 +423,9 @@ func (p *Peer) Drop(infoHash string) bool {
 		}
 	}
 	p.mu.Unlock()
+	p.connMu.Lock()
+	delete(p.connected, infoHash)
+	p.connMu.Unlock()
 	t.Drop()
 	return true
 }
@@ -443,12 +494,14 @@ type FetchSpec struct {
 	// info-hash and sets it so verification hashes the bytes the peer actually
 	// serves; direct-mode callers leave it empty.
 	DataDir string
+	peer    *Peer
 }
 
 // Fetch downloads one torrent on this peer, keeping it seeded afterwards. The
 // peer stays open, so the next transfer reuses the same connections, the same
 // socket and the same port that was announced.
 func (p *Peer) Fetch(ctx context.Context, spec FetchSpec) (string, error) {
+	spec.peer = p
 	info, peers, err := p.prepareFetch(spec)
 	if err != nil {
 		return "", err
@@ -465,7 +518,7 @@ func (p *Peer) Fetch(ctx context.Context, spec FetchSpec) (string, error) {
 	label := labelFor(spec, info)
 	progress.Report(ctx, "waiting for artifact metadata", label)
 	if err := waitForInfo(ctx, t, label); err != nil {
-		return "", watch.explain(err)
+		return "", watch.explain(err, t)
 	}
 	complete, err := infoFromTorrent(t)
 	if err != nil {
@@ -486,7 +539,7 @@ func (p *Peer) Fetch(ctx context.Context, spec FetchSpec) (string, error) {
 	stopProgress := watchFetchProgress(ctx, t, label)
 	defer stopProgress()
 	if err := waitForComplete(ctx, t, label); err != nil {
-		return "", watch.explain(err)
+		return "", watch.explain(err, t)
 	}
 	stopProgress()
 	progress.Report(ctx, "verifying artifact", label)
@@ -570,6 +623,7 @@ func (p *Peer) track(info artifact.Info, t *torrent.Torrent) {
 // Metadata performs the BEP-9 exchange for one torrent and returns the exact
 // metainfo bytes, without downloading the content.
 func (p *Peer) Metadata(ctx context.Context, spec FetchSpec) (artifact.Info, []byte, error) {
+	spec.peer = p
 	ctx, cancel := context.WithTimeout(ctx, timeoutOr(spec.Timeout))
 	defer cancel()
 	t, err := p.attach(ctx, spec, artifact.Info{InfoHash: spec.InfoHash})
@@ -585,7 +639,7 @@ func (p *Peer) Metadata(ctx context.Context, spec FetchSpec) (artifact.Info, []b
 	defer watch.stop()
 	progress.Report(ctx, "waiting for artifact metadata", spec.InfoHash)
 	if err := waitForInfo(ctx, t, spec.InfoHash); err != nil {
-		return artifact.Info{}, nil, watch.explain(err)
+		return artifact.Info{}, nil, watch.explain(err, t)
 	}
 	miBytes, err := encodeMetainfo(t)
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -177,6 +178,25 @@ func TestWildcardAdvertiseWithoutProvenMappingStaysLAN(t *testing.T) {
 		if strings.Contains(addr, "203.0.113.7") {
 			t.Fatalf("unproven edge reached the advertisement: %q", addr)
 		}
+	}
+}
+
+// TestWildcardAdvertisePutsDirectPublicIPv6BeforePrivateIPv4 covers a host
+// with a real global IPv6 interface and a NATted IPv4 interface. The public
+// socket must be preferred even when no router mapping is available.
+func TestWildcardAdvertisePutsDirectPublicIPv6BeforePrivateIPv4(t *testing.T) {
+	peer := newTestPeerWithNAT(t, ":0", &fakeNAT{ok: false})
+	peer.outboundAddrs = func() []string {
+		return []string{"192.168.0.137", "2a02:1811:2c0b:d200::1234"}
+	}
+	port := testPort(t, peer)
+	got := peer.AdvertiseAddrs()
+	want := []string{
+		net.JoinHostPort("2a02:1811:2c0b:d200::1234", strconv.Itoa(port)),
+		net.JoinHostPort("192.168.0.137", strconv.Itoa(port)),
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("AdvertiseAddrs = %v, want public IPv6 before the LAN fallback %v", got, want)
 	}
 }
 

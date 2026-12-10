@@ -90,7 +90,11 @@ A running daemon with at least one repository and torrent is the basic health ch
 each beacon and distinguish registered-only, serving, disabled, and degraded records. Mounted snapshot and
 chunk counts explain the artifact totals; DHT desired/live and tracker announcement gauges are labeled in
 user terms. `peers 0` is normal when idle; uploaded bytes increase after a peer actually receives verified content. `no jobs`
-means no background work is pending, not that seeding stopped. A successful `got publish` hands verified
+means no background work is pending, not that seeding stopped. `swarmReachability: private-only` or the
+matching text warning means the publisher has no proven public mapping or direct public address. Forward
+the swarm port and use `--advertise`/`GOT_ADVERTISE` after forwarding; a public-IP response by itself is
+not proof of reachability. Transfer errors distinguish announced, discovered, dial-requested, and connected
+addresses, so do not describe a dial request as a successful peer connection. A successful `got publish` hands verified
 seeding to the automatically started per-user daemon and returns. With daemon use disabled or a failed handoff,
 stopping the foreground process stops that source of bytes. Run `got serve` from the publisher checkout to re-seed recorded
 publications without creating a sequence; share its fresh `packed` locator if addresses changed.

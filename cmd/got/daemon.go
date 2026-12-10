@@ -374,13 +374,15 @@ type daemonStatusJSON struct {
 	// SwarmAddrs are the advertised swarm addresses — what other machines
 	// should be told. SwarmBindAddrs are the raw binds, diagnostics only
 	// (bugs.md §8.3).
-	SwarmAddrs   []string `json:"swarmAddrs"`
-	SwarmBinds   []string `json:"swarmBindAddrs,omitempty"`
-	Trackers     []string `json:"trackers,omitempty"`
-	NoTrackers   bool     `json:"noTrackers,omitempty"`
-	StateDir     string   `json:"stateDir,omitempty"`
-	LastKnownPID int      `json:"lastKnownPid,omitempty"`
-	LastError    string   `json:"lastError,omitempty"`
+	SwarmAddrs        []string `json:"swarmAddrs"`
+	SwarmBinds        []string `json:"swarmBindAddrs,omitempty"`
+	SwarmReachability string   `json:"swarmReachability,omitempty"`
+	SwarmDiagnostic   string   `json:"swarmDiagnostic,omitempty"`
+	Trackers          []string `json:"trackers,omitempty"`
+	NoTrackers        bool     `json:"noTrackers,omitempty"`
+	StateDir          string   `json:"stateDir,omitempty"`
+	LastKnownPID      int      `json:"lastKnownPid,omitempty"`
+	LastError         string   `json:"lastError,omitempty"`
 }
 
 // runDaemonStatus reports liveness without requiring a decision about it.
@@ -400,7 +402,7 @@ func runDaemonStatus(args []string) error {
 	if settings.IsRemote() {
 		return remoteDaemonStatus(context.Background(), settings, remote, *asJSON)
 	}
-	st := localDaemonStatus(settings.StateDir)
+	st := withSwarmDiagnostics(localDaemonStatus(settings.StateDir))
 	if *asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
@@ -448,6 +450,7 @@ func localDaemonStatus(stateDir string) daemonStatusJSON {
 
 // printDaemonStatusText renders the human form of a local status.
 func printDaemonStatusText(stateDir string, st daemonStatusJSON) {
+	st = withSwarmDiagnostics(st)
 	if !st.Running {
 		fmt.Printf("daemon not running (state %s)\n", stateDir)
 		return
@@ -462,17 +465,67 @@ func printDaemonStatusText(stateDir string, st daemonStatusJSON) {
 	if st.Listen != "" && st.Listen != "local" {
 		fmt.Printf("remote control: listening on %s\n", st.Listen)
 	}
+	printDaemonSwarmText(st)
+}
+
+func printDaemonSwarmText(st daemonStatusJSON) {
 	if len(st.SwarmAddrs) > 0 {
 		fmt.Printf("swarm: announced at %s\n", describeAdvertised(st.SwarmAddrs))
 	} else if len(st.SwarmBinds) > 0 {
 		fmt.Printf("swarm: bound at %s with no dialable address; discovery-only\n", strings.Join(st.SwarmBinds, ", "))
 	}
+	if st.SwarmDiagnostic != "" {
+		fmt.Printf("swarm reachability: %s; %s\n", st.SwarmReachability, st.SwarmDiagnostic)
+	}
+}
+
+func withSwarmDiagnostics(st daemonStatusJSON) daemonStatusJSON {
+	if !st.Running || (len(st.SwarmAddrs) == 0 && len(st.SwarmBinds) == 0) {
+		return st
+	}
+	st.SwarmReachability = ""
+	st.SwarmDiagnostic = ""
+	loopbackOnly := len(st.SwarmAddrs) > 0
+	if len(st.SwarmAddrs) == 0 {
+		loopbackOnly = len(st.SwarmBinds) > 0
+		for _, bind := range st.SwarmBinds {
+			if !loopbackAdvertised(bind) {
+				loopbackOnly = false
+			}
+		}
+	}
+	for _, addr := range st.SwarmAddrs {
+		if addrScope(addr) == "public" {
+			st.SwarmReachability = "public"
+			st.SwarmDiagnostic = ""
+			return st
+		}
+		if !loopbackAdvertised(addr) {
+			loopbackOnly = false
+		}
+	}
+	if loopbackOnly {
+		st.SwarmReachability = "loopback-only"
+		return st
+	}
+	st.SwarmReachability = "private-only"
+	st.SwarmDiagnostic = "forward the swarm TCP/UDP port to this host; if automatic router mapping is unavailable, configure the forward and pin --advertise or GOT_ADVERTISE=<public-host>:<external-port>"
+	return st
+}
+
+func loopbackAdvertised(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		host = addr
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // describeAdvertised renders the announced addresses with their reach scope:
-// a public address is Internet-dialable (a proven router mapping, an explicit
-// public bind, or an operator pin); a private one reaches only the same LAN
-// and says so, because "announced at 192.168.x.x" that reads like Internet
+// a public address has a publicly routed socket (a proven router mapping, an
+// explicit public bind, or an operator pin); a private one reaches only a local
+// network and says so, because "announced at 192.168.x.x" that reads like Internet
 // seeding is exactly the lie item 8 exists to kill.
 func describeAdvertised(addrs []string) string {
 	parts := make([]string, 0, len(addrs))
@@ -491,6 +544,9 @@ func addrScope(addr string) string {
 		host = addr
 	}
 	if ip := net.ParseIP(host); ip != nil {
+		if v4 := ip.To4(); v4 != nil && v4[0] == 100 && v4[1]&0xc0 == 64 {
+			return "private"
+		}
 		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() {
 			return "private"
 		}
@@ -525,6 +581,7 @@ func remoteDaemonStatus(ctx context.Context, settings daemon.Settings, remote re
 		SwarmAddrs: st.GetSwarmAddrs(),
 		SwarmBinds: st.GetSwarmBindAddrs(),
 	}
+	doc = withSwarmDiagnostics(doc)
 	if asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
@@ -539,11 +596,7 @@ func remoteDaemonStatus(ctx context.Context, settings daemon.Settings, remote re
 	if doc.Listen != "" {
 		fmt.Printf("listening on %s\n", doc.Listen)
 	}
-	if len(doc.SwarmAddrs) > 0 {
-		fmt.Printf("swarm: announced at %s\n", describeAdvertised(doc.SwarmAddrs))
-	} else if len(doc.SwarmBinds) > 0 {
-		fmt.Printf("swarm: bound at %s with no dialable address; discovery-only\n", strings.Join(doc.SwarmBinds, ", "))
-	}
+	printDaemonSwarmText(doc)
 	return nil
 }
 

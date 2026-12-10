@@ -29,7 +29,8 @@ const DefaultMaxPeers = 64
 //
 // Order matters and is not incidental: a source that reports a million
 // addresses and a source that reports the two useful ones must not be able to
-// reorder each other, so the result is sorted. Each address passes the
+// reorder each other, so the result is deterministically sorted by public
+// routability and then lexically. Each address passes the
 // dialability policy (torrentx.PeerAddr), duplicates collapse, and the first
 // DefaultMaxPeers survive. Rejected addresses are returned rather than dropped
 // silently, so a caller can name them once.
@@ -54,7 +55,14 @@ func Normalize(lists ...[]string) (peers, rejected []string) {
 		rejected = append(rejected, addr)
 	}
 	sort.Strings(rejected)
-	sort.Strings(peers)
+	sort.Slice(peers, func(i, j int) bool {
+		iPublic := torrentx.PublicRoutableAddr(peers[i])
+		jPublic := torrentx.PublicRoutableAddr(peers[j])
+		if iPublic != jPublic {
+			return iPublic
+		}
+		return peers[i] < peers[j]
+	})
 	if len(peers) > DefaultMaxPeers {
 		peers = peers[:DefaultMaxPeers]
 	}

@@ -29,7 +29,9 @@ line instead. Do not include the field name, truncate the token, or paste the do
 Keep the publisher's foreground `got publish` process running, or ask the publisher to run `got serve`.
 The stable `beacon got1…` key remains unchanged; if you deliberately use packed pins, ask for the
 fresh `packed` line for the desired sequence. Check that the printed seeder address is reachable from
-the consumer.
+the consumer. Transfer errors distinguish `announced`, `discovered`, `dial requested`, and `connected`
+addresses. Dial requested is not a successful connection. `private-only` hints require publisher-side
+port forwarding and, when automatic router mapping is unavailable, `--advertise` or `GOT_ADVERTISE`.
 A loopback address works only on the same machine. For an isolated direct test, advanced
 `--peer HOST:PORT`, `--listen`, `--offline`, and `--no-tracker` controls are documented in the
 [publishing guide](seeding.md).

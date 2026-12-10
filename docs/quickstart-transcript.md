@@ -56,7 +56,7 @@ Recorded with the public-capable default argv while discovery and announces reso
 Working-directory role: `publisher`.
 
 <div class="terminal" data-terminal-id="publisher-version" data-expected-status="0"><div class="terminal-meta"><span><strong>Print the got version</strong> · <code>publisher-version</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-version">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-version"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got version</span></span>
-<span class="terminal-line terminal-output">got v0.1.57-6-ga6ef502-dirty</span>
+<span class="terminal-line terminal-output">got v0.1.57-8-gbea8e3f-dirty</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Initialise a new repository
@@ -64,7 +64,7 @@ Working-directory role: `publisher`.
 Working-directory role: `publisher`.
 
 <div class="terminal" data-terminal-id="publisher-init" data-expected-status="0"><div class="terminal-meta"><span><strong>Initialise a new repository</strong> · <code>publisher-init</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-init">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-init"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got init</span></span>
-<span class="terminal-line terminal-output">beacon got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4</span>
+<span class="terminal-line terminal-output">beacon got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq</span>
 <span class="terminal-line terminal-output">key /work/publisher/.git/got/keys/repository.mldsa87.pem</span>
 <span class="terminal-line terminal-output">contacting daemon</span>
 <span class="terminal-line terminal-output">waiting for daemon readiness</span>
@@ -86,7 +86,7 @@ Working-directory role: `publisher`.
 Working-directory role: `publisher`.
 
 <div class="terminal" data-terminal-id="publisher-commit" data-expected-status="0"><div class="terminal-meta"><span><strong>Commit with global Git identity</strong> · <code>publisher-commit</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-commit">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-commit"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got commit -m &#39;first commit&#39;</span></span>
-<span class="terminal-line terminal-output">de5f15ee587e5c0f7e7c58af9ad2278e3cba906d</span>
+<span class="terminal-line terminal-output">a29903e1d8400f0fc1e871e4645a78b1ce749e44</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Discover the repository from a nested directory
@@ -116,15 +116,15 @@ Working-directory role: `publisher`.
 <span class="terminal-line terminal-output">registering repository</span>
 <span class="terminal-line terminal-output">daemon registration complete</span>
 <span class="terminal-line terminal-output">reading daemon seed addresses</span>
-<span class="terminal-line terminal-output">beacon got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4</span>
+<span class="terminal-line terminal-output">beacon got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq</span>
 <span class="terminal-line terminal-output">sequence 1</span>
-<span class="terminal-line terminal-output">packed gotp1:ARGzu9EtEJGdNC8YxZBpjYa5xjBCjgMaDdNTS0s7XgcExUjuHBanM7NGcBCBy6Lz56UofuyCZOHp_heqD6z8bV0amxMvWby_dGcuI70IxW8cAQzGNrNzSoPve44IjyEM-LR1MCvuAQTAqACJwN8</span>
+<span class="terminal-line terminal-output">packed gotp1:AeVMMYwXYdye3tcb0kwubgXgoc0f8CNMY72o7A_c14xx71gi3WGoOH_yLAEPidpLE9fi6bF6cH5oWmEAyj-va_lUuVxY3cBIaMydPjyW4G5QAQvfQqqtgfHweJY6eDJBB98zzyKZAgYqAhgRLAvSACCkUyB_nW0d5SAEwKgAieUg</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash 0cc636b3734a83ef7b8e088f210cf8b475302bee</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:0cc636b3734a83ef7b8e088f210cf8b475302bee&amp;dn=got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json&amp;xl=10459&amp;x.pe=192.168.0.137:49375&amp;tr=http%3A%2F%2F127.0.0.1%3A49372%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash 0bdf42aaad81f1f078963a78324107df33cf2299</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:0bdf42aaad81f1f078963a78324107df33cf2299&amp;dn=got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json&amp;xl=10459&amp;x.pe=[2001:db8::1]:58656&amp;x.pe=192.168.0.137:58656&amp;tr=http%3A%2F%2F127.0.0.1%3A58652%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:49375]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:49372/announce</span>
+<span class="terminal-line terminal-output">seeders [[2001:db8::1]:58656 192.168.0.137:58656]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:58652/announce</span>
 <span class="terminal-line terminal-output">daemon is seeding repository; publish complete</span>
 <span class="terminal-line terminal-output">publication ready</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
@@ -133,31 +133,31 @@ Working-directory role: `publisher`.
 
 Working-directory role: `consumer root`.
 
-<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4</span></span>
+<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq</span></span>
 <span class="terminal-line terminal-output">preparing clone</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata 0cc636b3734a83ef7b8e088f210cf8b475302bee</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json</span>
-<span class="terminal-line terminal-output">checking cached artifact got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json</span>
-<span class="terminal-line terminal-output">downloading artifact got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json peers=1</span>
-<span class="terminal-line terminal-output">downloading artifact got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json (10.2KiB/10.2KiB) peers=0</span>
-<span class="terminal-line terminal-output">verifying artifact got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json</span>
-<span class="terminal-line terminal-output">verified artifact got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata 0bdf42aaad81f1f078963a78324107df33cf2299</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json</span>
+<span class="terminal-line terminal-output">checking cached artifact got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json</span>
+<span class="terminal-line terminal-output">downloading artifact got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json peers=2</span>
+<span class="terminal-line terminal-output">downloading artifact got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json (10.2KiB/10.2KiB) peers=0</span>
+<span class="terminal-line terminal-output">verifying artifact got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json</span>
+<span class="terminal-line terminal-output">verified artifact got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json</span>
 <span class="terminal-line terminal-output">Cloning into &#39;publisher&#39;...</span>
 <span class="terminal-line terminal-output">resolving repository</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata 0cc636b3734a83ef7b8e088f210cf8b475302bee</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json</span>
-<span class="terminal-line terminal-output">checking cached artifact got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json</span>
-<span class="terminal-line terminal-output">using cached artifact got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json</span>
-<span class="terminal-line terminal-output">verified artifact got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata 0bdf42aaad81f1f078963a78324107df33cf2299</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json</span>
+<span class="terminal-line terminal-output">checking cached artifact got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json</span>
+<span class="terminal-line terminal-output">using cached artifact got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json</span>
+<span class="terminal-line terminal-output">verified artifact got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json</span>
 <span class="terminal-line terminal-output">starting local transfer peer</span>
 <span class="terminal-line terminal-output">fetching signed artifacts</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata 8131ae2bc4d65e910f837620389233272156bcc1</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata chunk-67250a1aea551234db8c057db987b048b711054ff234a45ba232cf25df7043c6.pack</span>
-<span class="terminal-line terminal-output">checking cached artifact chunk-67250a1aea551234db8c057db987b048b711054ff234a45ba232cf25df7043c6.pack</span>
-<span class="terminal-line terminal-output">downloading artifact chunk-67250a1aea551234db8c057db987b048b711054ff234a45ba232cf25df7043c6.pack peers=0</span>
-<span class="terminal-line terminal-output">downloading artifact chunk-67250a1aea551234db8c057db987b048b711054ff234a45ba232cf25df7043c6.pack (244B/244B) peers=0</span>
-<span class="terminal-line terminal-output">verifying artifact chunk-67250a1aea551234db8c057db987b048b711054ff234a45ba232cf25df7043c6.pack</span>
-<span class="terminal-line terminal-output">verified artifact chunk-67250a1aea551234db8c057db987b048b711054ff234a45ba232cf25df7043c6.pack</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata 59b78fd02c10256ae5cd154406c09b1fbc8c7334</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata chunk-ee2e078e02b0eff9e9f65d089a35e8857f91af75d519e25ab308353fd4f2d9eb.pack</span>
+<span class="terminal-line terminal-output">checking cached artifact chunk-ee2e078e02b0eff9e9f65d089a35e8857f91af75d519e25ab308353fd4f2d9eb.pack</span>
+<span class="terminal-line terminal-output">downloading artifact chunk-ee2e078e02b0eff9e9f65d089a35e8857f91af75d519e25ab308353fd4f2d9eb.pack peers=0</span>
+<span class="terminal-line terminal-output">downloading artifact chunk-ee2e078e02b0eff9e9f65d089a35e8857f91af75d519e25ab308353fd4f2d9eb.pack (244B/244B) peers=0</span>
+<span class="terminal-line terminal-output">verifying artifact chunk-ee2e078e02b0eff9e9f65d089a35e8857f91af75d519e25ab308353fd4f2d9eb.pack</span>
+<span class="terminal-line terminal-output">verified artifact chunk-ee2e078e02b0eff9e9f65d089a35e8857f91af75d519e25ab308353fd4f2d9eb.pack</span>
 <span class="terminal-line terminal-output">verifying repository mirror</span>
 <span class="terminal-line terminal-output">recording verified snapshot</span>
 <span class="terminal-line terminal-output">clone complete</span>
@@ -168,7 +168,7 @@ Working-directory role: `consumer root`.
 Working-directory role: `consumer`.
 
 <div class="terminal" data-terminal-id="consumer-remote" data-expected-status="0"><div class="terminal-meta"><span><strong>Inspect the follow origin</strong> · <code>consumer-remote</code> · consumer · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-remote">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-remote"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got remote</span></span>
-<span class="terminal-line terminal-output">origin	got::got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4</span>
+<span class="terminal-line terminal-output">origin	got::got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Pull in the inferred current checkout
@@ -184,9 +184,9 @@ Working-directory role: `consumer`.
 Working-directory role: `publisher`.
 
 <div class="terminal" data-terminal-id="publisher-daemon-status" data-expected-status="0"><div class="terminal-meta"><span><strong>Inspect daemon seeding after foreground handoff</strong> · <code>publisher-daemon-status</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-daemon-status">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-daemon-status"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got daemon status</span></span>
-<span class="terminal-line terminal-output">daemon running: pid 65911, version v0.1.57-6-ga6ef502-dirty, protocol 1, uptime 9s</span>
-<span class="terminal-line terminal-output">trackers: http://127.0.0.1:49372/announce</span>
-<span class="terminal-line terminal-output">swarm: announced at 192.168.0.137:49375 (private)</span>
+<span class="terminal-line terminal-output">daemon running: pid 28474, version v0.1.57-8-gbea8e3f-dirty, protocol 1, uptime 9s</span>
+<span class="terminal-line terminal-output">trackers: http://127.0.0.1:58652/announce</span>
+<span class="terminal-line terminal-output">swarm: announced at [2001:db8::1]:58656 (public), 192.168.0.137:58656 (private)</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Inspect verified consumer transfer totals
@@ -197,9 +197,9 @@ Working-directory role: `consumer`.
 <span class="terminal-line terminal-output">verified downloaded 0 B, uploaded 0 B; repositories 1, torrents 1, peers 0, announces 1 (live 1), tracker_announcing 1</span>
 <span class="terminal-line terminal-output">repositories 1 registered, 1 serving; mounted 1 (snapshots 0, chunks 1, other 0)</span>
 <span class="terminal-line terminal-output">DHT announcements 1 desired, 1 live; tracker announcements: 1 torrents</span>
-<span class="terminal-line terminal-output">repository cache-3b070d72a39a306d (cache): serving</span>
-<span class="terminal-line terminal-output">  repositories [got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4]</span>
-<span class="terminal-line terminal-output">  source cache-3b070d72a39a306d</span>
+<span class="terminal-line terminal-output">repository cache-08589326e9c7f1b8 (cache): serving</span>
+<span class="terminal-line terminal-output">  repositories [got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq]</span>
+<span class="terminal-line terminal-output">  source cache-08589326e9c7f1b8</span>
 <span class="terminal-line terminal-output">  mounted 1 (snapshots 0, chunks 1, other 0); active peers 0</span>
 <span class="terminal-line terminal-output">  verified downloaded 0 bytes, uploaded 0 bytes</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
@@ -212,7 +212,7 @@ Working-directory role: `consumer`.
 <span class="terminal-line terminal-output">cache /work/consumer-cache</span>
 <span class="terminal-line terminal-output">chunks 1 packs 244 bytes</span>
 <span class="terminal-line terminal-output">repositories 1 total 39817 bytes</span>
-<span class="terminal-line terminal-output">beacon got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4</span>
+<span class="terminal-line terminal-output">beacon got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq</span>
 <span class="terminal-line terminal-output">  sequence 1</span>
 <span class="terminal-line terminal-output">  snapshots 1 1</span>
 <span class="terminal-line terminal-output">  bytes 39573</span>
@@ -222,20 +222,20 @@ Working-directory role: `consumer`.
 
 Working-directory role: `consumer root`.
 
-<div class="terminal" data-terminal-id="consumer-clone-id" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone by beacon alone after the daemon handoff</strong> · <code>consumer-clone-id</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone-id">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone-id"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4</span></span>
+<div class="terminal" data-terminal-id="consumer-clone-id" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone by beacon alone after the daemon handoff</strong> · <code>consumer-clone-id</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone-id">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone-id"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq</span></span>
 <span class="terminal-line terminal-output">preparing clone</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata 0cc636b3734a83ef7b8e088f210cf8b475302bee</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json</span>
-<span class="terminal-line terminal-output">checking cached artifact got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json</span>
-<span class="terminal-line terminal-output">using cached artifact got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json</span>
-<span class="terminal-line terminal-output">verified artifact got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata 0bdf42aaad81f1f078963a78324107df33cf2299</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json</span>
+<span class="terminal-line terminal-output">checking cached artifact got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json</span>
+<span class="terminal-line terminal-output">using cached artifact got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json</span>
+<span class="terminal-line terminal-output">verified artifact got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json</span>
 <span class="terminal-line terminal-output">Cloning into &#39;publisher&#39;...</span>
 <span class="terminal-line terminal-output">resolving repository</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata 0cc636b3734a83ef7b8e088f210cf8b475302bee</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json</span>
-<span class="terminal-line terminal-output">checking cached artifact got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json</span>
-<span class="terminal-line terminal-output">using cached artifact got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json</span>
-<span class="terminal-line terminal-output">verified artifact got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.1.snapshot.json</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata 0bdf42aaad81f1f078963a78324107df33cf2299</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json</span>
+<span class="terminal-line terminal-output">checking cached artifact got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json</span>
+<span class="terminal-line terminal-output">using cached artifact got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json</span>
+<span class="terminal-line terminal-output">verified artifact got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.1.snapshot.json</span>
 <span class="terminal-line terminal-output">starting local transfer peer</span>
 <span class="terminal-line terminal-output">verifying cached publication</span>
 <span class="terminal-line terminal-output">verified snapshot already cached</span>
@@ -261,17 +261,17 @@ Working-directory role: `work root`.
 <span class="terminal-line terminal-output">registering repository</span>
 <span class="terminal-line terminal-output">daemon registration complete</span>
 <span class="terminal-line terminal-output">reading daemon seed addresses</span>
-<span class="terminal-line terminal-output">publication ready</span>
-<span class="terminal-line terminal-output">beacon got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4</span>
+<span class="terminal-line terminal-output">beacon got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq</span>
 <span class="terminal-line terminal-output">sequence 2</span>
-<span class="terminal-line terminal-output">packed gotp1:ARGzu9EtEJGdNC8YxZBpjYa5xjBCjgMaDdNTS0s7XgcExUjuHBanM7NGcBCBy6Lz56UofuyCZOHp_heqD6z8bV0amxMvWby_dGcuI70IxW8cAlz4lwxsGnCawXnl5EkiusiAzya1AQTAqACJwN8</span>
+<span class="terminal-line terminal-output">packed gotp1:AeVMMYwXYdye3tcb0kwubgXgoc0f8CNMY72o7A_c14xx71gi3WGoOH_yLAEPidpLE9fi6bF6cH5oWmEAyj-va_lUuVxY3cBIaMydPjyW4G5QAssoQGhwKuTLoDiczDs3N-MvZbbQAgYqAhgRLAvSACCkUyB_nW0d5SAEwKgAieUg</span>
 <span class="terminal-line terminal-output">chunks 1 (new 0, already staged 1)</span>
-<span class="terminal-line terminal-output">infohash 5cf8970c6c1a709ac179e5e44922bac880cf26b5</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:5cf8970c6c1a709ac179e5e44922bac880cf26b5&amp;dn=got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.2.snapshot.json&amp;xl=10521&amp;x.pe=192.168.0.137:49375&amp;tr=http%3A%2F%2F127.0.0.1%3A49372%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash cb284068702ae4cba0389ccc3b3737e32f65b6d0</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:cb284068702ae4cba0389ccc3b3737e32f65b6d0&amp;dn=got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.2.snapshot.json&amp;xl=10521&amp;x.pe=[2001:db8::1]:58656&amp;x.pe=192.168.0.137:58656&amp;tr=http%3A%2F%2F127.0.0.1%3A58652%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:49375]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:49372/announce</span>
+<span class="terminal-line terminal-output">seeders [[2001:db8::1]:58656 192.168.0.137:58656]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:58652/announce</span>
 <span class="terminal-line terminal-output">daemon is seeding repository; publish complete</span>
+<span class="terminal-line terminal-output">publication ready</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Create an authorized second publisher checkout
@@ -284,16 +284,16 @@ Working-directory role: `work root`.
 <span class="terminal-line terminal-output">resolving repository</span>
 <span class="terminal-line terminal-output">starting local transfer peer</span>
 <span class="terminal-line terminal-output">fetching signed artifacts</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata chunk-67250a1aea551234db8c057db987b048b711054ff234a45ba232cf25df7043c6.pack</span>
-<span class="terminal-line terminal-output">checking cached artifact chunk-67250a1aea551234db8c057db987b048b711054ff234a45ba232cf25df7043c6.pack</span>
-<span class="terminal-line terminal-output">downloading artifact chunk-67250a1aea551234db8c057db987b048b711054ff234a45ba232cf25df7043c6.pack peers=0</span>
-<span class="terminal-line terminal-output">downloading artifact chunk-67250a1aea551234db8c057db987b048b711054ff234a45ba232cf25df7043c6.pack (244B/244B) peers=0</span>
-<span class="terminal-line terminal-output">verifying artifact chunk-67250a1aea551234db8c057db987b048b711054ff234a45ba232cf25df7043c6.pack</span>
-<span class="terminal-line terminal-output">verified artifact chunk-67250a1aea551234db8c057db987b048b711054ff234a45ba232cf25df7043c6.pack</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata chunk-ee2e078e02b0eff9e9f65d089a35e8857f91af75d519e25ab308353fd4f2d9eb.pack</span>
+<span class="terminal-line terminal-output">checking cached artifact chunk-ee2e078e02b0eff9e9f65d089a35e8857f91af75d519e25ab308353fd4f2d9eb.pack</span>
+<span class="terminal-line terminal-output">downloading artifact chunk-ee2e078e02b0eff9e9f65d089a35e8857f91af75d519e25ab308353fd4f2d9eb.pack peers=0</span>
+<span class="terminal-line terminal-output">downloading artifact chunk-ee2e078e02b0eff9e9f65d089a35e8857f91af75d519e25ab308353fd4f2d9eb.pack (244B/244B) peers=0</span>
+<span class="terminal-line terminal-output">verifying artifact chunk-ee2e078e02b0eff9e9f65d089a35e8857f91af75d519e25ab308353fd4f2d9eb.pack</span>
+<span class="terminal-line terminal-output">verified artifact chunk-ee2e078e02b0eff9e9f65d089a35e8857f91af75d519e25ab308353fd4f2d9eb.pack</span>
 <span class="terminal-line terminal-output">verifying repository mirror</span>
 <span class="terminal-line terminal-output">recording verified snapshot</span>
-<span class="terminal-line terminal-output">got: daemon registration after clone: daemon did not accept verified seeding for /work/publisher-cache: seed from /work/publisher-cache/chunks: info-hash already bound to a different root: 8131ae2bc4d65e910f837620389233272156bcc1 is seeded from /work/publisher/.git/got/data, not /work/publisher-cache/chunks</span>
-<span class="terminal-line terminal-output">got: daemon registration after clone failed: daemon did not accept verified seeding for /work/publisher-cache: seed from /work/publisher-cache/chunks: info-hash already bound to a different root: 8131ae2bc4d65e910f837620389233272156bcc1 is seeded from /work/publisher/.git/got/data, not /work/publisher-cache/chunks</span>
+<span class="terminal-line terminal-output">got: daemon registration after clone: daemon did not accept verified seeding for /work/publisher-cache: seed from /work/publisher-cache/chunks: info-hash already bound to a different root: 59b78fd02c10256ae5cd154406c09b1fbc8c7334 is seeded from /work/publisher/.git/got/data, not /work/publisher-cache/chunks</span>
+<span class="terminal-line terminal-output">got: daemon registration after clone failed: daemon did not accept verified seeding for /work/publisher-cache: seed from /work/publisher-cache/chunks: info-hash already bound to a different root: 59b78fd02c10256ae5cd154406c09b1fbc8c7334 is seeded from /work/publisher/.git/got/data, not /work/publisher-cache/chunks</span>
 <span class="terminal-line terminal-output">remote origin got::follow:/work/publisher/.git/got/pointer.json</span>
 <span class="terminal-line terminal-output">clone complete</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
@@ -317,7 +317,7 @@ Working-directory role: `second publisher`.
 Working-directory role: `second publisher`.
 
 <div class="terminal" data-terminal-id="publisher-commit-push" data-expected-status="0"><div class="terminal-meta"><span><strong>Commit the publisher update</strong> · <code>publisher-commit-push</code> · second publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-commit-push">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-commit-push"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got commit -m &#39;pushed commit&#39;</span></span>
-<span class="terminal-line terminal-output">0ecf84dd004038ca89c877775f7a80a99c36ad56</span>
+<span class="terminal-line terminal-output">40ebb78bfc62eaf1beb0e477db26f713287ca0e4</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Push through the authenticated publisher daemon
@@ -326,7 +326,7 @@ Working-directory role: `second publisher`.
 
 <div class="terminal" data-terminal-id="publisher-push" data-expected-status="0"><div class="terminal-meta"><span><strong>Push through the authenticated publisher daemon</strong> · <code>publisher-push</code> · second publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-push">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-push"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got push origin main</span></span>
 <span class="terminal-line terminal-output">To got::/work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">   de5f15e..0ecf84d  main -&gt; main</span>
+<span class="terminal-line terminal-output">   a29903e..40ebb78  main -&gt; main</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Stage the next update for the outside push
@@ -341,7 +341,7 @@ Working-directory role: `second publisher`.
 Working-directory role: `second publisher`.
 
 <div class="terminal" data-terminal-id="publisher-commit-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Commit the outside-checkout update</strong> · <code>publisher-commit-outside</code> · second publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-commit-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-commit-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got commit -m &#39;outside commit&#39;</span></span>
-<span class="terminal-line terminal-output">3e974edaafc01ee78c748a344aa70abe4546c0bf</span>
+<span class="terminal-line terminal-output">8b3c13c958f3ababc53e7ef9683bb5cd19d9194d</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Push from outside the checkout in a subshell
@@ -350,7 +350,7 @@ Working-directory role: `work root`.
 
 <div class="terminal" data-terminal-id="publisher-push-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Push from outside the checkout in a subshell</strong> · <code>publisher-push-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-push-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-push-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">sh -c &#39;(cd /work/publisher-checkout &amp;&amp; got push origin main)&#39;</span></span>
 <span class="terminal-line terminal-output">To got::/work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">   0ecf84d..3e974ed  main -&gt; main</span>
+<span class="terminal-line terminal-output">   40ebb78..8b3c13c  main -&gt; main</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Pull the newest sequence through discovery
@@ -358,10 +358,10 @@ Working-directory role: `work root`.
 Working-directory role: `consumer`.
 
 <div class="terminal" data-terminal-id="consumer-pull-update" data-expected-status="0"><div class="terminal-meta"><span><strong>Pull the newest sequence through discovery</strong> · <code>consumer-pull-update</code> · consumer · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-pull-update">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-pull-update"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got pull</span></span>
-<span class="terminal-line terminal-output">from de5f15e</span>
-<span class="terminal-line terminal-output">to 3e974ed</span>
+<span class="terminal-line terminal-output">from a29903e</span>
+<span class="terminal-line terminal-output">to 8b3c13c</span>
 <span class="terminal-line terminal-output">ref refs/heads/main</span>
-<span class="terminal-line terminal-output">fast-forward de5f15e..3e974ed</span>
+<span class="terminal-line terminal-output">fast-forward a29903e..8b3c13c</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Pull from outside the checkout with --repo
@@ -398,7 +398,7 @@ Working-directory role: `consumer`.
 Working-directory role: `consumer`.
 
 <div class="terminal" data-terminal-id="consumer-commit-local" data-expected-status="0"><div class="terminal-meta"><span><strong>Commit consumer-local work</strong> · <code>consumer-commit-local</code> · consumer · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-commit-local">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-commit-local"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got commit -m &#39;consumer note&#39;</span></span>
-<span class="terminal-line terminal-output">c248f2b8dd3e0a3ce8d6f7860b5c5f3aae9f283d</span>
+<span class="terminal-line terminal-output">5aa320a838aecaaf12d2d87ffb7f7145e4d7b670</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Stage another publisher update
@@ -413,7 +413,7 @@ Working-directory role: `second publisher`.
 Working-directory role: `second publisher`.
 
 <div class="terminal" data-terminal-id="publisher-commit-second" data-expected-status="0"><div class="terminal-meta"><span><strong>Commit another publisher update</strong> · <code>publisher-commit-second</code> · second publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-commit-second">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-commit-second"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got commit -m &#39;second pushed commit&#39;</span></span>
-<span class="terminal-line terminal-output">abbb6e4e942684b21928177409479daf47bc039c</span>
+<span class="terminal-line terminal-output">66edefef1dc6fff28923a87bf759e218ea305fbc</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Publish the newest sequence by authenticated push
@@ -422,7 +422,7 @@ Working-directory role: `second publisher`.
 
 <div class="terminal" data-terminal-id="publisher-push-second" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish the newest sequence by authenticated push</strong> · <code>publisher-push-second</code> · second publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-push-second">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-push-second"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got push origin main</span></span>
 <span class="terminal-line terminal-output">To got::/work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">   3e974ed..abbb6e4  main -&gt; main</span>
+<span class="terminal-line terminal-output">   8b3c13c..66edefe  main -&gt; main</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Expect a diverged pull to preserve local work
@@ -438,7 +438,7 @@ Working-directory role: `consumer`.
 Working-directory role: `consumer`.
 
 <div class="terminal" data-terminal-id="consumer-rebase" data-expected-status="0"><div class="terminal-meta"><span><strong>Replay the local commit onto the publisher tip</strong> · <code>consumer-rebase</code> · consumer · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-rebase">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-rebase"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got rebase</span></span>
-<span class="terminal-line terminal-output">rebased 1 commit(s) onto 3639c40</span>
+<span class="terminal-line terminal-output">rebased 1 commit(s) onto 6b2cc2e</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Expect an anonymous publisher write to fail
@@ -467,13 +467,13 @@ Working-directory role: `consumer`.
 <div class="terminal" data-terminal-id="consumer-seed" data-expected-status="0"><div class="terminal-meta"><span><strong>Seed the verified cache explicitly</strong> · <code>consumer-seed</code> · consumer · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-seed">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-seed"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got seed</span></span>
 <span class="terminal-line terminal-output">cache /work/consumer-cache</span>
 <span class="terminal-line terminal-output">torrents 6</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:49540 192.168.0.137:49555]</span>
-<span class="terminal-line terminal-output">torrent 0c61ba9e7de228e43ed42183e2cdc94c26479b9b</span>
-<span class="terminal-line terminal-output">torrent 0cc636b3734a83ef7b8e088f210cf8b475302bee</span>
-<span class="terminal-line terminal-output">torrent 8131ae2bc4d65e910f837620389233272156bcc1</span>
-<span class="terminal-line terminal-output">torrent 9a81a297ef92d204664cb055352fd276cea74730</span>
-<span class="terminal-line terminal-output">torrent a649099e53cae1857bcbfca78e1a8b83b81d2a18</span>
-<span class="terminal-line terminal-output">torrent cf64a99aa25c7505078ce276cf0f15ed0617b631</span>
+<span class="terminal-line terminal-output">seeders [[2001:db8::1]:58836 192.168.0.137:58836 [2001:db8::1]:58851 192.168.0.137:58851]</span>
+<span class="terminal-line terminal-output">torrent 01ac404947a29a0ec4e4c6ee2d73d101e12c448e</span>
+<span class="terminal-line terminal-output">torrent 0bdf42aaad81f1f078963a78324107df33cf2299</span>
+<span class="terminal-line terminal-output">torrent 5078cf8108387861efbb20ddcff2c323dd8e6a67</span>
+<span class="terminal-line terminal-output">torrent 59b78fd02c10256ae5cd154406c09b1fbc8c7334</span>
+<span class="terminal-line terminal-output">torrent 76b5952c08f9b975506b981564836392732a1515</span>
+<span class="terminal-line terminal-output">torrent fea40d39bf3abe1222a74fa5d7ab96ee4b2f229b</span>
 <span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
@@ -500,19 +500,19 @@ Working-directory role: `publisher`.
 <span class="terminal-line terminal-output">starting daemon</span>
 <span class="terminal-line terminal-output">connecting to daemon</span>
 <span class="terminal-line terminal-output">registering repository</span>
-<span class="terminal-line terminal-output">got: daemon registration after serve: daemon did not accept verified seeding for /work/publisher/.git: seed from /work/publisher/.git/got/data: info-hash already bound to a different root: 8131ae2bc4d65e910f837620389233272156bcc1 is seeded from /work/publisher-cache/chunks, not /work/publisher/.git/got/data</span>
-<span class="terminal-line terminal-output">got: daemon registration after serve failed: daemon did not accept verified seeding for /work/publisher/.git: seed from /work/publisher/.git/got/data: info-hash already bound to a different root: 8131ae2bc4d65e910f837620389233272156bcc1 is seeded from /work/publisher-cache/chunks, not /work/publisher/.git/got/data</span>
-<span class="terminal-line terminal-output">publication ready</span>
-<span class="terminal-line terminal-output">beacon got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4</span>
+<span class="terminal-line terminal-output">got: daemon registration after serve: daemon did not accept verified seeding for /work/publisher/.git: seed from /work/publisher/.git/got/data: info-hash already bound to a different root: 59b78fd02c10256ae5cd154406c09b1fbc8c7334 is seeded from /work/publisher-cache/chunks, not /work/publisher/.git/got/data</span>
+<span class="terminal-line terminal-output">got: daemon registration after serve failed: daemon did not accept verified seeding for /work/publisher/.git: seed from /work/publisher/.git/got/data: info-hash already bound to a different root: 59b78fd02c10256ae5cd154406c09b1fbc8c7334 is seeded from /work/publisher-cache/chunks, not /work/publisher/.git/got/data</span>
+<span class="terminal-line terminal-output">beacon got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq</span>
 <span class="terminal-line terminal-output">sequence 5</span>
-<span class="terminal-line terminal-output">packed gotp1:ARGzu9EtEJGdNC8YxZBpjYa5xjBCjgMaDdNTS0s7XgcExUjuHBanM7NGcBCBy6Lz56UofuyCZOHp_heqD6z8bV0amxMvWby_dGcuI70IxW8cBaZJCZ5TyuGFe8v8p44ai4O4HSoYAQTAqACJwaA</span>
+<span class="terminal-line terminal-output">packed gotp1:AeVMMYwXYdye3tcb0kwubgXgoc0f8CNMY72o7A_c14xx71gi3WGoOH_yLAEPidpLE9fi6bF6cH5oWmEAyj-va_lUuVxY3cBIaMydPjyW4G5QBXa1lSwI-bl1UGuYFWSDY5JzKhUVAgYqAhgRLAvSACCkUyB_nW0d5fEEwKgAieXx</span>
 <span class="terminal-line terminal-output">chunks 1 (new 0, already staged 1)</span>
-<span class="terminal-line terminal-output">infohash a649099e53cae1857bcbfca78e1a8b83b81d2a18</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:a649099e53cae1857bcbfca78e1a8b83b81d2a18&amp;dn=got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.5.snapshot.json&amp;xl=10522&amp;x.pe=192.168.0.137:49568&amp;tr=http%3A%2F%2F127.0.0.1%3A49372%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash 76b5952c08f9b975506b981564836392732a1515</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:76b5952c08f9b975506b981564836392732a1515&amp;dn=got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.5.snapshot.json&amp;xl=10522&amp;x.pe=[2001:db8::1]:58865&amp;x.pe=192.168.0.137:58865&amp;tr=http%3A%2F%2F127.0.0.1%3A58652%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:49568]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:49372/announce</span>
+<span class="terminal-line terminal-output">seeders [[2001:db8::1]:58865 192.168.0.137:58865]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:58652/announce</span>
 <span class="terminal-line terminal-output">publications [1 2 3 4 5]</span>
+<span class="terminal-line terminal-output">publication ready</span>
 <span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
 <span class="terminal-line terminal-output">to let someone else clone this repository, send them the beacon line above</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
@@ -522,7 +522,7 @@ Working-directory role: `publisher`.
 Working-directory role: `consumer`.
 
 <div class="terminal" data-terminal-id="consumer-fork-init" data-expected-status="0"><div class="terminal-meta"><span><strong>Create an independent beacon in the read-only clone</strong> · <code>consumer-fork-init</code> · consumer · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-init">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-init"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got init</span></span>
-<span class="terminal-line terminal-output">beacon got1qwquctt67zwslr24xxraw2p4clwpy4zsw2pjzqcn43zsqfr2mxjkzuhxnya3agiw2jhew2gvtnsryyx3q7cribeusmgb6hq5gyuv4szbguaxpkxehnxihktpeoncd6mh</span>
+<span class="terminal-line terminal-output">beacon got1t5nmgz36td7b22typsli4eug7uux2tbwuq6ctniynxu6j3l7dpqdna6ecy3wz7mhjnoz52crz2hjgzwk7yjizo3vwxtdwdkmadh2rbrmrjxsrqj5ueuuv7yikaohl2w3</span>
 <span class="terminal-line terminal-output">key /work/consumer-root/publisher/.git/got/keys/repository.mldsa87.pem</span>
 <span class="terminal-line terminal-output">contacting daemon</span>
 <span class="terminal-line terminal-output">connecting to daemon</span>
@@ -542,7 +542,7 @@ Working-directory role: `consumer`.
 Working-directory role: `consumer`.
 
 <div class="terminal" data-terminal-id="consumer-fork-commit" data-expected-status="0"><div class="terminal-meta"><span><strong>Commit to the independent fork</strong> · <code>consumer-fork-commit</code> · consumer · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-commit">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-commit"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got commit -m &#39;fork note&#39;</span></span>
-<span class="terminal-line terminal-output">fe5bae71b3f20e636d039af3df822a60261d99e3</span>
+<span class="terminal-line terminal-output">8f407f11b5fac47a180d332730e5cbcf14ae47e6</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Publish the fork under its new beacon
@@ -564,32 +564,32 @@ Working-directory role: `consumer`.
 <span class="terminal-line terminal-output">registering repository</span>
 <span class="terminal-line terminal-output">daemon registration complete</span>
 <span class="terminal-line terminal-output">reading daemon seed addresses</span>
-<span class="terminal-line terminal-output">publication ready</span>
-<span class="terminal-line terminal-output">beacon got1qwquctt67zwslr24xxraw2p4clwpy4zsw2pjzqcn43zsqfr2mxjkzuhxnya3agiw2jhew2gvtnsryyx3q7cribeusmgb6hq5gyuv4szbguaxpkxehnxihktpeoncd6mh</span>
+<span class="terminal-line terminal-output">beacon got1t5nmgz36td7b22typsli4eug7uux2tbwuq6ctniynxu6j3l7dpqdna6ecy3wz7mhjnoz52crz2hjgzwk7yjizo3vwxtdwdkmadh2rbrmrjxsrqj5ueuuv7yikaohl2w3</span>
 <span class="terminal-line terminal-output">sequence 1</span>
-<span class="terminal-line terminal-output">packed gotp1:AYWhQU5-_m0lx1y94gtp_BLs_HMytp6cwE3m8ygWOmXSrND3bgGwGRbSTkto1ZtlHGL7h8UUBJSTDB8eHTYpXkshNQF3quQ7boOqbyOaIfmHAVK3T4XwKYlNJ0-sFV3z5JQCUWdiAQTAqACJwQc</span>
+<span class="terminal-line terminal-output">packed gotp1:AZ9aw2d-mP4danh8lo4Shv0pfUw2pDwptRht6eTtfxvgNoPEFjds_YdLXZ7oUc6Ok2bK_hKMu3W15jsNTADPqIYsim8owT2hKUr_CFAcderbAV7h-8qjt7kG9nKIwTHEazFHr0cUAgYqAhgRLAvSACCkUyB_nW0d5U4EwKgAieVO</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash 52b74f85f029894d274fac155df3e49402516762</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:52b74f85f029894d274fac155df3e49402516762&amp;dn=got1qwquctt67zwslr24xxraw2p4clwpy4zsw2pjzqcn43zsqfr2mxjkzuhxnya3agiw2jhew2gvtnsryyx3q7cribeusmgb6hq5gyuv4szbguaxpkxehnxihktpeoncd6mh.1.snapshot.json&amp;xl=10460&amp;x.pe=192.168.0.137:49415&amp;tr=http%3A%2F%2F127.0.0.1%3A49372%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash 5ee1fbcaa3b7b906f67288c131c46b3147af4714</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:5ee1fbcaa3b7b906f67288c131c46b3147af4714&amp;dn=got1t5nmgz36td7b22typsli4eug7uux2tbwuq6ctniynxu6j3l7dpqdna6ecy3wz7mhjnoz52crz2hjgzwk7yjizo3vwxtdwdkmadh2rbrmrjxsrqj5ueuuv7yikaohl2w3.1.snapshot.json&amp;xl=10460&amp;x.pe=[2001:db8::1]:58702&amp;x.pe=192.168.0.137:58702&amp;tr=http%3A%2F%2F127.0.0.1%3A58652%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/consumer-root/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:49415]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:49372/announce</span>
+<span class="terminal-line terminal-output">seeders [[2001:db8::1]:58702 192.168.0.137:58702]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:58652/announce</span>
 <span class="terminal-line terminal-output">daemon is seeding repository; publish complete</span>
+<span class="terminal-line terminal-output">publication ready</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Create another read-only upstream clone
 
 Working-directory role: `consumer root`.
 
-<div class="terminal" data-terminal-id="consumer-fork-reader-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Create another read-only upstream clone</strong> · <code>consumer-fork-reader-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-reader-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-reader-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4 /work/consumer-root/fork-reader</span></span>
+<div class="terminal" data-terminal-id="consumer-fork-reader-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Create another read-only upstream clone</strong> · <code>consumer-fork-reader-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-reader-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-reader-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq /work/consumer-root/fork-reader</span></span>
 <span class="terminal-line terminal-output">preparing clone</span>
 <span class="terminal-line terminal-output">Cloning into &#39;/work/consumer-root/fork-reader&#39;...</span>
 <span class="terminal-line terminal-output">resolving repository</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata a649099e53cae1857bcbfca78e1a8b83b81d2a18</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.5.snapshot.json</span>
-<span class="terminal-line terminal-output">checking cached artifact got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.5.snapshot.json</span>
-<span class="terminal-line terminal-output">using cached artifact got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.5.snapshot.json</span>
-<span class="terminal-line terminal-output">verified artifact got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4.5.snapshot.json</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata 76b5952c08f9b975506b981564836392732a1515</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.5.snapshot.json</span>
+<span class="terminal-line terminal-output">checking cached artifact got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.5.snapshot.json</span>
+<span class="terminal-line terminal-output">using cached artifact got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.5.snapshot.json</span>
+<span class="terminal-line terminal-output">verified artifact got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq.5.snapshot.json</span>
 <span class="terminal-line terminal-output">starting local transfer peer</span>
 <span class="terminal-line terminal-output">verifying cached publication</span>
 <span class="terminal-line terminal-output">verified snapshot already cached</span>
@@ -600,7 +600,7 @@ Working-directory role: `consumer root`.
 
 Working-directory role: `fork reader`.
 
-<div class="terminal" data-terminal-id="consumer-fork-remote-add" data-expected-status="0"><div class="terminal-meta"><span><strong>Retain the fork as a named source beacon</strong> · <code>consumer-fork-remote-add</code> · fork reader · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-remote-add">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-remote-add"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got remote add fork got::got1qwquctt67zwslr24xxraw2p4clwpy4zsw2pjzqcn43zsqfr2mxjkzuhxnya3agiw2jhew2gvtnsryyx3q7cribeusmgb6hq5gyuv4szbguaxpkxehnxihktpeoncd6mh</span></span>
+<div class="terminal" data-terminal-id="consumer-fork-remote-add" data-expected-status="0"><div class="terminal-meta"><span><strong>Retain the fork as a named source beacon</strong> · <code>consumer-fork-remote-add</code> · fork reader · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-remote-add">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-remote-add"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got remote add fork got::got1t5nmgz36td7b22typsli4eug7uux2tbwuq6ctniynxu6j3l7dpqdna6ecy3wz7mhjnoz52crz2hjgzwk7yjizo3vwxtdwdkmadh2rbrmrjxsrqj5ueuuv7yikaohl2w3</span></span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### List the upstream and fork beacons
@@ -608,8 +608,8 @@ Working-directory role: `fork reader`.
 Working-directory role: `fork reader`.
 
 <div class="terminal" data-terminal-id="consumer-fork-remotes" data-expected-status="0"><div class="terminal-meta"><span><strong>List the upstream and fork beacons</strong> · <code>consumer-fork-remotes</code> · fork reader · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-remotes">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-remotes"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got remote</span></span>
-<span class="terminal-line terminal-output">fork	got::got1qwquctt67zwslr24xxraw2p4clwpy4zsw2pjzqcn43zsqfr2mxjkzuhxnya3agiw2jhew2gvtnsryyx3q7cribeusmgb6hq5gyuv4szbguaxpkxehnxihktpeoncd6mh</span>
-<span class="terminal-line terminal-output">origin	got::got1cgz3xujncciz2nbpddcza2mnq244mmccrybrudotknfuwo26a4cmkshodqlkom5tizybbaolulz6pjjip3wiezhb5h7bpkqpvt6g2xi2tmjs6wn4x52golrdxuemk3y4</span>
+<span class="terminal-line terminal-output">fork	got::got1t5nmgz36td7b22typsli4eug7uux2tbwuq6ctniynxu6j3l7dpqdna6ecy3wz7mhjnoz52crz2hjgzwk7yjizo3vwxtdwdkmadh2rbrmrjxsrqj5ueuuv7yikaohl2w3</span>
+<span class="terminal-line terminal-output">origin	got::got14vgdddaxmhoj5xwxdpjeyltoaxqkdti76aruyy55vdwa7xgxrry66wbc3vq2qod76iwacd4j3jfrhv7c5gyxu4d6nbngcagkh6xwx6kuxfofrxoajbumzhj6hsloa3sq</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Fetch only the named fork through Git
@@ -618,25 +618,25 @@ Working-directory role: `fork reader`.
 
 <div class="terminal" data-terminal-id="consumer-fork-fetch" data-expected-status="0"><div class="terminal-meta"><span><strong>Fetch only the named fork through Git</strong> · <code>consumer-fork-fetch</code> · fork reader · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-fetch">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-fetch"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">git fetch fork</span></span>
 <span class="terminal-line terminal-output">resolving repository</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata 52b74f85f029894d274fac155df3e49402516762</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata got1qwquctt67zwslr24xxraw2p4clwpy4zsw2pjzqcn43zsqfr2mxjkzuhxnya3agiw2jhew2gvtnsryyx3q7cribeusmgb6hq5gyuv4szbguaxpkxehnxihktpeoncd6mh.1.snapshot.json</span>
-<span class="terminal-line terminal-output">checking cached artifact got1qwquctt67zwslr24xxraw2p4clwpy4zsw2pjzqcn43zsqfr2mxjkzuhxnya3agiw2jhew2gvtnsryyx3q7cribeusmgb6hq5gyuv4szbguaxpkxehnxihktpeoncd6mh.1.snapshot.json</span>
-<span class="terminal-line terminal-output">downloading artifact got1qwquctt67zwslr24xxraw2p4clwpy4zsw2pjzqcn43zsqfr2mxjkzuhxnya3agiw2jhew2gvtnsryyx3q7cribeusmgb6hq5gyuv4szbguaxpkxehnxihktpeoncd6mh.1.snapshot.json peers=1</span>
-<span class="terminal-line terminal-output">downloading artifact got1qwquctt67zwslr24xxraw2p4clwpy4zsw2pjzqcn43zsqfr2mxjkzuhxnya3agiw2jhew2gvtnsryyx3q7cribeusmgb6hq5gyuv4szbguaxpkxehnxihktpeoncd6mh.1.snapshot.json (10.2KiB/10.2KiB) peers=0</span>
-<span class="terminal-line terminal-output">verifying artifact got1qwquctt67zwslr24xxraw2p4clwpy4zsw2pjzqcn43zsqfr2mxjkzuhxnya3agiw2jhew2gvtnsryyx3q7cribeusmgb6hq5gyuv4szbguaxpkxehnxihktpeoncd6mh.1.snapshot.json</span>
-<span class="terminal-line terminal-output">verified artifact got1qwquctt67zwslr24xxraw2p4clwpy4zsw2pjzqcn43zsqfr2mxjkzuhxnya3agiw2jhew2gvtnsryyx3q7cribeusmgb6hq5gyuv4szbguaxpkxehnxihktpeoncd6mh.1.snapshot.json</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata 5ee1fbcaa3b7b906f67288c131c46b3147af4714</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata got1t5nmgz36td7b22typsli4eug7uux2tbwuq6ctniynxu6j3l7dpqdna6ecy3wz7mhjnoz52crz2hjgzwk7yjizo3vwxtdwdkmadh2rbrmrjxsrqj5ueuuv7yikaohl2w3.1.snapshot.json</span>
+<span class="terminal-line terminal-output">checking cached artifact got1t5nmgz36td7b22typsli4eug7uux2tbwuq6ctniynxu6j3l7dpqdna6ecy3wz7mhjnoz52crz2hjgzwk7yjizo3vwxtdwdkmadh2rbrmrjxsrqj5ueuuv7yikaohl2w3.1.snapshot.json</span>
+<span class="terminal-line terminal-output">downloading artifact got1t5nmgz36td7b22typsli4eug7uux2tbwuq6ctniynxu6j3l7dpqdna6ecy3wz7mhjnoz52crz2hjgzwk7yjizo3vwxtdwdkmadh2rbrmrjxsrqj5ueuuv7yikaohl2w3.1.snapshot.json peers=2</span>
+<span class="terminal-line terminal-output">downloading artifact got1t5nmgz36td7b22typsli4eug7uux2tbwuq6ctniynxu6j3l7dpqdna6ecy3wz7mhjnoz52crz2hjgzwk7yjizo3vwxtdwdkmadh2rbrmrjxsrqj5ueuuv7yikaohl2w3.1.snapshot.json (10.2KiB/10.2KiB) peers=0</span>
+<span class="terminal-line terminal-output">verifying artifact got1t5nmgz36td7b22typsli4eug7uux2tbwuq6ctniynxu6j3l7dpqdna6ecy3wz7mhjnoz52crz2hjgzwk7yjizo3vwxtdwdkmadh2rbrmrjxsrqj5ueuuv7yikaohl2w3.1.snapshot.json</span>
+<span class="terminal-line terminal-output">verified artifact got1t5nmgz36td7b22typsli4eug7uux2tbwuq6ctniynxu6j3l7dpqdna6ecy3wz7mhjnoz52crz2hjgzwk7yjizo3vwxtdwdkmadh2rbrmrjxsrqj5ueuuv7yikaohl2w3.1.snapshot.json</span>
 <span class="terminal-line terminal-output">starting local transfer peer</span>
 <span class="terminal-line terminal-output">fetching signed artifacts</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata 41b197d431319627df8fef3a686926619a641b0a</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata chunk-6d77ddcf95aaf814160c22c2d9e257d7ad5e3417a891b636954d5d571b43bd16.pack</span>
-<span class="terminal-line terminal-output">checking cached artifact chunk-6d77ddcf95aaf814160c22c2d9e257d7ad5e3417a891b636954d5d571b43bd16.pack</span>
-<span class="terminal-line terminal-output">downloading artifact chunk-6d77ddcf95aaf814160c22c2d9e257d7ad5e3417a891b636954d5d571b43bd16.pack peers=0</span>
-<span class="terminal-line terminal-output">downloading artifact chunk-6d77ddcf95aaf814160c22c2d9e257d7ad5e3417a891b636954d5d571b43bd16.pack (1.5KiB/1.5KiB) peers=0</span>
-<span class="terminal-line terminal-output">verifying artifact chunk-6d77ddcf95aaf814160c22c2d9e257d7ad5e3417a891b636954d5d571b43bd16.pack</span>
-<span class="terminal-line terminal-output">verified artifact chunk-6d77ddcf95aaf814160c22c2d9e257d7ad5e3417a891b636954d5d571b43bd16.pack</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata a697db193fa9f9f0f3841bfc97c5e9aa191daa87</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata chunk-47ca5d0ce7853b20c40af48ba9c63acd74642b6af94bbb98f06d63b2b0e296c6.pack</span>
+<span class="terminal-line terminal-output">checking cached artifact chunk-47ca5d0ce7853b20c40af48ba9c63acd74642b6af94bbb98f06d63b2b0e296c6.pack</span>
+<span class="terminal-line terminal-output">downloading artifact chunk-47ca5d0ce7853b20c40af48ba9c63acd74642b6af94bbb98f06d63b2b0e296c6.pack peers=0</span>
+<span class="terminal-line terminal-output">downloading artifact chunk-47ca5d0ce7853b20c40af48ba9c63acd74642b6af94bbb98f06d63b2b0e296c6.pack (1.5KiB/1.5KiB) peers=0</span>
+<span class="terminal-line terminal-output">verifying artifact chunk-47ca5d0ce7853b20c40af48ba9c63acd74642b6af94bbb98f06d63b2b0e296c6.pack</span>
+<span class="terminal-line terminal-output">verified artifact chunk-47ca5d0ce7853b20c40af48ba9c63acd74642b6af94bbb98f06d63b2b0e296c6.pack</span>
 <span class="terminal-line terminal-output">verifying repository mirror</span>
 <span class="terminal-line terminal-output">recording verified snapshot</span>
-<span class="terminal-line terminal-output">From got::got1qwquctt67zwslr24xxraw2p4clwpy4zsw2pjzqcn43zsqfr2mxjkzuhxnya3agiw2jhew2gvtnsryyx3q7cribeusmgb6hq5gyuv4szbguaxpkxehnxihktpeoncd6mh</span>
+<span class="terminal-line terminal-output">From got::got1t5nmgz36td7b22typsli4eug7uux2tbwuq6ctniynxu6j3l7dpqdna6ecy3wz7mhjnoz52crz2hjgzwk7yjizo3vwxtdwdkmadh2rbrmrjxsrqj5ueuuv7yikaohl2w3</span>
 <span class="terminal-line terminal-output"> * [new branch]      main       -&gt; fork/main</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
@@ -645,12 +645,12 @@ Working-directory role: `fork reader`.
 Working-directory role: `fork reader`.
 
 <div class="terminal" data-terminal-id="consumer-fork-pull" data-expected-status="0"><div class="terminal-meta"><span><strong>Pull the named fork without an explicit locator</strong> · <code>consumer-fork-pull</code> · fork reader · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-fork-pull">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-fork-pull"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got pull fork</span></span>
-<span class="terminal-line terminal-output">from abbb6e4</span>
-<span class="terminal-line terminal-output">to fe5bae7</span>
+<span class="terminal-line terminal-output">from 66edefe</span>
+<span class="terminal-line terminal-output">to 8f407f1</span>
 <span class="terminal-line terminal-output">ref refs/heads/main</span>
-<span class="terminal-line terminal-output">fast-forward abbb6e4..fe5bae7</span>
-<span class="terminal-line terminal-output">got: daemon registration after pull: daemon did not accept verified seeding for /work/consumer-cache: seed from /work/consumer-cache/chunks: info-hash already bound to a different root: 41b197d431319627df8fef3a686926619a641b0a is seeded from /work/consumer-root/publisher/.git/got/data, not /work/consumer-cache/chunks</span>
-<span class="terminal-line terminal-output">got: daemon registration after pull failed: daemon did not accept verified seeding for /work/consumer-cache: seed from /work/consumer-cache/chunks: info-hash already bound to a different root: 41b197d431319627df8fef3a686926619a641b0a is seeded from /work/consumer-root/publisher/.git/got/data, not /work/consumer-cache/chunks</span>
+<span class="terminal-line terminal-output">fast-forward 66edefe..8f407f1</span>
+<span class="terminal-line terminal-output">got: daemon registration after pull: daemon did not accept verified seeding for /work/consumer-cache: seed from /work/consumer-cache/chunks: info-hash already bound to a different root: a697db193fa9f9f0f3841bfc97c5e9aa191daa87 is seeded from /work/consumer-root/publisher/.git/got/data, not /work/consumer-cache/chunks</span>
+<span class="terminal-line terminal-output">got: daemon registration after pull failed: daemon did not accept verified seeding for /work/consumer-cache: seed from /work/consumer-cache/chunks: info-hash already bound to a different root: a697db193fa9f9f0f3841bfc97c5e9aa191daa87 is seeded from /work/consumer-root/publisher/.git/got/data, not /work/consumer-cache/chunks</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 
@@ -663,7 +663,7 @@ Recorded on one machine with the listener confined to loopback, discovery off, a
 Working-directory role: `local publisher`.
 
 <div class="terminal" data-terminal-id="local-publisher-init" data-expected-status="0"><div class="terminal-meta"><span><strong>Initialise the local-variant repository</strong> · <code>local-publisher-init</code> · local publisher · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-publisher-init">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-publisher-init"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got init</span></span>
-<span class="terminal-line terminal-output">beacon got1y3rmsybtjnascbw65eervekgchyyyr3sjtucrsca2vgxm5pfnstbttzqjkfuab6m2krmwrhxfj6p2byy5cvxzku6vzg4fu6hvibgjqavip25u3dxoqoo2y5hbnfoy2jb</span>
+<span class="terminal-line terminal-output">beacon got1in43zhdnwftghmtfbwdsyi3m7eb5vt7sbwlmmcy2cals4gpcxy5anfcry2hiqp4ozij4i7q7gqjjr4qanjvaloon2oadizvcc2a4nozff6gfzo64l5qkiyiabj5xqsfo</span>
 <span class="terminal-line terminal-output">key /work/local-publisher/.git/got/keys/repository.mldsa87.pem</span>
 <span class="terminal-line terminal-output">contacting daemon</span>
 <span class="terminal-line terminal-output">waiting for daemon readiness</span>
@@ -685,7 +685,7 @@ Working-directory role: `local publisher`.
 Working-directory role: `local publisher`.
 
 <div class="terminal" data-terminal-id="local-publisher-commit" data-expected-status="0"><div class="terminal-meta"><span><strong>Commit the local-variant file</strong> · <code>local-publisher-commit</code> · local publisher · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-publisher-commit">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-publisher-commit"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got commit -m &#39;local variant commit&#39;</span></span>
-<span class="terminal-line terminal-output">c06939e3a437521114b9b84833a3d4a266b0e467</span>
+<span class="terminal-line terminal-output">04a5d1f8b7f4d6e1553c2d30ea1357d510f20d55</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Publish confined to loopback with discovery off
@@ -704,14 +704,14 @@ Working-directory role: `local publisher`.
 <span class="terminal-line terminal-output">writing signed pointer</span>
 <span class="terminal-line terminal-output">got: daemon handoff could not refresh publication hints: daemon has no dialable seeder address; remaining in the foreground</span>
 <span class="terminal-line terminal-output">publication ready</span>
-<span class="terminal-line terminal-output">beacon got1y3rmsybtjnascbw65eervekgchyyyr3sjtucrsca2vgxm5pfnstbttzqjkfuab6m2krmwrhxfj6p2byy5cvxzku6vzg4fu6hvibgjqavip25u3dxoqoo2y5hbnfoy2jb</span>
+<span class="terminal-line terminal-output">beacon got1in43zhdnwftghmtfbwdsyi3m7eb5vt7sbwlmmcy2cals4gpcxy5anfcry2hiqp4ozij4i7q7gqjjr4qanjvaloon2oadizvcc2a4nozff6gfzo64l5qkiyiabj5xqsfo</span>
 <span class="terminal-line terminal-output">sequence 1</span>
-<span class="terminal-line terminal-output">packed gotp1:AcbiyWAzS0EhBt7pCRqRRhHxjEdyTOgoyEDVTXZ15WymGc8wSotAB8zSostE9yp8_QcY6Kt8qp6uTcLTx6oCZMAVQ_XabHd0HO1jpwtK7GkhAWSn1sSv7aJUvZFfPOYJoZ_R1zfnAQR_AAABwic</span>
+<span class="terminal-line terminal-output">packed gotp1:AUN5vJxtsWZjsmUNhywjbPkD2s_yDZbGCxoQFy4Z4r46BpRRxo6IP47KE8R-HzQSmPIAamoFuc3TgDRmohaBxrslL4xcu9xfYKRhAAp7eEiuASAfnSfNJuAUZ0fJhswgo-7xcYkQAQR_AAAB5n8</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash 64a7d6c4afeda254bd915f3ce609a19fd1d737e7</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:64a7d6c4afeda254bd915f3ce609a19fd1d737e7&amp;dn=got1y3rmsybtjnascbw65eervekgchyyyr3sjtucrsca2vgxm5pfnstbttzqjkfuab6m2krmwrhxfj6p2byy5cvxzku6vzg4fu6hvibgjqavip25u3dxoqoo2y5hbnfoy2jb.1.snapshot.json&amp;xl=10465&amp;x.pe=127.0.0.1:49703</span>
+<span class="terminal-line terminal-output">infohash 201f9d27cd26e0146747c986cc20a3eef1718910</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:201f9d27cd26e0146747c986cc20a3eef1718910&amp;dn=got1in43zhdnwftghmtfbwdsyi3m7eb5vt7sbwlmmcy2cals4gpcxy5anfcry2hiqp4ozij4i7q7gqjjr4qanjvaloon2oadizvcc2a4nozff6gfzo64l5qkiyiabj5xqsfo.1.snapshot.json&amp;xl=10465&amp;x.pe=127.0.0.1:59007</span>
 <span class="terminal-line terminal-output">pointer /work/local-publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [127.0.0.1:49703]</span>
+<span class="terminal-line terminal-output">seeders [127.0.0.1:59007]</span>
 <span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
 <span class="terminal-line terminal-output">discovery is off; send the packed line above and provide a reachable seeder with --peer</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
@@ -720,37 +720,37 @@ Working-directory role: `local publisher`.
 
 Working-directory role: `local consumer root`.
 
-<div class="terminal" data-terminal-id="local-consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone offline with an explicit loopback peer hint</strong> · <code>local-consumer-clone</code> · local consumer root · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone --offline --no-tracker --peer 127.0.0.1:49703 gotp1:AcbiyWAzS0EhBt7pCRqRRhHxjEdyTOgoyEDVTXZ15WymGc8wSotAB8zSostE9yp8_QcY6Kt8qp6uTcLTx6oCZMAVQ_XabHd0HO1jpwtK7GkhAWSn1sSv7aJUvZFfPOYJoZ_R1zfnAQR_AAABwic</span></span>
+<div class="terminal" data-terminal-id="local-consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone offline with an explicit loopback peer hint</strong> · <code>local-consumer-clone</code> · local consumer root · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone --offline --no-tracker --peer 127.0.0.1:59007 gotp1:AUN5vJxtsWZjsmUNhywjbPkD2s_yDZbGCxoQFy4Z4r46BpRRxo6IP47KE8R-HzQSmPIAamoFuc3TgDRmohaBxrslL4xcu9xfYKRhAAp7eEiuASAfnSfNJuAUZ0fJhswgo-7xcYkQAQR_AAAB5n8</span></span>
 <span class="terminal-line terminal-output">preparing clone</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata 64a7d6c4afeda254bd915f3ce609a19fd1d737e7</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata got1y3rmsybtjnascbw65eervekgchyyyr3sjtucrsca2vgxm5pfnstbttzqjkfuab6m2krmwrhxfj6p2byy5cvxzku6vzg4fu6hvibgjqavip25u3dxoqoo2y5hbnfoy2jb.1.snapshot.json</span>
-<span class="terminal-line terminal-output">checking cached artifact got1y3rmsybtjnascbw65eervekgchyyyr3sjtucrsca2vgxm5pfnstbttzqjkfuab6m2krmwrhxfj6p2byy5cvxzku6vzg4fu6hvibgjqavip25u3dxoqoo2y5hbnfoy2jb.1.snapshot.json</span>
-<span class="terminal-line terminal-output">downloading artifact got1y3rmsybtjnascbw65eervekgchyyyr3sjtucrsca2vgxm5pfnstbttzqjkfuab6m2krmwrhxfj6p2byy5cvxzku6vzg4fu6hvibgjqavip25u3dxoqoo2y5hbnfoy2jb.1.snapshot.json peers=1</span>
-<span class="terminal-line terminal-output">downloading artifact got1y3rmsybtjnascbw65eervekgchyyyr3sjtucrsca2vgxm5pfnstbttzqjkfuab6m2krmwrhxfj6p2byy5cvxzku6vzg4fu6hvibgjqavip25u3dxoqoo2y5hbnfoy2jb.1.snapshot.json (10.2KiB/10.2KiB) peers=0</span>
-<span class="terminal-line terminal-output">verifying artifact got1y3rmsybtjnascbw65eervekgchyyyr3sjtucrsca2vgxm5pfnstbttzqjkfuab6m2krmwrhxfj6p2byy5cvxzku6vzg4fu6hvibgjqavip25u3dxoqoo2y5hbnfoy2jb.1.snapshot.json</span>
-<span class="terminal-line terminal-output">verified artifact got1y3rmsybtjnascbw65eervekgchyyyr3sjtucrsca2vgxm5pfnstbttzqjkfuab6m2krmwrhxfj6p2byy5cvxzku6vzg4fu6hvibgjqavip25u3dxoqoo2y5hbnfoy2jb.1.snapshot.json</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata 201f9d27cd26e0146747c986cc20a3eef1718910</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata got1in43zhdnwftghmtfbwdsyi3m7eb5vt7sbwlmmcy2cals4gpcxy5anfcry2hiqp4ozij4i7q7gqjjr4qanjvaloon2oadizvcc2a4nozff6gfzo64l5qkiyiabj5xqsfo.1.snapshot.json</span>
+<span class="terminal-line terminal-output">checking cached artifact got1in43zhdnwftghmtfbwdsyi3m7eb5vt7sbwlmmcy2cals4gpcxy5anfcry2hiqp4ozij4i7q7gqjjr4qanjvaloon2oadizvcc2a4nozff6gfzo64l5qkiyiabj5xqsfo.1.snapshot.json</span>
+<span class="terminal-line terminal-output">downloading artifact got1in43zhdnwftghmtfbwdsyi3m7eb5vt7sbwlmmcy2cals4gpcxy5anfcry2hiqp4ozij4i7q7gqjjr4qanjvaloon2oadizvcc2a4nozff6gfzo64l5qkiyiabj5xqsfo.1.snapshot.json peers=1</span>
+<span class="terminal-line terminal-output">downloading artifact got1in43zhdnwftghmtfbwdsyi3m7eb5vt7sbwlmmcy2cals4gpcxy5anfcry2hiqp4ozij4i7q7gqjjr4qanjvaloon2oadizvcc2a4nozff6gfzo64l5qkiyiabj5xqsfo.1.snapshot.json (10.2KiB/10.2KiB) peers=0</span>
+<span class="terminal-line terminal-output">verifying artifact got1in43zhdnwftghmtfbwdsyi3m7eb5vt7sbwlmmcy2cals4gpcxy5anfcry2hiqp4ozij4i7q7gqjjr4qanjvaloon2oadizvcc2a4nozff6gfzo64l5qkiyiabj5xqsfo.1.snapshot.json</span>
+<span class="terminal-line terminal-output">verified artifact got1in43zhdnwftghmtfbwdsyi3m7eb5vt7sbwlmmcy2cals4gpcxy5anfcry2hiqp4ozij4i7q7gqjjr4qanjvaloon2oadizvcc2a4nozff6gfzo64l5qkiyiabj5xqsfo.1.snapshot.json</span>
 <span class="terminal-line terminal-output">Cloning into &#39;local-publisher&#39;...</span>
 <span class="terminal-line terminal-output">resolving repository</span>
 <span class="terminal-line terminal-output">starting local transfer peer</span>
 <span class="terminal-line terminal-output">fetching signed artifacts</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata 1af44823a8cbda8c0d72fd719a8cf34bb8afc759</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata chunk-fbf5ce28392cedac7394b453685c2272099e5be209a52c5a76d57e1a871754d5.pack</span>
-<span class="terminal-line terminal-output">checking cached artifact chunk-fbf5ce28392cedac7394b453685c2272099e5be209a52c5a76d57e1a871754d5.pack</span>
-<span class="terminal-line terminal-output">downloading artifact chunk-fbf5ce28392cedac7394b453685c2272099e5be209a52c5a76d57e1a871754d5.pack peers=0</span>
-<span class="terminal-line terminal-output">downloading artifact chunk-fbf5ce28392cedac7394b453685c2272099e5be209a52c5a76d57e1a871754d5.pack (245B/245B) peers=0</span>
-<span class="terminal-line terminal-output">verifying artifact chunk-fbf5ce28392cedac7394b453685c2272099e5be209a52c5a76d57e1a871754d5.pack</span>
-<span class="terminal-line terminal-output">verified artifact chunk-fbf5ce28392cedac7394b453685c2272099e5be209a52c5a76d57e1a871754d5.pack</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata 9298adc4e5b2cc3af184736e639ed8626ef6e646</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata chunk-81be689bd1bda339c5d57f08ae789748a166f33b6dfb4a4273a136746f2c680d.pack</span>
+<span class="terminal-line terminal-output">checking cached artifact chunk-81be689bd1bda339c5d57f08ae789748a166f33b6dfb4a4273a136746f2c680d.pack</span>
+<span class="terminal-line terminal-output">downloading artifact chunk-81be689bd1bda339c5d57f08ae789748a166f33b6dfb4a4273a136746f2c680d.pack peers=0</span>
+<span class="terminal-line terminal-output">downloading artifact chunk-81be689bd1bda339c5d57f08ae789748a166f33b6dfb4a4273a136746f2c680d.pack (245B/245B) peers=0</span>
+<span class="terminal-line terminal-output">verifying artifact chunk-81be689bd1bda339c5d57f08ae789748a166f33b6dfb4a4273a136746f2c680d.pack</span>
+<span class="terminal-line terminal-output">verified artifact chunk-81be689bd1bda339c5d57f08ae789748a166f33b6dfb4a4273a136746f2c680d.pack</span>
 <span class="terminal-line terminal-output">verifying repository mirror</span>
 <span class="terminal-line terminal-output">recording verified snapshot</span>
-<span class="terminal-line terminal-output">remote origin got::follow:gotp1:AcbiyWAzS0EhBt7pCRqRRhHxjEdyTOgoyEDVTXZ15WymGc8wSotAB8zSostE9yp8_QcY6Kt8qp6uTcLTx6oCZMAVQ_XabHd0HO1jpwtK7GkhAWSn1sSv7aJUvZFfPOYJoZ_R1zfnAQR_AAABwic</span>
 <span class="terminal-line terminal-output">clone complete</span>
+<span class="terminal-line terminal-output">remote origin got::follow:gotp1:AUN5vJxtsWZjsmUNhywjbPkD2s_yDZbGCxoQFy4Z4r46BpRRxo6IP47KE8R-HzQSmPIAamoFuc3TgDRmohaBxrslL4xcu9xfYKRhAAp7eEiuASAfnSfNJuAUZ0fJhswgo-7xcYkQAQR_AAAB5n8</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Pull offline through explicit pointer and peer hints
 
 Working-directory role: `local consumer`.
 
-<div class="terminal" data-terminal-id="local-consumer-pull" data-expected-status="0"><div class="terminal-meta"><span><strong>Pull offline through explicit pointer and peer hints</strong> · <code>local-consumer-pull</code> · local consumer · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-consumer-pull">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-consumer-pull"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got pull --pointer /work/local-publisher/.git/got/pointer.json --peer 127.0.0.1:49703 --offline --no-tracker</span></span>
+<div class="terminal" data-terminal-id="local-consumer-pull" data-expected-status="0"><div class="terminal-meta"><span><strong>Pull offline through explicit pointer and peer hints</strong> · <code>local-consumer-pull</code> · local consumer · <span class="terminal-capture">capture: loopback (local test)</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for local-consumer-pull">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal local-consumer-pull"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got pull --pointer /work/local-publisher/.git/got/pointer.json --peer 127.0.0.1:59007 --offline --no-tracker</span></span>
 <span class="terminal-line terminal-output">Already up to date.</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
@@ -779,7 +779,7 @@ Working-directory role: `existing Git publisher`.
 Working-directory role: `existing Git publisher`.
 
 <div class="terminal" data-terminal-id="existing-git-commit" data-expected-status="0"><div class="terminal-meta"><span><strong>Commit with canonical Git</strong> · <code>existing-git-commit</code> · existing Git publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-commit">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-commit"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">git commit -m &#39;initial Git commit&#39;</span></span>
-<span class="terminal-line terminal-output">[trunk (root-commit) c096b13] initial Git commit</span>
+<span class="terminal-line terminal-output">[trunk (root-commit) 7579cd1] initial Git commit</span>
 <span class="terminal-line terminal-output"> 1 file changed, 1 insertion(+)</span>
 <span class="terminal-line terminal-output"> create mode 100644 README.md</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
@@ -789,7 +789,7 @@ Working-directory role: `existing Git publisher`.
 Working-directory role: `existing Git publisher`.
 
 <div class="terminal" data-terminal-id="existing-git-init" data-expected-status="0"><div class="terminal-meta"><span><strong>Add got to the existing Git checkout</strong> · <code>existing-git-init</code> · existing Git publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-init">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-init"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got init</span></span>
-<span class="terminal-line terminal-output">beacon got1tl673p6y546xiu6rnc74mgekk3cy2vaokn544hqds44wto32ed3kbwp27wbelnz3uhdgzgpknsrevvwu4anguosbnblxbk6zqxh4fa5l6odbid4xq7epq3qjvezepgmf</span>
+<span class="terminal-line terminal-output">beacon got1nch3nn5ahymuamgrlbe72evknfqharzdcqo77lbzdsodxjtbkxanse2x5thjifaxfny667pkm42yylfoqepmpy27yrpsjuksaymvxyo3zrq6izuxxj7ywez7byyvr6pu</span>
 <span class="terminal-line terminal-output">key /work/existing/.git/got/keys/repository.mldsa87.pem</span>
 <span class="terminal-line terminal-output">contacting daemon</span>
 <span class="terminal-line terminal-output">connecting to daemon</span>
@@ -802,7 +802,7 @@ Working-directory role: `existing Git publisher`.
 Working-directory role: `existing Git publisher`.
 
 <div class="terminal" data-terminal-id="existing-git-init-again" data-expected-status="0"><div class="terminal-meta"><span><strong>Repeat additive got initialisation</strong> · <code>existing-git-init-again</code> · existing Git publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-init-again">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-init-again"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got init</span></span>
-<span class="terminal-line terminal-output">beacon got1tl673p6y546xiu6rnc74mgekk3cy2vaokn544hqds44wto32ed3kbwp27wbelnz3uhdgzgpknsrevvwu4anguosbnblxbk6zqxh4fa5l6odbid4xq7epq3qjvezepgmf</span>
+<span class="terminal-line terminal-output">beacon got1nch3nn5ahymuamgrlbe72evknfqharzdcqo77lbzdsodxjtbkxanse2x5thjifaxfny667pkm42yylfoqepmpy27yrpsjuksaymvxyo3zrq6izuxxj7ywez7byyvr6pu</span>
 <span class="terminal-line terminal-output">key /work/existing/.git/got/keys/repository.mldsa87.pem</span>
 <span class="terminal-line terminal-output">contacting daemon</span>
 <span class="terminal-line terminal-output">connecting to daemon</span>
@@ -830,15 +830,15 @@ Working-directory role: `existing Git publisher`.
 <span class="terminal-line terminal-output">daemon registration complete</span>
 <span class="terminal-line terminal-output">reading daemon seed addresses</span>
 <span class="terminal-line terminal-output">publication ready</span>
-<span class="terminal-line terminal-output">beacon got1tl673p6y546xiu6rnc74mgekk3cy2vaokn544hqds44wto32ed3kbwp27wbelnz3uhdgzgpknsrevvwu4anguosbnblxbk6zqxh4fa5l6odbid4xq7epq3qjvezepgmf</span>
+<span class="terminal-line terminal-output">beacon got1nch3nn5ahymuamgrlbe72evknfqharzdcqo77lbzdsodxjtbkxanse2x5thjifaxfny667pkm42yylfoqepmpy27yrpsjuksaymvxyo3zrq6izuxxj7ywez7byyvr6pu</span>
 <span class="terminal-line terminal-output">sequence 1</span>
-<span class="terminal-line terminal-output">packed gotp1:AZr9_b_Y7z10U9Fov8YYilbFjVQOU3vOHgOXOWm7eiD2oNn6_YJFtzuhxmyZ6myiStbU4BpqOkFoV3Cr2YXPwoOr84YUD5eHyPhuCakyR5mFATxwJL3CsQi0g1vNu2wgxFAyEeRbAQTAqACJwck</span>
+<span class="terminal-line terminal-output">packed gotp1:AWiPtregPhlAMNFYSf0SqmlgcEcjFB3_rDkcnDumYVXA2RNX7M6UFBcrce996mc1jCyugR7H41_EXyTRUgYZW-HbzGHkZpe6f4sTPw4xWPn0Af7YDh0KZrKCgYUh2OYm1Co3kElKAgYqAhgRLAvSACCkUyB_nW0d5hkEwKgAieYZ</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash 3c7024bdc2b108b4835bcdbb6c20c4503211e45b</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:3c7024bdc2b108b4835bcdbb6c20c4503211e45b&amp;dn=got1tl673p6y546xiu6rnc74mgekk3cy2vaokn544hqds44wto32ed3kbwp27wbelnz3uhdgzgpknsrevvwu4anguosbnblxbk6zqxh4fa5l6odbid4xq7epq3qjvezepgmf.1.snapshot.json&amp;xl=10460&amp;x.pe=192.168.0.137:49609&amp;tr=http%3A%2F%2F127.0.0.1%3A49372%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash fed80e1d0a66b282818521d8e626d42a3790494a</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:fed80e1d0a66b282818521d8e626d42a3790494a&amp;dn=got1nch3nn5ahymuamgrlbe72evknfqharzdcqo77lbzdsodxjtbkxanse2x5thjifaxfny667pkm42yylfoqepmpy27yrpsjuksaymvxyo3zrq6izuxxj7ywez7byyvr6pu.1.snapshot.json&amp;xl=10460&amp;x.pe=[2001:db8::1]:58905&amp;x.pe=192.168.0.137:58905&amp;tr=http%3A%2F%2F127.0.0.1%3A58652%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/existing/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:49609]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:49372/announce</span>
+<span class="terminal-line terminal-output">seeders [[2001:db8::1]:58905 192.168.0.137:58905]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:58652/announce</span>
 <span class="terminal-line terminal-output">daemon is seeding repository; publish complete</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
@@ -851,12 +851,12 @@ Working-directory role: `work root`.
 <span class="terminal-line terminal-output">resolving repository</span>
 <span class="terminal-line terminal-output">starting local transfer peer</span>
 <span class="terminal-line terminal-output">fetching signed artifacts</span>
-<span class="terminal-line terminal-output">waiting for artifact metadata chunk-0b07b07b74d22a4f23bb5eceb3eb3dd36f9666b3bfb314932f0fd17edbea2dc7.pack</span>
-<span class="terminal-line terminal-output">checking cached artifact chunk-0b07b07b74d22a4f23bb5eceb3eb3dd36f9666b3bfb314932f0fd17edbea2dc7.pack</span>
-<span class="terminal-line terminal-output">downloading artifact chunk-0b07b07b74d22a4f23bb5eceb3eb3dd36f9666b3bfb314932f0fd17edbea2dc7.pack peers=0</span>
-<span class="terminal-line terminal-output">downloading artifact chunk-0b07b07b74d22a4f23bb5eceb3eb3dd36f9666b3bfb314932f0fd17edbea2dc7.pack (253B/253B) peers=0</span>
-<span class="terminal-line terminal-output">verifying artifact chunk-0b07b07b74d22a4f23bb5eceb3eb3dd36f9666b3bfb314932f0fd17edbea2dc7.pack</span>
-<span class="terminal-line terminal-output">verified artifact chunk-0b07b07b74d22a4f23bb5eceb3eb3dd36f9666b3bfb314932f0fd17edbea2dc7.pack</span>
+<span class="terminal-line terminal-output">waiting for artifact metadata chunk-b392f3fa77926d57d7f6ed3897bbff5199a002cddfaf673e3b08e5f29e7e9160.pack</span>
+<span class="terminal-line terminal-output">checking cached artifact chunk-b392f3fa77926d57d7f6ed3897bbff5199a002cddfaf673e3b08e5f29e7e9160.pack</span>
+<span class="terminal-line terminal-output">downloading artifact chunk-b392f3fa77926d57d7f6ed3897bbff5199a002cddfaf673e3b08e5f29e7e9160.pack peers=0</span>
+<span class="terminal-line terminal-output">downloading artifact chunk-b392f3fa77926d57d7f6ed3897bbff5199a002cddfaf673e3b08e5f29e7e9160.pack (253B/253B) peers=0</span>
+<span class="terminal-line terminal-output">verifying artifact chunk-b392f3fa77926d57d7f6ed3897bbff5199a002cddfaf673e3b08e5f29e7e9160.pack</span>
+<span class="terminal-line terminal-output">verified artifact chunk-b392f3fa77926d57d7f6ed3897bbff5199a002cddfaf673e3b08e5f29e7e9160.pack</span>
 <span class="terminal-line terminal-output">verifying repository mirror</span>
 <span class="terminal-line terminal-output">recording verified snapshot</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
@@ -888,15 +888,15 @@ Working-directory role: `work root`.
 <span class="terminal-line terminal-output">daemon registration complete</span>
 <span class="terminal-line terminal-output">reading daemon seed addresses</span>
 <span class="terminal-line terminal-output">publication ready</span>
-<span class="terminal-line terminal-output">beacon got1tl673p6y546xiu6rnc74mgekk3cy2vaokn544hqds44wto32ed3kbwp27wbelnz3uhdgzgpknsrevvwu4anguosbnblxbk6zqxh4fa5l6odbid4xq7epq3qjvezepgmf</span>
+<span class="terminal-line terminal-output">beacon got1nch3nn5ahymuamgrlbe72evknfqharzdcqo77lbzdsodxjtbkxanse2x5thjifaxfny667pkm42yylfoqepmpy27yrpsjuksaymvxyo3zrq6izuxxj7ywez7byyvr6pu</span>
 <span class="terminal-line terminal-output">sequence 2</span>
-<span class="terminal-line terminal-output">packed gotp1:AZr9_b_Y7z10U9Fov8YYilbFjVQOU3vOHgOXOWm7eiD2oNn6_YJFtzuhxmyZ6myiStbU4BpqOkFoV3Cr2YXPwoOr84YUD5eHyPhuCakyR5mFArmpXaAv0kbt7m4xPSemuj_IZxOKAQTAqACJwck</span>
+<span class="terminal-line terminal-output">packed gotp1:AWiPtregPhlAMNFYSf0SqmlgcEcjFB3_rDkcnDumYVXA2RNX7M6UFBcrce996mc1jCyugR7H41_EXyTRUgYZW-HbzGHkZpe6f4sTPw4xWPn0Ap9sqp9zSlEf5lZOmNZcY4cp4nqbAgYqAhgRLAvSACCkUyB_nW0d5hkEwKgAieYZ</span>
 <span class="terminal-line terminal-output">chunks 1 (new 0, already staged 1)</span>
-<span class="terminal-line terminal-output">infohash b9a95da02fd246edee6e313d27a6ba3fc867138a</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:b9a95da02fd246edee6e313d27a6ba3fc867138a&amp;dn=got1tl673p6y546xiu6rnc74mgekk3cy2vaokn544hqds44wto32ed3kbwp27wbelnz3uhdgzgpknsrevvwu4anguosbnblxbk6zqxh4fa5l6odbid4xq7epq3qjvezepgmf.2.snapshot.json&amp;xl=10522&amp;x.pe=192.168.0.137:49609&amp;tr=http%3A%2F%2F127.0.0.1%3A49372%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash 9f6caa9f734a511fe6564e98d65c638729e27a9b</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:9f6caa9f734a511fe6564e98d65c638729e27a9b&amp;dn=got1nch3nn5ahymuamgrlbe72evknfqharzdcqo77lbzdsodxjtbkxanse2x5thjifaxfny667pkm42yylfoqepmpy27yrpsjuksaymvxyo3zrq6izuxxj7ywez7byyvr6pu.2.snapshot.json&amp;xl=10522&amp;x.pe=[2001:db8::1]:58905&amp;x.pe=192.168.0.137:58905&amp;tr=http%3A%2F%2F127.0.0.1%3A58652%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/existing/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:49609]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:49372/announce</span>
+<span class="terminal-line terminal-output">seeders [[2001:db8::1]:58905 192.168.0.137:58905]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:58652/announce</span>
 <span class="terminal-line terminal-output">daemon is seeding repository; publish complete</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 

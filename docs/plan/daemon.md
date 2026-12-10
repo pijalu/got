@@ -506,6 +506,13 @@ exfiltration or metrics-cardinality endpoint.
 - Daemon availability is not required for a correctly configured direct
   client or for other swarm peers. No daemon becomes a single source of truth
   for refs, keys, or snapshots.
+- Public swarm advertisement requires an operator pin, a proven public router
+  mapping, or a directly bound public interface; private addresses are secondary
+  same-network hints. UPnP precedes bounded NAT-PMP, and an external-IP answer
+  without a TCP mapping is not reachability. Status reports `private-only`,
+  loopback-only, or public addressing without claiming end-to-end service, and
+  transfer errors distinguish announced, discovered, dial-requested, and connected
+  addresses.
 
 ## 11. Ordered implementation milestones
 
