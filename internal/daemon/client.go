@@ -299,18 +299,24 @@ func tryHealth(stateDir string) (*gotdv1.HealthReply, error) {
 	return h, nil
 }
 
-// waitForReady polls the local endpoint until a ready daemon answers or the
-// deadline expires.
-func waitForReady(stateDir string, timeout time.Duration) (*gotdv1.HealthReply, error) {
+// waitForReadyContext polls until readiness, cancellation, or the bounded deadline.
+func waitForReadyContext(ctx context.Context, stateDir string, timeout time.Duration) (*gotdv1.HealthReply, error) {
 	deadline := time.Now().Add(timeout)
 	for {
 		if h, err := tryHealth(stateDir); err == nil {
 			return h, nil
 		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if time.Now().After(deadline) {
 			return nil, fmt.Errorf("daemon at %s did not become ready within %s", stateDir, timeout)
 		}
-		time.Sleep(100 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
 }
 

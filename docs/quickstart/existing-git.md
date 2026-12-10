@@ -27,15 +27,19 @@ $ got init
 
 <!-- GOT_TERMINAL:existing-git-init -->
 <div class="terminal" data-terminal-id="existing-git-init" data-expected-status="0"><div class="terminal-meta"><span><strong>Add got to the existing Git checkout</strong> · <code>existing-git-init</code> · existing Git publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-init">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-init"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got init</span></span>
-<span class="terminal-line terminal-output">beacon got1jcsryazzpkr47lyflaycxn475lvj75jcyzy7xaz2hosjjb6pqopc3jy3hy43t534o2m3pllzxataj5dygam64veul2ohezjq6cg655vfgfzsmyacci5j4pqyjijttq6b</span>
+<span class="terminal-line terminal-output">beacon got13pwfbbyyq53glgzxtgn2onu7beesyfhsw4cgd3krm6fphpok5uiaa3qryrozzf4aawkqzzailq5qncz76idavhthqqstn2sdmvkxkb5uhkzgsxns46meo243smseh2gg</span>
 <span class="terminal-line terminal-output">key /work/existing/.git/got/keys/repository.mldsa87.pem</span>
+<span class="terminal-line terminal-output">contacting daemon</span>
+<span class="terminal-line terminal-output">connecting to daemon</span>
+<span class="terminal-line terminal-output">registering repository</span>
+<span class="terminal-line terminal-output">daemon registration complete</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
 `got init` is additive and idempotent: running it again reuses the same beacon. It does not
 rewrite refs, replace `.git/config`, clean the worktree, or create a commit. Your normal local or
 global Git identity continues to supply later commit authorship. If you skip this step and run
-`got publish`, the command offers to initialize the repository; the default answer is no.
+`got publish` or `got serve`, the command initializes the publisher automatically without prompting.
 
 Back up `.git/got/keys/` privately. The `got1` beacon is the stable, unique public repository key
 and is safe to share; the ML-DSA-87 private key is not.
@@ -51,27 +55,39 @@ $ got publish
 
 <!-- GOT_TERMINAL:existing-git-publish -->
 <div class="terminal" data-terminal-id="existing-git-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish the existing Git repository</strong> · <code>existing-git-publish</code> · existing Git publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
-<span class="terminal-line terminal-output">still preparing publication: resolving trackers or packing repository</span>
-<span class="terminal-line terminal-output">beacon got1jcsryazzpkr47lyflaycxn475lvj75jcyzy7xaz2hosjjb6pqopc3jy3hy43t534o2m3pllzxataj5dygam64veul2ohezjq6cg655vfgfzsmyacci5j4pqyjijttq6b</span>
+<span class="terminal-line terminal-output">preparing publication</span>
+<span class="terminal-line terminal-output">resolving trackers</span>
+<span class="terminal-line terminal-output">reading repository refs</span>
+<span class="terminal-line terminal-output">packing repository</span>
+<span class="terminal-line terminal-output">verifying staged chunks</span>
+<span class="terminal-line terminal-output">signing snapshot</span>
+<span class="terminal-line terminal-output">staging snapshot</span>
+<span class="terminal-line terminal-output">starting seeder</span>
+<span class="terminal-line terminal-output">writing signed pointer</span>
+<span class="terminal-line terminal-output">contacting daemon</span>
+<span class="terminal-line terminal-output">connecting to daemon</span>
+<span class="terminal-line terminal-output">registering repository</span>
+<span class="terminal-line terminal-output">daemon registration complete</span>
+<span class="terminal-line terminal-output">publication ready</span>
+<span class="terminal-line terminal-output">beacon got13pwfbbyyq53glgzxtgn2onu7beesyfhsw4cgd3krm6fphpok5uiaa3qryrozzf4aawkqzzailq5qncz76idavhthqqstn2sdmvkxkb5uhkzgsxns46meo243smseh2gg</span>
 <span class="terminal-line terminal-output">sequence 1</span>
-<span class="terminal-line terminal-output">packed gotp1:AUilHAM5eqPPrwVYMCu3n-rqn_UixnH7gzo7pJSHz4OeLacbPjm593x2mbetebgmBPR4MBnuVJRenHJlMPCN7valMXMmYAISOp4-GEoTOcPBAeDLMEwgvbzM5sUdKqlhagK0GlqzAQTAqACJwk4</span>
+<span class="terminal-line terminal-output">packed gotp1:AdvsUIcYh3ZlmzeZm6c2nwkJLBTytwRh7VFnivO9yu0QAG4RxF2cl4AFlQzkCFw7Bos_8gYKnmeEJTbqQ2VVdQe0OrJpXbLnmEdrm5MkQ-jGAWPN3yoXjIPy6oj23Ik3tEY9SRHwAQTAqACJ_ug</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash e0cb304c20bdbccce6c51d2aa9616a02b41a5ab3</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:e0cb304c20bdbccce6c51d2aa9616a02b41a5ab3&amp;dn=got1jcsryazzpkr47lyflaycxn475lvj75jcyzy7xaz2hosjjb6pqopc3jy3hy43t534o2m3pllzxataj5dygam64veul2ohezjq6cg655vfgfzsmyacci5j4pqyjijttq6b.1.snapshot.json&amp;xl=10460&amp;x.pe=192.168.0.137:49742&amp;tr=http%3A%2F%2F127.0.0.1%3A49380%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash 63cddf2a178c83f2ea88f6dc8937b4463d4911f0</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:63cddf2a178c83f2ea88f6dc8937b4463d4911f0&amp;dn=got13pwfbbyyq53glgzxtgn2onu7beesyfhsw4cgd3krm6fphpok5uiaa3qryrozzf4aawkqzzailq5qncz76idavhthqqstn2sdmvkxkb5uhkzgsxns46meo243smseh2gg.1.snapshot.json&amp;xl=10460&amp;x.pe=192.168.0.137:65256&amp;tr=http%3A%2F%2F127.0.0.1%3A64914%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/existing/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:49742]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:49380/announce</span>
-<span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
-<span class="terminal-line terminal-output">to let someone else clone this repository, send them the beacon line above</span>
+<span class="terminal-line terminal-output">seeders [192.168.0.137:65256]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:64914/announce</span>
+<span class="terminal-line terminal-output">daemon is seeding repository; publish complete</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
-Leave `got publish` running while a consumer clones. It publishes the allowed `refs/heads/*` and
-`refs/tags/*`, signs the snapshot, writes `.git/got/pointer.json`, and seeds in the foreground. The
-default branch, other branches, and annotated tags remain ordinary Git refs. Ctrl-C hands seeding to
-the publisher daemon. After 250 ms, a slow publication can print `still preparing publication: resolving trackers
-or packing repository`; that stderr line reports progress and does not replace the final fields. Peer-dependent
-`upload <info-hash> <bytes>` lines report verified upload totals while the seeder runs.
+`got publish` publishes the allowed `refs/heads/*` and `refs/tags/*`, signs the snapshot, writes
+`.git/got/pointer.json`, and hands the verified seed to the publisher daemon before returning. The
+default branch, other branches, and annotated tags remain ordinary Git refs. Progress lines identify
+the actual current phase, including tracker-list downloads with received byte counts. Use
+`got publish --no-daemon` when you intentionally want a foreground publisher; its peer-dependent
+`upload <info-hash> <bytes>` lines report verified upload totals while it runs.
 
 For later updates, use Git exactly as usual. The registered daemon automatically publishes changed
 commits, branches, and tags; with `--no-daemon`, keep the foreground publisher running to watch them.
@@ -109,17 +125,29 @@ To publish the existing checkout while working elsewhere, select it with
 
 <!-- GOT_TERMINAL:existing-git-publish-outside -->
 <div class="terminal" data-terminal-id="existing-git-publish-outside" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish the existing Git checkout from outside with --repo</strong> · <code>existing-git-publish-outside</code> · work root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for existing-git-publish-outside">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal existing-git-publish-outside"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish --repo /work/existing</span></span>
-<span class="terminal-line terminal-output">still preparing publication: resolving trackers or packing repository</span>
-<span class="terminal-line terminal-output">beacon got1jcsryazzpkr47lyflaycxn475lvj75jcyzy7xaz2hosjjb6pqopc3jy3hy43t534o2m3pllzxataj5dygam64veul2ohezjq6cg655vfgfzsmyacci5j4pqyjijttq6b</span>
+<span class="terminal-line terminal-output">preparing publication</span>
+<span class="terminal-line terminal-output">resolving trackers</span>
+<span class="terminal-line terminal-output">reading repository refs</span>
+<span class="terminal-line terminal-output">packing repository</span>
+<span class="terminal-line terminal-output">verifying staged chunks</span>
+<span class="terminal-line terminal-output">signing snapshot</span>
+<span class="terminal-line terminal-output">staging snapshot</span>
+<span class="terminal-line terminal-output">starting seeder</span>
+<span class="terminal-line terminal-output">writing signed pointer</span>
+<span class="terminal-line terminal-output">contacting daemon</span>
+<span class="terminal-line terminal-output">connecting to daemon</span>
+<span class="terminal-line terminal-output">registering repository</span>
+<span class="terminal-line terminal-output">daemon registration complete</span>
+<span class="terminal-line terminal-output">publication ready</span>
+<span class="terminal-line terminal-output">beacon got13pwfbbyyq53glgzxtgn2onu7beesyfhsw4cgd3krm6fphpok5uiaa3qryrozzf4aawkqzzailq5qncz76idavhthqqstn2sdmvkxkb5uhkzgsxns46meo243smseh2gg</span>
 <span class="terminal-line terminal-output">sequence 2</span>
-<span class="terminal-line terminal-output">packed gotp1:AUilHAM5eqPPrwVYMCu3n-rqn_UixnH7gzo7pJSHz4OeLacbPjm593x2mbetebgmBPR4MBnuVJRenHJlMPCN7valMXMmYAISOp4-GEoTOcPBAlD27YNJEeh_YwCLYnjKUPqZywVrAQTAqACJwmY</span>
+<span class="terminal-line terminal-output">packed gotp1:AdvsUIcYh3ZlmzeZm6c2nwkJLBTytwRh7VFnivO9yu0QAG4RxF2cl4AFlQzkCFw7Bos_8gYKnmeEJTbqQ2VVdQe0OrJpXbLnmEdrm5MkQ-jGAlHPOMK_KsTZtKQAg4j-6nOmDN-MAQTAqACJ_v0</span>
 <span class="terminal-line terminal-output">chunks 1 (new 0, already staged 1)</span>
-<span class="terminal-line terminal-output">infohash 50f6ed834911e87f63008b6278ca50fa99cb056b</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:50f6ed834911e87f63008b6278ca50fa99cb056b&amp;dn=got1jcsryazzpkr47lyflaycxn475lvj75jcyzy7xaz2hosjjb6pqopc3jy3hy43t534o2m3pllzxataj5dygam64veul2ohezjq6cg655vfgfzsmyacci5j4pqyjijttq6b.2.snapshot.json&amp;xl=10522&amp;x.pe=192.168.0.137:49766&amp;tr=http%3A%2F%2F127.0.0.1%3A49380%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash 51cf38c2bf2ac4d9b4a4008388feea73a60cdf8c</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:51cf38c2bf2ac4d9b4a4008388feea73a60cdf8c&amp;dn=got13pwfbbyyq53glgzxtgn2onu7beesyfhsw4cgd3krm6fphpok5uiaa3qryrozzf4aawkqzzailq5qncz76idavhthqqstn2sdmvkxkb5uhkzgsxns46meo243smseh2gg.2.snapshot.json&amp;xl=10522&amp;x.pe=192.168.0.137:65277&amp;tr=http%3A%2F%2F127.0.0.1%3A64914%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/existing/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:49766]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:49380/announce</span>
-<span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
-<span class="terminal-line terminal-output">to let someone else clone this repository, send them the beacon line above</span>
+<span class="terminal-line terminal-output">seeders [192.168.0.137:65277]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:64914/announce</span>
+<span class="terminal-line terminal-output">daemon is seeding repository; publish complete</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->

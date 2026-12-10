@@ -108,9 +108,11 @@ explicit destination or the verified snapshot's signed source directory name. A 
 and its fast-forward/merge result, or `Already up to date.` Resolve prints `beacon`, `sequence`, `digest`, `head`,
 `cached`, refs, and artifacts; `cached true` identifies a verified local answer, not a fresh network response.
 
-After 250 ms, a slow publish or serve prints `still preparing publication: resolving trackers or packing
-repository`; a slow clone prints `still resolving repository or fetching snapshot`. Each is one progress line on
-stderr, not an error or a replacement for the final result. Fast commands omit it, and no `-v` flag is required.
+Publish and serve print `preparing publication` followed by the actual current phase, such as `resolving trackers`,
+`packing repository`, `verifying staged chunks`, or `writing signed pointer`. Real tracker-list downloads report
+received bytes. These phase lines appear on stderr as work starts, not after an arbitrary delay. A slow clone prints
+`still resolving repository or fetching snapshot`. Progress is not an error or a replacement for the final result,
+and no `-v` flag is required.
 
 ## Focused guides
 

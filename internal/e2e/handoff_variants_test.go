@@ -334,20 +334,30 @@ func TestE2EHandoffFixedForegroundPortDoesNotCollide(t *testing.T) {
 	fixed := reservePort(t)
 	stopDaemonCleanup(t, h, stateDir)
 
-	publisher := startProcess(t, handoffPublisherEnv(h, relay, stateDir), filepath.Join(binaries, "got"),
+	env := handoffPublisherEnv(h, relay, stateDir)
+	publisher := startProcess(t, env, filepath.Join(binaries, "got"),
 		"publish", "--repo", h.repoDir, "--pointer", h.pointer, "--bootstrap", relay,
-		"--listen", "127.0.0.1:"+fixed)
+		"--listen", "127.0.0.1:"+fixed, "--no-daemon")
 	if err := publisher.waitForOutput("serving;", 90*time.Second); err != nil {
 		t.Fatalf("publish never reached serving state: %v\n%s", err, publisher.output())
-	}
-	if out := publisher.output(); strings.Contains(out, "daemon registration after publish failed") {
-		t.Fatalf("handoff failed while the publisher held its fixed port:\n%s", out)
 	}
 	if !strings.Contains(publisher.output(), "127.0.0.1:"+fixed) {
 		t.Fatalf("publisher never announced its fixed listen port:\n%s", publisher.output())
 	}
 	waitForItem(t, relay, h.pubKey, 1)
 
+	// Start and register the persistent owner explicitly beside the intentional
+	// foreground publisher; its port must not inherit the foreground --listen.
+	start := exec.Command(filepath.Join(binaries, "got"), "daemon", "start", "--bootstrap", relay)
+	start.Env = env
+	if out, err := start.CombinedOutput(); err != nil {
+		t.Fatalf("start daemon beside fixed-port publisher: %v\n%s", err, out)
+	}
+	register := exec.Command(filepath.Join(binaries, "got"), "daemon", "repo", "add", filepath.Join(h.repoDir, ".git"))
+	register.Env = env
+	if out, err := register.CombinedOutput(); err != nil {
+		t.Fatalf("register fixed-port publication with daemon: %v\n%s", err, out)
+	}
 	// The daemon is up beside the publisher, on its own port.
 	st := daemonStatusAt(t, h, stateDir)
 	if !st.Running || len(st.SwarmAddrs) == 0 {

@@ -141,30 +141,21 @@ func TestE2EHandoffNameOnlyCloneAfterPublisherExits(t *testing.T) {
 	assertDaemonUploadedTheClone(t, h, stateDir)
 }
 
-// publishAndHandOff runs the foreground publisher to its serving state, proves
-// the name item landed on the relay, then interrupts the CLI and waits for a
-// clean exit — the documented handoff.
+// publishAndHandOff waits for the daemon's verified seeding handoff and the
+// publisher's natural exit, then proves the signed name item landed on the relay.
 func publishAndHandOff(t *testing.T, h *harness, relay, stateDir string) *process {
 	t.Helper()
 	publisher := startProcess(t, handoffPublisherEnv(h, relay, stateDir), filepath.Join(binaries, "got"),
 		"publish", "--repo", h.repoDir, "--pointer", h.pointer, "--bootstrap", relay)
-	// The foreground item must be published before the signal can cost it
-	// anything; its absence would mask the daemon-side defects. The publisher
-	// is serving (registration included) once "serving;" is on the wire.
-	if err := publisher.waitForOutput("serving;", 90*time.Second); err != nil {
-		t.Fatalf("publish never reached serving state: %v\n%s", err, publisher.output())
+	if err := publisher.waitForOutput("daemon is seeding repository; publish complete", 90*time.Second); err != nil {
+		t.Fatalf("publish never completed its daemon handoff: %v\n%s", err, publisher.output())
+	}
+	if err := publisher.wait(); err != nil {
+		t.Fatalf("publisher did not exit after the daemon handoff: %v\n%s", err, publisher.output())
 	}
 	waitForItem(t, relay, h.pubKey, 1)
 	if strings.Contains(publisher.output(), "dht item not published") {
 		t.Fatalf("publisher failed to publish the name item:\n%s", publisher.output())
-	}
-
-	// Handoff means the CLI goes away on purpose: the graceful interrupt is
-	// the documented exit ("press ctrl-c"), and the daemon must be what
-	// remains.
-	publisher.interrupt()
-	if err := publisher.wait(); err != nil {
-		t.Fatalf("publisher did not exit cleanly after ctrl-c: %v\n%s", err, publisher.output())
 	}
 	return publisher
 }

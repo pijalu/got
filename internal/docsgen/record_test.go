@@ -130,6 +130,19 @@ func TestRecordedProcessSettlesWithoutForegroundUploadReports(t *testing.T) {
 	}
 }
 
+func TestTerminalFingerprintIgnoresOnlyCombinedStreamInterleaving(t *testing.T) {
+	event := TerminalEvent{ID: "publish", Stdout: "beacon one\n", Stderr: "packing repository\n", Output: "packing repository\nbeacon one\n"}
+	reordered := event
+	reordered.Output = "beacon one\npacking repository\n"
+	if terminalFingerprint(event) != terminalFingerprint(reordered) {
+		t.Fatal("combined pipe interleaving changed comparison")
+	}
+	reordered.Stderr = "unexpected failure\n"
+	if terminalFingerprint(event) == terminalFingerprint(reordered) {
+		t.Fatal("a real stderr change was normalized away")
+	}
+}
+
 func TestCompareTerminalRecordingsIncludesExpectedFailures(t *testing.T) {
 	recording := TerminalRecording{Schema: 1, Name: "test", Events: []TerminalEvent{
 		{ID: "clone", Title: "Clone", Directory: "consumer", Argv: []string{"got", "clone", "gotp1:first"}},
@@ -145,6 +158,7 @@ func TestCompareTerminalRecordingsIncludesExpectedFailures(t *testing.T) {
 	if err := CompareTerminalRecordings(recording, replayed); err != nil {
 		t.Fatalf("equivalent dynamic token changed comparison: %v", err)
 	}
+	replayed.Events[1].Stderr = "unexpected success\n"
 	replayed.Events[1].Output = "unexpected success\n"
 	replayed.Events[1].Fingerprint = terminalFingerprint(replayed.Events[1])
 	if err := CompareTerminalRecordings(recording, replayed); err == nil || !strings.Contains(err.Error(), "push-denied") {

@@ -6,7 +6,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -29,6 +28,7 @@ import (
 	"github.com/pijalu/got/internal/gitlocal"
 	"github.com/pijalu/got/internal/gitx"
 	"github.com/pijalu/got/internal/logx"
+	"github.com/pijalu/got/internal/progress"
 	"github.com/pijalu/got/internal/publish"
 	"github.com/pijalu/got/internal/source"
 	"github.com/pijalu/got/internal/swarm"
@@ -177,11 +177,15 @@ func dispatchTable() map[string]func([]string) error {
 	return map[string]func([]string) error{
 		"init": runInit,
 		"publish": func(args []string) error {
-			return runSeedCommand(args, func(ctx context.Context, opts publish.Options) (*publish.Result, error) {
+			return runSeedCommand(args, "publish", func(ctx context.Context, opts publish.Options) (*publish.Result, error) {
 				return runPublishWithInit(ctx, opts, publish.Publish, os.Stdin, os.Stdout)
 			})
 		},
-		"serve":   func(args []string) error { return runSeedCommand(args, publish.Resume) },
+		"serve": func(args []string) error {
+			return runSeedCommand(args, "serve", func(ctx context.Context, opts publish.Options) (*publish.Result, error) {
+				return runServeWithInit(ctx, opts, os.Stdin, os.Stdout)
+			})
+		},
 		"seed":    runSeedCache,
 		"resolve": runResolve,
 		"info":    runInfo,
@@ -271,7 +275,10 @@ func runInit(args []string) error {
 	// later publish seeds without re-registering, but nothing is signed or
 	// published by init itself. The registered source is the git dir, where
 	// got's records live — a working copy's path holds none of them.
-	registerWithDaemon(settings, gitDir, "init", daemon.OverridesFromEnv())
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx = withPhaseActivity(ctx, os.Stderr)
+	registerWithDaemonStatus(ctx, settings, gitDir, "init", daemon.OverridesFromEnv())
 	return nil
 }
 
@@ -308,33 +315,30 @@ func initPublisherKey(repoPath string) (string, error) {
 	return opened.GitDir(), nil
 }
 
-var errPublishInitDeclined = errors.New("publish cancelled: initialization was not confirmed")
-
-// runPublishWithInit gives publish an interactive recovery from a missing
-// publisher key. The library and serve keep their original error; only publish
-// offers the equivalent of got init, and only an explicit yes retries it.
-func runPublishWithInit(ctx context.Context, opts publish.Options, run func(context.Context, publish.Options) (*publish.Result, error), in io.Reader, out io.Writer) (*publish.Result, error) {
+// runPublishWithInit gives publish and serve one non-interactive recovery from
+// a missing publisher key. Other key and repository errors pass through unchanged.
+func runPublishWithInit(ctx context.Context, opts publish.Options, run func(context.Context, publish.Options) (*publish.Result, error), _ io.Reader, out io.Writer) (*publish.Result, error) {
 	result, err := run(ctx, opts)
 	if !errors.Is(err, publish.ErrNotInitialised) {
 		return result, err
 	}
-	fmt.Fprint(out, "Repository is not initialised for publishing. Run got init now? (y/N) ")
-	scanner := bufio.NewScanner(in)
-	confirmed := false
-	if scanner.Scan() {
-		answer := strings.ToLower(strings.TrimSpace(scanner.Text()))
-		confirmed = answer == "y" || answer == "yes"
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("read got init confirmation: %w", err)
-	}
-	if !confirmed {
-		return nil, errPublishInitDeclined
-	}
+	fmt.Fprintln(out, "Repository is not initialised for publishing; initializing automatically.")
+	progress.Report(ctx, "initializing publisher key", "")
 	if _, err := initPublisherKey(opts.RepoPath); err != nil {
 		return nil, fmt.Errorf("initialize publisher: %w", err)
 	}
 	return run(ctx, opts)
+}
+
+// runServeWithInit resumes existing publications normally. An uninitialized
+// repository has none to resume, so its first automatic initialization continues
+// into a first publication instead of stopping at the empty archive.
+func runServeWithInit(ctx context.Context, opts publish.Options, in io.Reader, out io.Writer) (*publish.Result, error) {
+	result, err := publish.Resume(ctx, opts)
+	if !errors.Is(err, publish.ErrNotInitialised) {
+		return result, err
+	}
+	return runPublishWithInit(ctx, opts, publish.Publish, in, out)
 }
 
 // registerWithDaemon runs the automatic registration hook for one finished
@@ -347,11 +351,11 @@ func runPublishWithInit(ctx context.Context, opts publish.Options, run func(cont
 // claiming a seed it does not have — so it warns, loudly and with the cause,
 // instead.
 func registerWithDaemon(settings daemon.Settings, path, command string, network daemon.PolicyOverrides) {
-	_ = registerWithDaemonStatus(settings, path, command, network)
+	_ = registerWithDaemonStatus(context.Background(), settings, path, command, network)
 }
 
-func registerWithDaemonStatus(settings daemon.Settings, path, command string, network daemon.PolicyOverrides) bool {
-	err := daemon.RegisterAfterCommandWithPolicy(settings, path, func(msg string) { warnf("daemon registration after %s: %s", command, msg) }, network)
+func registerWithDaemonStatus(ctx context.Context, settings daemon.Settings, path, command string, network daemon.PolicyOverrides) bool {
+	err := daemon.RegisterAfterCommandWithPolicyContext(ctx, settings, path, func(msg string) { warnf("daemon registration after %s: %s", command, msg) }, network)
 	if err != nil {
 		warnf("daemon registration after %s failed: %v", command, err)
 		return false
@@ -415,7 +419,7 @@ func reportPublishResult(result *publish.Result, trackerList []string) {
 	}
 }
 
-func runSeedCommand(args []string, run func(context.Context, publish.Options) (*publish.Result, error)) error {
+func runSeedCommand(args []string, command string, run func(context.Context, publish.Options) (*publish.Result, error)) error {
 	fs := newFlagSet("publish")
 	flags, err := parseSeedFlags(fs, args)
 	if err != nil {
@@ -439,10 +443,11 @@ func runSeedCommand(args []string, run func(context.Context, publish.Options) (*
 	// Trackers resolve before any staging starts: a bad URL or explicit list is
 	// a usage error, never a half-published repository. The default list's
 	// refresh is bounded and falls back to cache/embedded data.
-	stopActivity := reportSlowActivity("still preparing publication: resolving trackers or packing repository")
-	defer stopActivity()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	ctx = withPhaseActivity(ctx, os.Stderr)
+	progress.Report(ctx, "preparing publication", "")
+	progress.Report(ctx, "resolving trackers", "")
 	trackerTiers, trackerList, noTrackers, err := resolveSeedTrackers(ctx, &flags.trackers)
 	if err != nil {
 		return err
@@ -472,7 +477,7 @@ func runSeedCommand(args []string, run func(context.Context, publish.Options) (*
 	// stage → verify → seed → pointer-last is publish's own and unchanged.
 	// The daemon registers the git dir — where the staged bytes live — not
 	// the working-copy path the command was given.
-	registered := registerWithDaemonStatus(daemonSettings, result.GitDir, "publish",
+	registered := registerWithDaemonStatus(ctx, daemonSettings, result.GitDir, command,
 		mergeOverrides(daemon.OverridesFromEnv(), networkOverridesFromDHTFlags(&flags.dht)))
 	reportPublishResult(result, trackerList)
 	// A resume that revived more than the newest publication says so: each of
@@ -486,13 +491,17 @@ func runSeedCommand(args []string, run func(context.Context, publish.Options) (*
 	if !limits.Unlimited() {
 		fmt.Printf("limits %s\n", limits)
 	}
-	stopActivity()
-	return servePublished(ctx, opts, result, trackerList, flags.repo, &flags.dht, daemonSettings, registered)
+	progress.Report(ctx, "publication ready", "")
+	return servePublished(ctx, opts, result, trackerList, flags.repo, &flags.dht, daemonSettings, registered, command == "publish")
 }
 
 func servePublished(ctx context.Context, opts publish.Options, result *publish.Result, trackerList []string,
-	repoPath string, flags *dhtFlags, daemonSettings daemon.Settings, registered bool,
+	repoPath string, flags *dhtFlags, daemonSettings daemon.Settings, registered, returnAfterHandoff bool,
 ) error {
+	if returnAfterHandoff && daemonSettings.UseDaemon && !daemonSettings.IsRemote() && registered {
+		fmt.Println("daemon is seeding repository; publish complete")
+		return nil
+	}
 	stopDiscovery, updateDiscovery, err := startDiscovery(ctx, result, repoPath, flags)
 	if err != nil {
 		return err

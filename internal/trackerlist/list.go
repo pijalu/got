@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pijalu/got/internal/progress"
 	"github.com/pijalu/got/internal/torrentx"
 )
 
@@ -107,6 +108,7 @@ func Load(ctx context.Context, location string, client *http.Client) ([][]string
 	var data []byte
 	switch strings.ToLower(parsed.Scheme) {
 	case "http", "https":
+		progress.Report(ctx, "downloading tracker list", parsed.Redacted())
 		data, err = readURL(ctx, location, client)
 	case "file":
 		if parsed.Host != "" && parsed.Host != "localhost" {
@@ -147,6 +149,25 @@ func readFile(path string) ([]byte, error) {
 	return data, nil
 }
 
+// transferReader reports bytes only as the underlying response supplies them.
+// EOF supplies the final update even for responses without Content-Length.
+type transferReader struct {
+	ctx       context.Context
+	reader    io.Reader
+	phase     string
+	completed int64
+	total     int64
+}
+
+func (r *transferReader) Read(p []byte) (int, error) {
+	n, err := r.reader.Read(p)
+	r.completed += int64(n)
+	if n > 0 || err != nil {
+		progress.Transfer(r.ctx, r.phase, r.completed, r.total, err != nil)
+	}
+	return n, err
+}
+
 func readURL(ctx context.Context, location string, client *http.Client) ([]byte, error) {
 	if client == nil {
 		client = &http.Client{Timeout: 8 * time.Second}
@@ -165,7 +186,8 @@ func readURL(ctx context.Context, location string, client *http.Client) ([]byte,
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("fetch tracker list: %s", resp.Status)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, MaxBytes+1))
+	reader := &transferReader{ctx: ctx, reader: io.LimitReader(resp.Body, MaxBytes+1), phase: "downloading tracker list", total: resp.ContentLength}
+	data, err := io.ReadAll(reader)
 	if err != nil {
 		return nil, fmt.Errorf("read tracker list response: %w", err)
 	}

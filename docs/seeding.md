@@ -30,11 +30,13 @@ that does not move the sequence forward.
 
 You have two ways to run the publish/update loop:
 
-- **With the daemon (default).** `got publish` hands the seed to a background daemon.
-  From then on the daemon watches your refs every two seconds and publishes new
-  commits, branches, and tags automatically. You never think about it again.
-- **Foreground.** `got publish` (or `got serve`) stays in your terminal, watching the
-  same way, until you press ctrl-c. Useful inside a service manager or for one-shot shares.
+- **With the daemon (default).** `got publish` hands the verified seed to a background
+  daemon, reports `daemon is seeding repository; publish complete`, and returns. The daemon
+  watches your refs every two seconds and publishes new commits, branches, and tags automatically.
+- **Foreground.** `got publish --no-daemon` stays in your terminal, watching the same way,
+  until you press ctrl-c. A failed daemon handoff also keeps publish in the foreground with a
+  warning. `got serve` always remains a foreground serving command. These modes are useful inside
+  a service manager or for one-shot shares.
 
 Closing the terminal does not take a daemon-seeded repository offline — see
 [Advanced: the seeding daemon](#advanced-the-seeding-daemon).
@@ -85,8 +87,8 @@ key /work/myproject/.git/got/keys/repository.mldsa87.pem
   There is no key migration — a deliberate new key pair creates a new beacon that
   consumers must learn.
 
-`got publish` on a repository without keys offers to run the init for you
-(`Run got init now? (y/N)`) — the default is no, and declining publishes nothing.
+`got publish` and `got serve` on a valid Git repository without a publisher key initialize it
+automatically through the same path as `got init`, print a warning, and continue without prompting.
 
 ---
 
@@ -99,12 +101,15 @@ $ got publish
 ```
 
 That is the whole command. By default it listens on every interface, announces to the
-public DHT and the default tracker list, seeds in the foreground, and hands the seed to
-the auto-started daemon when you press ctrl-c. What it prints:
+public DHT and the default tracker list, hands the verified seed to the auto-started daemon,
+and returns after that handoff. What it prints:
 
 ```console
 $ got publish
-still preparing publication: resolving trackers or packing repository
+preparing publication
+resolving trackers
+packing repository
+verifying staged chunks
 beacon got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q
 sequence 1
 packed gotp1:AZc38oGhu0rbMkHcobtCwH94vnww3dnPNfZkouJTw42Mzj9NlLNoeKMJutqov-HbsjQIaJlDFivTR3L7vapyP-twahUwmvhpLwvFAEoeLC9QAVc7LZPFelI7RnT0suDkb_h-QdYBAQTAqACJwOg
@@ -114,8 +119,7 @@ magnet magnet:?xt=urn:btih:573b2d93c57a523b4674f4b2e0e46ff87e41d601&dn=…&xl=10
 pointer /work/myproject/.git/got/pointer.json
 seeders [192.168.0.137:49384]
 tracker http://127.0.0.1:49380/announce
-serving; press ctrl-c to stop
-to let someone else clone this repository, send them the beacon line above
+daemon is seeding repository; publish complete
 ```
 
 The fields that matter:
@@ -127,16 +131,17 @@ The fields that matter:
   conflicts.
 - `chunks n (new n, already staged m)` — how many chunk torrents this publication serves
   and how many were already on disk. `already staged` is what makes republishing cheap.
-- `still preparing publication: resolving trackers or packing repository` — a progress
-  line printed after 250 ms of slow preparation. Not an error.
+- `preparing publication`, `resolving trackers`, `packing repository`, and later phase lines —
+  the actual current operation, printed as that operation starts. Tracker-list downloads also
+  report received bytes. These are progress lines, not errors.
 - `upload <info-hash> <bytes>` — appears while peers fetch; a growing verified upload
   total for one torrent. Its absence just means nobody has asked yet.
 
 The other lines — `packed`, `infohash`, `magnet`, `pointer`, `seeders`, `tracker` — are
 documented in [Sharing what you published](#sharing-what-you-published) and
-[Advanced: the output fields](#advanced-the-output-fields). `serving; press ctrl-c to
-stop` means this process is the swarm while it runs; after ctrl-c the daemon keeps it
-seeded ([Advanced: the seeding daemon](#advanced-the-seeding-daemon)).
+[Advanced: the output fields](#advanced-the-output-fields). `daemon is seeding repository;
+publish complete` means the daemon owns the verified seed after the CLI returns
+([Advanced: the seeding daemon](#advanced-the-seeding-daemon)).
 
 Every command documents itself:
 
@@ -584,12 +589,12 @@ Consequences for you as a publisher:
 
 | Symptom | Cause / fix |
 | --- | --- |
-| `got publish` offers `Run got init now? (y/N)` | Answer `y` to create the key pair and continue, or press Enter to decline. You can also run `got init --repo <repo>` separately. The key pair lives in `<git-dir>/got/keys/repository.mldsa87.pem`. |
+| `Repository is not initialised for publishing; initializing automatically.` | Normal for the first `got publish` or `got serve` in an existing Git repository. The command creates `<git-dir>/got/keys/repository.mldsa87.pem` and continues without prompting. |
 | `unsupported git object format: "sha256"` | SHA-256 repositories are out of scope; convert to SHA-1 or publish elsewhere. |
 | `peer address "0.0.0.0:6882" is not dialable: 0.0.0.0 names no single host` | A `--peer`/`GOT_PEERS` hint named a wildcard or multicast address. Pass the address another machine would use: `192.168.1.20:6882` or `publisher.example.net:6882`. |
 | `peer address "nas": address nas: missing port in address` / `peer address "nas:0" has no dialable port` | Hints need a real port: the seeding side printed `seeders [192.168.1.20:52413]`, use that whole value. |
 | Only your own machine can clone | The publisher's announce address was a LAN address and the consumer is outside that LAN: the DHT advertises what the host can see, and NAT keeps the rest out. Put both on the same network, pass `--peer <public-host>:<port>`, or forward the port. |
-| `serving; press ctrl-c to stop` then the terminal closes | The daemon that `init`/`publish` auto-started keeps the publication seeded — check with `got daemon status`. With the daemon off (`GOT_NO_DAEMON=1`) or stopped, restart seeding with `got serve --pointer <pointer>`. |
+| `daemon is seeding repository; publish complete` | Expected successful handoff: the CLI returns and the daemon keeps the publication seeded — check with `got daemon status`. If publish instead prints `serving; press ctrl-c to stop`, no verified daemon handoff completed; keep it running or restart later with `got serve --pointer <pointer>`. |
 | `git push needs the repository's own pointer file: got::<git-dir>/got/pointer.json` | The origin pins a publication (`follow:…`) or names something else entirely. Pushes read the pointer file: `git remote set-url origin got::<path>/pointer.json`, then push. |
 | `git push needs a running daemon with the repository registered` | No daemon answered at the state root: start one (`got daemon start`) and make sure the repository is registered — `init`, `publish` and `serve` register automatically, or `got daemon repo add <git-dir>`. |
 | `remote is read-only: the daemon serving this pointer does not accept pushes` | The daemon you reached does not hold this repository's writable registration with the signing key. Push through the daemon on the machine that holds the key, or register the publisher source there (`got daemon repo add`; remote administrators do it over TLS). |

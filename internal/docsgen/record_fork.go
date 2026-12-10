@@ -62,13 +62,12 @@ func (r *terminalRecorder) recordForkWorkflow() error {
 	if _, err := os.Stat(filepath.Join(reader, "fork-note.txt")); err != nil {
 		return fmt.Errorf("named fork pull did not install the fork's file: %w", err)
 	}
-	// The fork publisher keeps serving until the end of the workflow. Let its
-	// upload reports settle before the pull event is closed: a report that
-	// lands after this point would otherwise land inside the recorded output
-	// of a later event on some runners (PR #94). The fork and its daemon may
-	// have served everything, so zero or more reports are valid.
-	if err := publish.waitForUploadReports(3*time.Second, 90*time.Second); err != nil {
-		return err
+	// Settle reports only for a foreground fork publisher. A daemon-backed
+	// publication has already returned and transferred reporting to the daemon.
+	if !publish.finished {
+		if err := publish.waitForUploadReports(3*time.Second, 90*time.Second); err != nil {
+			return err
+		}
 	}
 	remotes := r.eventOutput("consumer-fork-remotes")
 	for _, want := range []string{"origin\tgot::" + r.beacon, "fork\tgot::" + forkBeacon} {

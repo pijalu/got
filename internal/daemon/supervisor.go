@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/pijalu/got/internal/logx"
+	"github.com/pijalu/got/internal/progress"
 )
 
 // defaultStartTimeout bounds one detached start, including state recovery of
@@ -44,40 +45,32 @@ type StartResult struct {
 // idle timeout: once ready it stays up until an explicit stop, a
 // service-manager termination, or a crash.
 func StartDetached(stateDir string, timeout time.Duration, extraArgs ...string) (StartResult, error) {
+	return StartDetachedContext(context.Background(), stateDir, timeout, extraArgs...)
+}
+
+// StartDetachedContext is StartDetached with cancellation and phase reporting.
+func StartDetachedContext(ctx context.Context, stateDir string, timeout time.Duration, extraArgs ...string) (StartResult, error) {
 	logx.Debugf("daemon start probe; state=%s", stateDir)
 	if timeout <= 0 {
 		timeout = defaultStartTimeout
 	}
-	health, healthErr := tryHealth(stateDir)
-	if healthErr == nil {
-		logx.Infof("reusing running daemon; pid=%d state=%s", health.Pid, stateDir)
-		if err := checkLiveConfig(stateDir); err != nil {
-			return StartResult{}, err
-		}
-		return StartResult{
-			AlreadyRunning: true,
-			PID:            int(health.Pid),
-			Version:        health.Version,
-			Protocol:       int(health.Protocol),
-		}, nil
-	}
-	if errors.Is(healthErr, ErrProtocolMismatch) {
-		// A live daemon from another protocol generation is never replaced
-		// behind the user's back: spawning a second process would only die on
-		// the busy socket with a confusing error. The mismatch error carries
-		// the stop-and-restart instruction instead (plan/daemon.md §10).
-		return StartResult{}, healthErr
+	if result, handled, err := runningDaemonStart(stateDir); handled {
+		return result, err
 	}
 
 	deadline := time.Now().Add(timeout)
 	for {
+		if err := ctx.Err(); err != nil {
+			return StartResult{}, err
+		}
 		release, busy, err := tryStarterLock(stateDir)
 		if err != nil {
 			return StartResult{}, err
 		}
 		if !busy {
 			// We are the starter. The lock is ours until the child is ready.
-			result, err := spawnAndAwait(stateDir, deadline, extraArgs)
+			progress.Report(ctx, "waiting for daemon readiness", "")
+			result, err := spawnAndAwait(ctx, stateDir, deadline, extraArgs)
 			release()
 			return result, err
 		}
@@ -93,8 +86,34 @@ func StartDetached(stateDir string, timeout time.Duration, extraArgs ...string) 
 		if time.Now().After(deadline) {
 			return StartResult{}, errors.New("another daemon start did not become ready in time")
 		}
-		time.Sleep(100 * time.Millisecond)
+		if err := waitForStartRetry(ctx); err != nil {
+			return StartResult{}, err
+		}
 	}
+}
+
+// runningDaemonStart handles a healthy or protocol-incompatible live daemon.
+// handled is false only when starting a replacement is safe.
+func runningDaemonStart(stateDir string) (result StartResult, handled bool, err error) {
+	health, healthErr := tryHealth(stateDir)
+	if healthErr == nil {
+		logx.Infof("reusing running daemon; pid=%d state=%s", health.Pid, stateDir)
+		if err := checkLiveConfig(stateDir); err != nil {
+			return StartResult{}, true, err
+		}
+		return StartResult{
+			AlreadyRunning: true,
+			PID:            int(health.Pid),
+			Version:        health.Version,
+			Protocol:       int(health.Protocol),
+		}, true, nil
+	}
+	if errors.Is(healthErr, ErrProtocolMismatch) {
+		// Never replace a live daemon from another protocol generation behind
+		// the user's back; its error carries the stop-and-restart remedy.
+		return StartResult{}, true, healthErr
+	}
+	return StartResult{}, false, nil
 }
 
 // checkLiveConfig fails a start whose settings cannot apply to the live
@@ -130,10 +149,20 @@ var spawnCommand = func(exe string, stateDir string, logFile *os.File, extraArgs
 	return cmd, nil
 }
 
+// waitForStartRetry paces contention with another starter without ignoring cancellation.
+func waitForStartRetry(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(100 * time.Millisecond):
+		return nil
+	}
+}
+
 // spawnAndAwait re-executes this binary detached and waits for readiness,
 // then releases the starter lock (its release belongs to the caller). On
 // failure it reports the child PID and a bounded excerpt of the startup log.
-func spawnAndAwait(stateDir string, deadline time.Time, extraArgs []string) (StartResult, error) {
+func spawnAndAwait(ctx context.Context, stateDir string, deadline time.Time, extraArgs []string) (StartResult, error) {
 	logx.Infof("starting detached daemon; state=%s", stateDir)
 	exe, err := os.Executable()
 	if err != nil {
@@ -151,6 +180,7 @@ func spawnAndAwait(stateDir string, deadline time.Time, extraArgs []string) (Sta
 		return StartResult{}, err
 	}
 	parentDeathSignal()
+	progress.Report(ctx, "starting daemon", "")
 	if err := cmd.Start(); err != nil {
 		return StartResult{}, err
 	}
@@ -158,13 +188,16 @@ func spawnAndAwait(stateDir string, deadline time.Time, extraArgs []string) (Sta
 	logx.Debugf("daemon child started; pid=%d startup-log=%s", child.Pid, l.StartupLog)
 
 	remaining := time.Until(deadline)
-	if h, err := waitForReady(stateDir, remaining); err == nil {
+	if h, err := waitForReadyContext(ctx, stateDir, remaining); err == nil {
 		return StartResult{
 			Started:  true,
 			PID:      int(h.Pid),
 			Version:  h.Version,
 			Protocol: int(h.Protocol),
 		}, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return StartResult{}, fmt.Errorf("wait for daemon readiness: %w", err)
 	}
 
 	// Startup failed: report the child's fate with a bounded log excerpt.

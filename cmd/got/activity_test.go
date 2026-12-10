@@ -15,7 +15,7 @@ import (
 	"github.com/pijalu/got/internal/packed"
 )
 
-func TestPublishReportsSlowActivity(t *testing.T) {
+func TestPublishReportsCompletedTrackerDownload(t *testing.T) {
 	trackerList := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		time.Sleep(time.Second)
 		_, _ = w.Write([]byte("udp://127.0.0.1:1/announce\n"))
@@ -27,8 +27,10 @@ func TestPublishReportsSlowActivity(t *testing.T) {
 	if err == nil {
 		t.Fatal("publish unexpectedly succeeded outside a repository")
 	}
-	if !strings.Contains(stderr, "still preparing publication") {
-		t.Fatalf("slow publish stderr = %q, want an activity report", stderr)
+	for _, want := range []string{"preparing publication", "resolving trackers", "downloading tracker list", "27B/27B"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("publish stderr = %q, want %q", stderr, want)
+		}
 	}
 }
 

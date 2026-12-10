@@ -53,19 +53,30 @@ $ got publish
 
 <!-- GOT_TERMINAL:publisher-publish -->
 <div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish sequence 1 and print its beacon</strong> · <code>publisher-publish</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
-<span class="terminal-line terminal-output">still preparing publication: resolving trackers or packing repository</span>
-<span class="terminal-line terminal-output">beacon got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q</span>
+<span class="terminal-line terminal-output">preparing publication</span>
+<span class="terminal-line terminal-output">resolving trackers</span>
+<span class="terminal-line terminal-output">reading repository refs</span>
+<span class="terminal-line terminal-output">packing repository</span>
+<span class="terminal-line terminal-output">verifying staged chunks</span>
+<span class="terminal-line terminal-output">signing snapshot</span>
+<span class="terminal-line terminal-output">staging snapshot</span>
+<span class="terminal-line terminal-output">starting seeder</span>
+<span class="terminal-line terminal-output">writing signed pointer</span>
+<span class="terminal-line terminal-output">contacting daemon</span>
+<span class="terminal-line terminal-output">connecting to daemon</span>
+<span class="terminal-line terminal-output">registering repository</span>
+<span class="terminal-line terminal-output">daemon registration complete</span>
+<span class="terminal-line terminal-output">publication ready</span>
+<span class="terminal-line terminal-output">beacon got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy</span>
 <span class="terminal-line terminal-output">sequence 1</span>
-<span class="terminal-line terminal-output">packed gotp1:AZc38oGhu0rbMkHcobtCwH94vnww3dnPNfZkouJTw42Mzj9NlLNoeKMJutqov-HbsjQIaJlDFivTR3L7vapyP-twahUwmvhpLwvFAEoeLC9QAVc7LZPFelI7RnT0suDkb_h-QdYBAQTAqACJwOg</span>
+<span class="terminal-line terminal-output">packed gotp1:AVjg_TaRYy9GTNK7aLvxP5bvKZSTMhtV7viTxU2xQUFPpy95CnBfMi3HrjGJMoMsjftN2812BdwoTma0EkWKOMiqVJXn2GZtW2eyudNGVN34AYclSWa9xMeKJNPYWDAT2LYsUyBsAQTAqACJ_ZY</span>
 <span class="terminal-line terminal-output">chunks 1 (new 1, already staged 0)</span>
-<span class="terminal-line terminal-output">infohash 573b2d93c57a523b4674f4b2e0e46ff87e41d601</span>
-<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:573b2d93c57a523b4674f4b2e0e46ff87e41d601&amp;dn=got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q.1.snapshot.json&amp;xl=10459&amp;x.pe=192.168.0.137:49384&amp;tr=http%3A%2F%2F127.0.0.1%3A49380%2Fannounce</span>
+<span class="terminal-line terminal-output">infohash 87254966bdc4c78a24d3d8583013d8b62c53206c</span>
+<span class="terminal-line terminal-output">magnet magnet:?xt=urn:btih:87254966bdc4c78a24d3d8583013d8b62c53206c&amp;dn=got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy.1.snapshot.json&amp;xl=10459&amp;x.pe=192.168.0.137:64918&amp;tr=http%3A%2F%2F127.0.0.1%3A64914%2Fannounce</span>
 <span class="terminal-line terminal-output">pointer /work/publisher/.git/got/pointer.json</span>
-<span class="terminal-line terminal-output">seeders [192.168.0.137:49384]</span>
-<span class="terminal-line terminal-output">tracker http://127.0.0.1:49380/announce</span>
-<span class="terminal-line terminal-output">serving; press ctrl-c to stop</span>
-<span class="terminal-line terminal-output">to let someone else clone this repository, send them the beacon line above</span>
-<span class="terminal-line terminal-output">upload 954561e625c68ea8775fc0ec87a01ff726487045 244</span>
+<span class="terminal-line terminal-output">seeders [192.168.0.137:64918]</span>
+<span class="terminal-line terminal-output">tracker http://127.0.0.1:64914/announce</span>
+<span class="terminal-line terminal-output">daemon is seeding repository; publish complete</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
@@ -118,7 +129,7 @@ chunks are published, because chunk boundaries derive from the objects themselve
 `packed gotp1:…` line only when deliberately pinning one publication or transferring offline with peer hints.
 
 <!-- GOT_TERMINAL:consumer-clone -->
-<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1s437fanbxnfnwmsb3sq3wqwap54l47bq3xm46npwmsroeu6drwgm4p2nsszwq6fdbg5nvkf74hn3enaincmugfrl2ndxf655vjzd723qniktbgxynexqxriajipcyl2q</span></span>
+<div class="terminal" data-terminal-id="consumer-clone" data-expected-status="0"><div class="terminal-meta"><span><strong>Clone with the stable beacon and an inferred destination</strong> · <code>consumer-clone</code> · consumer root · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for consumer-clone">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal consumer-clone"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got clone got1ldqp2nurmmxumtgsxnulx4j7s3xstfetginvl3xyspcu3mkbifh2ol3zbjyf6mrny6xddcjsqmwi362n3pgxmbo4fbhgnnasiwfdrsfkksk6pwdgnvnwpmvz2ndfjxpy</span></span>
 <span class="terminal-line terminal-output">still resolving repository or fetching snapshot</span>
 <span class="terminal-line terminal-output">Cloning into &#39;publisher&#39;...</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
@@ -216,7 +227,7 @@ macOS, Linux and Windows on amd64/arm64 with `SHA256SUMS` are attached to every 
 
 <!-- GOT_TERMINAL:publisher-version -->
 <div class="terminal" data-terminal-id="publisher-version" data-expected-status="0"><div class="terminal-meta"><span><strong>Print the got version</strong> · <code>publisher-version</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-version">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-version"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got version</span></span>
-<span class="terminal-line terminal-output">got v0.1.33-8-gfa7a758-dirty</span>
+<span class="terminal-line terminal-output">got v0.1.57-dirty</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 

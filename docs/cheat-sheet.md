@@ -74,7 +74,7 @@ Keep `<git-dir>/got/keys/` private and backed up. Losing it makes the project a 
 | `got serve --pointer .git/got/pointer.json` | Re-seed every recorded publication in the foreground. |
 | `got seed --cache ~/.cache/got` | Serve and announce everything a client cache holds. |
 
-Closing the terminal does not stop daemon seeding; `got publish` hands the seed over on Ctrl-C.
+Closing the terminal does not stop daemon seeding; `got publish` returns after the verified daemon handoff.
 
 ## Cache and inspection
 
@@ -117,7 +117,7 @@ Needs Git ≥ 2.40 on both ends and the daemon holding the signing key. Refusals
 
 | Symptom | Fix |
 | --- | --- |
-| `Run got init now? (y/N)` | Answer `y`, or run `got init` first. |
+| `Repository is not initialised for publishing; initializing automatically.` | Normal first publish/serve in an existing Git repository; no prompt or action is needed. |
 | `unsupported git object format: "sha256"` | SHA-256 repositories are out of scope; use SHA-1. |
 | Only your own machine can clone | NAT: pass `--peer <public-host>:<port>` or forward the port. |
 | `dht discovery is disabled …` | Set `GOT_DHT=on`, pass `--peer`, or use the `packed` line. |

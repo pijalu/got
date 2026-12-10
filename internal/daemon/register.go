@@ -14,6 +14,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"time"
+
+	"github.com/pijalu/got/internal/progress"
 )
 
 // RegisterAfterCommand registers one source path with the local daemon after
@@ -44,7 +46,7 @@ func RegisterAfterCommand(path string, warn func(string)) error {
 // against the daemon's working directory and register — or refuse — the
 // wrong place.
 func RegisterAfterCommandSettings(settings Settings, path string, warn func(string)) error {
-	return registerAfterCommand(settings, path, warn, PolicyOverrides{})
+	return registerAfterCommand(context.Background(), settings, path, warn, PolicyOverrides{})
 }
 
 // RegisterAfterCommandWithPolicy is RegisterAfterCommandSettings with the
@@ -55,7 +57,14 @@ func RegisterAfterCommandSettings(settings Settings, path string, warn func(stri
 // requests are refused with the remedy, and the finished operation stays
 // complete — publication and registration are separate contracts.
 func RegisterAfterCommandWithPolicy(settings Settings, path string, warn func(string), ov PolicyOverrides) error {
-	return registerAfterCommand(settings, path, warn, ov)
+	return RegisterAfterCommandWithPolicyContext(context.Background(), settings, path, warn, ov)
+}
+
+// RegisterAfterCommandWithPolicyContext adds caller cancellation and operational
+// progress to the automatic handoff. The bounded startup and RPC waits remain in
+// force when the caller has no deadline.
+func RegisterAfterCommandWithPolicyContext(ctx context.Context, settings Settings, path string, warn func(string), ov PolicyOverrides) error {
+	return registerAfterCommand(ctx, settings, path, warn, ov)
 }
 
 // registerAfterCommand is the shared registration path. The path is resolved
@@ -63,7 +72,7 @@ func RegisterAfterCommandWithPolicy(settings Settings, path string, warn func(st
 // directory (it survives the command that started it), so a relative spelling
 // such as init's default "." would otherwise resolve against the daemon's
 // working directory and register — or refuse — the wrong place.
-func registerAfterCommand(settings Settings, path string, warn func(string), ov PolicyOverrides) error {
+func registerAfterCommand(ctx context.Context, settings Settings, path string, warn func(string), ov PolicyOverrides) error {
 	if !settings.UseDaemon || settings.IsRemote() {
 		return nil
 	}
@@ -73,7 +82,7 @@ func registerAfterCommand(settings Settings, path string, warn func(string), ov 
 	// The policy rides the child command line when a daemon must start: it is
 	// the lossless channel that survives environment sanitation. An already
 	// running daemon is checked against the request before anything registers.
-	if err := ensureRegistered(settings.StateDir, path, ov); err != nil {
+	if err := ensureRegisteredContext(ctx, settings.StateDir, path, ov); err != nil {
 		if warn != nil {
 			warn(err.Error())
 		}
@@ -88,7 +97,12 @@ func registerAfterCommand(settings Settings, path string, warn func(string), ov 
 // line; a running daemon must already agree with what the command asks for,
 // and refuses otherwise (§8.2).
 func ensureRegistered(stateDir, path string, ov PolicyOverrides) error {
-	result, err := StartDetached(stateDir, 0, ov.ChildArgs()...)
+	return ensureRegisteredContext(context.Background(), stateDir, path, ov)
+}
+
+func ensureRegisteredContext(ctx context.Context, stateDir, path string, ov PolicyOverrides) error {
+	progress.Report(ctx, "contacting daemon", "")
+	result, err := StartDetachedContext(ctx, stateDir, 0, ov.ChildArgs()...)
 	if err != nil {
 		return fmt.Errorf("start daemon for registration: %w", err)
 	}
@@ -97,19 +111,29 @@ func ensureRegistered(stateDir, path string, ov PolicyOverrides) error {
 			return fmt.Errorf("daemon handoff refused: %w", err)
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	progress.Report(ctx, "connecting to daemon", "")
+	rpcCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	c, err := DialLocal(ctx, stateDir)
+	c, err := DialLocal(rpcCtx, stateDir)
 	if err != nil {
 		return fmt.Errorf("connect to daemon for registration: %w", err)
 	}
 	defer func() { _ = c.Close() }()
-	reply, err := c.AddRepository(ctx, path)
+	progress.Report(ctx, "registering repository", "")
+	reply, err := c.AddRepository(rpcCtx, path)
 	if err != nil {
 		return fmt.Errorf("register %s: %w", path, err)
 	}
 	if reply.GetCode() != CodeOK() {
 		return fmt.Errorf("register %s: %s", path, reply.GetMessage())
 	}
+	record := reply.GetRepository()
+	if record == nil {
+		return fmt.Errorf("register %s: daemon returned no repository record", path)
+	}
+	if !record.GetEnabled() || record.GetDegraded() {
+		return fmt.Errorf("daemon did not accept verified seeding for %s: %s", path, record.GetLastError())
+	}
+	progress.Report(ctx, "daemon registration complete", "")
 	return nil
 }

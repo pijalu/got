@@ -21,7 +21,7 @@ func TestCurrentOutputDocumentationMatchesReplayedFields(t *testing.T) {
 			name: "docs/reference.md",
 			want: []string{
 				"signed source directory name",
-				"still preparing publication: resolving trackers or packing repository",
+				"preparing publication", "resolving trackers", "packing repository",
 				"still resolving repository or fetching snapshot",
 				"`beacon`", "`packed`", "`chunks`", "`infohash`", "`magnet`",
 				"`pointer`", "`seeders`", "`tracker`", "`upload`",
@@ -29,7 +29,7 @@ func TestCurrentOutputDocumentationMatchesReplayedFields(t *testing.T) {
 		},
 		{
 			name:    "docs/quickstart-transcript.md",
-			want:    []string{"exact `got1", "250 ms"},
+			want:    []string{"exact `got1", "actual tracker, packing, verification"},
 			notWant: []string{"exact `gotp1:"},
 		},
 		{
@@ -39,13 +39,13 @@ func TestCurrentOutputDocumentationMatchesReplayedFields(t *testing.T) {
 		},
 		{
 			name:    "docs/seeding.md",
-			want:    []string{"still preparing publication: resolving trackers or packing repository", "`upload <info-hash> <bytes>`"},
+			want:    []string{"preparing publication", "actual current operation", "`upload <info-hash> <bytes>`"},
 			notWant: []string{"historical `repository` corresponds to current `beacon`", "historical `share` corresponds to current `packed`", "those labels name this same key", "historical protocol-v1 development captures"},
 		},
 		{
 			name: "skills/got/SKILL.md",
 			want: []string{
-				"still preparing publication: resolving trackers or packing repository",
+				"preparing publication", "resolving trackers", "packing repository",
 				"still resolving repository or fetching snapshot",
 				"`packed`", "`tracker`", "`upload <info-hash> <bytes>`",
 			},
