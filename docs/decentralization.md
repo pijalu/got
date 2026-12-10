@@ -1,8 +1,10 @@
-# Decentralised operation: how `got` works without a server
+# Decentralised operation: direct distribution without mandatory infrastructure
 
 `got` exists so that copying a Git repository and keeping it correct does not require anyone to
 run a server for you. The normative rules are [`plan.md`](plan.md) §9; this page explains the
-model, what it promises, what it refuses to promise, and what is already shipped.
+model, what it promises, what it refuses to promise, and what is already shipped. An explicitly
+configured `got-proxy` may later add an availability path for NAT-unreachable peers; it is not
+required for direct operation and never decides what content is valid.
 
 ## 1. What "decentralised" means here
 
@@ -100,10 +102,12 @@ The pieces, in plain language:
   `got`-specific goes on the wire, so any BitTorrent client can carry the payload.
 - `got serve` seeds and dials with equal standing. There is no "server mode" and no consumer tier
   that depends on someone else's infrastructure: once you verify chunks, you can serve them.
-- **NAT is a cost, not a wall.** Outbound alone is enough to consume. To be *dialled* you need a
-  mapped port (UPnP/NAT-PMP where available). Behind a symmetric NAT you can fetch and cannot be
-  reached — a limitation of the network, not of the design. Relays are deliberately excluded,
-  because a relay is just a server with extra steps.
+- **NAT is a transport constraint.** Outbound alone is enough to consume. To accept direct inbound
+connections you need a mapped port (UPnP/NAT-PMP, with PCP support in progress). Two isolated
+NATed peers may have no direct route. The planned optional `got-proxy` lets a publisher connect
+outbound through a small authenticated relay; direct operation remains supported, the consumer
+needs no proxy configuration, and content verification is unchanged. See
+[`Router port mapping`](router-port-mapping.md) and the [`proxy plan`](plan/proxy.md).
 - **What a swarm address claims is checked.** Binding is not announcing: a socket that listens on
   `0.0.0.0` announces nothing by itself. Peers are told only addresses with a dialable host and
   the real bound port — the primary outbound address, a proven router mapping, or an explicit
@@ -272,8 +276,9 @@ pin the new got1 identity.
 | Serving while downloading (client-seeder hybrid) | shipped (`internal/torrentx.Peer`, one hybrid peer per data directory) | — |
 | `GOT_DHT=off` air-gap switch | shipped (also `--offline`) | — |
 
-Name resolution and byte transfer both need no server, so describe `got` as **fully serverless
-distribution with a complete verification chain**. What is genuinely not proven is the hostile
+Direct name resolution and byte transfer both need no server, so describe the default path as
+**fully serverless distribution with a complete verification chain**. The optional proxy is an
+availability fallback, not a prerequisite or trust authority. What is genuinely not proven is the hostile
 network: carrier-grade or symmetric NATs, PEX at real-internet scale, and clients that speak only
 magnet/DHT. What is now proven, with transcripts in [`platforms.md`](platforms.md): traversal of a
 real NAT through a forwarded port (`make e2e-nat`), automatic port mapping over UPnP (same target),

@@ -53,7 +53,9 @@
       "items": [
         {"label": "Daemon and cache operations", "source": "docs/seeding.md", "fragment": "advanced-the-seeding-daemon", "secondary": true, "description": "Manage persistent seeding, registered sources, jobs, and retention."},
         {"label": "Platform support", "source": "docs/platforms.md", "description": "Check supported targets and measured network interoperability."},
-        {"label": "Production readiness", "source": "docs/production-readiness.md", "description": "Review operational limits before depending on a deployment."}
+        {"label": "Production readiness", "source": "docs/production-readiness.md", "description": "Review operational limits before depending on a deployment."},
+        {"label": "Router port mapping", "source": "docs/router-port-mapping.md", "description": "Compare UPnP, NAT-PMP, PCP, hole punching, and optional proxy fallback."},
+        {"label": "Proxy exits and remote seedboxes", "source": "docs/proxy.md", "description": "Run an optional stateless got-proxy service or a persistent remote Got daemon for community availability."}
       ]
     },
     {
@@ -92,6 +94,8 @@
             {"label": "Protocol and implementation plan", "source": "docs/plan.md", "description": "Read normative protocol decisions and milestone history."},
             {"label": "Daemon design", "source": "docs/plan/daemon.md", "description": "Review the control plane, registry, jobs, push, and recovery design."},
             {"label": "Tracker design", "source": "docs/plan/tracker.md", "description": "Review tracker tiers, refresh policy, and acceptance gates."},
+            {"label": "Reverse proxy design", "source": "docs/plan/proxy.md", "description": "Specify the optional authenticated got-only relay and its acceptance gates."},
+            {"label": "BitTorrent v2 design", "source": "docs/plan/bittorrent-v2.md", "description": "Specify hybrid signed artifacts, dual-hash discovery, proxy routing, security, and restartable implementation gates."},
             {"label": "Documentation workstream", "source": "docs/plan/documentation.md", "description": "Track the documentation implementation and acceptance plan."},
             {"label": "Documentation defects", "source": "bugs.md", "description": "Review the source requirements behind the documentation fixes."},
             {"label": "Resolved bug archive", "source": "docs/bugs-archive.md", "description": "Find resolved defect records and the immutable original bug log."},

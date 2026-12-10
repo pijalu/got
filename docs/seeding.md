@@ -338,6 +338,29 @@ authentication. `start`/`stop` always administer the local host and refuse a rem
 endpoint; a remote clone or pull materializes the verified mirror on the daemon host —
 the checkout on your machine is still yours.
 
+## Remote daemon as a seedbox
+
+A Got daemon on a well-connected host can be a persistent seedbox without holding the
+repository's signing keys. Configure the remote TLS control endpoint described above, then run
+a remote `got clone` or `got pull` for the publication. The remote daemon resolves the source,
+fetches the torrents, verifies the signed snapshot, content digests, Git objects, refs, and HEAD,
+and stores the resulting bare mirror, packs/chunks, metainfo, and ordinary cache state on the
+remote host. It keeps that verified data mounted and available to later peers according to the
+daemon's registry and retention policy; a later restart reseeds it rather than discarding it.
+
+This is different from [`got-proxy`](proxy.md). A remote Got daemon is a full verified peer and
+**does store repository data**. `got-proxy` stores no repository payload or metadata and only
+passes live network packets for a publisher that cannot accept inbound connections. A seedbox
+can use direct public binding or router mapping; if its own publisher connectivity needs it, it
+can also use a separately configured proxy exit.
+
+Independent community operators can run seedboxes for publications they choose to mirror. Their
+TLS login authorizes control of their own daemon, not repository publication. They cannot forge a
+snapshot or change what other consumers accept without the repository signing key. Conversely,
+their refusal or shutdown can reduce availability but cannot invalidate bytes another peer has
+already verified. Consumers still need only the normal beacon or locator and the same verification
+chain; no seedbox account or proxy credential enters the BitTorrent data path.
+
 ---
 
 ## Advanced: consumers, forks, and divergence
