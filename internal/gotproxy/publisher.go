@@ -117,25 +117,68 @@ func (p *Publisher) invalidate(session *yamux.Session) {
 	_ = session.Close()
 }
 
-// Register proves one idle route before returning. A worker consumes a peer
-// handshake and replenishes the route until Drop or Close.
+// Register proves one idle route before returning.
 func (p *Publisher) Register(ctx context.Context, hash [20]byte) error {
+	return p.RegisterRoutes(ctx, [][20]byte{hash})
+}
+
+type routeRegistration struct {
+	hash   [20]byte
+	stream net.Conn
+}
+
+// RegisterRoutes acknowledges every new route before starting any worker. A
+// partial failure closes only routes opened by this call; existing registrations
+// remain independent and usable on the same authenticated TCP session.
+func (p *Publisher) RegisterRoutes(ctx context.Context, hashes [][20]byte) error {
 	p.workersMu.Lock()
 	defer p.workersMu.Unlock()
-	if _, exists := p.workers[hash]; exists {
-		return nil
-	}
 	if p.isClosed() {
 		return net.ErrClosed
 	}
-	stream, err := p.openRegistration(ctx, hash)
+	registrations, err := p.openRouteGroup(ctx, hashes)
 	if err != nil {
 		return err
 	}
 	if p.isClosed() {
-		_ = stream.Close()
+		closeRouteGroup(registrations)
 		return net.ErrClosed
 	}
+	for _, registration := range registrations {
+		p.startWorker(registration.hash, registration.stream)
+	}
+	return nil
+}
+
+func (p *Publisher) openRouteGroup(ctx context.Context, hashes [][20]byte) ([]routeRegistration, error) {
+	registrations := make([]routeRegistration, 0, len(hashes))
+	pending := make(map[[20]byte]struct{}, len(hashes))
+	for _, hash := range hashes {
+		if _, exists := p.workers[hash]; exists {
+			continue
+		}
+		if _, duplicate := pending[hash]; duplicate {
+			closeRouteGroup(registrations)
+			return nil, fmt.Errorf("duplicate got-proxy route %x", hash)
+		}
+		stream, err := p.openRegistration(ctx, hash)
+		if err != nil {
+			closeRouteGroup(registrations)
+			return nil, err
+		}
+		pending[hash] = struct{}{}
+		registrations = append(registrations, routeRegistration{hash: hash, stream: stream})
+	}
+	return registrations, nil
+}
+
+func closeRouteGroup(registrations []routeRegistration) {
+	for _, registration := range registrations {
+		_ = registration.stream.Close()
+	}
+}
+
+func (p *Publisher) startWorker(hash [20]byte, stream net.Conn) {
 	workerCtx, cancel := context.WithCancel(p.ctx)
 	worker := &publisherWorker{cancel: cancel}
 	worker.setIdle(stream)
@@ -143,7 +186,6 @@ func (p *Publisher) Register(ctx context.Context, hash [20]byte) error {
 	p.registered.Add(1)
 	p.wg.Add(1)
 	go p.runWorker(workerCtx, worker, hash, stream)
-	return nil
 }
 
 func (p *Publisher) openRegistration(ctx context.Context, hash [20]byte) (net.Conn, error) {

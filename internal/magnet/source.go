@@ -89,7 +89,13 @@ func (s *Source) String() string { return s.Link.String() }
 
 // dataDir is the download directory for the snapshot torrent named by the link.
 func (s *Source) dataDir() string {
-	return filepath.Join(s.CacheRoot, "magnets", s.snapshotIdentity())
+	return filepath.Join(CacheDir(s.CacheRoot), s.snapshotIdentity())
+}
+
+// CacheDir returns the snapshot-cache namespace below a client cache root.
+// Recovery uses this accessor instead of duplicating the storage layout.
+func CacheDir(cacheRoot string) string {
+	return filepath.Join(cacheRoot, "magnets")
 }
 
 // locatorTiers wraps the link's flat tr list as the one announce tier a

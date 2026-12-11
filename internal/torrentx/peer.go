@@ -140,6 +140,7 @@ type Peer struct {
 	proxy         *gotproxy.Publisher
 	proxyEndpoint string
 	proxyKey      []byte
+	proxyRoutes   map[[20]byte]Identity
 	liveProxy     atomic.Pointer[gotproxy.Publisher]
 }
 
@@ -180,6 +181,7 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		announceEnabled:   !clientCfg.DisableTrackers,
 		byHash:            make(map[string]*torrent.Torrent),
 		connected:         make(map[string]map[string]struct{}),
+		proxyRoutes:       make(map[[20]byte]Identity),
 		nat:               peerNAT(cfg),
 		outboundAddrs:     primaryOutboundAddrs,
 		advertiseOverride: cfg.Advertise,
@@ -441,7 +443,11 @@ func (p *Peer) HoldIn(ctx context.Context, dir string, miBytes []byte) (artifact
 	if err := t.VerifyDataContext(ctx); err != nil {
 		return artifact.Info{}, fmt.Errorf("verify held data for %s: %w", info.Name, err)
 	}
-	if err := p.registerProxy(ctx, info.InfoHash); err != nil {
+	identity, err := IdentityFromInfo(info)
+	if err != nil {
+		return artifact.Info{}, err
+	}
+	if err := p.registerProxy(ctx, identity); err != nil {
 		return artifact.Info{}, err
 	}
 	return info, nil
@@ -466,14 +472,19 @@ func (p *Peer) Drop(infoHash string) bool {
 	}
 	p.hashes = remainingHashes(p.hashes, removed)
 	p.announceHashes = remainingHashes(p.announceHashes, removed)
+	aliases := make([]string, 0, len(removed))
+	for hash := range removed {
+		aliases = append(aliases, hash)
+	}
+	identity, identityErr := NewIdentity(aliases...)
 	p.mu.Unlock()
 	p.connMu.Lock()
 	for hash := range removed {
 		delete(p.connected, hash)
 	}
 	p.connMu.Unlock()
-	for hash := range removed {
-		p.dropProxy(hash)
+	if identityErr == nil {
+		p.dropProxy(identity)
 	}
 	t.Drop()
 	return true
@@ -713,7 +724,11 @@ func (p *Peer) track(ctx context.Context, info artifact.Info, t *torrent.Torrent
 	if err != nil {
 		return err
 	}
-	return p.registerProxy(ctx, info.InfoHash)
+	identity, err := IdentityFromInfo(info)
+	if err != nil {
+		return err
+	}
+	return p.registerProxy(ctx, identity)
 }
 
 // rememberLocked keeps the existing legacy enumeration stable while adding

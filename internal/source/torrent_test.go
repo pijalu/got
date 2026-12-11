@@ -17,6 +17,7 @@ import (
 	"github.com/pijalu/got/internal/magnet"
 	"github.com/pijalu/got/internal/packed"
 	"github.com/pijalu/got/internal/source"
+	"github.com/pijalu/got/internal/swarm"
 )
 
 // peerless is a syntactically complete magnet link with no peer hints.
@@ -63,6 +64,22 @@ func TestHintedLocatorNeedsNoDiscovery(t *testing.T) {
 		Announce(string, int) (func(), error)
 	}); ok {
 		t.Fatal("a hinted magnet resolved to a source with an announce capability")
+	}
+}
+
+func TestEnvironmentPeerReachesPeerlessMagnetWithoutDiscovery(t *testing.T) {
+	withoutDiscovery(t)
+	t.Setenv("GOT_NO_TRACKER", "on")
+	const peer = "127.0.0.1:51413"
+	t.Setenv(swarm.EnvPeers, peer)
+	src, err := source.MagnetFor(peerless(t), t.TempDir(), time.Minute, nil)
+	if err != nil {
+		t.Fatalf("MagnetFor with an explicit environment peer: %v", err)
+	}
+	defer releaseSource(t, src)
+	resolved, ok := src.(*magnet.Source)
+	if !ok || len(resolved.Link.Peers) != 1 || resolved.Link.Peers[0] != peer {
+		t.Fatalf("snapshot peer hints = %+v, want only the explicit daemon peer", src)
 	}
 }
 

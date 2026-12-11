@@ -143,7 +143,7 @@ func (s *server) publishBody(id string) jobBody {
 			return err
 		}
 		emit(JobUpdate{State: gotdv1.JobState_JOB_STATE_VERIFYING, Phase: "verifying recorded seeds"})
-		if _, _, err := s.sourceTorrents(&rec); err != nil {
+		if _, err := s.sourceSeeds(&rec); err != nil {
 			return err
 		}
 		return s.seedRecord(&rec)

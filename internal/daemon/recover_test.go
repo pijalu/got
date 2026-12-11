@@ -10,6 +10,7 @@ import (
 
 	"github.com/pijalu/got/internal/artifact"
 	"github.com/pijalu/got/internal/fetch"
+	"github.com/pijalu/got/internal/magnet"
 	"github.com/pijalu/got/internal/publish"
 	"github.com/pijalu/got/internal/state"
 )
@@ -117,6 +118,34 @@ func TestPublisherTorrentsMissingDirectory(t *testing.T) {
 	}
 	if len(metainfos) != 0 {
 		t.Fatalf("metainfos = %d, want 0", len(metainfos))
+	}
+}
+
+func TestCacheSeedCandidatesKeepSnapshotRoot(t *testing.T) {
+	cacheRoot := cacheFixture(t, t.TempDir(), "demo")
+	chunkDir := fetch.ChunkDir(cacheRoot)
+	chunk := ingestArtifact(t, chunkDir, "demo.pack", 4096)
+	snapshotRoot := filepath.Join(magnet.CacheDir(cacheRoot), chunk.InfoHash)
+	snapshot := ingestArtifact(t, snapshotRoot, "got-1.bundle", 1024)
+	candidates, err := cacheSeedCandidates(cacheRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, candidate := range candidates {
+		info, err := artifact.Parse(candidate.metainfo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.InfoHash == snapshot.InfoHash {
+			found = true
+			if candidate.root != snapshotRoot {
+				t.Fatalf("snapshot seed root = %q, want %q", candidate.root, snapshotRoot)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("cached snapshot metainfo was not offered for seeding")
 	}
 }
 

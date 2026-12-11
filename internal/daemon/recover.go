@@ -17,6 +17,7 @@ import (
 
 	"github.com/pijalu/got/internal/artifact"
 	"github.com/pijalu/got/internal/fetch"
+	"github.com/pijalu/got/internal/magnet"
 	"github.com/pijalu/got/internal/publish"
 	"github.com/pijalu/got/internal/state"
 )
@@ -34,10 +35,91 @@ func PublisherTorrents(gitDir string) ([][]byte, error) {
 	return dataDirTorrents(dataDir)
 }
 
-// CacheTorrents lists the verified metainfos of one cache root. Pulled
-// snapshots, chunks, and metainfo seed from the existing verified cache (§1.1).
+type seedCandidate struct {
+	root     string
+	metainfo []byte
+}
+
+// CacheTorrents lists every verified metainfo in the cache. Seeding uses
+// cacheSeedCandidates directly because snapshots and chunks have different roots.
 func CacheTorrents(cacheRoot string) ([][]byte, error) {
-	return dataDirTorrents(fetch.ChunkDir(cacheRoot))
+	candidates, err := cacheSeedCandidates(cacheRoot)
+	if err != nil {
+		return nil, err
+	}
+	metainfos := make([][]byte, 0, len(candidates))
+	for _, candidate := range candidates {
+		metainfos = append(metainfos, candidate.metainfo)
+	}
+	return metainfos, nil
+}
+
+func cacheSeedCandidates(cacheRoot string) ([]seedCandidate, error) {
+	chunkRoot := fetch.ChunkDir(cacheRoot)
+	chunks, err := dataDirTorrents(chunkRoot)
+	if err != nil {
+		return nil, err
+	}
+	candidates := seedCandidatesAtRoot(chunkRoot, chunks)
+	snapshotRoots, err := snapshotCacheRoots(cacheRoot)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]struct{}, len(candidates))
+	for _, candidate := range candidates {
+		seen[identityKey(candidate.metainfo)] = struct{}{}
+	}
+	for _, root := range snapshotRoots {
+		metainfos, err := dataDirTorrents(root)
+		if err != nil {
+			return nil, err
+		}
+		for _, metainfo := range metainfos {
+			key := identityKey(metainfo)
+			if _, duplicate := seen[key]; duplicate {
+				continue
+			}
+			seen[key] = struct{}{}
+			candidates = append(candidates, seedCandidate{root: root, metainfo: metainfo})
+		}
+	}
+	return candidates, nil
+}
+
+func seedCandidatesAtRoot(root string, metainfos [][]byte) []seedCandidate {
+	candidates := make([]seedCandidate, 0, len(metainfos))
+	for _, metainfo := range metainfos {
+		candidates = append(candidates, seedCandidate{root: root, metainfo: metainfo})
+	}
+	return candidates
+}
+
+func identityKey(metainfo []byte) string {
+	info, err := artifact.Parse(metainfo)
+	if err != nil {
+		return string(metainfo)
+	}
+	return info.InfoHash
+}
+
+func snapshotCacheRoots(cacheRoot string) ([]string, error) {
+	entries, err := os.ReadDir(magnet.CacheDir(cacheRoot))
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	roots := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			roots = append(roots, filepath.Join(magnet.CacheDir(cacheRoot), entry.Name()))
+		}
+		if len(roots) == maxCandidates {
+			break
+		}
+	}
+	return roots, nil
 }
 
 // dataDirTorrents reads every *.torrent beside its payload in one seeding

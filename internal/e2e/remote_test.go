@@ -36,9 +36,11 @@ import (
 
 	"golang.org/x/crypto/scrypt"
 
+	"github.com/pijalu/got/internal/artifact"
 	"github.com/pijalu/got/internal/daemon"
 	"github.com/pijalu/got/internal/fetch"
 	"github.com/pijalu/got/internal/gittest"
+	"github.com/pijalu/got/internal/publish"
 )
 
 // The identities one test remote serves: an administrator for state changes
@@ -71,25 +73,30 @@ func TestE2ERemoteDaemonPullJobPersistsAndServes(t *testing.T) {
 	if testing.Short() {
 		t.Skip("remote daemon E2E starts real subprocesses")
 	}
-	h := newHarness(t)
-	gittest.Commit(t, h.repoDir, "remote.txt", "remote seed payload\n", "remote commit")
-	first := h.publish()
+	for _, version := range []string{publish.TorrentVersionV1, publish.TorrentVersionHybrid} {
+		t.Run(version, func(t *testing.T) {
+			h := newHarness(t)
+			gittest.Commit(t, h.repoDir, "remote.txt", "remote seed payload\n", "remote commit")
+			first := h.publishVersion(version)
 
-	f := startRemoteDaemon(t, h)
-	clientEnv := remoteClientEnv(f)
-	assertRemoteClientSeesDaemon(t, f, clientEnv)
+			f := startRemoteDaemon(t, h)
+			clientEnv := remoteClientEnv(f)
+			assertRemoteClientSeesDaemon(t, f, clientEnv)
 
-	jobID := submitRemotePull(t, f, "file:"+h.pointer)
-	assertWatchReportsCompletion(t, clientEnv, jobID)
-	assertJobShowIsTerminal(t, clientEnv, jobID)
-	assertRemoteCachePersisted(t, f)
+			jobID := submitRemotePull(t, f, first.Magnet)
+			assertWatchReportsCompletion(t, clientEnv, jobID)
+			assertJobShowIsTerminal(t, clientEnv, jobID)
+			assertRemoteCachePersisted(t, f)
+			assertRemotePublicationFiles(t, f, first)
 
-	// The publisher checkout exits: whatever happens next rides on the
-	// daemon's own copy, never on the process that published.
-	port := waitForLiveSeed(t, f.d)
-	first.Seeder.Close()
-	cloneDir := cloneFromDaemon(t, h, f.d, port)
-	verifyClone(t, h, cloneDir, port, first.Snapshot.Head.OID, "remote.txt")
+			// The publisher checkout exits: whatever happens next rides on the
+			// daemon's own copy, never on the process that published.
+			port := waitForLiveSeed(t, f.d)
+			first.Seeder.Close()
+			cloneDir := cloneLocatorFromDaemon(t, h, f.d, port, "--magnet", first.Magnet)
+			verifyClone(t, h, cloneDir, port, first.Snapshot.Head.OID, "remote.txt")
+		})
+	}
 }
 
 // startRemoteDaemon runs the operator's start command — the real detached
@@ -313,6 +320,44 @@ func assertRemoteCachePersisted(t *testing.T, f *remoteFixture) {
 	entries, err := os.ReadDir(fetch.ChunkDir(f.cache))
 	if err != nil || len(entries) == 0 {
 		t.Fatalf("remote cache chunk dir is not populated: %v (%d entries)", err, len(entries))
+	}
+}
+
+func assertRemotePublicationFiles(t *testing.T, f *remoteFixture, result *publish.Result) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(fetch.MirrorPath(f.cache, result.Repository), "HEAD")); err != nil {
+		t.Fatalf("persistent verified mirror is missing: %v", err)
+	}
+	type hashPair struct{ legacy, extended string }
+	want := map[hashPair]bool{}
+	for _, desc := range append([]artifact.Descriptor{result.SnapshotArtifact}, result.Chunks...) {
+		want[hashPair{desc.InfoHash, desc.InfoHashV2}] = false
+	}
+	err := filepath.WalkDir(f.cache, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(entry.Name(), ".torrent") {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		info, err := artifact.Parse(data)
+		if err != nil {
+			return err
+		}
+		pair := hashPair{info.InfoHash, info.InfoHashV2}
+		if _, expected := want[pair]; expected {
+			want[pair] = true
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("read persistent metainfo: %v", err)
+	}
+	for pair, found := range want {
+		if !found {
+			t.Errorf("persistent cache has no exact metainfo for %s/%s", pair.legacy, pair.extended)
+		}
 	}
 }
 

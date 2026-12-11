@@ -163,6 +163,18 @@ func waitForPendingRegistrations(t *testing.T, server *Server, want int) {
 	t.Fatalf("pending registrations = %d, want %d", server.Stats().PendingRegistrations, want)
 }
 
+func waitForIdleRegistrations(t *testing.T, server *Server, want int) {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		if server.Stats().IdleRegistrations == want {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("idle registrations = %d, want %d", server.Stats().IdleRegistrations, want)
+}
+
 func waitForActiveRelays(t *testing.T, server *Server, want int) {
 	t.Helper()
 	deadline := time.Now().Add(time.Second)
