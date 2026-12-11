@@ -4,6 +4,7 @@
 package dhtx
 
 import (
+	"context"
 	"crypto/ed25519"
 	"encoding/hex"
 	"errors"
@@ -104,7 +105,9 @@ func selectLatestItems(dual Item, dualErr error, legacy Item, legacyErr error) (
 
 func validLookupErrors(errs ...error) error {
 	for _, err := range errs {
-		if err != nil && !errors.Is(err, ErrNoItem) {
+		// An unavailable independent record must not hide a valid sibling.
+		// Caller cancellation and signed-integrity failures remain fatal.
+		if err != nil && !errors.Is(err, ErrNoItem) && !errors.Is(err, context.DeadlineExceeded) {
 			return err
 		}
 	}
