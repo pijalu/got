@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/anacrolix/torrent"
-	"github.com/anacrolix/torrent/bencode"
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/types/infohash"
+	infohash_v2 "github.com/anacrolix/torrent/types/infohash-v2"
 
 	"github.com/pijalu/got/internal/artifact"
 	"github.com/pijalu/got/internal/fsx"
@@ -28,8 +28,10 @@ type MetadataSpec struct {
 	// DataDir is the client data directory; metadata exchange needs one but
 	// writes nothing into it.
 	DataDir string
-	// InfoHash is the v1 info-hash in lowercase hex.
+	// InfoHash is the optional v1 info-hash in lowercase hex.
 	InfoHash string
+	// InfoHashV2 is the optional full 32-byte v2 info-hash in lowercase hex.
+	InfoHashV2 string
 	// Peers are explicit "host:port" addresses; swarm discovery is disabled
 	// unless Discover is also set.
 	Peers []string
@@ -53,11 +55,12 @@ func Metadata(ctx context.Context, spec MetadataSpec) (artifact.Info, []byte, er
 	}
 	defer func() { _ = peer.Close() }()
 	return peer.Metadata(ctx, FetchSpec{
-		InfoHash: spec.InfoHash,
-		Peers:    spec.Peers,
-		Discover: spec.Discover,
-		Trackers: spec.Trackers,
-		Timeout:  spec.Timeout,
+		InfoHash:   spec.InfoHash,
+		InfoHashV2: spec.InfoHashV2,
+		Peers:      spec.Peers,
+		Discover:   spec.Discover,
+		Trackers:   spec.Trackers,
+		Timeout:    spec.Timeout,
 	})
 }
 
@@ -66,8 +69,10 @@ func Metadata(ctx context.Context, spec MetadataSpec) (artifact.Info, []byte, er
 type ByInfoHashSpec struct {
 	// DataDir receives the downloaded file.
 	DataDir string
-	// InfoHash is the v1 info-hash in lowercase hex.
+	// InfoHash is the optional v1 info-hash in lowercase hex.
 	InfoHash string
+	// InfoHashV2 is the optional full 32-byte v2 info-hash in lowercase hex.
+	InfoHashV2 string
 	// Peers are explicit "host:port" addresses.
 	Peers []string
 	// Discover is polled while the transfer runs, so a locator with no peer
@@ -93,11 +98,12 @@ func DownloadByInfoHash(ctx context.Context, spec ByInfoHashSpec) (artifact.Info
 	}
 	defer func() { _ = peer.Close() }()
 	info, miBytes, path, err := peer.FetchByInfoHash(ctx, FetchSpec{
-		InfoHash: spec.InfoHash,
-		Peers:    spec.Peers,
-		Discover: spec.Discover,
-		Trackers: spec.Trackers,
-		Timeout:  spec.Timeout,
+		InfoHash:   spec.InfoHash,
+		InfoHashV2: spec.InfoHashV2,
+		Peers:      spec.Peers,
+		Discover:   spec.Discover,
+		Trackers:   spec.Trackers,
+		Timeout:    spec.Timeout,
 	})
 	if err != nil {
 		return artifact.Info{}, nil, "", err
@@ -129,18 +135,71 @@ func ParseInfoHash(hexHash string) (infohash.T, error) {
 	return hash, nil
 }
 
-// encodeMetainfo renders the info bytes a peer advertised as a full metainfo
-// document, so callers can validate it with the same strict parser artifacts use.
+// ParseFullInfoHashV2 validates a complete, lowercase SHA-256 v2 infohash. A
+// 20-byte truncated v2 route is deliberately not accepted here.
+func ParseFullInfoHashV2(hexHash string) (infohash_v2.T, error) {
+	if len(hexHash) != 64 {
+		return infohash_v2.T{}, fmt.Errorf("v2 info-hash %q is %d characters, want 64", hexHash, len(hexHash))
+	}
+	if hexHash != strings.ToLower(hexHash) {
+		return infohash_v2.T{}, fmt.Errorf("v2 info-hash %q is not lowercase", hexHash)
+	}
+	var hash infohash_v2.T
+	if err := hash.FromHexString(hexHash); err != nil {
+		return infohash_v2.T{}, fmt.Errorf("v2 info-hash %q is not hexadecimal", hexHash)
+	}
+	if hash == (infohash_v2.T{}) {
+		return infohash_v2.T{}, fmt.Errorf("v2 info-hash %q is the zero hash", hexHash)
+	}
+	return hash, nil
+}
+
+// waitForCompleteMetainfo waits for hash-checked info bytes and any outer
+// layers required to represent those bytes as strict Got hybrid metainfo.
+func waitForCompleteMetainfo(ctx context.Context, t *torrent.Torrent, label string) error {
+	if err := waitForInfo(ctx, t, label); err != nil {
+		return err
+	}
+	return waitForHybridLayers(ctx, t, label)
+}
+
+// waitForHybridLayers keeps the engine's fast v1 metadata path from racing
+// ahead without the outer BEP-52 piece layers. A multi-piece hybrid cannot be
+// returned as exact Got metainfo until those bytes arrive and can be validated.
+func waitForHybridLayers(ctx context.Context, t *torrent.Torrent, label string) error {
+	ticker := time.NewTicker(5 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		mi := t.Metainfo()
+		info, err := mi.UnmarshalInfo()
+		if err != nil {
+			return fmt.Errorf("decode hybrid metadata for %s: %w", label, err)
+		}
+		if info.MetaVersion != 2 || info.Length <= info.PieceLength || len(mi.PieceLayers) != 0 {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%w: v2 piece layers for %s: %v", ErrMetadataTimeout, label, ctx.Err())
+		case <-ticker.C:
+		}
+	}
+}
+
+// encodeMetainfo renders the exact info bytes and BEP-52 layers a peer
+// advertised, so callers can use the same strict parser as staged artifacts.
 func encodeMetainfo(t *torrent.Torrent) ([]byte, error) {
-	info := t.Info()
-	if info == nil {
+	runtime := t.Metainfo()
+	if len(runtime.InfoBytes) == 0 {
 		return nil, fmt.Errorf("%w: torrent has no info", ErrMetadataTimeout)
 	}
-	infoBytes, err := bencode.Marshal(info)
-	if err != nil {
-		return nil, fmt.Errorf("encode info dict: %w", err)
+	// InfoBytes are already exact and hash-checked by the engine. Preserve the
+	// outer piece layers too: re-encoding only Info() would strip hybrid proof.
+	layers := runtime.PieceLayers
+	if len(layers) == 0 {
+		layers = nil
 	}
-	mi := metainfo.MetaInfo{InfoBytes: infoBytes}
+	mi := metainfo.MetaInfo{InfoBytes: runtime.InfoBytes, PieceLayers: layers}
 	var buf bytes.Buffer
 	if err := mi.Write(&buf); err != nil {
 		return nil, fmt.Errorf("encode metainfo: %w", err)
