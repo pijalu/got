@@ -4,6 +4,7 @@
 package dhtx
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -82,6 +83,23 @@ func TestSelectLatestDualRecords(t *testing.T) {
 	}
 	if _, err := selectLatestItems(Item{}, ErrUnsigned, legacy, nil); !errors.Is(err, ErrUnsigned) {
 		t.Fatalf("bad signed v2 record downgraded to legacy: %v", err)
+	}
+}
+
+func TestSelectLatestDualRecordLookupDeadline(t *testing.T) {
+	legacy := Item{Sequence: 7, InfoHash: snapshotHash}
+	hybrid := legacy
+	hybrid.InfoHashV2 = snapshotV2
+	selected, err := selectLatestItems(Item{}, context.DeadlineExceeded, legacy, nil)
+	if err != nil || selected != legacy {
+		t.Fatalf("legacy fallback after v2 lookup deadline selected %+v, %v", selected, err)
+	}
+	selected, err = selectLatestItems(hybrid, nil, Item{}, context.DeadlineExceeded)
+	if err != nil || selected != hybrid {
+		t.Fatalf("hybrid selection after v1 lookup deadline selected %+v, %v", selected, err)
+	}
+	if _, err := selectLatestItems(Item{}, context.Canceled, legacy, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("caller cancellation downgraded to legacy: %v", err)
 	}
 }
 
