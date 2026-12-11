@@ -72,6 +72,11 @@ switching routes. `--advertise`/`GOT_ADVERTISE` conflicts with proxy configurati
 separate public identity for the same publisher. Direct public addresses remain in the peer hints, and
 the proxy hint appears only after its first infohash registration succeeds.
 
+To return a stopped daemon to direct-only operation, run `got daemon start --proxy=`. The explicitly empty
+endpoint clears both persisted proxy fields; an omitted `--proxy` flag leaves them unchanged. Combining the
+empty endpoint with a nonempty proxy key path is rejected. Foreground direct commands need both proxy
+environment variables unset or empty.
+
 `got daemon status` reports `proxyEndpoint`, `proxyConnected`, and `proxyRegisteredHashes` with `--json`,
 and prints the same state in text. It never reports the key. There is no outbound proxy session for an
 idle daemon with no held hashes. Once registered, one shared session replenishes routes and reconnects

@@ -11,6 +11,27 @@ import (
 	"github.com/pijalu/got/internal/daemon"
 )
 
+func TestDaemonStartExplicitEmptyProxyRequestsDirectMode(t *testing.T) {
+	flags := flag.NewFlagSet("daemon-start", flag.ContinueOnError)
+	network := registerNetworkFlags(flags)
+	if err := flags.Parse([]string{"--proxy="}); err != nil {
+		t.Fatal(err)
+	}
+	ov := network.overrides(flags)
+	if !ov.ClearProxy {
+		t.Fatal("daemon start --proxy= did not preserve the explicit direct-mode override")
+	}
+	if args := strings.Join(ov.ChildArgs(), " "); args != "--proxy=" {
+		t.Fatalf("detached direct-mode arguments = %q, want --proxy=", args)
+	}
+	t.Setenv("GOT_PROXY", "env.example:7443")
+	t.Setenv("GOT_PROXY_KEY_FILE", "/env/proxy.key")
+	merged := mergeOverrides(daemon.OverridesFromEnv(), ov)
+	if !merged.ClearProxy || merged.ProxyEndpoint != "" || merged.ProxyKeyFile != "" {
+		t.Fatalf("explicit direct mode inherited environment proxy: %+v", merged)
+	}
+}
+
 func TestProxyHelpIsPublisherOnly(t *testing.T) {
 	for _, command := range []string{"publish", "serve", "seed", "daemon"} {
 		text := strings.Join(helpTopics[command].flags, "\n")

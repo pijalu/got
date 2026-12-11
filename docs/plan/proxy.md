@@ -128,7 +128,7 @@ Publisher configuration:
 
 `GOT_PROXY=proxy.example:7443 GOT_PROXY_KEY_FILE=/private/path/proxy.key got publish`
 
-Equivalent publisher flags are `--proxy` and `--proxy-key-file`. Secrets are never accepted as command-line arguments, written to daemon policy, included in status, or logged. The daemon persists only the proxy endpoint and key-file path, and hands them to its child without exposing key contents. Changing either on a running daemon follows the existing explicit-policy conflict rules.
+Equivalent publisher flags are `--proxy` and `--proxy-key-file`. Secrets are never accepted as command-line arguments, written to daemon policy, included in status, or logged. The daemon persists only the proxy endpoint and key-file path, and hands them to its child without exposing key contents. Changing either on a running daemon follows the existing explicit-policy conflict rules. On a stopped daemon, explicit `--proxy=` clears both saved fields and restores direct-only operation; omission preserves them, and combining the empty endpoint with a key path is refused.
 
 The proxy endpoint is also the public peer hint. It must be the DNS name or IP and TCP port consumers can reach, not a wildcard bind or an unreachable private alias. `GOT_PROXY` and an incompatible explicit `GOT_ADVERTISE` are rejected rather than silently hiding the configured proxy.
 
@@ -227,15 +227,15 @@ Each keystone is committed only after its listed focused checks are green. A lat
 | P2 — torrent publisher listener | `internal/torrentx` proxy configuration, lazy registration, hints, lifecycle, real transfer tests | Real anacrolix proxy-only transfer; two hashes/reconnect/drop/close; race tests | **Landed as `8eff8db`.** Real-transfer, restart, and race evidence is green; not yet merged or publicly reachable. |
 | P3 — Got lifecycle/control | publish/seed/transfer/daemon flags, persistence, protobuf status, CLI tests | Publisher-only CLI rejection matrix; daemon persistence/conflict/detach tests; direct `got seed` session accounting resolved | **Landed as `db7b6f1`.** Direct multi-cache seed was RED at two TCP sessions and is green at one session/two routes; daemon proxy-only e2e independently measures one session/two routes. |
 | P4 — standalone distribution | `cmd/got-proxy`, Makefile, release packaging, dependency/license audit | Binary dependency/size evidence and six-target cross-build | **Landed as `5dca9d3`.** All six targets build; 95 module paths/94 dependencies reconcile, and the measured macOS arm64 binary is 3.82 MiB. |
-| P5 — operator/user documentation | All §10 deliverables and plan status update | Site, navigation, help, and documentation tests | **This is the P5 keystone.** README, seedbox, readiness, platforms, operator guide, CLI help, and skill updates pass site/help/documentation checks. |
-| P6 — merge and public proof | Final plan status with commit/PR/check URLs and acceptance transcript identifiers | `make check`, `make e2e`, race, site, cross-build; green PR; fresh two-network beacon-only clone | **Not done.** No public proxy host or current-main Segfault acceptance exists yet. |
+| P5 — operator/user documentation | All §10 deliverables and plan status update | Site, navigation, help, and documentation tests | **Landed as `37bf7ea`; explicit proxy-disable follow-up is included in the main-update merge.** README, seedbox, readiness, platforms, operator guide, CLI help, and skill updates pass site/help/documentation checks. |
+| P6 — merge and public proof | Final plan status with commit/PR/check URLs and acceptance transcript identifiers | `make check`, `make e2e`, race, site, cross-build; green PR; fresh two-network beacon-only clone | **Local gates green; PR/public proof pending.** Main `90f5f5d` is merged into the branch; final `make check` and full `make e2e` exit 0. Segfault `adm-HostSkull` has CGNAT IPv4/no IPv6, and macOS to its shared egress `193.138.7.201:18443` timed out with no accepted connection, so it cannot substitute for a public proxy host. |
 
 ## 12. Completion checklist
 
 - [x] Protocol authentication, fixed frames, routing, bounded buffers, half-close, and replay rejection specified.
 - [x] Focused real anacrolix proxy-only transfer and publisher reconnect exercised locally.
 - [x] Existing remote-daemon persistent pull-and-serve behavior exercised by its real E2E test.
-- [ ] Latest complete lint, race, `make check`, `make e2e`, site, and cross-compilation gates green on the final proxy tree.
+- [x] Latest complete lint, race, `make check`, `make e2e`, site, and cross-compilation gates green on the final proxy tree; full E2E rerun passed at 269.207s after the unrelated daemon-restart readiness flake passed six focused reruns.
 - [x] All §10 documentation delivered and all dependency counts reconciled.
 - [x] One publisher TCP session and measured route counts recorded for daemon and direct multi-cache `got seed` paths (two held v1 torrents → two idle registrations on one authenticated TCP session).
 - [ ] PR #115 open with green cross-platform CI, reviewed, and merged; issue closed with evidence.
@@ -248,6 +248,6 @@ Only the final two boxes establish public proxy reachability. Local tests, a rem
 
 1. **Done:** independent docsgen natural-exit fix #119 merged as `6e3e738` after all checks, including the original macOS E2E failure, passed.
 2. **Done:** PCP PR #117 updated onto that result and merged as `90f5f5d` with all six checks green; #116 closed with protocol/physical-router evidence separated.
-3. Update the proxy keystones onto that main, require green CI, and merge #115.
+3. Proxy keystones are updated onto that main and the final local gates are green. Open the PR, require green CI, and merge #115.
 4. Implement BitTorrent v2 only from its separately committed specification, on a base containing merged proxy support.
 5. Run the final current-main public acceptance after the relevant changes are merged. If no mutually reachable public TCP host is available, leave the gate explicitly unverified.

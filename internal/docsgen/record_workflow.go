@@ -174,7 +174,7 @@ func (r *terminalRecorder) servePublish(env []string, capture, id, title, cwdLab
 	for time.Now().Before(deadline) {
 		output := publish.output.String()
 		if strings.Contains(output, "daemon is seeding repository; publish complete") {
-			return publish, publish.stop(0)
+			return publish, publish.finish(0, false)
 		}
 		if strings.Contains(output, "serving; press ctrl-c to stop") {
 			return publish, nil

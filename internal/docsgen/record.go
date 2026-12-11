@@ -349,13 +349,22 @@ func (p *recordedProcess) waitForUploadReports(quiet, timeout time.Duration) err
 }
 
 func (p *recordedProcess) stop(expected int) error {
+	return p.finish(expected, true)
+}
+
+// finish records a process exit, interrupting only foreground servers. A
+// daemon-backed publish has already promised to return, so its completion line
+// must be followed by a bounded natural wait rather than a signal during exit.
+func (p *recordedProcess) finish(expected int, interrupt bool) error {
 	if p.finished {
 		return nil
 	}
-	if runtime.GOOS == "windows" {
-		_ = p.command.Process.Kill()
-	} else {
-		_ = p.command.Process.Signal(os.Interrupt)
+	if interrupt {
+		if runtime.GOOS == "windows" {
+			_ = p.command.Process.Kill()
+		} else {
+			_ = p.command.Process.Signal(os.Interrupt)
+		}
 	}
 	var waitErr error
 	timedOut := false

@@ -157,6 +157,9 @@ type PolicyOverrides struct {
 	Advertise     string
 	ProxyEndpoint string
 	ProxyKeyFile  string
+	// ClearProxy records an explicitly empty --proxy= / GOT_PROXY value.
+	// Unlike an unset value, it removes both saved proxy fields.
+	ClearProxy bool
 }
 
 // Empty reports whether the operator named nothing at all, in which case a
@@ -164,7 +167,7 @@ type PolicyOverrides struct {
 func (ov PolicyOverrides) Empty() bool {
 	return ov.Profile == "" && ov.Listen == "" && len(ov.Bootstrap) == 0 &&
 		ov.Offline == nil && ov.NoAnnounce == nil && ov.Advertise == "" &&
-		ov.ProxyEndpoint == "" && ov.ProxyKeyFile == ""
+		ov.ProxyEndpoint == "" && ov.ProxyKeyFile == "" && !ov.ClearProxy
 }
 
 // OverridesFromEnv reads the network policy the environment names explicitly.
@@ -186,7 +189,10 @@ func OverridesFromEnv() PolicyOverrides {
 	if advertise := strings.TrimSpace(os.Getenv(EnvAdvertise)); advertise != "" {
 		ov.Advertise = advertise
 	}
-	ov.ProxyEndpoint = strings.TrimSpace(os.Getenv(EnvProxy))
+	if endpoint, present := os.LookupEnv(EnvProxy); present {
+		ov.ProxyEndpoint = strings.TrimSpace(endpoint)
+		ov.ClearProxy = ov.ProxyEndpoint == ""
+	}
 	ov.ProxyKeyFile = strings.TrimSpace(os.Getenv(EnvProxyKeyFile))
 	return ov
 }
@@ -259,11 +265,9 @@ func applyOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, er
 	if ov.Advertise != "" {
 		policy.Advertise = ov.Advertise
 	}
-	if ov.ProxyEndpoint != "" {
-		policy.ProxyEndpoint = ov.ProxyEndpoint
-	}
-	if ov.ProxyKeyFile != "" {
-		policy.ProxyKeyFile = ov.ProxyKeyFile
+	policy, err = applyProxyOverrides(policy, ov)
+	if err != nil {
+		return NetworkPolicy{}, err
 	}
 	if err := policy.Validate(); err != nil {
 		return NetworkPolicy{}, err
@@ -301,6 +305,26 @@ func applyDiscoveryOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkP
 	}
 	if ov.NoAnnounce != nil {
 		policy.NoAnnounce = *ov.NoAnnounce
+	}
+	return policy, nil
+}
+
+// applyProxyOverrides distinguishes an unset proxy from an explicit return to
+// direct mode, which must remove the saved key-file path as well as endpoint.
+func applyProxyOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, error) {
+	if ov.ClearProxy && (ov.ProxyEndpoint != "" || ov.ProxyKeyFile != "") {
+		return NetworkPolicy{}, fmt.Errorf("%w: explicit proxy disable cannot be combined with an endpoint or key file", ErrBadNetworkPolicy)
+	}
+	if ov.ClearProxy {
+		policy.ProxyEndpoint = ""
+		policy.ProxyKeyFile = ""
+		return policy, nil
+	}
+	if ov.ProxyEndpoint != "" {
+		policy.ProxyEndpoint = ov.ProxyEndpoint
+	}
+	if ov.ProxyKeyFile != "" {
+		policy.ProxyKeyFile = ov.ProxyKeyFile
 	}
 	return policy, nil
 }
@@ -409,7 +433,9 @@ func (ov PolicyOverrides) ChildArgs() []string {
 	if ov.Advertise != "" {
 		args = append(args, "--advertise="+ov.Advertise)
 	}
-	if ov.ProxyEndpoint != "" {
+	if ov.ClearProxy {
+		args = append(args, "--proxy=")
+	} else if ov.ProxyEndpoint != "" {
 		args = append(args, "--proxy="+ov.ProxyEndpoint)
 	}
 	if ov.ProxyKeyFile != "" {
@@ -466,6 +492,9 @@ func policyConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	}
 	if c := advertiseConflict(ov, saved); c != "" {
 		conflicts = append(conflicts, c)
+	}
+	if ov.ClearProxy && (saved.ProxyEndpoint != "" || saved.ProxyKeyFile != "") {
+		conflicts = append(conflicts, "proxy is configured but this request names --proxy=")
 	}
 	return conflicts
 }

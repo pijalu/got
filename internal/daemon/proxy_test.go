@@ -55,6 +55,38 @@ func requireProxyChildArgs(t *testing.T, ov PolicyOverrides, keyPath string) {
 	}
 }
 
+func TestProxyNetworkPolicyExplicitEmptyDisablesSavedPair(t *testing.T) {
+	root := t.TempDir()
+	enabled, err := ResolveNetworkPolicy(root, PolicyOverrides{
+		ProxyEndpoint: "proxy.example:7443",
+		ProxyKeyFile:  "/private/proxy.key",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveConfig(root, &Config{Format: FormatVersion, Network: &enabled}); err != nil {
+		t.Fatal(err)
+	}
+
+	disable := PolicyOverrides{ClearProxy: true}
+	if disable.Empty() {
+		t.Fatal("explicit proxy disable is treated as no override")
+	}
+	if err := CheckNetworkPolicyMatches(root, disable); err == nil {
+		t.Fatal("running proxy daemon silently accepted a direct-only handoff")
+	}
+	disabled, err := ResolveNetworkPolicy(root, disable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if disabled.ProxyEndpoint != "" || disabled.ProxyKeyFile != "" {
+		t.Fatalf("explicit empty proxy left saved configuration: %+v", disabled)
+	}
+	if _, err := ResolveNetworkPolicy(root, PolicyOverrides{ClearProxy: true, ProxyKeyFile: "/other.key"}); err == nil {
+		t.Fatal("accepted ambiguous proxy disable plus key path")
+	}
+}
+
 func TestProxyNetworkPolicyRefusesIncompleteOrConflictingConfiguration(t *testing.T) {
 	keyPath := filepath.Join(t.TempDir(), "proxy.key")
 	cases := []NetworkPolicy{
@@ -77,5 +109,11 @@ func TestProxyOverridesFromEnvironment(t *testing.T) {
 	ov := OverridesFromEnv()
 	if ov.ProxyEndpoint != "proxy.example:7443" || ov.ProxyKeyFile != "/private/proxy.key" {
 		t.Fatalf("proxy environment overrides = %+v", ov)
+	}
+
+	t.Setenv(EnvProxy, "")
+	t.Setenv(EnvProxyKeyFile, "")
+	if ov := OverridesFromEnv(); !ov.ClearProxy {
+		t.Fatal("explicitly empty GOT_PROXY did not request direct mode")
 	}
 }

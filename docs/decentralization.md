@@ -103,11 +103,11 @@ The pieces, in plain language:
 - `got serve` seeds and dials with equal standing. There is no "server mode" and no consumer tier
   that depends on someone else's infrastructure: once you verify chunks, you can serve them.
 - **NAT is a transport constraint.** Outbound alone is enough to consume. To accept direct inbound
-connections you need a mapped port (UPnP/NAT-PMP, with PCP support in progress). Two isolated
-NATed peers may have no direct route. The planned optional `got-proxy` lets a publisher connect
-outbound through a small authenticated relay; direct operation remains supported, the consumer
-needs no proxy configuration, and content verification is unchanged. See
-[`Router port mapping`](router-port-mapping.md) and the [`proxy plan`](plan/proxy.md).
+connections you need a mapped port (UPnP/PCP/NAT-PMP where available). Two isolated NATed peers
+may have no direct route. The optional `got-proxy` lets a publisher connect outbound through a small
+authenticated relay; direct operation remains the default, the consumer needs no proxy configuration,
+and content verification is unchanged. See [`Router port mapping`](router-port-mapping.md),
+the [proxy and seedbox guide](proxy.md), and the [`proxy plan`](plan/proxy.md).
 - **What a swarm address claims is checked.** Binding is not announcing: a socket that listens on
   `0.0.0.0` announces nothing by itself. Peers are told only addresses with a dialable host and
   the real bound port — the primary outbound address, a proven router mapping, or an explicit
@@ -266,7 +266,7 @@ pin the new got1 identity.
 | Signed snapshots, rollback protection, chunk digests | shipped | — |
 | Magnet link (snapshot-as-torrent) and pointer file | shipped | — |
 | Cache-only offline work, `cached true`, plain bare mirror | shipped | — |
-| Peers with real (non-loopback) addresses | shipped: every interface is bound, DHT/PEX/uTP/IPv6 are on, UPnP/NAT-PMP maps the port, and any address another machine can dial is accepted | — |
+| Peers with real (non-loopback) addresses | shipped: every interface is bound, DHT/PEX/uTP/IPv6 are on, UPnP/PCP/NAT-PMP maps the port, and any address another machine can dial is accepted | — |
 | Resolving a repository ID to its newest snapshot | shipped (signed DHT record) | — |
 | Peer discovery for an info-hash | shipped (`get_peers`/`announce_peer` per info-hash, so two seeders with disjoint chunk sets both serve, plus PEX) | — |
 | `git clone got::<repoID>` | shipped (name resolution half) | — |

@@ -317,6 +317,8 @@ var helpTopics = map[string]helpEntry{
 			"stores no repository data; consumers need no proxy flag or key. A full remote daemon used as",
 			"a seedbox is separate: it verifies and persists its own mirror and cache. Status reports",
 			"proxyEndpoint, proxyConnected, and proxyRegisteredHashes without exposing key contents.",
+			"After `got daemon stop`, `got daemon start --proxy=` clears the saved proxy pair and",
+			"restores direct-only operation; an omitted --proxy flag preserves it.",
 		},
 		flags: []string{
 			`--foreground         run in this terminal instead of detaching (service managers use this)`,

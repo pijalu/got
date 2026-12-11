@@ -108,7 +108,8 @@ connections, provision a key with `got-proxy -keygen PRIVATE_PATH`, run `got-pro
 -key-file PRIVATE_PATH` on a genuinely public TCP host, and start the publisher with `got daemon
 start --proxy HOST:PORT --proxy-key-file PRIVATE_PATH`. `GOT_PROXY` and `GOT_PROXY_KEY_FILE` are the
 environment forms. Never print or commit the 32-byte key; Unix rejects group/world access. Do not
-combine proxy configuration with `--advertise`.
+combine proxy configuration with `--advertise`. To disable a persisted daemon proxy, stop the daemon and
+start it with the explicitly empty `--proxy=`; this clears both saved fields, while omission preserves them.
 
 The proxy stores **no repository payload or metadata**. It authenticates publisher registration,
 then relays ordinary BitTorrent packets by exact infohash over one outbound publisher TCP session.

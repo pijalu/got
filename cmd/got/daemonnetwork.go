@@ -49,7 +49,7 @@ func (f *networkFlags) register(fs *flag.FlagSet) {
 		"seed without announcing peers or trackers; the signed name item is unaffected")
 	fs.StringVar(&f.advertise, "advertise", "",
 		"announce this address instead of the automatic one (default GOT_ADVERTISE): your static public IP when the router forward is configured by hand")
-	fs.StringVar(&f.proxy, "proxy", "", "authenticated got-proxy endpoint for outbound publisher reachability (default GOT_PROXY)")
+	fs.StringVar(&f.proxy, "proxy", "", "authenticated got-proxy endpoint for outbound publisher reachability (default GOT_PROXY; explicit --proxy= disables saved proxy configuration)")
 	fs.StringVar(&f.proxyKey, "proxy-key-file", "", "32-byte got-proxy publisher key file (default GOT_PROXY_KEY_FILE; contents are never logged)")
 }
 
@@ -79,6 +79,9 @@ func (f *networkFlags) overrides(fs *flag.FlagSet) daemon.PolicyOverrides {
 	}
 	if f.advertise != "" {
 		ov.Advertise = f.advertise
+	}
+	if _, ok := set["proxy"]; ok && f.proxy == "" {
+		ov.ClearProxy = true
 	}
 	if f.proxy != "" {
 		ov.ProxyEndpoint = f.proxy
@@ -159,6 +162,16 @@ func mergeOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrides {
 	}
 	if flags.Advertise == "" {
 		flags.Advertise = env.Advertise
+	}
+	return mergeProxyOverrides(env, flags)
+}
+
+func mergeProxyOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrides {
+	if flags.ProxyEndpoint == "" && flags.ProxyKeyFile == "" {
+		flags.ClearProxy = flags.ClearProxy || env.ClearProxy
+	}
+	if flags.ClearProxy {
+		return flags
 	}
 	if flags.ProxyEndpoint == "" {
 		flags.ProxyEndpoint = env.ProxyEndpoint
