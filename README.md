@@ -30,8 +30,11 @@ plain Git operations on `got::` remotes. Got-only workflows and clones without G
 plain Git needs Git and `git-remote-got`, not the `got` CLI. The optional `got-proxy` addon gives a
 blocked publisher an authenticated public packet exit; it stores no repository data and consumers
 never install or configure it. A full remote Got daemon is the different, persistent-seedbox option.
-Set `GOT_NO_GIT=1` to force got's built-in paths and forbid canonical Git subprocesses even when Git
-is installed. See [Install](docs/install.md) for the
+BitTorrent v1 remains the publication default. `got publish --torrent-version=hybrid` adds full v2
+SHA-256 identities while retaining v1 compatibility; consumers keep the same beacon and need no new
+flags. See [Hybrid BitTorrent publications](docs/bittorrent-v2.md). Set `GOT_NO_GIT=1` to force got's
+built-in paths and forbid canonical Git subprocesses even when Git is installed. See
+[Install](docs/install.md) for the
 workflow matrix and recommended matching-version installation.
 
 ## Quick start
@@ -274,6 +277,7 @@ also contain it.
 | work as usual | `got add .` · `got commit -m "msg"` · `got status` · `got log --oneline` · `got diff` |
 | branch, merge, tag, remotes | `got branch topic` · `got checkout topic` · `got merge topic` · `got tag -m "release" v1` · `got remote add origin URL` |
 | publish and automatically follow source changes | `got publish` (then the registered daemon keeps publishing; `--no-daemon` watches in the foreground) |
+| publish with v1 plus full v2 identities | `got publish --torrent-version=hybrid` (default `v1`; v2-only publication is refused) |
 | hand the publication over as a file | `got publish --pointer pointer.json --torrent repo.torrent` |
 | re-seed every recorded publication | `got serve` |
 | serve everything this cache holds | `got seed` |
@@ -302,6 +306,7 @@ The README stops at "it works, here is how to drive it". Everything else has its
 | --- | --- |
 | understand how it works before trusting it | [`docs/concepts.md`](docs/concepts.md) — snapshots, chunks, cache layout, verification order, security model |
 | publish, re-seed, share and troubleshoot | [`docs/seeding.md`](docs/seeding.md) — the publisher guide, every command and error |
+| choose v1 or hybrid BitTorrent publication | [`docs/bittorrent-v2.md`](docs/bittorrent-v2.md) — explicit selection, dual magnets, fallback, proxy routes, seedboxes and evidence limits |
 | keep a seed alive after you close the terminal | [`docs/seeding.md`](docs/seeding.md) — the daemon, its registry and jobs, remote daemons, authenticated push (design in [`docs/plan/daemon.md`](docs/plan/daemon.md)) |
 | run a stateless public exit or persistent remote seedbox | [`docs/proxy.md`](docs/proxy.md) — three availability roles, setup, federation, security and reachability limits |
 | use the protocol with plain `git` | [`docs/git.md`](docs/git.md) — `git-remote-got`, `got::` URLs, `git clone/fetch/pull`, pushing through the daemon, env vars |

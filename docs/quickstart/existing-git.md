@@ -83,6 +83,10 @@ $ got publish
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
+Publication defaults to v1 for compatibility. To retain v1 while adding full BEP-52 SHA-256 identities,
+run `got publish --torrent-version=hybrid` instead; v2-only publication is refused. The beacon and
+consumer commands stay the same. See [hybrid publications](../bittorrent-v2.md).
+
 `got publish` publishes the allowed `refs/heads/*` and `refs/tags/*`, signs the snapshot, writes
 `.git/got/pointer.json`, and hands the verified seed to the publisher daemon before returning. The
 default branch, other branches, and annotated tags remain ordinary Git refs. Progress lines identify

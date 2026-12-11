@@ -5,6 +5,10 @@ It is the public **middleman/exit endpoint** for that publisher: the publisher m
 outbound connection, advertises the proxy's `host:port`, and the proxy relays ordinary BitTorrent peer
 sessions back to the publisher. It does not become the repository's host or a discovery/trust authority.
 
+A hybrid artifact has two 20-byte proxy routes (legacy and truncated v2), both on the publisher's same
+authenticated TCP session. Consumers use the ordinary identities and need no proxy setup. See
+[hybrid publications](bittorrent-v2.md).
+
 ## Three ways to keep a publication seeded
 
 | Role | Where content lives | What provides public availability |
@@ -50,9 +54,11 @@ $ go install github.com/pijalu/got/cmd/got-proxy@latest
 
 The control protocol is deliberately Got-specific, not SOCKS, HTTP proxying, a VPN, or arbitrary TCP
 forwarding. Publisher authentication uses a fresh challenge and HMAC-SHA-256. Registrations select only
-20-byte infohashes. A consumer must start with an ordinary BitTorrent handshake; there is no destination
-field a client can use to dial an arbitrary host. Multiplexing carries many registrations and active
-peers over the publisher's one outbound TCP session.
+20-byte routing identities. For hybrid metadata, the v2 value is the first 20 bytes of the full identity;
+full-hash verification never uses that truncation. A consumer must start with an ordinary BitTorrent
+handshake; there is no destination field a client can use to dial an arbitrary host. Multiplexing carries
+many registrations and active peers over the publisher's one outbound TCP session. Initial routes for one
+artifact are acknowledged as a group, partial new registrations roll back, and ambiguous routes are refused.
 
 ## Let a blocked publisher use the exit
 
@@ -78,8 +84,10 @@ empty endpoint with a nonempty proxy key path is rejected. Foreground direct com
 environment variables unset or empty.
 
 `got daemon status` reports `proxyEndpoint`, `proxyConnected`, and `proxyRegisteredHashes` with `--json`,
-and prints the same state in text. It never reports the key. There is no outbound proxy session for an
-idle daemon with no held hashes. Once registered, one shared session replenishes routes and reconnects
+and prints the same state in text. The JSON field name is retained for compatibility, but the number is
+a **route count**, not a physical-torrent count; the text calls it `registered routes`. One hybrid
+artifact counts twice. Status never reports the key. There is no outbound proxy session for an idle
+daemon with no held hashes. Once registered, one shared session replenishes routes and reconnects
 with bounded exponential backoff; daemon status and discovery do not wait for that reconnection.
 
 The consumer needs no key, no proxy flag, and no special transport:
@@ -105,9 +113,11 @@ a registered infohash. It does not expose repository storage, signing keys, prox
 consumers, arbitrary file access, remote administration, or general-purpose network egress.
 
 Current coverage includes real loopback BitTorrent, proxy-only publication and daemon clones with
-matching HEAD/content, concurrent hashes/consumers, slow consumers, large half-closed transfers,
-authentication/key-permission refusal, setup/idle/pending/active resource bounds, restart/reconnect,
-and clean shutdown. Measured daemon and direct multi-cache `got seed` fixtures each hold two torrents
-with two idle route registrations on **one** authenticated publisher TCP session. These are precise
+matching HEAD/content, concurrent legacy/extended-route consumers, slow consumers, large half-closed
+transfers, authentication/key-permission refusal, setup/idle/pending/active resource bounds,
+restart/reconnect, drop/re-hold, ambiguous-route refusal, and clean shutdown. Two hybrid artifacts hold
+**four routes on one authenticated publisher TCP session**; proxy tests also assert that no repository
+payload or metainfo files appear in the proxy home. The remote-daemon seedbox E2E covers v1 and hybrid,
+persists exact snapshot/chunk metainfo, and clones after the original publisher stops. These are precise
 local measurements, not an Internet capacity claim. Public-cloud reachability, fresh beacon-only
 Segfault acceptance, and Internet-scale behavior must still be measured for the chosen deployment.

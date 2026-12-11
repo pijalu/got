@@ -1,10 +1,10 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Package magnet implements magnet v1 (docs/plan.md §3.2c): the encoding and
-// strict parsing of the link that locates a published snapshot by the info-hash
-// of the immutable torrent that carries it, plus the resolver that turns such a
-// link into verified snapshot bytes.
+// Package magnet implements legacy, dual, and v2-only magnet links
+// (docs/plan.md §3.2c): encoding and strict parsing of the identities that
+// locate a published snapshot's immutable torrent, plus the resolver that turns
+// such a link into verified snapshot bytes.
 //
 // A magnet is a hint, never a trust root. It supplies an info-hash and peer
 // addresses; everything the client accepts is still proven by the snapshot
@@ -51,7 +51,7 @@ const (
 // Parameter names this implementation accepts. Everything else is rejected.
 // Tracker hints (tr) are accepted since tracker support: a publisher-chosen
 // tracker is a named endpoint the client can announce to, unlike a webseed,
-// which would promise a fetch path v1 does not implement.
+// which would promise a fetch path this resolver does not implement.
 const (
 	paramExactTopic = "xt"
 	paramDisplayNm  = "dn"
@@ -68,7 +68,7 @@ var (
 	ErrBadMagnet = errors.New("invalid magnet link")
 )
 
-// Link is a parsed magnet v1 URI.
+// Link is a parsed legacy, dual, or v2-only magnet URI.
 type Link struct {
 	// SnapshotInfoHash is the v1 info-hash of the snapshot torrent, lowercase hex.
 	SnapshotInfoHash string
@@ -192,7 +192,7 @@ func newLink(v1, v2, name string, length int64, peers, trackers []string) (Link,
 	return l, nil
 }
 
-// Parse strictly decodes a magnet v1 URI.
+// Parse strictly decodes a legacy, dual, or v2-only magnet URI.
 func Parse(uri string) (*Link, error) {
 	values, err := parseQuery(uri)
 	if err != nil {

@@ -209,23 +209,18 @@ metadata exchange: the first request can already be for the snapshot's pieces. C
 records the **magnet link** it names as the origin, not the path, because a path stops working on
 the next machine.
 
-Magnet v1 is strict on purpose: `xt` must be exactly one `urn:btih` hash (40 hex or 32 base32),
-and every parameter nothing here can honour — the webseed and discovery hints (`ws`, `as`, `xs`),
-and anything else unknown — is **rejected with a reason** instead of being ignored, because a
-silently dropped parameter would promise reachability the client cannot deliver. `tr` is the one
-exception: it names announce targets the swarm honours (see
-[`seeding.md`](seeding.md#advanced-trackers)):
+Magnet parsing is strict on purpose. A legacy link has one `urn:btih` hash (40 hex or 32 base32).
+A dual link adds one `urn:btmh:1220` topic followed by the full 64-hex SHA-256 identity; a v2-only
+link has that BTMH topic alone and is usable only when the exact metadata is valid hybrid metadata.
+Every parameter nothing here can honour — the webseed and discovery hints (`ws`, `as`, `xs`), and
+anything else unknown — is **rejected with a reason** instead of being ignored, because a silently
+dropped parameter would promise reachability the client cannot deliver. `tr` is the one exception:
+it names announce targets the swarm honours (see [`seeding.md`](seeding.md#advanced-trackers)). The
+[hybrid publication guide](bittorrent-v2.md) explains format selection and identity fallback:
 
 ```console
 $ got resolve --magnet 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&ws=http://webseed.example/file'
 got: invalid magnet link: parameter "ws" is not supported in magnet v1
-```
-
-The hash rule refuses v2 links the same way:
-
-```console
-$ got resolve --magnet 'magnet:?xt=urn:btmh:1220deadbeef&x.pe=127.0.0.1:6881'
-got: invalid magnet link: xt "urn:btmh:1220deadbeef" is not a urn:btih: info-hash (v2/urn:btmh links are not supported)
 ```
 
 `x.pe` peer hints are optional. A link that carries them dials exactly those

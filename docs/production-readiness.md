@@ -80,15 +80,36 @@ Worth stating so the list above is not mistaken for "nothing works":
   one-session route accounting, HEAD, and content are covered by focused/race/e2e tests. See
   [`proxy.md`](proxy.md).
 
+## Hybrid publication evidence
+
+The optional `--torrent-version=hybrid` path has focused real-transfer evidence, separate from the
+longer-running v1 defaults:
+
+- shared legacy/dual/v2-only locator contracts fetch the same exact artifact; legacy locators learn the
+  stronger identity from exact BEP-9 metadata without bypassing the full signature/digest/ref checks;
+- `TestHybridBeaconOnlyResolveAndFetch` completes private real-UDP discovery and a verified hybrid fetch
+  with no peer hints, including signed dual-record selection and legacy fallback cases;
+- two hybrid artifacts register four routes on one authenticated publisher TCP session, with concurrent
+  consumers, capacity/ambiguity refusal, drop/re-hold, reconnect, shutdown, and no proxy repository files;
+- `TestE2ERemoteDaemonPullJobPersistsAndServes` runs both v1 and hybrid, persists exact snapshot/chunk
+  metainfo and the mirror, then completes a fresh magnet clone after the original publisher stops;
+- `make check` covers unit/integration tests, static analysis, all six build targets, documentation and
+  site validation; focused race suites and the daemon race package are also green.
+
+These prove implementation behavior in local/private topologies. They do **not** prove a third-party
+client's BEP-52 implementation, Internet scale, or the required fresh current-main macOS-to-Segfault
+beacon-only public clone. See [hybrid publications](bittorrent-v2.md) for operator behavior.
+
 ## What remains unproven
 
 Stated precisely instead of as a category:
 
 - **Real-internet scale**: thousands of peers across networks has not been run.
-- **Public `got-proxy` reachability and capacity**: all proxy transfers so far are loopback. No
-  current-main beacon-only clone has crossed a deployed public proxy to Segfault, and the default
-  connection/stream limits have not been sized by an Internet load test. A loopback clone is not a
-  substitute for that acceptance.
+- **Public hybrid/proxy reachability and capacity**: all hybrid and proxy transfers so far are local or
+  private. No fresh current-main hybrid publication has crossed a mutually reachable public route from
+  macOS to Segfault using only its beacon, fresh HOME/cache, and HEAD/content assertions; no deployed
+  public proxy has done so either. The default connection/stream limits have not been sized by an
+  Internet load test. A loopback, LAN, private-DHT, or seedbox clone is not a substitute.
 - **Carrier-grade or symmetric NATs**: direct traversal is proven through a forwarding router and
   UPnP tests, not by making a CGNAT listener publicly reachable. A publisher may instead use a
   genuinely public `got-proxy` or a persistent remote-daemon seedbox; those choices improve

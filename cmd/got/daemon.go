@@ -476,7 +476,7 @@ func printDaemonStatusText(stateDir string, st daemonStatusJSON) {
 
 func printDaemonSwarmText(st daemonStatusJSON) {
 	if st.ProxyEndpoint != "" {
-		fmt.Printf("got-proxy: %s; connected %t; registered hashes %d\n", st.ProxyEndpoint, st.ProxyConnected, st.ProxyRegistered)
+		fmt.Printf("got-proxy: %s; connected %t; registered routes %d\n", st.ProxyEndpoint, st.ProxyConnected, st.ProxyRegistered)
 	}
 	if len(st.SwarmAddrs) > 0 {
 		fmt.Printf("swarm: announced at %s\n", describeAdvertised(st.SwarmAddrs))

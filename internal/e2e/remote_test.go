@@ -78,12 +78,16 @@ func TestE2ERemoteDaemonPullJobPersistsAndServes(t *testing.T) {
 			h := newHarness(t)
 			gittest.Commit(t, h.repoDir, "remote.txt", "remote seed payload\n", "remote commit")
 			first := h.publishVersion(version)
+			locator := first.Magnet
+			if first.MagnetV2 != "" {
+				locator = first.MagnetV2
+			}
 
 			f := startRemoteDaemon(t, h)
 			clientEnv := remoteClientEnv(f)
 			assertRemoteClientSeesDaemon(t, f, clientEnv)
 
-			jobID := submitRemotePull(t, f, first.Magnet)
+			jobID := submitRemotePull(t, f, locator)
 			assertWatchReportsCompletion(t, clientEnv, jobID)
 			assertJobShowIsTerminal(t, clientEnv, jobID)
 			assertRemoteCachePersisted(t, f)
@@ -93,7 +97,7 @@ func TestE2ERemoteDaemonPullJobPersistsAndServes(t *testing.T) {
 			// daemon's own copy, never on the process that published.
 			port := waitForLiveSeed(t, f.d)
 			first.Seeder.Close()
-			cloneDir := cloneLocatorFromDaemon(t, h, f.d, port, "--magnet", first.Magnet)
+			cloneDir := cloneLocatorFromDaemon(t, h, f.d, port, "--magnet", locator)
 			verifyClone(t, h, cloneDir, port, first.Snapshot.Head.OID, "remote.txt")
 		})
 	}

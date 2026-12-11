@@ -144,6 +144,7 @@ Format 1 is the initial and only repository-authentication protocol. There is no
 
 - The pointer is the only mutable object; it is rewritten on every publication and written *last*, after the artifact is staged, hashed, and seeding.
 - `snapshot`/`torrent` are relative to the pointer's directory, or absolute when the pointer lives outside the state tree. They are hints only: the snapshot signature and the signed `sha256`/`size`/`infoHash` remain authoritative, so a hostile pointer cannot inject content.
+- Hybrid artifact links may also carry `infoHashV2` as the full 64-lowercase-hex identity beside the required legacy `infoHash`. These are untrusted metainfo locators; the signed snapshot extension remains authoritative.
 - `peers` are explicit peer addresses. MVP has no swarm discovery, so an empty or absent peer list is a hard fetch error, and non-loopback peers are rejected (a future DHT resolver replaces the peer list, not the trust model).
 - Unknown top-level keys ⇒ reject. `format` must be 1, `sequence` ≥ 1, at least one artifact link, at most 64 peers.
 
@@ -153,45 +154,41 @@ Format 1 is the initial and only repository-authentication protocol. There is no
 - **One fetch per repository at a time.** A single `git clone` invokes the helper more than once; concurrent fetches take an exclusive `flock` on `<cache>/repos/<id>/lock` and build into `mirror.git.new-<pid>`, so a losing fetch can never install an empty mirror.
 - **Mirror swap is reversible.** A verified staging mirror replaces `mirror.git` by rename; on failure the previous mirror is restored and the client state is not advanced.
 
-### 3.2c Magnet v1 (normative for this repo)
+### 3.2c Magnet v1 and hybrid (normative for this repo)
 
-A pointer file is a side channel: someone has to hand it over, and it is rewritten on every publication. Magnet v1 removes it from the share path by making the **snapshot itself** the addressable object — published as its own single-file torrent, so the info-hash of those exact bytes *is* the locator. Nothing mutable is transmitted, so a link never goes stale in transit and no publisher-hosted service has to exist.
+A pointer file is a side channel: someone has to hand it over, and it is rewritten on every publication. Magnet removes it from the share path by making the **snapshot itself** the addressable object — published as its own single-file torrent, so the identity of those exact bytes *is* the locator. Nothing mutable is transmitted, so a link never goes stale in transit and no publisher-hosted service has to exist.
 
-**Snapshot torrent.** Every publication additionally stages one single-file v1 torrent whose sole content is the snapshot document:
+**Snapshot torrent.** Every publication stages one single-file torrent whose sole content is the snapshot document. `--torrent-version=v1` is the default; explicit `--torrent-version=hybrid` emits both v1 and BEP-52 layers. Got refuses v2-only publication but accepts a v2-only locator for valid hybrid metadata. `serve`/`seed` re-seed either exact recorded form without conversion.
 
-- name `<repoID>.<sequence>.snapshot.json` (repository ID as defined in §1.2 item 2), fixed piece length `artifact.PieceLength` (256 KiB), same metainfo builder and bounds as bundle artifacts;
-- the seeded bytes are byte-identical to `snapshots/<sequence>.json` — the exact encoding the signature was computed for;
-- its info-hash cannot appear inside the snapshot (self-reference is impossible): it is the magnet's `xt`, and it is recorded in publisher state so `got serve` re-seeds the same torrent after a restart;
+- name `<repoID>.<sequence>.snapshot.json`, fixed piece length `artifact.PieceLength` (256 KiB), same metainfo bounds as chunk artifacts;
+- seeded bytes are byte-identical to `snapshots/<sequence>.json` — the exact encoding the signature covers;
+- hybrid info bytes contain `meta version=2`, `file tree`, `pieces root`, and the v1 single-file `length`/`pieces`; multi-piece proof layers are in outer metainfo `piece layers`;
+- full v2 is SHA-256 of exact info bytes. Its 20-byte truncation exists only at peer/DHT/proxy routing boundaries;
 - metainfo lives at `<git-dir>/got/staging/<seq>/<repoID>.<seq>.snapshot.json.torrent`.
 
-**URI.**
+**URI.** A legacy link is `magnet:?xt=urn:btih:<40 hex>&dn=<name>&xl=<bytes>&x.pe=HOST:PORT`. A hybrid snapshot magnet carries a second `xt=urn:btmh:1220<64 lowercase hex full v2>` parameter. The packed `gotp1:` form remains legacy-v1-only; its 20-byte field is never overloaded.
 
-```
-magnet:?xt=urn:btih:<40 hex snapshot info-hash>&dn=<repoID>.<seq>.snapshot.json&xl=<bytes>&x.pe=127.0.0.1:51413
-```
+- `xt` accepts one legacy topic, one full-v2 topic, or one of each. Legacy base32 normalises to lowercase hex. Full v2 uses the mandatory SHA-256 multihash prefix `1220` followed by exactly 64 hexadecimal characters, never a truncated route. Hexadecimal hashes accept either case and render in lowercase.
+- Duplicate same-family topics, zero hashes, malformed values or multihash prefixes, unknown schemes, and ambiguous combinations are rejected. A dual link never drops one identity; a v2-only link requires valid hybrid metadata.
+- `x.pe` has cap 64 and uses pointer dialability policy. `GOT_PEERS`/`--peer` merges explicit hints into snapshot and chunk paths. A peerless link uses DHT/trackers; only with all discovery disabled is it refused loudly.
+- `dn`/`xl` are optional cross-checks only. Unknown parameters remain loud errors; `tr` is supported under [`plan/tracker.md`](plan/tracker.md). URI cap is 64 KiB and tracker cap 32.
 
-- `xt`: exactly one, `urn:btih:` only, 40 hex digits or 32 base32 characters; accepted forms are normalised to lowercase hex. `urn:btmh` and any other scheme ⇒ reject (this build supports v1 torrents only, §6).
-- `x.pe`: zero or more parameters naming seeder listen addresses (cap 64), each validated by the same dialability policy as pointer peers. Present hints are dialed directly and never require the DHT. A link with no `x.pe` names its swarm by info-hash alone and resolves through the DHT, `tr=` trackers, or the default tracker set (§9.3 and [`plan/tracker.md`](plan/tracker.md)). Only when DHT and trackers are both disabled is a peerless link refused at source construction with the `dhtx.ErrDiscoveryOff` remedy. No peer answering is an availability failure, never an integrity one. `got publish` still prints its own address as `x.pe` — the hint is an optimisation that saves the lookup, not a requirement.
-- `dn` and `xl` are optional cross-checks only: when present they must equal the fetched snapshot torrent's name and byte length.
-- Unknown parameters — `ws`, `as`, `xs`, `kt`, `so`, and anything else unnamed — ⇒ reject with an explicit "not supported in magnet v1" error. This build has no webseed or discovery service, and silently ignoring the parameter would promise reachability the client cannot deliver. `tr` was on this list until the tracker milestone honoured it ([`plan/tracker.md`](plan/tracker.md)); the rest are still refused, with the same error text.
-- The whole URI is bounded at 64 KiB; up to 32 `tr` hints are accepted. The parser percent-decodes once and rejects malformed escapes and a repeated `xt`.
+**Resolution order** (extends §3.1; the trust anchor is unchanged):
 
-**Resolution order** (extends §3.1; the trust anchor is unchanged — signature plus signed digests, nothing else):
+1. Parse into the opaque `torrentx.Identity`. A single-hash and dual-hash request use the same caller contract; only codecs and the engine adapter name protocol fields.
+2. BEP-9 exchange uses every requested identity's discovered/hinted peers. Exact info bytes must contain every requested hash and pass the bounded single-file/shape checks. A legacy locator may learn the full v2 identity from those exact bytes and continue through the same contract.
+3. Download and verify the snapshot against its piece/proof-layer identities before decoding. No discovery value becomes a verification substitute.
+4. Apply §3.1: format/repository/key commitment, ML-DSA-87 signature, and sequence checks are unchanged. No Ed25519 repository-authentication path exists.
+5. Cross-check the torrent name/length and signed repository/sequence, plus `dn`/`xl` when present.
+6. For each signed artifact, exact metainfo must match the signed legacy hash and the `extensions["got.bittorrent.v2"]` full-v2 pair when present. Download, SHA-256/size, proof-layer, pack/index/fsck, and exact-ref verification all remain mandatory.
 
-1. Parse the magnet strictly (§3.2c rules). The link carries an info-hash and optional peer hints, no content.
-2. BEP-9 metadata exchange against the peers the locator names — the `x.pe` hints, or the peers DHT/tracker discovery answers for that exact info-hash when the link names none (§9.3): obtain the snapshot torrent's info dict and validate it with the same bound/single-file/piece-length checks used for artifacts, plus the `<repoID>.<seq>.snapshot.json` name pattern.
-3. Download the snapshot file; its integrity against `xt` is guaranteed by the torrent piece hashes, so bytes and locator are bound.
-4. Decode strictly, then §3.1 steps 1–2: require format 1 and the requested got1 repository, bind the ML-DSA-87 public key to the got1 commitment, then verify its signature over the canonical bytes. No Ed25519 repository-authentication path exists.
-5. Cross-check the torrent name and length against the *verified* `repository` and `sequence` (a renamed snapshot torrent fails here even if it parses), plus `dn`/`xl` when present.
-6. For each signed artifact: BEP-9 metadata exchange for its info-hash from the same peers — or from the discovery answer for that hash when the link named none — `checkArtifactMetainfo` (info-hash and length against the signed descriptor), download, `sha256`/`size` verification, then §3.1 steps 3–6 unchanged.
+Consequences:
 
-Consequences that are the point of the design:
+- A hostile magnet/DHT item can choose requested bytes and waste time, never inject content or bypass sequence monotonicity.
+- Peer hints are transport metadata. A route substitution that does not satisfy the requested full identity is rejected, not treated as v1 fallback.
+- Magnet remains a handoff for an existing publication; beacon DHT discovery is specified separately in §9.
 
-- A hostile magnet can only cause a client to fetch bytes that fail steps 3–6. Its power is choosing *which* content is requested and wasting the client's time, never injecting content or replaying an older one (`sequence` monotonicity is untouched).
-- Peer hints are transport metadata: swapping them re-points a fetch at a different peer, which cannot change what the client accepts.
-- Nothing here is a discovery mechanism. Magnet v1 shares an existing torrent with someone who already has the link.
-
-**Offline re-resolve.** A verified snapshot is cached under `<cache>/repos/<repoID>/snapshots/<seq>.json` and the magnet info-hash is recorded in the client state. Re-resolving a known magnet whose peers are gone reports the cached snapshot explicitly as `cached` (never as fresh), so a link that resolved once keeps describing what was verified.
+**Offline re-resolve.** Verified snapshots remain in client state and cache. Re-resolving a known magnet whose peers are gone reports `cached`, never fresh. Existing cache entries without metainfo retain downstream signature verification; entries with exact metainfo must match every requested identity.
 
 ### 3.2d Chunked object artifacts (normative for this repo)
 
@@ -204,6 +201,7 @@ A publication is now a **set of content-addressed chunk torrents**:
 - **One documented exception.** The final chunk of a publication is closed because the walk ended. A fork appending commits to that tip regroups it, so exactly that chunk (per enclosing branch tip) is re-cut on a fork. Every other chunk is reused byte-for-byte.
 - **Object coverage is complete and Git-owned.** Annotated tag objects and any object the per-commit diffs did not claim (a merge's side-branch trees already attributed elsewhere stay where they are) fall into a final remainder chunk, so `git rev-list --objects` over the published refs is fully covered.
 - **Name = content address.** `chunk-<sha256 of the pack bytes>.pack`. Because a v1 info dict covers name, length and piece hashes, two repositories that produce the same chunk bytes publish the *same torrent*, with the same info-hash. That — not merely byte equality — is what lets one holder seed another repository's clone. Byte-identity across engines was investigated and is not pursued: the same object set packed by canonical git and by the built-in engine differs from the twelfth byte onward because the encoders order entries differently (git sorts ascending by type then size, go-git's encoder sorts blobs first), and making the bytes match would mean re-implementing pack-objects' delta-selection heuristics version by version — brittle research with no user-visible payoff, since every pack either engine produces verifies through the other (the cross-engine test in `internal/gitlocal/crossengine_test.go`) and a publication always signs the digests its own engine produced. The practical consequence stays: a fork seeds its upstream's chunks only when it publishes with the same engine.
+- **Hybrid hash pairs.** Snapshot format remains 1. For a hybrid publication, `extensions["got.bittorrent.v2"]` maps each signed legacy chunk `infoHash` to its full 64-lowercase-hex v2 identity. Consumers require every advertised chunk and only expected pairs; missing, malformed, contradictory, or unsupported-extension inputs are refused. This does not create a repository or snapshot version 2.
 - **Snapshot artifact list.** One artifact per chunk: `{"kind": "git-pack", "role": "base", "infoHash", "sha256", "size", "creationToken"}`, in plan order. `role` is always `"base"` — snapshot format 1 carries full chunks only, and a `"delta"` role is refused (§1.2 decision 3). `MaxArtifacts` (snapshot and pointer) is 4096, so a repository of thousands of chunks is still publishable while the snapshot stays inside its 1 MiB cap.
 - **Publish order.** Plan → build → `git index-pack` every chunk into a throwaway mirror and `git fsck --strict` + ref equality (publisher-side twin of §3.1 steps 5–6) → stage into the content-addressed data directory → sign → seed chunks and the snapshot together → write state → write pointer last. Nothing signed may name bytes that are not already staged and verified.
 - **Reuse.** Staging is idempotent per content address: a chunk already present with a matching size and `.torrent` is reused, never rewritten, and the same info-hash is derived again. A re-publication of unchanged refs therefore stages and seeds the same torrents as before.
@@ -254,22 +252,24 @@ policy rather than a content requirement. The existing signed `upstream` field r
 not used as a substitute for remote configuration. Repository authentication and the verification
 order in §3.1 are unchanged.
 
-The compatible reuse boundary remains **one deterministic, self-contained Git pack per BitTorrent v1
-torrent**. The v1 info dictionary covers the content-addressed name, length, and piece hashes, so equal
-pack bytes have equal info-hashes across repository identities. A fork normally reuses every upstream
-chunk except the open final chunk that its new commits extend; different pack engines can produce
-different bytes and therefore different chunks, as §3.2d already specifies. The shared
-`<cache>/chunks/` store accepts a cached chunk only when its signed SHA-256 and size match. A holder of
-repository A can consequently serve a chunk signed by repository B without trusting A, B, or the peer:
-the consumer still verifies B's snapshot, metainfo, chunk digest, pack, and refs in that order.
+The compatible reuse boundary remains **one deterministic, self-contained Git pack per BitTorrent
+artifact**. The default v1 info dictionary covers the content-addressed name, length, and piece hashes,
+so equal pack bytes and metainfo construction have equal info-hashes across repository identities.
+Explicit hybrid construction retains that v1 layer and adds its file tree/proof identity without
+changing the pack bytes or content-addressed name; v2-only publication remains refused. A fork normally
+reuses every upstream chunk except the open final chunk that its new commits extend; different pack
+engines can produce different bytes and therefore different chunks, as §3.2d already specifies. The
+shared `<cache>/chunks/` store accepts a cached chunk only when its signed SHA-256 and size match. A
+holder of repository A can consequently serve a chunk signed by repository B without trusting A, B, or
+the peer: the consumer still verifies B's snapshot, metainfo, chunk digest, pack, and refs in that
+order.
 
-BitTorrent v2 is not substituted for this working boundary. It would change info-hash and magnet
-semantics and require a snapshot/locator migration, while its file-tree hashing provides no reuse
-benefit beyond these already independent content-addressed pack torrents. Keeping v1 preserves existing
-beacons, packed links, metainfo, and seeders. Discovery likewise remains per artifact info-hash:
-locator peer hints, explicit peers, DHT answers, and cached answers are merged only as transport hints.
-Every holder may announce a verified shared chunk under the same info-hash regardless of which beacon
-led it there. Neither peer hints nor source-beacon relationships become trust anchors.
+Hybrid adds routing identities; it does not replace or migrate the reuse boundary. Keeping v1 as the
+default preserves existing beacons, packed links, metainfo, and seeders, while old signed publications
+never require conversion. Discovery remains per opaque artifact identity: locator peer hints, explicit
+peers, DHT answers, and cached answers are merged only as transport hints. Every holder may announce a
+verified shared chunk under its advertised identities regardless of which beacon led it there. Neither
+peer hints nor source-beacon relationships become trust anchors.
 
 ### 3.3 Cache and publisher layouts
 
@@ -469,7 +469,7 @@ MVP = M0–M6. DHT (M7) is implemented behind `pointer.Resolver`/`fetch.Source` 
 
 ## 6. Out of scope (MVP)
 
-`git push` in the current read-only protocol (explicit error; the optional authenticated publisher extension is planned separately in M26 and is not MVP), private/confidential repositories (daemon authentication does not make public torrents private), shallow/partial clones, alternates, LFS payloads, submodule contents, SHA-256 repositories (explicit error), hybrid/v2 torrents (`urn:btmh` magnets included), bare-export/dumb-HTTP payload, PR protocol (M8+ per spec §8 "First usable release"), tracker/webseed/discovery magnet parameters (no such service ships; `tr=` is honoured since the tracker milestone, [`plan/tracker.md`](plan/tracker.md)), discovery of a repository from its ID alone by a third-party client (got does it through the DHT, M7; magnet v1 has no such field).
+`git push` in the current read-only protocol (explicit error; the optional authenticated publisher extension is planned separately in M26 and is not MVP), private/confidential repositories (daemon authentication does not make public torrents private), shallow/partial clones, alternates, LFS payloads, submodule contents, SHA-256 repositories (explicit error), v2-only publication (explicit hybrid v1+v2 is shipped under §3.2c and [`plan/bittorrent-v2.md`](plan/bittorrent-v2.md)), bare-export/dumb-HTTP payload, PR protocol (M8+ per spec §8 "First usable release"), tracker/webseed/discovery magnet parameters (no such service ships; `tr=` is honoured since the tracker milestone, [`plan/tracker.md`](plan/tracker.md)), discovery of a repository from its ID alone by a third-party client (got does it through the DHT, M7; magnet v1 has no such field).
 
 ---
 
@@ -493,9 +493,9 @@ Rules that keep the topology flat:
 
 ## 8. Interoperability with other BitTorrent clients
 
-- **The wire format is vanilla.** Every artifact is a single-file v1 (BEP-3) torrent; nothing `got`-specific appears in the metainfo, the peer wire protocol, or the magnet link (`xt`, `dn`, `xl`, `x.pe` only).
+- **The wire format is standard BitTorrent.** Every artifact is a single-file v1 (BEP-3) or explicit hybrid (BEP-52) torrent. Hybrid retains the v1 layer and adds standard v2 identities/proof layers; repository authentication remains `got`-signed snapshots, never a tracker or client. Magnet parameters stay the strict §3.2c set.
 - **Keep it that way:** a chunk's name is its content address, so a third-party client holding the same bytes can seed the exact torrent another repository needs. Publishing must never require a `got` peer to leech. A `.torrent` copied out of `<git-dir>/got/data/` is valid on its own.
-- **What interoperability does not cover:** `urn:btmh`/v2/hybrid magnets, `tr`/`ws`/`as` parameters (rejected loudly, §3.2c), and `got`'s update semantics — resolving `<repoID>` to the newest signed snapshot is `got`'s job and no other client does it.
+- **Compatibility boundary:** v1 fallback is proven; third-party BEP-52 hybrid exchange is measured per client, not assumed. Strict magnets accept legacy, dual, and v2-only exact-topic forms plus supported `tr`; unsupported `ws`/`as` and unknown parameters are rejected loudly. Update semantics — resolving a beacon to the newest signed snapshot — remain Got's job, not ordinary BitTorrent's.
 - **Confidence boundary:** interoperability is proven on loopback against `anacrolix/torrent` (feasibility §1). Public-swarm interoperability is a release gate (§9.10), not a current claim.
 
 ---
@@ -516,7 +516,7 @@ This is already true of verification and must stay true (see §3.1): the trust a
 
 - `<repoID> = "got1" + base32(ed25519-discovery-public-key || SHA-384(mldsa87-public-key))` (§1.2 item 2) `[shipped]`. The snapshot supplies the ML-DSA-87 public key and the client binds it to this commitment before authenticating content. Only this 80-byte identity payload is accepted.
 - **Two keys, separated jobs** `[shipped]`: ML-DSA-87 signs snapshots (§3.2); Ed25519 signs only the BEP-44 mutable item that maps the ID to the newest snapshot (§9.3). No certificate, DNS name or registry entry is an authority, and a discovery signature can never replace content authentication.
-- **Rendezvous target** `[shipped]`: `sha1(discovery-pubkey ‖ "got/v1")` (20 bytes). A fixed salt makes the mapping a pure function of the ID and keeps rotatable state out of it.
+- **Rendezvous targets** `[shipped]`: the legacy `sha1(discovery-pubkey ‖ "got/v1")` remains unchanged (20 bytes); hybrid publications also use independently signed salt `got/v2`. Fixed salts keep mapping a pure function of the ID with no rotatable state, and are not repository-authentication versions.
 - **Key loss and rotation:** identity cannot be recovered (nothing can reissue it) and cannot be silently taken over. There is no automatic migration or rotation; a deliberate new key pair creates a new repository ID that must be shared.
 
 ### 9.3 Discovery
@@ -529,13 +529,13 @@ Three questions, three answers, no server:
 | Who has the bytes for info-hash X? | BEP-5 `get_peers`/`announce_peer` per info-hash, BEP-11 PEX, explicit peer hints | shipped (DHT + hints); PEX M13 |
 | How do I reach any node at all? | Any reachable DHT node as bootstrap, configurable | M13 |
 
-- **Mutable item** `[shipped]`: key = Ed25519 discovery public key, salt `got/v1`, target per §9.2, `seq` = snapshot sequence, value = `v1|<40 hex snapshot info-hash>` (ASCII, ≤ 100 bytes). The value is a pointer to bytes and never the bytes themselves: the snapshot is fetched as its own torrent and verified by §3.1, so the item cannot smuggle content.
+- **Mutable items** `[shipped]`: key = Ed25519 discovery public key, `seq` = snapshot sequence. Legacy salt `got/v1` retains value `v1|<40 hex snapshot info-hash>`; hybrid salt `got/v2` carries `v2|<40 hex legacy>|<64 hex full v2>`. Both are independently signed and stay below the BEP-44 value bound. Equal valid sequences must agree on legacy hash, newest valid sequence wins, and malformed/signature-failed records cannot silently downgrade integrity. Values locate bytes; exact full-identity matching plus §3.1 verification authenticates them.
 - **Republication** `[shipped]`: `got serve` re-`put`s the item every 45 min (BEP-44 items expire after ~2 h) and re-announces each held info-hash every 30 min (`swarm.AnnounceInterval`, one constant for every command). Republication is idempotent — same sequence, same signature inputs — so a restarted process converges instead of rewriting history. Both cadences live in code as named constants and here as the single normative sentence, so a doc and a build cannot drift apart.
-- **Cross-check is mandatory** `[shipped]`: the item's `seq` and info-hash must equal the fetched snapshot's `sequence` and the snapshot torrent's name `<repoID>.<sequence>.snapshot.json`. A mismatch is fatal: an item may not promise a future it cannot deliver.
+- **Cross-check is mandatory** `[shipped]`: item `seq`, legacy hash, and full v2 hash when present must match the exact BEP-9 metadata and fetched snapshot; the name is `<repoID>.<sequence>.snapshot.json`. Any requested-hash mismatch is fatal before snapshot decoding, and an item may not promise a future it cannot deliver.
 - **Implementation notes** `[shipped]`: the item is signed over the BEP-44 signing buffer (salt, `seq`, *bencoded* value) with the Ed25519 discovery key, so a foreign key cannot re-target a valid signature and an unsigned item is never accepted — `errors.Is(err, dhtx.ErrUnsigned)`. Because the library's `get` replies echo a salt-less envelope, verification recomputes the target from the discovery key and checks the signature against it; a wrong salt fails the signature, not a separate field. Two DHT settings are mandatory for correctness and easy to miss: `PeerStore` (nil silently drops `announce_peer`) and `DefaultWant` (empty silently filters every peer value out of `get_peers`), plus a non-zero item expiry (the zero value expires items immediately). The in-memory `Store`/`PeerStore` are provided by `internal/dhtx` for the peer store because the upstream in-memory implementation returns addresses that were never announced. Rollback is decided against the client's verified sequence (`state.Client`), not against the item envelope alone.
-- **Who announces** `[shipped]`: every process that holds bytes announces every torrent it holds — `got publish` and `got serve` announce the chunks plus the snapshot document of the publication, and `got seed` announces everything a client cache holds (downloaded chunks and resolved snapshot documents, `internal/seed`). Announcing is driven by `swarm.Announces`, which announces immediately, re-announces on the 30-minute cadence, and deregisters on shutdown.
+- **Who announces** `[shipped]`: every process that holds bytes announces every full identity it holds — both legacy and extended aliases of hybrid artifacts, with truncation only at the DHT route boundary. Publish/serve cover chunks and snapshot; seed covers verified client-cache snapshots/chunks, including the persistent daemon's separate storage roots. `swarm.Announces` handles immediate/30-minute cadence and deregistration.
 - **Deregistration** `[shipped]`: stopping a node closes every announce traversal and stops answering, so it stops being handed out and its peer entries lapse. BEP-5 has no `unannounce_peer`, so this is the honest form of leaving: stop refreshing, stop answering. Stated plainly rather than pretended otherwise.
-- **Peer acquisition** `[shipped]`: the download path merges three sources per transfer — the peers a locator carried (pointer `peers`, magnet `x.pe`), the peers discovery answers for that exact info-hash, and any peers already known from earlier in the run — through `swarm.Normalize`: validated against the dialability policy, deduplicated, sorted (so the same inputs always yield the same order), and capped at `swarm.DefaultMaxPeers` (64) *after* sorting, so a flooded lookup cannot become an unbounded dial set. Peer sets are computed per artifact info-hash, not once per publication.
+- **Peer acquisition** `[shipped]`: each opaque artifact identity merges locator/environment hints, every full alias's discovery results, and peers remembered from earlier in the run through `swarm.Normalize`: validated, deduplicated, deterministically sorted, and capped at `swarm.DefaultMaxPeers` (64) after sorting. One failed alias lookup never discards usable peers from another; integrity errors remain fatal. Peer sets are per artifact identity, not per publication.
 - **"No peers yet" is a wait, not an error** `[shipped]`: when a discovery source exists, a transfer starts even with zero peers and keeps polling discovery while it runs (`torrentx.Peer` + `FetchSpec.Discover`), so a seeder that announces late or replaces a vanished one is used without restarting the transfer. Without a discovery source an empty peer set is a caller error that names the remedy (`ErrNoPeers`), because waiting for a peer that cannot arrive is worse than saying so. Every wait stays inside the run's timeout.
 - **Not announcing is legal** `[shipped]`: a peer may answer requests without announcing (`--no-announce`, `--offline`, `GOT_DHT=off`). It is then simply not discoverable, which is a legitimate choice for a mirror that does not want to advertise.
 - **Off switch** `[shipped]`: `GOT_DHT=off` (or `--offline`) disables discovery entirely. Everything answerable from a hint or the cache keeps working; nothing silently degrades to a server, because there is none to degrade to.
@@ -554,7 +554,7 @@ The anchor set contains exactly two things — **the got1 ML-DSA-87 key commitme
 | peer bytes | content | `sha256`, info-hash, `git index-pack`, `git fsck --strict`, ref equality |
 | pointer file (§3.2a) | newest snapshot, peers | §3.1, unchanged |
 
-- **No new verification step may precede §3.1.** Discovery may decide *what to request*, never *what to accept*. Code-review rule: nothing on a discovery path may construct a snapshot, mutate the mirror, or advance client state.
+- **No discovery step may replace §3.1.** Exact info-byte/full-identity matching and bounded metainfo validation are hostile-input gates, not trust anchors. Discovery decides *what to request*, never *what to accept*: nothing on that path constructs an accepted snapshot, mutates the mirror, or advances client state before signature → digest → rebuild. Hybrid proof layers add no repository-authentication branch.
 - **Three properties, deliberately separated:**
   - *Integrity* — guaranteed: without the ML-DSA-87 private key no adversary can make a client accept content, refs or objects the publisher did not sign.
   - *Freshness* — monotone per client: `sequence` compared against the client's own state (§3.1 step 3) confines an adversary to *hiding* updates, never to substituting older ones.
@@ -646,7 +646,7 @@ Two rules bind every row: **fail closed** (cache, client state and mirror unchan
 | Repository accounts, global registration, key distribution service | creates an identity authority next to the self-certifying key; M20+ local registry entries and remote Basic users are only daemon operation/storage records, never repository identities or a global repository index |
 | Private swarms via MSE/encryption (BEP-27) | encryption is not access control; it would imply a confidentiality promise the design does not make |
 | DHT PR inbox / multi-writer gossip | not needed for read-only replication; a separate milestone (feasibility §8) with its own spam and replay semantics |
-| v2 / hybrid torrents (`urn:btmh`) | v1 is the widest-compatibility choice; rejected loudly rather than half-supported (§3.2c) |
+| v2-only publication | creating hybrid metadata was the historical non-goal | **hybrid v1+v2 is shipped** under §3.2c / [`plan/bittorrent-v2.md`](plan/bittorrent-v2.md); explicit v2-only publication remains refused |
 | Anonymity layers (Tor, I2P, VPN) | compatible but unsupported: no trust decision depends on an address, so a user may carry `got` over any transport that carries TCP |
 
 ### 9.10 Acceptance criteria (promotion gates)
