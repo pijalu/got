@@ -29,16 +29,9 @@ func RefreshDaemonHandoff(result *Result, peerHints []string) error {
 	if len(peers) == 0 {
 		return fmt.Errorf("daemon has no dialable seeder address")
 	}
-	link, err := magnetLink(result.SnapshotArtifact, peers, ptr.Trackers)
+	link, linkV2, short, err := handoffLocators(result, peers, ptr.Trackers)
 	if err != nil {
-		return fmt.Errorf("rebuild daemon magnet: %w", err)
-	}
-	short, err := (packed.Link{
-		RepositoryID: result.Repository, Sequence: result.Sequence,
-		SnapshotInfoHash: result.SnapshotArtifact.InfoHash, Peers: peers,
-	}).String()
-	if err != nil {
-		return fmt.Errorf("rebuild packed daemon link: %w", err)
+		return err
 	}
 	ptr.Peers = peers
 	data, err := json.MarshalIndent(ptr, "", "  ")
@@ -54,7 +47,23 @@ func RefreshDaemonHandoff(result *Result, peerHints []string) error {
 		}
 	}
 	result.Magnet = link
+	result.MagnetV2 = linkV2
 	result.Packed = short
 	result.PeerHints = peers
 	return nil
+}
+
+func handoffLocators(result *Result, peers []string, trackers [][]string) (string, string, string, error) {
+	link, linkV2, err := magnetLinks(result.SnapshotArtifact, peers, trackers)
+	if err != nil {
+		return "", "", "", fmt.Errorf("rebuild daemon magnet: %w", err)
+	}
+	short, err := (packed.Link{
+		RepositoryID: result.Repository, Sequence: result.Sequence,
+		SnapshotInfoHash: result.SnapshotArtifact.InfoHash, Peers: peers,
+	}).String()
+	if err != nil {
+		return "", "", "", fmt.Errorf("rebuild packed daemon link: %w", err)
+	}
+	return link, linkV2, short, nil
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/anacrolix/log"
 	"github.com/anacrolix/torrent/bencode"
 
+	"github.com/pijalu/got/internal/identity"
 	"github.com/pijalu/got/internal/logx"
 	"github.com/pijalu/got/internal/torrentx"
 )
@@ -211,37 +212,70 @@ type reply struct {
 	from  string
 }
 
-// Item resolves the newest valid item for a repository ID. Invalid items (wrong
-// key, wrong salt, bad signature, bad value) are never returned: they only
-// contribute to the error text when nothing valid was found.
+// Item resolves the newest valid legacy item for a repository ID.
 func (n *Node) Item(ctx context.Context, repoID string) (Item, error) {
-	target, pub, err := TargetForRepoID(repoID)
+	return n.itemAtSalt(ctx, repoID, Salt, DecodeItem)
+}
+
+// ItemV2 resolves the independent dual hash-pair record.
+func (n *Node) ItemV2(ctx context.Context, repoID string) (Item, error) {
+	return n.itemAtSalt(ctx, repoID, V2Salt, DecodeV2Item)
+}
+
+// Latest queries both records concurrently, preserving the existing bounded
+// lookup window while selecting the newer valid publication.
+func (n *Node) Latest(ctx context.Context, repoID string) (Item, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type result struct {
+		item   Item
+		err    error
+		legacy bool
+	}
+	results := make(chan result, 2)
+	go func() {
+		item, err := n.Item(ctx, repoID)
+		results <- result{item: item, err: err, legacy: true}
+	}()
+	go func() {
+		item, err := n.ItemV2(ctx, repoID)
+		results <- result{item: item, err: err}
+	}()
+	var legacy, dual Item
+	var legacyErr, dualErr error
+	for range 2 {
+		result := <-results
+		if result.legacy {
+			legacy, legacyErr = result.item, result.err
+		} else {
+			dual, dualErr = result.item, result.err
+		}
+	}
+	return selectLatestItems(dual, dualErr, legacy, legacyErr)
+}
+
+func (n *Node) itemAtSalt(ctx context.Context, repoID, salt string, decode func([]byte) (Item, error)) (Item, error) {
+	pub, err := identity.ParseRepoID(repoID)
 	if err != nil {
 		return Item{}, err
 	}
+	target := targetAtSalt(pub, salt)
 	ctx, cancel := context.WithTimeout(ctx, n.timeout)
 	defer cancel()
 	ctx = log.ContextWithLogger(ctx, quietLogger())
-	// A traversal started from a cold routing table stalls without asking anybody,
-	// which would be reported as "no item" although the node had simply not learned
-	// a peer yet. Retry while the caller's context allows.
 	for attempt := 0; ; attempt++ {
 		replies, err := n.replies(ctx, target)
 		if len(replies) > 0 {
-			return selectItem(pub, replies)
+			return selectItemWithDecoder(pub, replies, salt, decode)
 		}
 		if !n.retry(ctx, attempt) {
 			if ctxErr := ctx.Err(); ctxErr != nil {
-				// The lookup stopped because the caller stopped it: report the stop
-				// itself, not "no item", so a cancelled or expired fetch is never
-				// mistaken for a repository that does not exist.
 				return Item{}, ctxErr
 			}
 			if err != nil {
 				return Item{}, fmt.Errorf("%w: %w", ErrNoItem, err)
 			}
-			return Item{}, fmt.Errorf("%w: no dht node reachable for %s; configure GOT_DHT_BOOTSTRAP",
-				ErrNoItem, repoID)
+			return Item{}, fmt.Errorf("%w: no dht node reachable for %s; configure GOT_DHT_BOOTSTRAP", ErrNoItem, repoID)
 		}
 	}
 }
@@ -368,11 +402,12 @@ func selectItemWithDecoder(pub []byte, replies []reply, salt string, decode func
 	}
 	bySeq := make(map[int64]string, len(valid))
 	for _, item := range valid {
-		if prev, ok := bySeq[item.Sequence]; ok && prev != item.InfoHash {
+		identity := item.InfoHash + "/" + item.InfoHashV2
+		if prev, ok := bySeq[item.Sequence]; ok && prev != identity {
 			return Item{}, fmt.Errorf("%w: sequence %d names both %s and %s",
-				ErrEquivocation, item.Sequence, prev, item.InfoHash)
+				ErrEquivocation, item.Sequence, prev, identity)
 		}
-		bySeq[item.Sequence] = item.InfoHash
+		bySeq[item.Sequence] = identity
 	}
 	newest := valid[0]
 	for _, item := range valid[1:] {
@@ -415,7 +450,7 @@ func validateReplyWithDecoder[T any](pub []byte, r reply, salt string, decode fu
 // function is called. Announcing is optional by design (§9.3): a node that does
 // not announce is simply not discoverable.
 func (n *Node) Announce(infoHash string, port int) (func(), error) {
-	hash, err := torrentx.ParseInfoHash(infoHash)
+	hash, err := torrentx.ParseRouteInfoHash(infoHash)
 	if err != nil {
 		return nil, err
 	}
@@ -442,7 +477,7 @@ func (n *Node) Announce(infoHash string, port int) (func(), error) {
 // discovery (§9.3): the info-hash comes from the signed snapshot or the item, so
 // the lookup reveals nothing an adversary did not already hold.
 func (n *Node) Peers(ctx context.Context, infoHash string) ([]string, error) {
-	hash, err := torrentx.ParseInfoHash(infoHash)
+	hash, err := torrentx.ParseRouteInfoHash(infoHash)
 	if err != nil {
 		return nil, err
 	}

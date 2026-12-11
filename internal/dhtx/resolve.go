@@ -109,7 +109,7 @@ func DataDir(cacheRoot, repoID string) string {
 // Resolve returns the snapshot the repository's mutable item names, downloading
 // it as its own torrent so its bytes are bound by piece hashes.
 func (r *Resolver) Resolve(ctx context.Context) (pointer.Snapshot, error) {
-	item, err := r.Node.Item(ctx, r.RepoID)
+	item, err := r.Node.Latest(ctx, r.RepoID)
 	if err != nil {
 		return r.itemMissing(err)
 	}
@@ -117,8 +117,8 @@ func (r *Resolver) Resolve(ctx context.Context) (pointer.Snapshot, error) {
 		return r.staleItem(item, verified)
 	}
 	r.loadPeerHints(ctx, item)
-	peers, err := r.PeersFor(ctx, item.InfoHash)
-	if err != nil {
+	peers, err := r.peersForItem(ctx, item)
+	if err != nil && len(peers) == 0 {
 		return pointer.Snapshot{}, err
 	}
 	if len(peers) == 0 {
@@ -146,22 +146,18 @@ func (r *Resolver) loadPeerHints(ctx context.Context, item Item) {
 // MetainfoFor resolves an artifact's info dict from the peers announced for its
 // info-hash. The bytes stay a hint until fetch checks them against the signed
 // descriptor.
-func (r *Resolver) MetainfoFor(ctx context.Context, infoHash string) ([]byte, error) {
-	peers, err := r.peers(ctx, infoHash)
-	if err != nil {
-		return nil, fmt.Errorf("discover peers for %s: %w", infoHash, err)
+func (r *Resolver) MetainfoFor(ctx context.Context, identity torrentx.Identity) ([]byte, error) {
+	peers, err := r.PeersFor(ctx, identity)
+	if err != nil && len(peers) == 0 {
+		return nil, fmt.Errorf("discover peers for %s: %w", identity.Primary(), err)
 	}
 	peers = mergePeers(peers, r.rememberedPeers())
 	if len(peers) == 0 {
 		return nil, fmt.Errorf("%w: no peers announced for %s; ask the publisher to run `got serve`",
-			ErrNoItem, infoHash)
+			ErrNoItem, identity.Primary())
 	}
-	_, miBytes, err := torrentx.Metadata(ctx, torrentx.MetadataSpec{
-		DataDir:  r.DataDir,
-		InfoHash: infoHash,
-		Peers:    peers,
-		Timeout:  r.timeout(),
-	})
+	spec := torrentx.MetadataSpec{DataDir: r.DataDir, Identity: identity, Peers: peers, Timeout: r.timeout()}
+	_, miBytes, err := torrentx.Metadata(ctx, spec)
 	return miBytes, err
 }
 
@@ -223,10 +219,14 @@ func (r *Resolver) download(ctx context.Context, item Item, peers []string) (poi
 	if err != nil {
 		return pointer.Snapshot{}, err
 	}
+	identity, err := item.Identity()
+	if err != nil {
+		return pointer.Snapshot{}, err
+	}
 	info, miBytes, path, err := peer.FetchByInfoHash(ctx, torrentx.FetchSpec{
-		InfoHash: item.InfoHash,
+		Identity: identity,
 		Peers:    peers,
-		Discover: r.discover(item.InfoHash),
+		Discover: r.discoverItem(item),
 		Warn:     r.Warn,
 		Timeout:  r.timeout(),
 	})
@@ -267,8 +267,12 @@ func (r *Resolver) downloadFailed(ctx context.Context, item Item, peers []string
 // crossCheckItem is the mandatory §9.3 check: the torrent the item names must be
 // the snapshot torrent for the sequence the item claims.
 func crossCheckItem(repoID string, item Item, info artifact.Info) error {
-	if info.InfoHash != item.InfoHash {
-		return fmt.Errorf("%w: downloaded %s, item names %s", ErrBadItem, info.InfoHash, item.InfoHash)
+	identity, err := item.Identity()
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrBadItem, err)
+	}
+	if err := identity.Matches(info); err != nil {
+		return fmt.Errorf("%w: %v", ErrBadItem, err)
 	}
 	repository, sequence, err := magnet.SplitSnapshotName(info.Name)
 	if err != nil {

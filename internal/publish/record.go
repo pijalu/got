@@ -50,11 +50,7 @@ func loadPrevious(gitDir, stateDir string, key *identity.Key) (*previousPublicat
 	if err != nil {
 		return nil, err
 	}
-	snapshotBytes, err := os.ReadFile(filepath.Join(stateDir, record.Snapshot))
-	if err != nil {
-		return nil, fmt.Errorf("read stored snapshot: %w", err)
-	}
-	snap, err := snapshot.Decode(snapshotBytes)
+	snap, snapshotBytes, err := loadVerifiedSnapshot(stateDir, record, key, chunks)
 	if err != nil {
 		return nil, err
 	}
@@ -65,6 +61,29 @@ func loadPrevious(gitDir, stateDir string, key *identity.Key) (*previousPublicat
 		snapshotDoc:   snap,
 		snapshotBytes: snapshotBytes,
 	}, nil
+}
+
+func loadVerifiedSnapshot(stateDir string, record *state.Publisher, key *identity.Key, chunks []artifact.Descriptor) (*snapshot.Snapshot, []byte, error) {
+	data, err := os.ReadFile(filepath.Join(stateDir, record.Snapshot))
+	if err != nil {
+		return nil, nil, fmt.Errorf("read stored snapshot: %w", err)
+	}
+	snap, err := snapshot.Decode(data)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := snap.ValidateForRepository(); err != nil {
+		return nil, nil, fmt.Errorf("verify stored snapshot: %w", err)
+	}
+	if snap.Repository != key.ID() || snap.Sequence != record.Sequence {
+		return nil, nil, fmt.Errorf("stored snapshot does not match publisher sequence/key")
+	}
+	for _, desc := range chunks {
+		if err := snap.MatchArtifactHashes(desc.InfoHash, desc.InfoHashV2); err != nil {
+			return nil, nil, fmt.Errorf("match stored metainfo to signed snapshot: %w", err)
+		}
+	}
+	return snap, data, nil
 }
 
 // loadChunkDescriptors rebuilds every recorded chunk descriptor from its stored
@@ -98,13 +117,22 @@ func loadRecordedDescriptor(stateDir string, rec state.ArtifactRecord) (artifact
 	if info.InfoHash != rec.InfoHash || info.Length != rec.Size {
 		return artifact.Descriptor{}, fmt.Errorf("stored metainfo for %s does not match the publisher record", rec.InfoHash)
 	}
+	payloadPath := filepath.Join(stateDir, dataRel(info.Name))
+	payload, err := os.ReadFile(payloadPath)
+	if err != nil {
+		return artifact.Descriptor{}, fmt.Errorf("read recorded artifact %s: %w", rec.InfoHash, err)
+	}
+	if err := artifact.VerifyData(payload, miBytes); err != nil {
+		return artifact.Descriptor{}, fmt.Errorf("verify recorded artifact %s: %w", rec.InfoHash, err)
+	}
 	return artifact.Descriptor{
-		Name:     info.Name,
-		Path:     filepath.Join(stateDir, dataRel(info.Name)),
-		SHA256:   rec.SHA256,
-		Size:     rec.Size,
-		InfoHash: rec.InfoHash,
-		Metainfo: miBytes,
+		Name:       info.Name,
+		Path:       payloadPath,
+		SHA256:     rec.SHA256,
+		Size:       rec.Size,
+		InfoHash:   rec.InfoHash,
+		InfoHashV2: info.InfoHashV2,
+		Metainfo:   miBytes,
 	}, nil
 }
 
@@ -125,6 +153,18 @@ func loadSnapshotDescriptor(stateDir string, record *state.Publisher) (artifact.
 		return artifact.Descriptor{}, fmt.Errorf("stat staged snapshot: %w", err)
 	}
 	desc.Size = size
+	info, err := artifact.Parse(miBytes)
+	if err != nil {
+		return artifact.Descriptor{}, err
+	}
+	desc.InfoHashV2 = info.InfoHashV2
+	payload, err := os.ReadFile(desc.Path)
+	if err != nil {
+		return artifact.Descriptor{}, fmt.Errorf("read staged snapshot: %w", err)
+	}
+	if err := artifact.VerifyData(payload, miBytes); err != nil {
+		return artifact.Descriptor{}, fmt.Errorf("verify staged snapshot: %w", err)
+	}
 	return desc, nil
 }
 
@@ -174,6 +214,9 @@ func buildSnapshot(opts Options, key *identity.Key, refs *gitops.RefSet, prev *s
 	if prev != nil && prev.SnapshotDigest != "" {
 		previous := prev.SnapshotDigest
 		snap.Previous = &previous
+	}
+	if err := bindSnapshotHashPairs(snap, chunks, hybridMode(opts.TorrentVersion)); err != nil {
+		return nil, err
 	}
 	if err := snap.Sign(key); err != nil {
 		return nil, err
@@ -252,7 +295,7 @@ func savePublisherState(stateDir string, key *identity.Key, snap *snapshot.Snaps
 			Size:     desc.Size,
 			Role:     snapshot.RoleBase,
 			Name:     desc.Name,
-			Torrent:  dataRel(desc.Name + ".torrent"),
+			Torrent:  dataRel(filepath.Base(descriptorTorrentPath(desc))),
 		})
 	}
 	record := &state.Publisher{
@@ -262,7 +305,7 @@ func savePublisherState(stateDir string, key *identity.Key, snap *snapshot.Snaps
 		Snapshot:         snapshotRel(snap.Sequence),
 		SnapshotName:     snapDesc.Name,
 		SnapshotInfoHash: snapDesc.InfoHash,
-		SnapshotTorrent:  dataRel(snapDesc.Name + ".torrent"),
+		SnapshotTorrent:  dataRel(filepath.Base(descriptorTorrentPath(snapDesc))),
 		HeadRef:          snap.Head.Ref,
 		HeadOID:          snap.Head.OID,
 		Refs:             snap.Refs,

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -109,11 +110,12 @@ type Peer struct {
 	// observed through ActivePeers.
 	announceEnabled bool
 
-	mu        sync.Mutex
-	hashes    []string
-	byHash    map[string]*torrent.Torrent
-	connMu    sync.RWMutex
-	connected map[string]map[string]struct{}
+	mu             sync.Mutex
+	hashes         []string
+	announceHashes []string
+	byHash         map[string]*torrent.Torrent
+	connMu         sync.RWMutex
+	connected      map[string]map[string]struct{}
 
 	closeOnce sync.Once
 
@@ -138,6 +140,7 @@ type Peer struct {
 	proxy         *gotproxy.Publisher
 	proxyEndpoint string
 	proxyKey      []byte
+	proxyRoutes   map[[20]byte]Identity
 	liveProxy     atomic.Pointer[gotproxy.Publisher]
 }
 
@@ -178,6 +181,7 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		announceEnabled:   !clientCfg.DisableTrackers,
 		byHash:            make(map[string]*torrent.Torrent),
 		connected:         make(map[string]map[string]struct{}),
+		proxyRoutes:       make(map[[20]byte]Identity),
 		nat:               peerNAT(cfg),
 		outboundAddrs:     primaryOutboundAddrs,
 		advertiseOverride: cfg.Advertise,
@@ -329,6 +333,24 @@ func (p *Peer) Hashes() []string {
 	return append([]string(nil), p.hashes...)
 }
 
+// AnnounceHashes returns every full identity held by the peer. Wire routing
+// truncates only at the discovery boundary; Hashes retains legacy enumeration.
+func (p *Peer) AnnounceHashes() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.announceHashes...)
+}
+
+func remainingHashes(hashes []string, removed map[string]bool) []string {
+	kept := hashes[:0]
+	for _, hash := range hashes {
+		if !removed[hash] {
+			kept = append(kept, hash)
+		}
+	}
+	return kept
+}
+
 // TrackerAnnouncing reports how many mounted torrents this peer announces to
 // trackers, so a statistics consumer can see tracker announcing is live. It
 // is a gauge of torrents with trackers, not an announce success count: the
@@ -421,7 +443,11 @@ func (p *Peer) HoldIn(ctx context.Context, dir string, miBytes []byte) (artifact
 	if err := t.VerifyDataContext(ctx); err != nil {
 		return artifact.Info{}, fmt.Errorf("verify held data for %s: %w", info.Name, err)
 	}
-	if err := p.registerProxy(ctx, info.InfoHash); err != nil {
+	identity, err := IdentityFromInfo(info)
+	if err != nil {
+		return artifact.Info{}, err
+	}
+	if err := p.registerProxy(ctx, identity); err != nil {
 		return artifact.Info{}, err
 	}
 	return info, nil
@@ -437,18 +463,29 @@ func (p *Peer) Drop(infoHash string) bool {
 		p.mu.Unlock()
 		return false
 	}
-	delete(p.byHash, infoHash)
-	for i, h := range p.hashes {
-		if h == infoHash {
-			p.hashes = append(p.hashes[:i], p.hashes[i+1:]...)
-			break
+	removed := make(map[string]bool)
+	for hash, candidate := range p.byHash {
+		if candidate == t {
+			delete(p.byHash, hash)
+			removed[hash] = true
 		}
 	}
+	p.hashes = remainingHashes(p.hashes, removed)
+	p.announceHashes = remainingHashes(p.announceHashes, removed)
+	aliases := make([]string, 0, len(removed))
+	for hash := range removed {
+		aliases = append(aliases, hash)
+	}
+	identity, identityErr := NewIdentity(aliases...)
 	p.mu.Unlock()
 	p.connMu.Lock()
-	delete(p.connected, infoHash)
+	for hash := range removed {
+		delete(p.connected, hash)
+	}
 	p.connMu.Unlock()
-	p.dropProxy(infoHash)
+	if identityErr == nil {
+		p.dropProxy(identity)
+	}
 	t.Drop()
 	return true
 }
@@ -458,7 +495,17 @@ func (p *Peer) Drop(infoHash string) bool {
 // configured trackers (the magnet tr= case); both merge with whatever announce
 // list the metainfo already carries.
 func (p *Peer) register(miBytes []byte, info artifact.Info, extraTiers [][]string) (*torrent.Torrent, error) {
-	if existing := p.torrentFor(info.InfoHash); existing != nil {
+	identity, err := IdentityFromInfo(info)
+	if err != nil {
+		return nil, err
+	}
+	var existing *torrent.Torrent
+	for _, hash := range identity.Aliases() {
+		if existing = p.torrentFor(hash); existing != nil {
+			break
+		}
+	}
+	if existing != nil {
 		if err := p.mergeTrackers(existing, extraTiers); err != nil {
 			return nil, err
 		}
@@ -477,17 +524,17 @@ func (p *Peer) register(miBytes []byte, info artifact.Info, extraTiers [][]strin
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if _, ok := p.byHash[info.InfoHash]; !ok {
-		p.byHash[info.InfoHash] = t
-		p.hashes = append(p.hashes, info.InfoHash)
+	if err := p.rememberLocked(info, t); err != nil {
+		return nil, err
 	}
 	return t, nil
 }
 
 // FetchSpec describes one transfer on a peer.
 type FetchSpec struct {
-	// InfoHash is the torrent to fetch. Empty means it comes from Metainfo.
-	InfoHash string
+	// Identity is the opaque content identity requested by the caller. Its zero
+	// value means exact Metainfo supplies the identity.
+	Identity Identity
 	// Metainfo registers the torrent exactly; empty means the info dict must be
 	// exchanged with a peer first (BEP-9), which is the magnet/DHT case.
 	Metainfo []byte
@@ -525,22 +572,26 @@ type FetchSpec struct {
 // socket and the same port that was announced.
 func (p *Peer) Fetch(ctx context.Context, spec FetchSpec) (string, error) {
 	spec.peer = p
-	info, peers, err := p.prepareFetch(spec)
+	spec, err := p.exactFetchSpec(ctx, spec)
+	if err != nil {
+		return "", err
+	}
+	target, peers, err := p.prepareFetch(spec)
 	if err != nil {
 		return "", err
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeoutOr(spec.Timeout))
 	defer cancel()
-	t, err := p.attach(ctx, spec, info)
+	t, err := p.attach(ctx, spec, target)
 	if err != nil {
 		return "", err
 	}
 	t.AddPeers(p.dropSelf(peers))
 	watch := startDiscovery(ctx, t, spec, p.dropSelf(peers))
 	defer watch.stop()
-	label := labelFor(spec, info)
+	label := labelFor(spec, target.info)
 	progress.Report(ctx, "waiting for artifact metadata", label)
-	if err := waitForInfo(ctx, t, label); err != nil {
+	if err := waitForCompleteMetainfo(ctx, t, label); err != nil {
 		return "", watch.explain(err, t)
 	}
 	complete, err := infoFromTorrent(t)
@@ -568,6 +619,12 @@ func (p *Peer) Fetch(ctx context.Context, spec FetchSpec) (string, error) {
 	}
 	stopProgress()
 	progress.Report(ctx, "verifying artifact", label)
+	return p.finishFetch(ctx, spec, verifyDir, complete, t, label)
+}
+
+func (p *Peer) finishFetch(ctx context.Context, spec FetchSpec, verifyDir string,
+	complete artifact.Info, t *torrent.Torrent, label string,
+) (string, error) {
 	path, err := verifyArtifact(verifyDir, complete, spec.WantSHA256)
 	if err != nil {
 		return "", err
@@ -582,13 +639,35 @@ func (p *Peer) Fetch(ctx context.Context, spec FetchSpec) (string, error) {
 	return path, nil
 }
 
+func (p *Peer) exactFetchSpec(ctx context.Context, spec FetchSpec) (FetchSpec, error) {
+	if len(spec.Metainfo) != 0 {
+		return spec, nil
+	}
+	info, miBytes, err := p.Metadata(ctx, spec)
+	if err != nil {
+		return FetchSpec{}, err
+	}
+	identity, err := IdentityFromInfo(info)
+	if err != nil {
+		return FetchSpec{}, err
+	}
+	spec.Identity = identity
+	spec.Metainfo = miBytes
+	return spec, nil
+}
+
 // attach registers the torrent to fetch, either from exact metainfo or by
 // info-hash alone when the info dict still has to be exchanged.
-func (p *Peer) attach(ctx context.Context, spec FetchSpec, info artifact.Info) (*torrent.Torrent, error) {
+type fetchTarget struct {
+	identity Identity
+	info     artifact.Info
+}
+
+func (p *Peer) attach(ctx context.Context, spec FetchSpec, target fetchTarget) (*torrent.Torrent, error) {
 	if len(spec.Metainfo) > 0 {
-		return p.register(spec.Metainfo, info, spec.Trackers)
+		return p.register(spec.Metainfo, target.info, spec.Trackers)
 	}
-	hash, err := ParseInfoHash(spec.InfoHash)
+	opts, err := target.identity.AttachOptions()
 	if err != nil {
 		return nil, err
 	}
@@ -596,14 +675,15 @@ func (p *Peer) attach(ctx context.Context, spec FetchSpec, info artifact.Info) (
 	// into the bare info-hash torrent, which is how a magnet with only tr=
 	// hints finds a swarm before any info dict exists (BEP-9 needs peers).
 	t, _, err := p.client.AddTorrentSpec(&torrent.TorrentSpec{
-		AddTorrentOpts: torrent.AddTorrentOpts{InfoHash: hash},
+		AddTorrentOpts: opts,
 		Trackers:       p.trackerTiers(spec.Trackers),
 	})
+	label := labelFor(spec, target.info)
 	if err != nil {
-		return nil, fmt.Errorf("add torrent %s to peer: %w", spec.InfoHash, err)
+		return nil, fmt.Errorf("add torrent %s to peer: %w", label, err)
 	}
 	if t == nil {
-		return nil, fmt.Errorf("add torrent %s to peer", spec.InfoHash)
+		return nil, fmt.Errorf("add torrent %s to peer", label)
 	}
 	_ = ctx
 	return t, nil
@@ -639,51 +719,35 @@ func (p *Peer) mergeTrackers(t *torrent.Torrent, extra [][]string) error {
 // registered here rather than in register().
 func (p *Peer) track(ctx context.Context, info artifact.Info, t *torrent.Torrent) error {
 	p.mu.Lock()
-	if _, ok := p.byHash[info.InfoHash]; !ok {
-		p.byHash[info.InfoHash] = t
-		p.hashes = append(p.hashes, info.InfoHash)
-	}
+	err := p.rememberLocked(info, t)
 	p.mu.Unlock()
-	return p.registerProxy(ctx, info.InfoHash)
+	if err != nil {
+		return err
+	}
+	identity, err := IdentityFromInfo(info)
+	if err != nil {
+		return err
+	}
+	return p.registerProxy(ctx, identity)
 }
 
-// Metadata performs the BEP-9 exchange for one torrent and returns the exact
-// metainfo bytes, without downloading the content.
-func (p *Peer) Metadata(ctx context.Context, spec FetchSpec) (artifact.Info, []byte, error) {
-	spec.peer = p
-	ctx, cancel := context.WithTimeout(ctx, timeoutOr(spec.Timeout))
-	defer cancel()
-	t, err := p.attach(ctx, spec, artifact.Info{InfoHash: spec.InfoHash})
+// rememberLocked keeps the existing legacy enumeration stable while adding
+// every full alias for the same engine torrent. Callers hold p.mu.
+func (p *Peer) rememberLocked(info artifact.Info, t *torrent.Torrent) error {
+	identity, err := IdentityFromInfo(info)
 	if err != nil {
-		return artifact.Info{}, nil, err
+		return err
 	}
-	peers, err := p.validatePeers(spec)
-	if err != nil {
-		return artifact.Info{}, nil, err
+	if _, ok := p.byHash[info.InfoHash]; !ok {
+		p.hashes = append(p.hashes, info.InfoHash)
 	}
-	t.AddPeers(p.dropSelf(peers))
-	watch := startDiscovery(ctx, t, spec, p.dropSelf(peers))
-	defer watch.stop()
-	progress.Report(ctx, "waiting for artifact metadata", spec.InfoHash)
-	if err := waitForInfo(ctx, t, spec.InfoHash); err != nil {
-		return artifact.Info{}, nil, watch.explain(err, t)
+	for _, hash := range identity.Aliases() {
+		p.byHash[hash] = t
+		if !slices.Contains(p.announceHashes, hash) {
+			p.announceHashes = append(p.announceHashes, hash)
+		}
 	}
-	miBytes, err := encodeMetainfo(t)
-	if err != nil {
-		return artifact.Info{}, nil, err
-	}
-	info, err := artifact.Parse(miBytes)
-	if err != nil {
-		return artifact.Info{}, nil, err
-	}
-	if info.InfoHash != spec.InfoHash {
-		return artifact.Info{}, nil, fmt.Errorf("%w: peer supplied metadata for %s, want %s",
-			artifact.ErrUnsafeMetainfo, info.InfoHash, spec.InfoHash)
-	}
-	if err := p.track(ctx, info, t); err != nil {
-		return artifact.Info{}, nil, err
-	}
-	return info, miBytes, nil
+	return nil
 }
 
 // FetchByInfoHash fetches a torrent the caller knows only by info-hash: BEP-9
@@ -693,8 +757,12 @@ func (p *Peer) FetchByInfoHash(ctx context.Context, spec FetchSpec) (artifact.In
 	if err != nil {
 		return artifact.Info{}, nil, "", err
 	}
+	identity, err := IdentityFromInfo(info)
+	if err != nil {
+		return artifact.Info{}, nil, "", err
+	}
 	spec.Metainfo = miBytes
-	spec.InfoHash = info.InfoHash
+	spec.Identity = identity
 	path, err := p.Fetch(ctx, spec)
 	if err != nil {
 		return artifact.Info{}, nil, "", err
@@ -721,36 +789,41 @@ func (p *Peer) Close() error {
 }
 
 // prepareFetch validates a spec before any network work.
-func (p *Peer) prepareFetch(spec FetchSpec) (artifact.Info, []torrent.PeerInfo, error) {
-	info, err := parseSpecMetainfo(spec)
+func (p *Peer) prepareFetch(spec FetchSpec) (fetchTarget, []torrent.PeerInfo, error) {
+	target, err := parseSpecMetainfo(spec)
 	if err != nil {
-		return artifact.Info{}, nil, err
+		return fetchTarget{}, nil, err
 	}
 	peers, err := p.validatePeers(spec)
 	if err != nil {
-		return artifact.Info{}, nil, err
+		return fetchTarget{}, nil, err
 	}
-	return info, peers, nil
+	return target, peers, nil
 }
 
 // parseSpecMetainfo validates the identity part of a spec: exact metainfo when
-// the caller has it, a well-formed info-hash otherwise.
-func parseSpecMetainfo(spec FetchSpec) (artifact.Info, error) {
+// the caller has it, an opaque identity otherwise.
+func parseSpecMetainfo(spec FetchSpec) (fetchTarget, error) {
 	if len(spec.Metainfo) == 0 {
-		if _, err := ParseInfoHash(spec.InfoHash); err != nil {
-			return artifact.Info{}, err
+		if !spec.Identity.Known() {
+			return fetchTarget{}, fmt.Errorf("no torrent identity supplied")
 		}
-		return artifact.Info{InfoHash: spec.InfoHash}, nil
+		return fetchTarget{identity: spec.Identity}, nil
 	}
 	info, err := artifact.Parse(spec.Metainfo)
 	if err != nil {
-		return artifact.Info{}, err
+		return fetchTarget{}, err
 	}
-	if spec.InfoHash != "" && spec.InfoHash != info.InfoHash {
-		return artifact.Info{}, fmt.Errorf("%w: metainfo is %s, spec says %s",
-			artifact.ErrUnsafeMetainfo, info.InfoHash, spec.InfoHash)
+	identity := spec.Identity
+	if !identity.Known() {
+		identity, err = IdentityFromInfo(info)
+	} else {
+		err = identity.Matches(info)
 	}
-	return info, nil
+	if err != nil {
+		return fetchTarget{}, err
+	}
+	return fetchTarget{identity: identity, info: info}, nil
 }
 
 // validatePeers turns a spec into a dialable peer list. An empty list is only
@@ -826,8 +899,8 @@ func labelFor(spec FetchSpec, info artifact.Info) string {
 	if info.Name != "" {
 		return info.Name
 	}
-	if spec.InfoHash != "" {
-		return spec.InfoHash
+	if spec.Identity.Known() {
+		return spec.Identity.Primary()
 	}
 	return "torrent"
 }

@@ -100,6 +100,9 @@ func Decode(data []byte) (*Snapshot, error) {
 	if len(data) > MaxSnapshotBytes {
 		return nil, fmt.Errorf("%w: %d bytes exceeds limit %d", ErrInvalidSnapshot, len(data), MaxSnapshotBytes)
 	}
+	if err := validateJSONDocument(data); err != nil {
+		return nil, fmt.Errorf("%w: invalid JSON: %v", ErrInvalidSnapshot, err)
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	var s Snapshot
@@ -198,7 +201,11 @@ func (s *Snapshot) Validate() error {
 	if err := ValidateRepositoryName(s.Name); err != nil {
 		return err
 	}
-	return validateArtifacts(s.Artifacts)
+	if err := validateArtifacts(s.Artifacts); err != nil {
+		return err
+	}
+	_, _, err := s.V2InfoHashes()
+	return err
 }
 
 func (s *Snapshot) validateFormatAndIdentity() error {

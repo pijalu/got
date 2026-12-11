@@ -95,8 +95,9 @@ intentionally include passwords, authorization headers, private keys, or Basic c
 | `sequence` | The signed publication number. A changed source advances it; consumers refuse rollback and equal-sequence conflicts. |
 | `packed` | An immutable `gotp1:` locator for this exact sequence, including initial peer hints. |
 | `chunks` | Total chunk count, followed by newly staged and already staged counts. Reused counts show what did not need rebuilding. |
-| `infohash` | The immutable snapshot torrent's info-hash, also carried as the magnet's `xt`; it is not a chunk info-hash. |
-| `magnet` | The snapshot locator, with optional name/length cross-checks, `x.pe` peer hints, and `tr` tracker hints. |
+| `infohash` | The immutable snapshot torrent's legacy v1 info-hash, carried as its `urn:btih` exact topic; it is not a chunk info-hash. |
+| `magnet` | The legacy-v1 snapshot locator, with optional name/length cross-checks, `x.pe` peer hints, and `tr` tracker hints. |
+| `magnet-v2` | Printed for a hybrid publication. Despite the label, this is a **dual** locator: one URI carries both `urn:btih` and full-SHA-256 `urn:btmh` exact topics. See [hybrid publications](bittorrent-v2.md). |
 | `pointer` | The local path of the mutable pointer file. It is a routing hint, not the portable repository identity. |
 | `seeders` | Advertised seeder addresses. Consumers must be able to dial at least one available address directly or through discovery. |
 | `tracker` | One configured tracker announce URL per line; absent when trackers are disabled. Trackers aid discovery but never authenticate content. |
@@ -122,5 +123,6 @@ no `-v` flag.
 - [Clone and update](quickstart/consumer.md)
 - [Authenticated push](quickstart/push.md)
 - [Publishing, discovery, and seeding](seeding.md)
+- [Hybrid BitTorrent publications](bittorrent-v2.md)
 - [Plain Git interoperability](git.md)
 - [Troubleshooting](troubleshooting.md)

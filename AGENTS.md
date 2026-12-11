@@ -52,15 +52,49 @@ Read before changing anything: [`docs/feasibility.md`](docs/feasibility.md) (evi
 - **Verify before use, in this order:** repository/format + ML-DSA-87 key commitment → signature → sequence monotonicity → per-chunk info-hash + sha256/size → pack indexing per chunk + repository integrity check → applied refs equal the signed refs map. With git on `PATH` that is `git index-pack` + `git fsck --strict --no-dangling`; without it, `internal/gitlocal`'s `IndexPack` (self-contained pack only) and `Fsck` (every reachable object re-hashed, refs must resolve). Same order, same refusals either way.
   - **One repository-authentication protocol.** Snapshot format 1, `got1` identities and `gotp1:` links require ML-DSA-87. Ed25519 is exclusively for BEP-44 discovery. There is no Ed25519 verification fallback, migration command or legacy environment opt-in.
 - **Public, read-only.** `git push` fails with a clear message. No access-control claims.
-- **A locator is a hint.** A pointer or a magnet link only says *where* bytes are; the signature and the signed digests say *what* they are. An omitted `got clone` destination comes from the verified snapshot's signed, safe `name`, never locator text; an explicit DIRECTORY bypasses name resolution. Magnet v1 (plan.md §3.2c) must never be allowed to weaken that: reject unknown/unsupported URI parameters loudly instead of ignoring them.
+- **A locator is a hint.** A pointer or a magnet link only says *where* bytes are; the signature and the signed digests say *what* they are. An omitted `got clone` destination comes from the verified snapshot's signed, safe `name`, never locator text; an explicit DIRECTORY bypasses name resolution. Legacy, dual, and v2-only magnet parsing (plan.md §3.2c) must never weaken that: reject unknown/unsupported URI parameters loudly, retain every requested full identity, and never substitute a truncated v2 route for verification.
 - **Every holder announces.** A process that has verified bytes serves them and, when discovery is
   on, announces them (`internal/swarm.Announces`: immediate, 30-minute cadence, deregistration on
   exit). Peer sets are merged per artifact info-hash from every source and capped
   (`internal/swarm.Normalize`); "no peers yet" is a bounded wait when discovery exists, never a
   fatal error, and never an integrity failure.
-- **Discovery is never a trust anchor.** Anything that finds content — pointer, magnet, DHT item, PEX, peer hint — may only decide *what to request*. Nothing on a discovery path may construct a snapshot, mutate the mirror, or advance client state before the verification order above completes (plan.md §9.4), and no new verification step may be inserted before it. Availability failures are never reported as integrity failures, or the reverse.
+- **Discovery is never a trust anchor.** Anything that finds content — pointer, magnet, DHT item, PEX, peer hint — may only decide *what to request*. Nothing on a discovery path may construct an accepted snapshot, mutate the mirror, or advance client state before the verification order above completes (plan.md §9.4). Exact info-byte identity and bounded-shape checks may reject hostile metadata before that point, but they are input validation, never a signature substitute or acceptance decision. Availability failures are never reported as integrity failures, or the reverse.
 - **Direct operation never needs a server.** The default direct path must keep working without a tracker, webseed, HTTP pointer feed, official seeder, account or central index (plan.md §7, §9.1, §9.9). The explicitly requested optional `got-proxy` is the sole relay exception: it must remain a small, authenticated, got-only reverse relay chosen by the publisher, never mandatory, authoritative, consumer-configured, or general-purpose. See [`docs/plan/proxy.md`](docs/plan/proxy.md).
 - **Refuse unsupported inputs loudly:** SHA-256 repos, shallow/partial repositories, alternates, symlinks in artifacts, thin packs, LFS payload expectations, oversized metainfo.
+
+## SOLID and substitutable implementations
+
+These are correctness and change-safety requirements, not style preferences:
+
+- **Single responsibility:** keep parsing, verification, persistence, discovery,
+  transfer, and orchestration separate. A policy change belongs in one owner, not
+  repeated across CLI, fetch, publish, daemon, and proxy paths.
+- **Open/closed:** add a representation or transport by implementing an existing
+  capability contract. Do not add a parallel call path through application code.
+- **Liskov substitution:** every implementation of a capability must preserve the
+  same validation, failure, fallback, persistence, and shutdown semantics. Run all
+  implementations through the same contract tests. Callers must not branch on an
+  implementation name, version, hash length, engine, or concrete type.
+- **Interface segregation:** define small contracts around the caller's actual
+  operations. Do not expose a torrent engine, repository engine, or proxy control
+  surface when the caller needs only identity lookup, metadata, or byte transfer.
+- **Dependency inversion:** application policy owns its contracts; codecs,
+  databases, Git engines, torrent engines, DHT, and network transports adapt to
+  those contracts. Version numbers and implementation-specific field names are
+  confined to those adapters and serialized compatibility records.
+
+In particular, an opaque multi-hash `torrentx.Identity` owns primary lookup,
+aliases, exact-metainfo matching, peer routes, learning from validated metadata,
+and engine attachment. Application code uses those operations uniformly. If
+application logic needs to say "v1" or "v2" to choose behavior, the abstraction
+is missing: introduce or refine the capability and refactor the older path rather
+than copying it. Only the metainfo/magnet/DHT codecs and the anacrolix engine
+adapter may name protocol-specific fields.
+
+Older code may and should be refactored to satisfy these rules when a change
+exposes a parallel or leaky path. Such cleanup is in scope, but must be covered by
+legacy compatibility fixtures and the same behavior/contract tests; refactoring
+never waives signature, hash, availability, timeout, or persistence gates.
 
 ## Layout
 
@@ -87,7 +121,7 @@ internal/refs/          ref name + OID validation under the publication allowlis
                         canonical git check-ref-format stays the authority)
 internal/snapshot/      snapshot v1 schema, canonical bytes, ML-DSA-87 sign/verify only
 internal/chunk/         content-addressed chunk plan, pack bytes, publish-side verification
-internal/artifact/      staging, sha256, v1 torrent metainfo creation, VerifyData (piece hashes)
+internal/artifact/      staging, sha256, v1/hybrid metainfo creation, VerifyData (piece/proof hashes)
 internal/gotproxy/      small authenticated proxy wire server and outbound publisher listener; no Git/torrent imports
 internal/torrentx/      anacrolix/torrent client config: hybrid peer (download + serve),
                         seeder, BEP-9 metadata exchange, optional outbound proxy listener
@@ -96,7 +130,7 @@ internal/swarm/         swarm policy: peer-set merge/cap/validation, announce lo
 internal/seed/          serve and announce everything a client cache holds (`got seed`)
 internal/pointer/       the pointer Resolver interface and the pointer file form (a local path
                         or file: URL); http(s) locators are refused loudly by the router
-internal/magnet/        magnet v1 link parse/encode + BEP-9 resolver (fetch.Source)
+internal/magnet/        strict legacy/dual/v2-only magnet codec + BEP-9 resolver (fetch.Source)
 internal/packed/        the gotp1: packed link — a publication in ~160 characters
                         (parse/render/canonicalise, fetch.Source over its peer hints)
 internal/dhtx/          BEP-44 signed items + the DHT resolver for a bare repository ID

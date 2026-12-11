@@ -35,7 +35,7 @@ func TestUploadCapBoundsARealTransfer(t *testing.T) {
 	start := time.Now()
 	if _, _, _, err := torrentx.DownloadByInfoHash(ctx, torrentx.ByInfoHashSpec{
 		DataDir:  filepath.Join(root, "download"),
-		InfoHash: bundle.InfoHash,
+		Identity: mustTorrentIdentity(t, bundle.InfoHash),
 		Peers:    seeder.Addrs(),
 		Timeout:  90 * time.Second,
 	}); err != nil {
@@ -68,7 +68,7 @@ func TestUncappedTransferIsFaster(t *testing.T) {
 	start := time.Now()
 	if _, _, _, err := torrentx.DownloadByInfoHash(ctx, torrentx.ByInfoHashSpec{
 		DataDir:  filepath.Join(root, "download"),
-		InfoHash: bundle.InfoHash,
+		Identity: mustTorrentIdentity(t, bundle.InfoHash),
 		Peers:    seeder.Addrs(),
 		Timeout:  90 * time.Second,
 	}); err != nil {

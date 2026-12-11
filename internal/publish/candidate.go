@@ -43,7 +43,12 @@ type PreparedCandidate struct {
 func PrepareCandidate(ctx context.Context, opts Options, key *identity.Key, refSet *gitops.RefSet,
 	stateDir string, prev *state.Publisher, sequence int64, runner gitops.Ops, repo gitops.Repo,
 ) (*PreparedCandidate, error) {
-	staged, err := stageChunks(ctx, runner, repo, refSet, stateDir, sequence, opts.ChunkBytes, opts.Trackers)
+	version, err := NormalizeTorrentVersion(opts.TorrentVersion)
+	if err != nil {
+		return nil, err
+	}
+	opts.TorrentVersion = version
+	staged, err := stageChunks(ctx, runner, repo, refSet, stateDir, sequence, opts.ChunkBytes, opts.Trackers, hybridMode(opts.TorrentVersion))
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +68,7 @@ func PrepareCandidate(ctx context.Context, opts Options, key *identity.Key, refS
 	if err != nil {
 		return nil, err
 	}
-	snapDesc, err := stageSnapshotDoc(stateDir, key.ID(), sequence, snapshotBytes, opts.Trackers)
+	snapDesc, err := stageSnapshotDoc(stateDir, key.ID(), sequence, snapshotBytes, opts.Trackers, hybridMode(opts.TorrentVersion))
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +146,7 @@ func StagedBytesPresent(desc artifact.Descriptor) bool {
 	if err != nil || info.Size() != desc.Size {
 		return false
 	}
-	_, err = os.Stat(desc.Path + ".torrent")
+	_, err = os.Stat(descriptorTorrentPath(desc))
 	return err == nil
 }
 

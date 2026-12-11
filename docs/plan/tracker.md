@@ -46,9 +46,10 @@ Three carriers, mirroring how peers already travel:
 2. **Pointer file** — optional `trackers` array next to `peers`. The pointer is
    unauthenticated input (as before): a hostile pointer can only point a client
    at bytes that fail verification, and at a tracker that wastes its time.
-3. **Magnet links** — `tr=` is honoured. The v1 strictness stays for
-   everything else (`xt` exactly one `urn:btih`; `dn`, `xl`, `x.pe`); the
-   old refusal text ("nothing here would honour them") was the honest reason
+3. **Magnet links** — `tr=` is honoured. Strict parsing stays for everything
+   else: `xt` is one legacy `urn:btih`, one full-v2 `urn:btmh:1220`, or one of
+   each, with the existing `dn`, `xl`, and `x.pe` rules. The old refusal text
+   ("nothing here would honour them") was the honest reason
    to reject `tr=`; honouring trackers removes that reason. `ws`/`as`/`xs`
    stay refused (no webseed support in this build).
 

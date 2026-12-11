@@ -93,6 +93,21 @@ These are real differences in what the platform can express, not bugs to be fixe
 - Nothing else: no shell, no `bash`, no unix socket, no `/tmp` assumption — temporary files come from
   `os.MkdirTemp`/`t.TempDir()`, and every path is `filepath.Join`ed.
 
+## Hybrid BitTorrent on every target
+
+Hybrid publication uses the same Go metainfo, DHT, cache, transfer-engine, and proxy abstractions on all
+six targets; no platform-specific v1/v2 code path or extra consumer dependency is introduced.
+`make check` compiles the changed code and tests for darwin/linux/windows on amd64/arm64, and the
+beacon/proxy/seedbox contracts use real transfers in their measured host topologies. As with the rest of
+this page, cross-compilation is not a claim that Windows runtime behavior passed on a non-Windows host;
+the native Windows CI job must execute it.
+
+Private-UDP beacon-only hybrid fetch, concurrent proxy routes, and persistent remote-daemon hybrid
+seeding are measured. A fresh macOS-to-Segfault public beacon-only clone is still unverified because no
+mutually reachable public route has been established. Third-party v1 fallback remains the compatibility
+claim; third-party BEP-52 interoperability must be measured per client. See
+[hybrid publications](bittorrent-v2.md).
+
 ## Verifying locally
 
 ```console

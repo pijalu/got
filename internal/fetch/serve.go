@@ -119,7 +119,7 @@ func (s *Serving) announceHeld() {
 	if s.announce == nil {
 		return
 	}
-	s.announce.Hold(s.peer.Hashes(), s.port)
+	s.announce.Hold(s.peer.AnnounceHashes(), s.port)
 }
 
 // holdAll registers every torrent the cache already describes, so a client whose
@@ -177,7 +177,7 @@ func ChunkTorrents(dir string) ([][]byte, error) {
 // anything per info-hash simply does not declare it. Discovery may only decide
 // who to ask, never what to accept (§9.4).
 type PeerSource interface {
-	PeersFor(ctx context.Context, infoHash string) ([]string, error)
+	PeersFor(ctx context.Context, identity torrentx.Identity) ([]string, error)
 }
 
 // artifactPeers merges every peer source for one artifact into the set the
@@ -187,25 +187,19 @@ type PeerSource interface {
 // The merge is what makes two seeders with disjoint chunk sets both count: the
 // peer that served the snapshot need not hold chunk 7, and the peer that holds
 // chunk 7 need not hold the snapshot.
-func artifactPeers(ctx context.Context, opts Options, infoHash string, base []string) []string {
+func artifactPeers(ctx context.Context, opts Options, identity torrentx.Identity, base []string) []string {
 	hinted := append(append([]string(nil), base...), opts.Peers...)
-	peers, rejected := swarm.Normalize(hinted, discoveredPeers(ctx, opts, infoHash))
+	var discovered []string
+	if source, ok := opts.Source.(PeerSource); ok {
+		var err error
+		discovered, err = source.PeersFor(ctx, identity)
+		if err != nil {
+			warnf(opts.Warn, "discover peers for %s: %v", identity.Primary(), err)
+		}
+	}
+	peers, rejected := swarm.Normalize(hinted, discovered)
 	if len(rejected) > 0 && opts.Warn != nil {
-		opts.Warn(fmt.Sprintf("ignoring %d undialable peer address(es) for %s", len(rejected), infoHash))
-	}
-	return peers
-}
-
-// discoveredPeers asks a discovery-capable source for one info-hash's peers.
-func discoveredPeers(ctx context.Context, opts Options, infoHash string) []string {
-	source, ok := opts.Source.(PeerSource)
-	if !ok {
-		return nil
-	}
-	peers, err := source.PeersFor(ctx, infoHash)
-	if err != nil {
-		warnf(opts.Warn, "discover peers for %s: %v", infoHash, err)
-		return nil
+		opts.Warn(fmt.Sprintf("ignoring %d undialable peer address(es) for %s", len(rejected), identity.Primary()))
 	}
 	return peers
 }
@@ -213,12 +207,13 @@ func discoveredPeers(ctx context.Context, opts Options, infoHash string) []strin
 // peerDiscovery returns the refresh function a running transfer polls, or nil
 // when the source cannot discover peers per info-hash. Returning "nobody yet" is
 // not an error there: the transfer keeps asking until it has the pieces.
-func peerDiscovery(opts Options, infoHash string) func(context.Context) ([]string, error) {
-	if _, ok := opts.Source.(PeerSource); !ok {
+func peerDiscovery(opts Options, identity torrentx.Identity) func(context.Context) ([]string, error) {
+	source, ok := opts.Source.(PeerSource)
+	if !ok {
 		return nil
 	}
 	return func(ctx context.Context) ([]string, error) {
-		return discoveredPeers(ctx, opts, infoHash), nil
+		return source.PeersFor(ctx, identity)
 	}
 }
 

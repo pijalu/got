@@ -20,6 +20,7 @@
       "description": "Publish signed snapshots and keep them available to consumers.",
       "items": [
         {"label": "Publishing and seeding guide", "source": "docs/seeding.md", "description": "Understand publication, pointers, serving, discovery, and recovery."},
+        {"label": "Hybrid BitTorrent publications", "source": "docs/bittorrent-v2.md", "description": "Choose v1 or hybrid metainfo, understand dual magnets and fallback, and operate proxy routes or persistent seedboxes."},
         {"label": "Publish a first snapshot", "source": "docs/quickstart/new-repository.md", "fragment": "3-publish-and-share", "secondary": true, "description": "Create sequence 1 and share its packed locator."},
         {"label": "Authenticated push", "source": "docs/quickstart/push.md", "description": "Publish from an authorized second checkout through the keyed daemon."}
       ]

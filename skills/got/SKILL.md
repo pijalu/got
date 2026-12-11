@@ -76,6 +76,19 @@ commits, branches, and tags; a foreground `--no-daemon` publisher does so while 
 is needed. The default pointer is `.git/got/pointer.json`; do not send it as an off-machine address
 because it contains local paths.
 
+Publication defaults to v1. For an explicitly hybrid sequence, run
+`got publish --torrent-version=hybrid` (reapply it on each explicit hybrid update). This retains the v1
+layer and adds the full 64-hex v2 SHA-256 identity/proof layers; v2-only publication is refused. The
+beacon, snapshot format 1, ML-DSA-87 signature, and consumer commands do not change. Output keeps the
+legacy-only `magnet` line and adds `magnet-v2`, whose dual URI carries
+both `urn:btih` and `urn:btmh` exact topics, while `gotp1:` remains a legacy-v1 pin. Got accepts a
+v2-only locator only after exact metadata matches valid hybrid metadata. `got serve` and `got seed`
+resume both forms without converting them; returning to v1 means omitting the flag on the next publish.
+Daemon-driven `got push` has no format flag and publishes v1; use explicit `got publish
+--torrent-version=hybrid` in the registered source when hybrid is required. Never truncate a 64-hex v2
+identity in a signed record, cache key, or verification call. See
+[the hybrid publication guide](../../docs/bittorrent-v2.md).
+
 Use a second terminal to inspect the publisher:
 
 ```console
@@ -112,15 +125,20 @@ combine proxy configuration with `--advertise`. To disable a persisted daemon pr
 start it with the explicitly empty `--proxy=`; this clears both saved fields, while omission preserves them.
 
 The proxy stores **no repository payload or metadata**. It authenticates publisher registration,
-then relays ordinary BitTorrent packets by exact infohash over one outbound publisher TCP session.
-Consumers use the same beacon/locator, no proxy flag, and no key. Check `got daemon status --json`
-for `proxyEndpoint`, `proxyConnected`, and `proxyRegisteredHashes`; connected plus registered routes
-is readiness evidence, not proof of public Internet reachability. A proxy failure is an availability
+then relays ordinary BitTorrent packets by exact 20-byte route over one outbound publisher TCP session.
+A hybrid artifact registers both its legacy route and truncated-v2 route as one initially atomic group;
+two hybrid artifacts therefore mean four routes, not four TCP sessions. Capacity, key, timeout, and
+ambiguous-route failures never justify direct dialing through the proxy. Consumers use the same
+beacon/locator, no proxy flag, and no key. Check `got daemon status --json` for `proxyEndpoint`,
+`proxyConnected`, and `proxyRegisteredHashes`; the last name is retained for compatibility but counts
+routes, not physical torrents. Text status says `registered routes`. Connected plus registered routes is
+readiness evidence, not proof of public Internet reachability. A proxy failure is an availability
 failure and never a reason to relax repository verification.
 
 A **remote Got daemon seedbox** is different: configure authenticated remote control, submit a remote
 clone/pull, and let that full daemon verify and persist its own mirror, chunks, metainfo, jobs, and
-cache before reseeding them. Independent proxy or seedbox operators can serve a community without
+cache before reseeding them. This includes v1/hybrid snapshot and chunk metainfo; after the original
+publisher stops, a fresh magnet consumer must still verify and clone through the seedbox. Independent proxy or seedbox operators can serve a community without
 becoming signing/discovery/repository authorities. A shared proxy key does not isolate mutually
 untrusted publishers from route abuse; use separate instances/keys. Loopback proxy tests do not
 prove a public deployment; final acceptance uses a fresh consumer HOME/cache, only the beacon, and
@@ -256,7 +274,7 @@ Give exactly one locator to `got clone`, `got pull`, or `got resolve`:
 | Locator | Invocation | Reachability and freshness |
 | --- | --- | --- |
 | Packed publication | `got clone 'gotp1:…' [DIR]`; `got resolve --packed 'gotp1:…'` | Pins repository, sequence, snapshot, and optional peers. Share the current complete token. Omit DIR to infer the `got1` ID. |
-| Magnet | `got clone 'magnet:?xt=urn:btih:…&x.pe=HOST:PORT' [DIR]`; `got resolve --magnet 'magnet:…'` | Pins the snapshot torrent. Without `x.pe`, DHT discovery must find a peer. |
+| Magnet | `got clone 'magnet:?xt=urn:btih:…&x.pe=HOST:PORT' [DIR]`; `got resolve --magnet 'magnet:…'` | Pins the snapshot torrent. Hybrid magnets add `xt=urn:btmh:1220` followed by the full 64-hex identity; v2-only exact topics are accepted only for valid hybrid metadata. Without `x.pe`/`GOT_PEERS`, DHT discovery must find a peer. |
 | Pointer | `got clone --pointer P.json [DIR]`; `got resolve --pointer P.json` | Local/shared-file convenience; names machine-local paths. An existing positional file is always treated as a file. |
 | Torrent metainfo | `got clone --torrent REPO.torrent [DIR]`; `got resolve --torrent REPO.torrent` | File transport for the pinned publication; clone records its magnet origin. |
 | Repository identity | `got clone --id got1… [DIR]`; `got clone got1… [DIR]` | Follows the newest BEP-44 publication; requires DHT discovery. `--id` also verifies an expected identity with another locator. |
@@ -264,8 +282,10 @@ Give exactly one locator to `got clone`, `got pull`, or `got resolve`:
 | Packed follow origin | `got pull` on an origin recorded as `got::follow:…`; `got pull --follow --packed 'gotp1:…'` | Resolve newest first, then use the pin as a fallback. A failed fallback is still an error. |
 | Push remote | `git remote set-url origin 'got::/absolute/path/pointer.json'`; `(cd DIR && got push origin main)` | Writable only through the publisher daemon holding the key. A `follow:` origin is not a push target. |
 
-All content still passes signature and repository checks, sequence monotonicity, chunk info-hash plus
-SHA-256/size checks, Git pack/index validation, `git fsck --strict`, and an exact signed-ref comparison.
+All content still passes signature and repository checks, sequence monotonicity, every requested full
+identity plus SHA-256/size and hybrid proof-layer checks, Git pack/index validation, `git fsck --strict`,
+and an exact signed-ref comparison. Hybrid snapshots bind legacy/full-v2 pairs through the existing
+`got.bittorrent.v2` extension; DHT `got/v1` and `got/v2` records are routing hints, not trust anchors.
 A locator is untrusted routing input, not a reason to skip verification. Never delete cache state to
 bypass a rollback refusal.
 
@@ -276,7 +296,7 @@ bypass a rollback refusal.
 | Goal | Command and important controls |
 | --- | --- |
 | Create a repository/key pair | `got init [--repo PATH] [--branch main] [--bare] [--user "Name <email>"]`; additive on an existing repository and reuses its key. |
-| Publish and seed | `got publish [--repo PATH] [--pointer P.json] [--listen ADDR] [--torrent OUT.torrent]`; every run mints the next sequence, then serves in the foreground. |
+| Publish and seed | `got publish [--repo PATH] [--pointer P.json] [--listen ADDR] [--torrent OUT.torrent] [--torrent-version v1|hybrid]`; every run mints the next sequence. Default v1; hybrid keeps v1 and adds full v2; v2-only is refused. Returns after verified daemon handoff unless foreground/no-daemon mode is selected. |
 | Re-seed recorded publications | `got serve [--repo PATH] [--pointer P.json] [--listen ADDR]`; does not pack or increment the sequence. |
 | Seed a whole cache | `got seed [--cache DIR] [--listen ADDR]`; no checkout required. |
 | Clone/update a target | `got clone LOCATOR [DIR]`; omit DIR for the signed source directory name. Rerunning on an existing clone fetches the next snapshot. |
@@ -408,7 +428,7 @@ configuration through the environment because canonical Git cannot pass CLI flag
 | `GOT_DHT` | `on`/`off` name and peer discovery; `on`. |
 | `GOT_DHT_BOOTSTRAP` | Comma-separated DHT bootstrap nodes; public routers. |
 | `GOT_DHT_LISTEN` | DHT UDP bind address; empty/all interfaces. |
-| `GOT_PEERS` | Comma-separated direct peer hints merged with discovered peers; none. |
+| `GOT_PEERS` | Comma-separated direct peer hints merged with discovered peers for both snapshot and chunk transfers; `--peer` sets it. No version-specific consumer setting exists; default none. |
 | `GOT_PROXY` | Publisher-only authenticated got-proxy endpoint `HOST:PORT`; unset/direct. |
 | `GOT_PROXY_KEY_FILE` | Owner-only 32-byte publisher key path paired with `GOT_PROXY`; never a consumer setting or logged value. |
 | `GOT_NO_GIT` | `1` forbids canonical Git subprocesses and forces built-in engine/clone/push paths; Git-only operations refuse. Set it on each existing daemon that must also avoid Git. |

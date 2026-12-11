@@ -43,6 +43,30 @@ Closing the terminal does not take a daemon-seeded repository offline — see
 
 ---
 
+## Choose v1 or hybrid publication
+
+The default `got publish` (and explicit `--torrent-version=v1`) creates legacy v1 metainfo. Use
+`got publish --torrent-version=hybrid` to retain that v1 layer while adding the full BEP-52 SHA-256
+identity and proof layers. Got refuses `--torrent-version=v2`: v2-only locators can consume valid hybrid
+metadata, but v2-only publication is not offered.
+
+The repository beacon and snapshot format do not change. Hybrid publication keeps the legacy `magnet`
+line and adds `magnet-v2`: that dual URI has two exact topics, the 40-hex `urn:btih` legacy identity and
+the `urn:btmh:1220` topic carrying the full 64-hex v2 identity. The existing
+`packed gotp1:…` output remains a legacy-v1 pin. Ordinary consumers use the same beacon or locator and
+need no version flag. Explicit `--peer`/`GOT_PEERS` hints cover both snapshot and chunks.
+
+The selection applies to the publication being created; reapply it for each explicit hybrid update.
+`got serve` resumes recorded v1 and hybrid artifacts byte-for-byte without minting a format, and
+`got seed` serves both forms from verified caches. To return to v1 for the next sequence, omit the flag;
+there is no key migration or cache reset.
+
+See [Hybrid BitTorrent publications](bittorrent-v2.md) for the DHT records, verification order, proxy
+route counts, persistent seedbox behavior, compatibility boundary, and the public acceptance gate that
+is still unverified.
+
+---
+
 ## Before you start
 
 You need `got` installed. Only Git-backed `got clone` and `got push` use `git-remote-got` among
@@ -174,6 +198,7 @@ The other printed locators exist for cases the beacon does not cover:
 | a link a BitTorrent-minded reader recognises | the `magnet:` line |
 | a file for CI, a script, or the same machine | the pointer file |
 | a file any BitTorrent tool recognises | the `.torrent` file (`got publish --torrent repo.torrent`) |
+| v1 fallback plus a full v2 identity | a hybrid publication's `magnet-v2` line (its dual URI carries both exact topics); the legacy `magnet` line remains available |
 
 A pin does not strand you: a clone from a `packed`/magnet/pointer locator records a
 `follow:` origin, so later `got pull` tries the newest publication first and falls back
@@ -223,8 +248,8 @@ local cache because the publisher is unreachable: a cache hit, not a freshness c
 
 ## Re-seeding after a restart
 
-`got serve` re-seeds **every recorded publication** — same snapshots, same info-hashes,
-new listen address — without minting a sequence:
+`got serve` re-seeds **every recorded v1 or hybrid publication** — same snapshots, same complete
+info-hash identities, new listen address — without minting a sequence:
 
 ```console
 $ got serve --pointer .git/got/pointer.json
@@ -346,7 +371,10 @@ a remote `got clone` or `got pull` for the publication. The remote daemon resolv
 fetches the torrents, verifies the signed snapshot, content digests, Git objects, refs, and HEAD,
 and stores the resulting bare mirror, packs/chunks, metainfo, and ordinary cache state on the
 remote host. It keeps that verified data mounted and available to later peers according to the
-daemon's registry and retention policy; a later restart reseeds it rather than discarding it.
+daemon's registry and retention policy; a later restart reseeds it rather than discarding it. For a
+hybrid publication this includes both exact snapshot/chunk metainfo and both discovery/peer identities.
+The real pull-job test stops the original publisher and completes a fresh magnet clone from the daemon;
+that persistence proof is distinct from the still-unverified public macOS-to-Segfault gate.
 
 This is different from [`got-proxy`](proxy.md). A remote Got daemon is a full verified peer and
 **does store repository data**. `got-proxy` stores no repository payload or metadata and only
@@ -613,7 +641,9 @@ What a consumer verifies before a single object reaches Git, in this order:
 2. ML-DSA-87 signature over the canonical snapshot bytes verifies with that committed key
    (Ed25519 repository signatures and all other formats are rejected).
 3. Sequence monotonicity — rollback protection.
-4. Per chunk: info-hash plus signed SHA-256 and size.
+4. Per chunk: every requested full identity, signed SHA-256 and size, plus the signed legacy/v2 pair and
+   hybrid proof layers when present. The `got.bittorrent.v2` snapshot extension binds the two hash
+   families without changing snapshot format 1.
 5. Every chunk is `git index-pack`ed into a staging mirror, then `git fsck --strict`.
 6. Applied refs equal the signed refs map exactly.
 

@@ -185,6 +185,10 @@ func (e *Engine) Seed(ctx context.Context, root string, miBytes []byte) (artifac
 	if err != nil {
 		return artifact.Info{}, err
 	}
+	identity, err := torrentx.IdentityFromInfo(info)
+	if err != nil {
+		return artifact.Info{}, err
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.closed {
@@ -208,7 +212,7 @@ func (e *Engine) Seed(ctx context.Context, root string, miBytes []byte) (artifac
 	}
 	e.seeds[info.InfoHash] = &seedEntry{info: held, root: cleaned, refs: 1, mi: miBytes}
 	if e.announce != nil {
-		e.announce.Add([]string{info.InfoHash}, e.advertisedPort())
+		e.announce.Add(identity.Aliases(), e.advertisedPort())
 	}
 	return held, nil
 }
@@ -288,11 +292,7 @@ func (e *Engine) Unseed(miBytes []byte) error {
 
 // seededHashes lists the info-hashes still registered. Callers hold e.mu.
 func (e *Engine) seededHashes() []string {
-	hashes := make([]string, 0, len(e.seeds))
-	for hash := range e.seeds {
-		hashes = append(hashes, hash)
-	}
-	return hashes
+	return e.peer.AnnounceHashes()
 }
 
 // Fetch starts one transfer on the shared peer and hands back a lease. The

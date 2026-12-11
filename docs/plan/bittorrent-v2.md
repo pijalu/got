@@ -1,6 +1,6 @@
 # BitTorrent v2: signed hybrid artifacts and dual-hash routing
 
-Status: specification gate for issue #120. **No BitTorrent v2 production implementation may start before this document is committed.** The current implementation is v1-only; library field names are evidence, not support. The tables in §14 are the restart record. Proxy work #115 and PCP work #116 remain separate prerequisites and must not be claimed by this plan.
+Status: implementation and acceptance plan for issue #120. The specification gate landed as `0decc67`; V0–V6 implementation is committed and its release is tracked by PR #124. V7 public acceptance remains separate. Library field names alone were never treated as support. The tables in §14 are the restart record. Proxy work #115 and PCP work #116 are separate prerequisites and must not be claimed by this plan.
 
 ## 1. Problem and required outcome
 
@@ -62,6 +62,21 @@ Consequences:
 | Publish separately signed duplicate v2 packs | Duplicates transfer/storage and weakens the one-content/one-descriptor invariant. |
 | Transparently rewrite every old publication as hybrid | Violates the no-silent-rehash requirement. Hybrid creation is explicit in this milestone. |
 | Send repository identity, full destination addresses, or proxy keys to `got-proxy` | Violates the dedicated packet-relay boundary and is unnecessary for BitTorrent routing. |
+
+### 2.4 Substitutable identity contract
+
+All locator, discovery, metadata, download, persistence, and proxy callers use one
+`torrentx.Identity` value. Legacy v1-only and hybrid v1+full-v2 identities are
+interchangeable under the same contract: validation, primary lookup, alias
+enumeration, metainfo matching, peer-route enumeration, and engine attach options.
+Callers never select separate legacy and hybrid transfer paths.
+
+Full-v2 verification and 20-byte v2 peer/DHT routing are methods of that contract;
+only the route method truncates. A v1-only locator may learn full v2 from exact,
+hash-checked BEP-9 info bytes and continue through the same identity contract.
+Existing serialized fields remain for compatibility, but no caller may infer
+protocol behavior from their lengths. Conformance tests run legacy and hybrid
+through the same API, with protocol-vector tests confined to contract boundaries.
 
 ## 3. Versioned publication contract
 
@@ -377,12 +392,12 @@ Each row is one reviewable commit after its tests are green. Update this table w
 | Keystone | Scope and commit boundary | Gate required before commit | Current state |
 | --- | --- | --- | --- |
 | V0 — specification | This document and navigation/policy links only; no v2 production code | Documentation validation and maintainer-approved compatibility decision | **Landed as `0decc67` and pushed; implementation not started.** |
-| V1 — metainfo core | Artifact hash-pair type, explicit hybrid builder/parser/verifier, vectors, hostile/fuzz tests | §10.1 RED then green; legacy artifact suite; package race test | Not started |
-| V2 — signed schema/state | Snapshot extension, dual lookup, hybrid publish option, staging/reopen persistence | §10.2 and §10.6 focused tests RED then green; legacy signature fixtures | Not started |
-| V3 — real transfer | Torrentx dual identity mounting, metadata/download APIs, v1/dual/v2-only real clients | §10.3 normal and race tests; no discovery/proxy shortcut | Not started |
-| V4 — locators/discovery | Strict magnets, pointer/torrent integration, `got/v2` DHT record, dual announces, beacon E2E | §10.4 and beacon-only real UDP/transfer E2E | Not started |
-| V5 — proxy/seedbox | Dual registration on one session, lifecycle/status counts, remote-daemon persistence proof | §10.5 including measured TCP/stream counts and race tests | Not started; requires merged #115 |
-| V6 — documentation/release | All §12 documentation, skill/help/site updates, final plan evidence | §10.6 full local/cross gates and green PR CI | Not started |
+| V1 — metainfo core | Artifact hash-pair type, explicit hybrid builder/parser/verifier, vectors, hostile/fuzz tests | §10.1 RED then green; legacy artifact suite; package race test | **Landed as `3b3eae7`.** RED was the missing hybrid builder/full-v2 fields. Six independent known-answer vectors, exact legacy fixture, dual verification, hostile shapes, duplicate keys, race, and a 3-second/1.66M-exec fuzz run are green. |
+| V2 — signed schema/state | Snapshot extension, dual lookup, hybrid publish option, staging/reopen persistence | §10.2 and §10.6 focused tests RED then green; legacy signature fixtures | **Landed as `c6353c6`.** RED was missing signed hash-pair APIs and publish mode/forwarding. Signed legacy/hybrid negatives, duplicate JSON keys, full-v2 lookup, exact metainfo matching, v1↔hybrid sidecar persistence, three-generation resume, CLI forwarding, and package race tests are green. |
+| V3 — real transfer | Torrentx dual identity mounting, metadata/download APIs, v1/dual/v2-only real clients | §10.3 normal and race tests; no discovery/proxy shortcut | **Landed as `8ab2937`.** RED was missing full-v2 parsing/FetchSpec identity. Real TCP v1/dual/v2-only payload and exact-info tests pass; v2-only and Got full-v2 fetch validate complete layers. The engine never requests layers on v1-first mounts, so Got mounts v2-first and verifies the engine-installed v1 alias. Package suite/race and lint are green. |
+| V4 — locators/discovery | Strict magnets, pointer/torrent integration, `got/v2` DHT record, dual announces, beacon E2E | §10.4 and beacon-only real UDP/transfer E2E | **Landed as `5243b3b`.** The application now consumes opaque single-/dual-hash identities; legacy-locator learning and shared real-TCP contracts pass. Dual magnet/codec negatives, independent signed records, equal-sequence conflict, propagation skew, legacy fallback, partial-route peer retention, and dual daemon announce lifecycle pass. `TestHybridBeaconOnlyResolveAndFetch` completes real private-UDP discovery and a full verified hybrid fetch with no peer hints. Affected package race suites and `make check` are green, including six-target cross-build. |
+| V5 — proxy/seedbox | Dual registration on one session, lifecycle/status counts, remote-daemon persistence proof | §10.5 including measured TCP/stream counts and race tests | **Landed as `5082e23`.** Two hybrid artifacts expose four routes on exactly one authenticated publisher TCP session; concurrent real consumers use legacy and extended-short routes without credentials. Capacity rollback, wrong-key rejection, ambiguous-route refusal, drop/re-hold, proxy restart/reconnect, shutdown, and proxy no-repository-files checks pass. The remote-daemon pull E2E runs v1 and hybrid, persists exact snapshot/chunk metainfo and the mirror, and completes a fresh magnet clone after the original publisher closes; explicit peers now reach snapshot lookup. `make check`, affected race suites, and the full daemon race package (after test-only #122/#123 fixes in `b149a71`) are green. |
+| V6 — documentation/release | All §12 documentation, skill/help/site updates, final plan evidence | §10.6 full local/cross gates and green PR CI | **Implementation `9e0c869`; release PR #124.** The operator guide, protocol/policy records, CLI help, seedbox/proxy/readiness documentation, and skill now describe the measured contract, including `magnet` versus dual `magnet-v2`, BTMH multihash normalization, and the unchanged v1 default. Final `make check` passed with six-target cross-build, terminal/site validation; final `make e2e` passed all 85 top-level tests; affected race suites and the full daemon race package passed. Green cross-platform PR CI plus merge is the release gate; this row does not satisfy V7. |
 | V7 — public acceptance | Final plan update with merged commit and public transcript references | §11 fresh macOS→Segfault beacon-only HEAD/content proof plus legacy v1 check | Not started; no public proxy host currently known |
 
 Commit messages should use `docs: specify BitTorrent v2 hybrid support`, `feat: create and verify hybrid metainfo`, `feat: sign dual artifact infohashes`, `feat: transfer hybrid torrents`, `feat: discover dual-hash publications`, `feat: route hybrid publications through got-proxy`, and `docs: publish BitTorrent v2 operations guide` respectively, subject to the actual reviewed diff.
@@ -392,13 +407,13 @@ Commit messages should use `docs: specify BitTorrent v2 hybrid support`, `feat: 
 Issue #120 can close only when:
 
 - [x] V0 specification is committed and linked (`0decc67`).
-- [ ] Legacy v1 publication fixtures and real transfer still pass unchanged.
-- [ ] Explicit hybrid construction/parsing, signed full v2 hashes, strict hostile-input refusals, and persistence pass.
-- [ ] Real v1, dual, and v2-only anacrolix consumer transfers pass against hybrid metainfo.
-- [ ] Beacon-only discovery carries both snapshot hashes and verifies a hybrid clone without manual hints.
-- [ ] One authenticated publisher `got-proxy` session registers/serves every advertised v1 and v2-short route with measured connection counts.
-- [ ] Remote daemon seedbox persistence and stateless proxy non-storage boundaries are tested and documented.
-- [ ] All user/protocol/security/proxy/seeding/platform/skill documentation is updated and site/help checks pass.
+- [x] Legacy v1 publication fixtures and real transfer still pass unchanged (`make check`, V1–V4).
+- [x] Explicit hybrid construction/parsing, signed full v2 hashes, strict hostile-input refusals, and persistence pass (V1–V4).
+- [x] Real v1, dual, and v2-only anacrolix consumer transfers pass against hybrid metainfo (V3–V4).
+- [x] Beacon-only discovery carries both snapshot hashes and verifies a hybrid clone without manual hints (`TestHybridBeaconOnlyResolveAndFetch`).
+- [x] One authenticated publisher `got-proxy` session registers/serves every advertised v1 and v2-short route with measured connection counts (V5).
+- [x] Remote daemon seedbox persistence and stateless proxy non-storage boundaries are tested and documented (V5).
+- [x] All user/protocol/security/proxy/seeding/platform/skill documentation is updated and site/help checks pass (`9e0c869`).
 - [ ] Full local, race, E2E, cross-build, and cross-platform CI gates are green; the PR is reviewed and merged.
 - [ ] Fresh current-main public Segfault acceptance verifies HEAD and content, or the issue remains open with that specific gate explicitly unverified.
 

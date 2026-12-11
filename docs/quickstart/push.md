@@ -37,7 +37,10 @@ runs inside the checkout it publishes — from elsewhere, change directory in a 
 <!-- /GOT_TABS -->
 
 The daemon checks the update, signs the next sequence, rewrites the pointer, and seeds the new
-publication. Consumers then run `got pull` or `git pull`.
+publication. Consumers then run `got pull` or `git pull`. Push has no `--torrent-version` flag and its
+daemon-driven publication uses the default v1 format. To explicitly create a hybrid sequence instead,
+run `got publish --torrent-version=hybrid` in the registered source; the beacon, signed-ref checks, and
+consumer workflow do not change. See [hybrid publications](../bittorrent-v2.md).
 
 A stranger's checkout receives a read-only refusal. Deleting refs and non-fast-forward updates are
 denied by default. `got init` in that checkout creates a different fork identity; it does not grant

@@ -577,7 +577,7 @@ func (s *server) recoverRecord(rec *Repository) {
 // cache. Idempotent: re-seeding what the engine already serves only counts
 // another holder, and restarts never mint new info-hashes (§3).
 func (s *server) seedRecord(rec *Repository) error {
-	root, metainfos, err := s.sourceTorrents(rec)
+	candidates, err := s.sourceSeeds(rec)
 	if err != nil {
 		return err
 	}
@@ -588,18 +588,18 @@ func (s *server) seedRecord(rec *Repository) error {
 			_ = s.reg.RefreshRepositories(rec.ID, names)
 		}
 	}
-	seeded := make([][]byte, 0, len(metainfos))
+	seeded := make([][]byte, 0, len(candidates))
 	var firstErr error
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	for _, mi := range metainfos {
-		if _, err := s.engine.Seed(ctx, root, mi); err != nil {
+	for _, candidate := range candidates {
+		if _, err := s.engine.Seed(ctx, candidate.root, candidate.metainfo); err != nil {
 			if firstErr == nil {
-				firstErr = fmt.Errorf("seed from %s: %w", root, err)
+				firstErr = fmt.Errorf("seed from %s: %w", candidate.root, err)
 			}
 			continue
 		}
-		seeded = append(seeded, mi)
+		seeded = append(seeded, candidate.metainfo)
 	}
 	s.seedMu.Lock()
 	existing := s.seeds[rec.ID]
@@ -611,17 +611,17 @@ func (s *server) seedRecord(rec *Repository) error {
 	return s.reg.MarkResult(rec.ID, nil)
 }
 
-// sourceTorrents maps one record to its seeding root and verified metainfos.
-func (s *server) sourceTorrents(rec *Repository) (string, [][]byte, error) {
+// sourceSeeds maps every verified artifact to the root that actually holds it.
+func (s *server) sourceSeeds(rec *Repository) ([]seedCandidate, error) {
 	switch rec.Kind {
 	case KindPublisher:
-		mis, err := PublisherTorrents(rec.Source)
-		return publish.DataDir(state.PublisherDir(rec.Source)), mis, err
+		root := publish.DataDir(state.PublisherDir(rec.Source))
+		metainfos, err := PublisherTorrents(rec.Source)
+		return seedCandidatesAtRoot(root, metainfos), err
 	case KindCache:
-		mis, err := CacheTorrents(rec.Source)
-		return fetch.ChunkDir(rec.Source), mis, err
+		return cacheSeedCandidates(rec.Source)
 	default:
-		return "", nil, fmt.Errorf("unknown source kind %q", rec.Kind)
+		return nil, fmt.Errorf("unknown source kind %q", rec.Kind)
 	}
 }
 

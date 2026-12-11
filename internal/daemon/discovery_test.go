@@ -41,10 +41,7 @@ func (f *fakeDiscoveryNode) Put(ctx context.Context, key *identity.Key, item dht
 		return nil
 	}
 	f.puts.record(key, item.Sequence, item.InfoHash)
-	if f.puts.err != nil {
-		return f.puts.err
-	}
-	return nil
+	return f.puts.putError()
 }
 
 func (f *fakeDiscoveryNode) PutPeerHints(_ context.Context, _ *identity.Key, item dhtx.PeerHintItem) error {

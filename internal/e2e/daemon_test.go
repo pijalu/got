@@ -210,12 +210,16 @@ func waitForLiveSeed(t *testing.T, d *daemonProc) string {
 // a seeder of its own. --offline pins the same hints-only contract the swarm
 // test uses, so the run never waits on a DHT that loopback cannot answer.
 func cloneFromDaemon(t *testing.T, h *harness, d *daemonProc, daemonPort string) string {
+	return cloneLocatorFromDaemon(t, h, d, daemonPort, "--pointer", h.pointer)
+}
+
+func cloneLocatorFromDaemon(t *testing.T, h *harness, d *daemonProc, daemonPort, flag, locator string) string {
 	t.Helper()
 	cloneDir := filepath.Join(h.root, "fresh-clone")
 	cache := filepath.Join(h.root, "fresh-cache")
 	clone := startProcess(t,
 		envWith(gotOnlyEnv(cache), "GOT_NO_DAEMON=1", "GOT_DHT=off"),
-		filepath.Join(binaries, "got"), "clone", "--pointer", h.pointer,
+		filepath.Join(binaries, "got"), "clone", flag, locator,
 		"--peer", "127.0.0.1:"+daemonPort, "--offline", cloneDir)
 	// Watch the daemon's view of the swarm while the clone runs: if the clone
 	// starves, the daemon's own counters say whether it ever saw the consumer.

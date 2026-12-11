@@ -127,7 +127,11 @@ func TestFileResolverReadsSnapshotAndPeers(t *testing.T) {
 	if len(resolved.Peers) != 1 {
 		t.Fatalf("Resolve peers = %v", resolved.Peers)
 	}
-	mi, err := pointer.FileResolver{Path: path}.MetainfoFor(context.Background(), strings.Repeat("b", 40))
+	identity, err := (pointer.ArtifactLink{InfoHash: strings.Repeat("b", 40)}).Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mi, err := pointer.FileResolver{Path: path}.MetainfoFor(context.Background(), identity)
 	if err != nil {
 		t.Fatalf("MetainfoFor: %v", err)
 	}

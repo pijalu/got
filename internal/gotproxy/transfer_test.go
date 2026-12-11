@@ -117,6 +117,34 @@ func runTestConsumer(addr string, hash [20]byte, peer byte) error {
 	return nil
 }
 
+func TestRegisterRoutesRollsBackOnlyNewRoutes(t *testing.T) {
+	key := testKey(t)
+	server := startTestServer(t, Config{Key: key, MaxIdle: 2, MaxIdlePerPublisher: 2})
+	publisher := dialTestPublisher(t, server, key)
+	existing := [20]byte{1}
+	added := [20]byte{2}
+	refused := [20]byte{3}
+	registerTestHash(t, publisher, existing)
+	if err := publisher.RegisterRoutes(context.Background(), [][20]byte{added, refused}); !errors.Is(err, errRefused) {
+		t.Fatalf("route-group registration error = %v, want capacity refusal", err)
+	}
+	if got := publisher.Registered(); got != 1 {
+		t.Fatalf("registered routes after rollback = %d, want only the existing route", got)
+	}
+	waitForIdleRegistrations(t, server, 1)
+	consumer := dialConsumer(t, server.Addr().String(), added)
+	defer consumer.Close()
+	if _, err := consumer.Read(make([]byte, 1)); err == nil {
+		t.Fatal("rolled-back route accepted an arbitrary consumer")
+	}
+	if err := publisher.RegisterRoutes(context.Background(), [][20]byte{added}); err != nil {
+		t.Fatalf("register rolled-back route: %v", err)
+	}
+	if got := publisher.Registered(); got != 2 {
+		t.Fatalf("registered routes = %d, want existing plus new", got)
+	}
+}
+
 func TestDropThenRegisterRestoresRoute(t *testing.T) {
 	key := testKey(t)
 	server := startTestServer(t, Config{Key: key})

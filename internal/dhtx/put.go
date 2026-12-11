@@ -74,11 +74,26 @@ const putConfirmTimeout = 5 * time.Second
 // reported. A node configured without any bootstrap source has nobody to learn
 // from and fails on the first attempt.
 func (n *Node) Put(ctx context.Context, key *identity.Key, it Item) error {
-	value, err := EncodeItem(it)
+	legacy := it
+	legacy.InfoHashV2 = ""
+	value, err := EncodeItem(legacy)
 	if err != nil {
 		return err
 	}
-	return n.putValue(ctx, key, it, Salt, value, DecodeItem)
+	if err := n.putValue(ctx, key, legacy, Salt, value, DecodeItem); err != nil {
+		return err
+	}
+	if it.InfoHashV2 == "" {
+		return nil
+	}
+	v2Value, err := EncodeV2Item(it)
+	if err != nil {
+		return err
+	}
+	if err := n.putValue(ctx, key, it, V2Salt, v2Value, DecodeV2Item); err != nil {
+		return fmt.Errorf("publish required hybrid got/v2 record (legacy got/v1 is still available): %w", err)
+	}
+	return nil
 }
 
 func (n *Node) putValue(ctx context.Context, key *identity.Key, it Item, salt string, value []byte, decode func([]byte) (Item, error)) error {

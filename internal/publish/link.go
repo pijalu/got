@@ -45,6 +45,18 @@ func magnetLink(snapDesc artifact.Descriptor, peers []string, trackers [][]strin
 	return link.String(), nil
 }
 
+func magnetLinks(desc artifact.Descriptor, peers []string, trackers [][]string) (string, string, error) {
+	legacy, err := magnetLink(desc, peers, trackers)
+	if err != nil || desc.InfoHashV2 == "" {
+		return legacy, "", err
+	}
+	link, err := magnet.NewHybrid(desc.InfoHash, desc.InfoHashV2, desc.Name, desc.Size, peers, flattenTiers(trackers))
+	if err != nil {
+		return "", "", fmt.Errorf("build hybrid magnet link: %w", err)
+	}
+	return legacy, link.String(), nil
+}
+
 // packedLink builds the short form of the same publication: the repository
 // identity, the pinned sequence, the snapshot info-hash and the peers, in about
 // 160 characters for got1. It is what a person pastes into a chat message, and it
@@ -139,11 +151,11 @@ func writePointer(path, stateDir string, key *identity.Key, sequence int64, dige
 func artifactLinks(dir string, chunks []artifact.Descriptor) ([]pointer.ArtifactLink, error) {
 	links := make([]pointer.ArtifactLink, 0, len(chunks))
 	for _, desc := range chunks {
-		location, err := relativeTo(dir, desc.Path+".torrent")
+		location, err := relativeTo(dir, descriptorTorrentPath(desc))
 		if err != nil {
 			return nil, err
 		}
-		links = append(links, pointer.ArtifactLink{InfoHash: desc.InfoHash, Torrent: location})
+		links = append(links, pointer.ArtifactLink{InfoHash: desc.InfoHash, InfoHashV2: desc.InfoHashV2, Torrent: location})
 	}
 	return links, nil
 }

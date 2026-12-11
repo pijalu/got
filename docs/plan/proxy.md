@@ -1,6 +1,6 @@
 # got-proxy: optional reverse BitTorrent relay
 
-Status: approved direction; specification keystone committed before the remaining implementation gates under issue #115. This is a product-policy exception to the earlier blanket relay exclusion, requested explicitly by the maintainer. Direct server-free publication remains supported and is the default. The checkboxes in §12 are the restart record: unchecked work is not done, and loopback evidence is not public-network acceptance.
+Status: proxy implementation and documentation are merged through PR #121 (`ed62ed56`), closing #115. Hybrid route registration and persistent seedbox evidence landed under #120 V5. Direct server-free publication remains supported and is the default. The checkboxes in §12 are the restart record: public deployment and fresh two-network acceptance remain unverified; loopback/private evidence is not public-network acceptance.
 
 ## 1. Problem and outcome
 
@@ -101,7 +101,9 @@ For each currently held infohash, the publisher opens one yamux stream and sends
 
 The proxy reads that fixed frame under the stream setup deadline, enforces idle-stream limits, records the stream under that hash, and replies with status `1`. Failure uses `0` and closes the stream.
 
-An acknowledged idle stream is readiness evidence for that hash. The publisher must not advertise the proxy as its only usable route before initial registration succeeds. Thereafter the publisher waits for a consumer handshake without starting a BitTorrent handshake timeout.
+For a hybrid artifact, "each currently held infohash" means both full identities adapted to routes: the legacy hash and the first 20 bytes of the full v2 hash. They share the same authenticated publisher TCP session and engine listener; full hashes remain in metainfo/cache/verification. Initial routes for one artifact are an acknowledged group. Partial failure closes only newly opened streams, existing routes/sessions stay live, and ambiguous 20-byte route ownership across held artifacts is refused. Two hybrid artifacts therefore expose four routes over one publisher session.
+
+An acknowledged idle stream is readiness evidence for that route. The publisher must not advertise the proxy as its only usable route before initial registration succeeds. Thereafter the publisher waits for a consumer handshake without starting a BitTorrent handshake timeout.
 
 Only one replenishment worker per held hash may exist. When a stream is consumed, the publisher opens a replacement if the hash is still held. Removing a hash cancels its worker and closes its unused stream. Duplicate registration calls are idempotent.
 
@@ -149,7 +151,7 @@ Direct and proxy dials are all hints. Source merging, caps, timeout behavior, an
 
 ## 7. Lifecycle and failure handling
 
-- Opening a proxy-enabled peer installs the custom listener but opens no session until the first held hash.
+- Opening a proxy-enabled peer opens no session. The first held identity authenticates the publisher and acknowledges its complete initial route group before installing the custom listener or advertising proxy readiness.
 - Initial registration is bounded by the publish/seed context. A configured proxy that cannot complete initial authentication returns a clear error; it is never advertised as though registration had succeeded.
 - After initial readiness, network failure invalidates the shared session. All affected workers reconnect with bounded exponential backoff and re-register only hashes still held.
 - A session-generation check prevents an old worker from closing or replacing a newer session.
@@ -190,7 +192,7 @@ Both copy directions propagate half-close where available. Completion of one dir
 ### 9.2 Real transfer integration
 
 - Real anacrolix publisher and consumer transfer through loopback `got-proxy`, with only the proxy hint supplied to the consumer.
-- Two hashes and multiple concurrent consumers prove routing and replenishment.
+- Two hashes and multiple concurrent consumers prove routing and replenishment. For #120, two hybrid artifacts must expose four routes on one publisher session, with legacy/extended consumers, atomic capacity failure, ambiguity refusal, drop/re-hold, reconnect/shutdown, and no proxy payload/metainfo files.
 - Publisher restart, proxy restart, hash removal, and client close prove recovery and cleanup.
 - A proxy-enabled publication still produces the same verified HEAD and bytes as direct publication.
 - Corrupted relay payload is rejected by the existing piece/signature checks; tests must not weaken those assertions.
@@ -228,7 +230,7 @@ Each keystone is committed only after its listed focused checks are green. A lat
 | P3 — Got lifecycle/control | publish/seed/transfer/daemon flags, persistence, protobuf status, CLI tests | Publisher-only CLI rejection matrix; daemon persistence/conflict/detach tests; direct `got seed` session accounting resolved | **Landed as `db7b6f1`.** Direct multi-cache seed was RED at two TCP sessions and is green at one session/two routes; daemon proxy-only e2e independently measures one session/two routes. |
 | P4 — standalone distribution | `cmd/got-proxy`, Makefile, release packaging, dependency/license audit | Binary dependency/size evidence and six-target cross-build | **Landed as `5dca9d3`.** All six targets build; 95 module paths/94 dependencies reconcile, and the measured macOS arm64 binary is 3.82 MiB. |
 | P5 — operator/user documentation | All §10 deliverables and plan status update | Site, navigation, help, and documentation tests | **Landed as `37bf7ea`; explicit proxy-disable follow-up is included in the main-update merge.** README, seedbox, readiness, platforms, operator guide, CLI help, and skill updates pass site/help/documentation checks. |
-| P6 — merge and public proof | Final plan status with commit/PR/check URLs and acceptance transcript identifiers | `make check`, `make e2e`, race, site, cross-build; green PR; fresh two-network beacon-only clone | **PR #121 open; CI/public proof pending.** Main `90f5f5d` is merged into the branch; final `make check` and full `make e2e` exit 0. Segfault `adm-HostSkull` has CGNAT IPv4/no IPv6, and macOS to its shared egress `193.138.7.201:18443` timed out with no accepted connection, so it cannot substitute for a public proxy host. |
+| P6 — merge and public proof | Final plan status with commit/PR/check URLs and acceptance transcript identifiers | `make check`, `make e2e`, race, site, cross-build; green PR; fresh two-network beacon-only clone | **PR #121 reviewed/green and merged as `ed62ed56`; #115 closed.** Hybrid V5 adds four-route/one-session and persistent seedbox evidence. Public proof remains pending: Segfault `adm-HostSkull` has CGNAT IPv4/no IPv6, and macOS to its shared egress `193.138.7.201:18443` timed out with no accepted connection, so it cannot substitute for a public proxy host. |
 
 ## 12. Completion checklist
 
@@ -237,8 +239,8 @@ Each keystone is committed only after its listed focused checks are green. A lat
 - [x] Existing remote-daemon persistent pull-and-serve behavior exercised by its real E2E test.
 - [x] Latest complete lint, race, `make check`, `make e2e`, site, and cross-compilation gates green on the final proxy tree; full E2E rerun passed at 269.207s after the unrelated daemon-restart readiness flake passed six focused reruns.
 - [x] All §10 documentation delivered and all dependency counts reconciled.
-- [x] One publisher TCP session and measured route counts recorded for daemon and direct multi-cache `got seed` paths (two held v1 torrents → two idle registrations on one authenticated TCP session).
-- [ ] PR #121 reviewed, green across platforms, and merged; issue #115 closed with evidence.
+- [x] One publisher TCP session and measured route counts recorded for daemon/direct v1 and hybrid paths (two hybrid torrents → four routes on one authenticated TCP session).
+- [x] PR #121 reviewed, green across platforms, and merged as `ed62ed56`; issue #115 closed with evidence.
 - [ ] `got-proxy` deployed on a genuinely public TCP host.
 - [ ] Fresh publication from merged current `main` on local macOS; fresh-HOME/cache Segfault clone using only its beacon; HEAD and content hash match.
 
@@ -248,6 +250,6 @@ Only the final two boxes establish public proxy reachability. Local tests, a rem
 
 1. **Done:** independent docsgen natural-exit fix #119 merged as `6e3e738` after all checks, including the original macOS E2E failure, passed.
 2. **Done:** PCP PR #117 updated onto that result and merged as `90f5f5d` with all six checks green; #116 closed with protocol/physical-router evidence separated.
-3. **In progress:** proxy PR #121 is open with final local gates green. Require green cross-platform CI and merge it to close #115.
+3. **Done:** proxy PR #121 merged as `ed62ed56` with green cross-platform checks and closed #115. Hybrid follow-up remains in #120; no public proxy route is inferred from that merge.
 4. Implement BitTorrent v2 only from its separately committed specification, on a base containing merged proxy support.
 5. Run the final current-main public acceptance after the relevant changes are merged. If no mutually reachable public TCP host is available, leave the gate explicitly unverified.

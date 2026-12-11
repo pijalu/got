@@ -89,7 +89,13 @@ func (s *Source) String() string { return s.Link.String() }
 
 // dataDir is the download directory for the snapshot torrent named by the link.
 func (s *Source) dataDir() string {
-	return filepath.Join(s.CacheRoot, "magnets", s.Link.SnapshotInfoHash)
+	return filepath.Join(CacheDir(s.CacheRoot), s.snapshotIdentity())
+}
+
+// CacheDir returns the snapshot-cache namespace below a client cache root.
+// Recovery uses this accessor instead of duplicating the storage layout.
+func CacheDir(cacheRoot string) string {
+	return filepath.Join(cacheRoot, "magnets")
 }
 
 // locatorTiers wraps the link's flat tr list as the one announce tier a
@@ -152,9 +158,13 @@ func (s *Source) Resolve(ctx context.Context) (pointer.Snapshot, error) {
 	if s.discovered() {
 		return s.resolveDiscovered(ctx)
 	}
+	identity, err := s.Link.Identity()
+	if err != nil {
+		return pointer.Snapshot{}, err
+	}
 	info, miBytes, path, err := torrentx.DownloadByInfoHash(ctx, torrentx.ByInfoHashSpec{
 		DataDir:    dir,
-		InfoHash:   s.Link.SnapshotInfoHash,
+		Identity:   identity,
 		Peers:      s.Link.Peers,
 		Trackers:   s.announceTiers(),
 		NoTrackers: s.noTrackers,
@@ -163,7 +173,7 @@ func (s *Source) Resolve(ctx context.Context) (pointer.Snapshot, error) {
 	if err != nil {
 		return s.fallback(dir, err)
 	}
-	if err := s.checkTorrent(info); err != nil {
+	if err := s.checkExactTorrent(info); err != nil {
 		return pointer.Snapshot{}, err
 	}
 	bytes, err := readSnapshotFile(path, info.Length)
@@ -191,17 +201,21 @@ func (s *Source) resolveDiscovered(ctx context.Context) (pointer.Snapshot, error
 	if err != nil {
 		return pointer.Snapshot{}, err
 	}
+	identity, err := s.Link.Identity()
+	if err != nil {
+		return pointer.Snapshot{}, err
+	}
 	info, miBytes, path, err := peer.FetchByInfoHash(ctx, torrentx.FetchSpec{
-		InfoHash: s.Link.SnapshotInfoHash,
-		Peers:    s.discoveryPeers(ctx, s.Link.SnapshotInfoHash),
-		Discover: s.discover(s.Link.SnapshotInfoHash),
+		Identity: identity,
+		Peers:    s.snapshotPeers(ctx),
+		Discover: s.discoverSnapshot(),
 		Trackers: s.announceTiers(),
 		Timeout:  s.Timeout,
 	})
 	if err != nil {
 		return s.fallback(s.dataDir(), err)
 	}
-	if err := s.checkTorrent(info); err != nil {
+	if err := s.checkExactTorrent(info); err != nil {
 		return pointer.Snapshot{}, err
 	}
 	bytes, err := readSnapshotFile(path, info.Length)
@@ -224,11 +238,7 @@ func (s *Source) resolveExact(ctx context.Context, dir string) (pointer.Snapshot
 	if err != nil {
 		return pointer.Snapshot{}, err
 	}
-	if info.InfoHash != s.Link.SnapshotInfoHash {
-		return pointer.Snapshot{}, fmt.Errorf("%w: torrent file describes %s, the locator names %s",
-			ErrBadMagnet, info.InfoHash, s.Link.SnapshotInfoHash)
-	}
-	if err := s.checkTorrent(info); err != nil {
+	if err := s.checkExactTorrent(info); err != nil {
 		return pointer.Snapshot{}, err
 	}
 	path, err := s.downloadExact(ctx, dir, info)
@@ -268,11 +278,15 @@ func (s *Source) downloadExact(ctx context.Context, dir string, info artifact.In
 	if err != nil {
 		return "", err
 	}
+	identity, err := torrentx.IdentityFromInfo(info)
+	if err != nil {
+		return "", err
+	}
 	return peer.Fetch(ctx, torrentx.FetchSpec{
-		InfoHash:   info.InfoHash,
+		Identity:   identity,
 		Metainfo:   s.Metainfo,
-		Peers:      s.discoveryPeers(ctx, info.InfoHash),
-		Discover:   s.discover(info.InfoHash),
+		Peers:      s.snapshotPeers(ctx),
+		Discover:   s.discoverSnapshot(),
 		Trackers:   s.announceTiers(),
 		WantSHA256: "",
 		Timeout:    s.Timeout,
@@ -300,14 +314,14 @@ func (s *Source) fallback(dir string, cause error) (pointer.Snapshot, error) {
 // and, when discovery is attached, from the swarm's announcements. The returned
 // bytes are an untrusted hint until `fetch` checks them against the signed
 // descriptor.
-func (s *Source) MetainfoFor(ctx context.Context, infoHash string) ([]byte, error) {
+func (s *Source) MetainfoFor(ctx context.Context, identity torrentx.Identity) ([]byte, error) {
 	if err := s.configureTrackers(ctx); err != nil {
 		return nil, err
 	}
 	if !s.discovered() {
 		_, miBytes, err := torrentx.Metadata(ctx, torrentx.MetadataSpec{
 			DataDir:    s.dataDir(),
-			InfoHash:   infoHash,
+			Identity:   identity,
 			Peers:      s.Link.Peers,
 			Trackers:   s.announceTiers(),
 			NoTrackers: s.noTrackers,
@@ -320,9 +334,9 @@ func (s *Source) MetainfoFor(ctx context.Context, infoHash string) ([]byte, erro
 		return nil, err
 	}
 	_, miBytes, err := peer.Metadata(ctx, torrentx.FetchSpec{
-		InfoHash: infoHash,
-		Peers:    s.discoveryPeers(ctx, infoHash),
-		Discover: s.discover(infoHash),
+		Identity: identity,
+		Peers:    s.initialPeers(ctx, identity),
+		Discover: s.discover(identity),
 		Trackers: s.announceTiers(),
 		Timeout:  s.Timeout,
 	})
@@ -330,6 +344,38 @@ func (s *Source) MetainfoFor(ctx context.Context, infoHash string) ([]byte, erro
 }
 
 // checkTorrent validates the snapshot torrent's shape before its bytes are used.
+func (s *Source) snapshotIdentity() string {
+	identity, err := s.Link.Identity()
+	if err != nil {
+		return ""
+	}
+	return identity.Primary()
+}
+
+func (s *Source) snapshotPeers(ctx context.Context) []string {
+	identity, err := s.Link.Identity()
+	if err != nil {
+		return append([]string(nil), s.Link.Peers...)
+	}
+	return s.initialPeers(ctx, identity)
+}
+
+func (s *Source) initialPeers(ctx context.Context, identity torrentx.Identity) []string {
+	peers, err := s.PeersFor(ctx, identity)
+	if err != nil {
+		s.warnf("discover peers for %s: %v", identity.Primary(), err)
+	}
+	return peers
+}
+
+func (s *Source) discoverSnapshot() func(context.Context) ([]string, error) {
+	identity, err := s.Link.Identity()
+	if err != nil {
+		return func(context.Context) ([]string, error) { return nil, err }
+	}
+	return s.discover(identity)
+}
+
 func (s *Source) checkTorrent(info artifact.Info) error {
 	repository, sequence, err := SplitSnapshotName(info.Name)
 	if err != nil {
@@ -347,6 +393,20 @@ func (s *Source) checkTorrent(info artifact.Info) error {
 	}
 	_ = repository
 	_ = sequence
+	return nil
+}
+
+func (s *Source) checkExactTorrent(info artifact.Info) error {
+	if err := s.checkTorrent(info); err != nil {
+		return err
+	}
+	identity, err := s.Link.Identity()
+	if err != nil {
+		return err
+	}
+	if err := identity.Matches(info); err != nil {
+		return fmt.Errorf("%w: %v", ErrBadMagnet, err)
+	}
 	return nil
 }
 
@@ -430,7 +490,7 @@ func (s *Source) provenInfo(name string, data, miBytes []byte) (artifact.Info, b
 	if err != nil {
 		return artifact.Info{}, false
 	}
-	if parsed.InfoHash != s.Link.SnapshotInfoHash || parsed.Name != name {
+	if parsed.Name != name || s.checkExactTorrent(parsed) != nil {
 		return artifact.Info{}, false
 	}
 	if err := artifact.VerifyData(data, miBytes); err != nil {

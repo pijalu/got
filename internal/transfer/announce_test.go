@@ -5,6 +5,7 @@ package transfer_test
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -108,6 +109,48 @@ func TestEngineAnnounceLifecycle(t *testing.T) {
 	}
 	if stops := announcer.stopCount(desc.InfoHash); stops < 2 {
 		t.Fatalf("second release of %s unannounced %d time(s)", desc.InfoHash, stops)
+	}
+}
+
+func TestEngineAnnouncesEveryHybridIdentity(t *testing.T) {
+	root := t.TempDir()
+	seedPath := filepath.Join(root, "payload")
+	if err := os.WriteFile(seedPath, []byte("hybrid announcement payload"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	artifacts, err := artifact.NewDir(filepath.Join(root, "stage"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	desc, err := artifacts.IngestHybrid(seedPath, "got-hybrid.bundle")
+	if err != nil {
+		t.Fatal(err)
+	}
+	announcer := newFakeAnnouncer()
+	engine, err := transfer.New(transfer.Config{
+		DataDir: filepath.Join(root, "engine"), ListenAddr: "127.0.0.1:0", Announcer: announcer,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = engine.Close() })
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if _, err := engine.Seed(ctx, artifacts.Path(), desc.Metainfo); err != nil {
+		t.Fatal(err)
+	}
+	for _, hash := range []string{desc.InfoHash, desc.InfoHashV2} {
+		if port, ok := announcer.announcePort(hash); !ok || port != engine.Port() {
+			t.Fatalf("identity %s announced at %d, %t; engine port %d", hash, port, ok, engine.Port())
+		}
+	}
+	if err := engine.Unseed(desc.Metainfo); err != nil {
+		t.Fatal(err)
+	}
+	for _, hash := range []string{desc.InfoHash, desc.InfoHashV2} {
+		if announcer.stopCount(hash) != 1 {
+			t.Fatalf("identity %s stop count = %d, want 1", hash, announcer.stopCount(hash))
+		}
 	}
 }
 

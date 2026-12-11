@@ -15,6 +15,15 @@ import (
 	"github.com/pijalu/got/internal/torrentx"
 )
 
+func mustTorrentIdentity(t *testing.T, hashes ...string) torrentx.Identity {
+	t.Helper()
+	identity, err := torrentx.NewIdentity(hashes...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return identity
+}
+
 // stageTwo files two artifacts into one staging directory so a single seeding
 // client can serve both, which is what a publication does with its bundle and
 // its snapshot document.
@@ -70,7 +79,7 @@ func checkMetadata(t *testing.T, ctx context.Context, root string, snap artifact
 	t.Helper()
 	info, miBytes, err := torrentx.Metadata(ctx, torrentx.MetadataSpec{
 		DataDir:  filepath.Join(root, "meta"),
-		InfoHash: snap.InfoHash,
+		Identity: mustTorrentIdentity(t, snap.InfoHash),
 		Peers:    peers,
 		Timeout:  60 * time.Second,
 	})
@@ -94,7 +103,7 @@ func checkDownloadByInfoHash(t *testing.T, ctx context.Context, root, dataDir st
 	downloadDir := filepath.Join(root, "download")
 	got, _, path, err := torrentx.DownloadByInfoHash(ctx, torrentx.ByInfoHashSpec{
 		DataDir:  downloadDir,
-		InfoHash: snap.InfoHash,
+		Identity: mustTorrentIdentity(t, snap.InfoHash),
 		Peers:    peers,
 		Timeout:  60 * time.Second,
 	})
@@ -126,31 +135,27 @@ func TestMetadataRejectsBadInput(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cases := []struct {
-		name string
-		spec torrentx.MetadataSpec
-		want string
+		name  string
+		hash  string
+		peers []string
+		want  string
 	}{
-		{name: "short hash", spec: torrentx.MetadataSpec{DataDir: t.TempDir(), InfoHash: "0123",
-			Peers: []string{"127.0.0.1:1"}}, want: "want 40"},
-		{name: "uppercase hash",
-			spec: torrentx.MetadataSpec{DataDir: t.TempDir(), InfoHash: strings.Repeat("A", 40),
-				Peers: []string{"127.0.0.1:1"}}, want: "not lowercase"},
-		{name: "not hex",
-			spec: torrentx.MetadataSpec{DataDir: t.TempDir(), InfoHash: strings.Repeat("z", 40),
-				Peers: []string{"127.0.0.1:1"}}, want: "not hexadecimal"},
-		{name: "zero hash",
-			spec: torrentx.MetadataSpec{DataDir: t.TempDir(), InfoHash: strings.Repeat("0", 40),
-				Peers: []string{"127.0.0.1:1"}}, want: "zero hash"},
-		{name: "no peers",
-			spec: torrentx.MetadataSpec{DataDir: t.TempDir(), InfoHash: strings.Repeat("a", 40)},
-			want: "no peers supplied"},
-		{name: "wildcard peer",
-			spec: torrentx.MetadataSpec{DataDir: t.TempDir(), InfoHash: strings.Repeat("a", 40),
-				Peers: []string{"0.0.0.0:6881"}}, want: "not dialable"},
+		{name: "short hash", hash: "0123", peers: []string{"127.0.0.1:1"}, want: "want 40"},
+		{name: "uppercase hash", hash: strings.Repeat("A", 40), peers: []string{"127.0.0.1:1"}, want: "not lowercase"},
+		{name: "not hex", hash: strings.Repeat("z", 40), peers: []string{"127.0.0.1:1"}, want: "not hexadecimal"},
+		{name: "zero hash", hash: strings.Repeat("0", 40), peers: []string{"127.0.0.1:1"}, want: "zero hash"},
+		{name: "no peers", hash: strings.Repeat("a", 40), want: "no peers supplied"},
+		{name: "wildcard peer", hash: strings.Repeat("a", 40), peers: []string{"0.0.0.0:6881"}, want: "not dialable"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, _, err := torrentx.Metadata(ctx, tc.spec); err == nil || !strings.Contains(err.Error(), tc.want) {
+			identity, err := torrentx.NewIdentity(tc.hash)
+			if err == nil {
+				_, _, err = torrentx.Metadata(ctx, torrentx.MetadataSpec{
+					DataDir: t.TempDir(), Identity: identity, Peers: tc.peers,
+				})
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("Metadata error = %v, want it to mention %q", err, tc.want)
 			}
 		})
@@ -178,7 +183,7 @@ func TestDiscoverSuppliesThePeers(t *testing.T) {
 	// two halves of a peer-less magnet resolution, neither given a single hint.
 	info, miBytes, err := torrentx.Metadata(ctx, torrentx.MetadataSpec{
 		DataDir:  filepath.Join(root, "meta"),
-		InfoHash: snap.InfoHash,
+		Identity: mustTorrentIdentity(t, snap.InfoHash),
 		Discover: discover,
 		Timeout:  60 * time.Second,
 	})
@@ -190,7 +195,7 @@ func TestDiscoverSuppliesThePeers(t *testing.T) {
 	}
 	got, _, path, err := torrentx.DownloadByInfoHash(ctx, torrentx.ByInfoHashSpec{
 		DataDir:  filepath.Join(root, "download"),
-		InfoHash: snap.InfoHash,
+		Identity: mustTorrentIdentity(t, snap.InfoHash),
 		Discover: discover,
 		Timeout:  60 * time.Second,
 	})
@@ -228,7 +233,7 @@ func TestMetadataTimesOut(t *testing.T) {
 	// A hash the seeder does not have: loopback peer, wrong torrent.
 	_, _, err = torrentx.Metadata(ctx, torrentx.MetadataSpec{
 		DataDir:  filepath.Join(root, "meta"),
-		InfoHash: strings.Repeat("b", 40),
+		Identity: mustTorrentIdentity(t, strings.Repeat("b", 40)),
 		Peers:    seeder.Addrs(),
 		Timeout:  500 * time.Millisecond,
 	})

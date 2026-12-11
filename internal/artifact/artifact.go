@@ -62,6 +62,9 @@ type Descriptor struct {
 	Size int64
 	// InfoHash is the v1 info-hash of Metainfo, in lowercase hex.
 	InfoHash string
+	// InfoHashV2 is the full SHA-256 info-hash for explicit hybrid metainfo.
+	// It is empty for legacy v1; truncated v2 is never stored here.
+	InfoHashV2 string
 	// Metainfo is the exact bencoded torrent file.
 	Metainfo []byte
 }
@@ -116,6 +119,10 @@ func (d *Dir) IngestWithTrackers(bundlePath, name string, trackers []string) (De
 // metainfo. Tier boundaries and URL order are preserved; only the info dict is
 // hashed, so announce changes never change the swarm's info-hash.
 func (d *Dir) IngestWithTrackerTiers(bundlePath, name string, trackers [][]string) (Descriptor, error) {
+	return d.ingest(bundlePath, name, trackers, false)
+}
+
+func (d *Dir) ingest(bundlePath, name string, trackers [][]string, hybrid bool) (Descriptor, error) {
 	if err := ValidateName(name); err != nil {
 		return Descriptor{}, err
 	}
@@ -139,17 +146,24 @@ func (d *Dir) IngestWithTrackerTiers(bundlePath, name string, trackers [][]strin
 	if size > MaxArtifactBytes {
 		return Descriptor{}, fmt.Errorf("%w: artifact %s is %d bytes, limit is %d", ErrUnsafeMetainfo, name, size, MaxArtifactBytes)
 	}
-	miBytes, infoHash, err := buildMetainfo(dst, trackers)
+	var miBytes []byte
+	var infoHash, infoHashV2 string
+	if hybrid {
+		miBytes, infoHash, infoHashV2, err = buildHybridMetainfo(dst, trackers)
+	} else {
+		miBytes, infoHash, err = buildMetainfo(dst, trackers)
+	}
 	if err != nil {
 		return Descriptor{}, err
 	}
 	return Descriptor{
-		Name:     name,
-		Path:     dst,
-		SHA256:   digest,
-		Size:     size,
-		InfoHash: infoHash,
-		Metainfo: miBytes,
+		Name:       name,
+		Path:       dst,
+		SHA256:     digest,
+		Size:       size,
+		InfoHash:   infoHash,
+		InfoHashV2: infoHashV2,
+		Metainfo:   miBytes,
 	}, nil
 }
 
@@ -175,23 +189,8 @@ func buildMetainfo(path string, trackers [][]string) ([]byte, string, error) {
 	if err := info.BuildFromFilePath(path); err != nil {
 		return nil, "", fmt.Errorf("build torrent info for %s: %w", path, err)
 	}
-	infoBytes, err := bencode.Marshal(info)
-	if err != nil {
-		return nil, "", fmt.Errorf("encode torrent info: %w", err)
-	}
-	mi := metainfo.MetaInfo{InfoBytes: infoBytes}
-	if len(trackers) > 0 && len(trackers[0]) > 0 {
-		mi.Announce = trackers[0][0]
-		mi.AnnounceList = trackers
-	}
-	var buf bytes.Buffer
-	if err := mi.Write(&buf); err != nil {
-		return nil, "", fmt.Errorf("encode metainfo: %w", err)
-	}
-	if buf.Len() > MaxMetainfoBytes {
-		return nil, "", fmt.Errorf("%w: metainfo is %d bytes, limit is %d", ErrUnsafeMetainfo, buf.Len(), MaxMetainfoBytes)
-	}
-	return buf.Bytes(), mi.HashInfoBytes().HexString(), nil
+	miBytes, infoHash, _, err := encodeMetainfo(info, trackers, nil)
+	return miBytes, infoHash, err
 }
 
 // ReAnnounce rewrites a metainfo document's announce keys (announce, one
@@ -254,9 +253,10 @@ func ValidateName(name string) error {
 
 // Info is the validated view of a metainfo file.
 type Info struct {
-	Name     string
-	Length   int64
-	InfoHash string
+	Name       string
+	Length     int64
+	InfoHash   string
+	InfoHashV2 string
 }
 
 // Parse strictly validates untrusted metainfo bytes and returns a printable
@@ -274,7 +274,11 @@ func Parse(data []byte) (Info, error) {
 	if err := validateSingleFileInfo(info); err != nil {
 		return Info{}, err
 	}
-	return Info{Name: info.Name, Length: info.Length, InfoHash: mi.HashInfoBytes().HexString()}, nil
+	v2, err := validateVersionedShape(mi, info)
+	if err != nil {
+		return Info{}, err
+	}
+	return Info{Name: info.Name, Length: info.Length, InfoHash: mi.HashInfoBytes().HexString(), InfoHashV2: v2}, nil
 }
 
 // loadMetainfo bounds and decodes the outer metainfo dictionary, rejecting
@@ -286,12 +290,15 @@ func loadMetainfo(data []byte) (*metainfo.MetaInfo, error) {
 	if len(data) > MaxMetainfoBytes {
 		return nil, fmt.Errorf("%w: metainfo is %d bytes, limit is %d", ErrUnsafeMetainfo, len(data), MaxMetainfoBytes)
 	}
+	if err := validateBencodeDocument(data); err != nil {
+		return nil, fmt.Errorf("%w: invalid bencode: %v", ErrUnsafeMetainfo, err)
+	}
+	if err := rejectEmptyV2Carriers(data); err != nil {
+		return nil, err
+	}
 	mi, err := metainfo.Load(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("%w: decode metainfo: %v", ErrUnsafeMetainfo, err)
-	}
-	if len(mi.PieceLayers) > 0 {
-		return nil, fmt.Errorf("%w: hybrid or v2 torrents are not supported", ErrUnsafeMetainfo)
 	}
 	return mi, nil
 }
@@ -301,6 +308,9 @@ func loadMetainfo(data []byte) (*metainfo.MetaInfo, error) {
 func validateSingleFileInfo(info metainfo.Info) error {
 	if len(info.Files) > 0 {
 		return fmt.Errorf("%w: %d-file torrents are not supported", ErrUnsafeMetainfo, len(info.Files))
+	}
+	if err := validateExtendedFileAttrs(info); err != nil {
+		return err
 	}
 	if err := ValidateName(info.Name); err != nil {
 		return err
@@ -315,6 +325,13 @@ func validateSingleFileInfo(info metainfo.Info) error {
 	if len(info.Pieces) != pieces {
 		return fmt.Errorf("%w: %d piece bytes, expected %d for %d bytes in %d-byte pieces",
 			ErrUnsafeMetainfo, len(info.Pieces), pieces, info.Length, info.PieceLength)
+	}
+	return nil
+}
+
+func validateExtendedFileAttrs(info metainfo.Info) error {
+	if info.NameUtf8 != "" || info.Attr != "" || len(info.SymlinkPath) != 0 || info.Sha1 != "" || info.Private != nil || info.Source != "" {
+		return fmt.Errorf("%w: extended file attributes and alternate names are not supported", ErrUnsafeMetainfo)
 	}
 	return nil
 }
@@ -343,6 +360,10 @@ func VerifyData(data []byte, miBytes []byte) error {
 	if err := validateSingleFileInfo(info); err != nil {
 		return err
 	}
+	v2, err := validateVersionedShape(mi, info)
+	if err != nil {
+		return err
+	}
 	if int64(len(data)) != info.Length {
 		return fmt.Errorf("%w: data is %d bytes, torrent says %d", ErrPieceMismatch, len(data), info.Length)
 	}
@@ -354,6 +375,9 @@ func VerifyData(data []byte, miBytes []byte) error {
 		if !bytes.Equal(sum[:], info.Pieces[i*sha1.Size:(i+1)*sha1.Size]) {
 			return fmt.Errorf("%w: piece %d of %s hashes elsewhere", ErrPieceMismatch, i, info.Name)
 		}
+	}
+	if v2 != "" {
+		return verifyV2Data(data, info)
 	}
 	return nil
 }

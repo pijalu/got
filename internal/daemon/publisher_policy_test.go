@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -31,6 +32,7 @@ type fakePublisherStream struct {
 	cursor int
 	eof    bool // client closed its send side after the queued frames
 
+	mu   sync.Mutex
 	sent []*gotdv1.ReceiveEvent
 }
 
@@ -44,8 +46,16 @@ func (f *fakePublisherStream) SendHeader(metadata.MD) error { return nil }
 func (f *fakePublisherStream) SetTrailer(metadata.MD)       {}
 
 func (f *fakePublisherStream) Send(ev *gotdv1.ReceiveEvent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.sent = append(f.sent, ev)
 	return nil
+}
+
+func (f *fakePublisherStream) sentEvents() []*gotdv1.ReceiveEvent {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]*gotdv1.ReceiveEvent(nil), f.sent...)
 }
 
 func (f *fakePublisherStream) RecvMsg(any) error {
@@ -73,7 +83,7 @@ func (f *fakePublisherStream) Recv() (*gotdv1.ReceiveFrame, error) {
 // statusOf digs the terminal status out of the sent events.
 func statusOf(t *testing.T, stream *fakePublisherStream) *gotdv1.ReceiveStatus {
 	t.Helper()
-	for _, ev := range stream.sent {
+	for _, ev := range stream.sentEvents() {
 		if s := ev.GetStatus(); s != nil {
 			return s
 		}
@@ -85,7 +95,7 @@ func statusOf(t *testing.T, stream *fakePublisherStream) *gotdv1.ReceiveStatus {
 // advertisementOf returns the first data event's bytes.
 func advertisementOf(t *testing.T, stream *fakePublisherStream) []byte {
 	t.Helper()
-	for _, ev := range stream.sent {
+	for _, ev := range stream.sentEvents() {
 		if d := ev.GetData(); d != nil {
 			return d
 		}
@@ -319,8 +329,8 @@ func TestReceivePackUnknownRepositoryRefused(t *testing.T) {
 	if !strings.Contains(status.Convert(err).Message(), "not writable through receive-pack") {
 		t.Fatalf("unknown repository error %v does not use the generic refusal", err)
 	}
-	if len(stream.sent) != 0 {
-		t.Fatalf("unknown repository got %d advertisement events before refusal", len(stream.sent))
+	if len(stream.sentEvents()) != 0 {
+		t.Fatalf("unknown repository got %d advertisement events before refusal", len(stream.sentEvents()))
 	}
 }
 
@@ -449,10 +459,10 @@ func TestReceivePackSecondSessionToSameRepositoryRefused(t *testing.T) {
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ReceivePack(first) }()
 	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) && len(first.sent) == 0 {
+	for time.Now().Before(deadline) && len(first.sentEvents()) == 0 {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if len(first.sent) == 0 {
+	if len(first.sentEvents()) == 0 {
 		t.Fatal("first session never advertised")
 	}
 
@@ -492,7 +502,7 @@ func TestReceivePackRemoteAdminAccepted(t *testing.T) {
 	if err := srv.ReceivePack(stream); err != nil {
 		t.Fatalf("admin remote session: %v", err)
 	}
-	if len(stream.sent) == 0 {
+	if len(stream.sentEvents()) == 0 {
 		t.Fatal("admin remote session got no advertisement")
 	}
 }

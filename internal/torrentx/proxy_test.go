@@ -38,7 +38,12 @@ func stageProxyArtifact(t *testing.T, root string) (artifact.Descriptor, string)
 
 func startPeerProxy(t *testing.T, key []byte) *gotproxy.Server {
 	t.Helper()
-	server, err := gotproxy.Listen(gotproxy.Config{ListenAddr: "127.0.0.1:0", Key: key})
+	return startPeerProxyWithConfig(t, gotproxy.Config{ListenAddr: "127.0.0.1:0", Key: key})
+}
+
+func startPeerProxyWithConfig(t *testing.T, cfg gotproxy.Config) *gotproxy.Server {
+	t.Helper()
+	server, err := gotproxy.Listen(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,6 +116,11 @@ func TestPeerTransfersThroughOnlyRegisteredProxyHint(t *testing.T) {
 	if uploaded := publisher.Uploaded(desc.InfoHash); uploaded < desc.Size/2 {
 		t.Fatalf("publisher uploaded %d of %d through proxy", uploaded, desc.Size)
 	}
+}
+
+func startPeerProxyAt(t *testing.T, endpoint string, key []byte) *gotproxy.Server {
+	t.Helper()
+	return startPeerProxyWithConfig(t, gotproxy.Config{ListenAddr: endpoint, Key: key})
 }
 
 func requireProxyAdvertisement(t *testing.T, peer *Peer, endpoint string, want bool) {

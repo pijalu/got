@@ -85,13 +85,18 @@ func newHarness(t *testing.T) *harness {
 
 // publish publishes the current ref state and returns the running seeder.
 func (h *harness) publish() *publish.Result {
+	return h.publishVersion(publish.TorrentVersionV1)
+}
+
+func (h *harness) publishVersion(version string) *publish.Result {
 	h.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	result, err := publish.Publish(ctx, publish.Options{
-		RepoPath:    h.repoDir,
-		PointerPath: h.pointer,
-		TorrentPath: h.torrent,
+		RepoPath:       h.repoDir,
+		PointerPath:    h.pointer,
+		TorrentPath:    h.torrent,
+		TorrentVersion: version,
 		// The suite runs on one machine, so the seeder pins loopback: the
 		// address a wildcard bind would probe for (primary outbound, UPnP)
 		// depends on the LAN around the test, which adds minutes of router

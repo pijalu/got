@@ -64,9 +64,11 @@ step; it only names bytes.
 
 The pieces, in plain language:
 
-- **The signed record** is an ordinary BEP-44 mutable DHT item, signed with the Ed25519 discovery key and
-  stored at `sha1(discovery-pubkey ‖ "got/v1")`. Its value is small: `v1|<info-hash of the snapshot torrent>`.
-  It says *where bytes are*, never *what they are*, so the record cannot smuggle content.
+- **The signed records** are ordinary BEP-44 mutable DHT items, signed with the Ed25519 discovery key.
+  The unchanged legacy item uses salt `got/v1` and value `v1|<snapshot info-hash>`. A hybrid publication
+  independently signs a `got/v2` item whose value binds the same sequence, legacy hash, and full v2 hash.
+  Both are queried; equal valid sequences must agree on the legacy hash, and a bad signature cannot
+  downgrade verification. They say *where bytes are*, never *what they are*, so they cannot smuggle content.
 - **The snapshot is a torrent too.** Its info-hash names the exact bytes, so the record points at
   immutable content. That is why an out-of-date record cannot corrupt anything: it can only fail.
 - **Records are refreshed, not trusted forever.** DHT items expire after roughly two hours, so a
@@ -98,8 +100,10 @@ The pieces, in plain language:
 
 ## 5. Transport: peers are symmetric
 
-- Standard v1 torrents over TCP (uTP on the target list), single-file per chunk. Nothing
-  `got`-specific goes on the wire, so any BitTorrent client can carry the payload.
+- Standard v1 or hybrid torrents over TCP (uTP on the target list), single-file per chunk. Hybrid keeps
+  v1 piece hashes and adds full BEP-52 SHA-256 identities/proof layers. Nothing `got`-specific changes
+  repository trust; v1 clients retain a compatibility route, while third-party BEP-52 support is measured
+  per client rather than assumed. See [hybrid publications](bittorrent-v2.md).
 - `got serve` seeds and dials with equal standing. There is no "server mode" and no consumer tier
   that depends on someone else's infrastructure: once you verify chunks, you can serve them.
 - **NAT is a transport constraint.** Outbound alone is enough to consume. To accept direct inbound
@@ -184,7 +188,8 @@ that never changes (`plan.md` §3.1):
    Ed25519 repository signatures and every other format are rejected.
 3. Sequence monotonicity against *your* cached state — lower is fatal, equal with a different
    digest is fatal.
-4. Per chunk: info-hash, plus the signed `sha256` and `size`.
+4. Per chunk: every requested full info-hash identity, hybrid proof layers when present, plus the signed
+   `sha256` and `size`; the snapshot's `got.bittorrent.v2` extension binds the legacy/full-v2 pair.
 5. `git index-pack` into a staging mirror (a thin pack is refused), then `git fsck --strict`.
 6. Applied refs equal the signed refs map exactly.
 
@@ -309,6 +314,8 @@ private key, impersonate it — which is why the key is the whole security model
 - [`plan.md`](plan.md) §9 — normative spec: identity, discovery, transport, trust, failure modes,
   offline behaviour, threat model, acceptance gates.
 - [`seeding.md`](seeding.md) — publishing, re-seeding and sharing in practice, today's commands.
+- [`bittorrent-v2.md`](bittorrent-v2.md) — explicit hybrid selection, dual identities, discovery conflict
+  rules, proxy routes, persistent seedboxes, and measured compatibility limits.
 - [`feasibility.md`](feasibility.md) — the evidence behind the DHT/mutable-pointer approach.
 - [`concepts.md`](concepts.md) — how a publication is built and verified: chunks, snapshots,
   locators, cache layout, verification order, security model.

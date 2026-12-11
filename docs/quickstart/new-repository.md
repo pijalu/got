@@ -89,6 +89,10 @@ Run `got publish` from the checkout:
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
+The default publication is v1. Use `got publish --torrent-version=hybrid` when you want full BEP-52
+SHA-256 identities with v1 fallback; v2-only publication is refused and consumer commands stay the
+same. See [hybrid publications](../bittorrent-v2.md).
+
 The command verifies the Git objects, signs snapshot sequence 1, writes `.git/got/pointer.json`,
 prints the same stable `beacon got1…` line, and hands the verified seed to the automatically started
 daemon before returning. Its phase lines identify the current operation as it starts, including real

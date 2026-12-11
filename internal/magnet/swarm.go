@@ -48,40 +48,30 @@ type swarmState struct {
 // discovered reports whether discovery is attached to this source.
 func (s *Source) discovered() bool { return s.discovery != nil && s.discovery.swarm != nil }
 
-// discoveryPeers merges the link's hints with what discovery answers for one
-// info-hash. The hints stay in the set — a known address is always worth trying
-// — and swarm.Normalize caps the union.
-func (s *Source) discoveryPeers(ctx context.Context, infoHash string) []string {
-	discovered, err := s.discovery.swarm.PeersFor(ctx, infoHash)
-	if err != nil && s.discovery.warn != nil {
-		s.discovery.warn(fmt.Sprintf("discover peers for %s: %v", infoHash, err))
-	}
-	peers, rejected := swarm.Normalize(s.Link.Peers, discovered)
-	if len(rejected) > 0 && s.discovery.warn != nil {
-		s.discovery.warn(fmt.Sprintf("ignoring %d undialable peer address(es) for %s", len(rejected), infoHash))
-	}
-	return peers
-}
-
 // discover is the peer-refresh function a running transfer polls, so a seeder
 // that appears mid-transfer is picked up without restarting it.
-func (s *Source) discover(infoHash string) func(context.Context) ([]string, error) {
+func (s *Source) discover(identity torrentx.Identity) func(context.Context) ([]string, error) {
 	if !s.discovered() {
 		return nil
 	}
 	return func(ctx context.Context) ([]string, error) {
-		return s.discoveryPeers(ctx, infoHash), nil
+		return s.PeersFor(ctx, identity)
 	}
 }
 
-// PeersFor returns the peers that may hold one info-hash: the link's hints plus
-// whatever discovery answers. The fetch side asks per artifact chunk, which is
-// what lets two seeders with disjoint chunk sets both contribute.
-func (s *Source) PeersFor(ctx context.Context, infoHash string) ([]string, error) {
+// PeersFor returns the peers that may hold one identity: the link's hints plus
+// every usable discovery route. Partial lookup errors travel with the peers, so
+// a working route is never discarded because another one failed.
+func (s *Source) PeersFor(ctx context.Context, identity torrentx.Identity) ([]string, error) {
 	if !s.discovered() {
 		return append([]string(nil), s.Link.Peers...), nil
 	}
-	return s.discoveryPeers(ctx, infoHash), nil
+	discovered, err := identity.DiscoverPeers(ctx, s.discovery.swarm.PeersFor)
+	peers, rejected := swarm.Normalize(s.Link.Peers, discovered)
+	if len(rejected) > 0 && s.discovery.warn != nil {
+		s.discovery.warn(fmt.Sprintf("ignoring %d undialable peer address(es) for %s", len(rejected), identity.Primary()))
+	}
+	return peers, err
 }
 
 // transferPeer returns the persistent peer a discovery-backed resolution runs
@@ -130,7 +120,7 @@ func (s *Source) serve(miBytes []byte) {
 	if err != nil {
 		return
 	}
-	s.announce(peer.Hashes(), port)
+	s.announce(peer.AnnounceHashes(), port)
 }
 
 // announce keeps the given hashes advertised through the source's swarm.

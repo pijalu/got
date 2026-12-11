@@ -5,7 +5,6 @@ package torrentx
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -41,49 +40,81 @@ func loadPeerProxyConfig(cfg PeerConfig) (string, []byte, error) {
 	return net.JoinHostPort(host, portText), key, nil
 }
 
-func (p *Peer) registerProxy(ctx context.Context, hexHash string) error {
+func (p *Peer) registerProxy(ctx context.Context, identity Identity) error {
 	if p.proxyEndpoint == "" {
 		return nil
 	}
-	hashBytes, err := hex.DecodeString(hexHash)
-	if err != nil || len(hashBytes) != 20 {
-		return fmt.Errorf("register got-proxy infohash %q", hexHash)
+	hashes, err := proxyRouteGroup(identity)
+	if err != nil {
+		return err
 	}
-	var hash [20]byte
-	copy(hash[:], hashBytes)
 	p.proxyMu.Lock()
 	defer p.proxyMu.Unlock()
-	initial := p.proxy == nil
+	if err := p.checkProxyRoutesLocked(identity, hashes); err != nil {
+		return err
+	}
+	publisher := p.proxy
+	initial := publisher == nil
 	if initial {
-		publisher, err := gotproxy.DialPublisher(ctx, p.proxyEndpoint, p.proxyKey)
+		publisher, err = gotproxy.DialPublisher(ctx, p.proxyEndpoint, p.proxyKey)
 		if err != nil {
 			return fmt.Errorf("connect got-proxy publisher: %w", err)
 		}
-		p.client.AddListener(publisher)
-		p.proxy = publisher
 	}
-	if err := p.proxy.Register(ctx, hash); err != nil {
+	if err := publisher.RegisterRoutes(ctx, hashes); err != nil {
 		if initial {
-			_ = p.proxy.Close()
-			p.proxy = nil
+			_ = publisher.Close()
 		}
-		return fmt.Errorf("register got-proxy infohash %s: %w", hexHash, err)
+		return fmt.Errorf("register got-proxy routes for %s: %w", identity.Primary(), err)
 	}
-	p.liveProxy.Store(p.proxy)
+	if initial {
+		p.proxy = publisher
+		p.client.AddListener(publisher)
+	}
+	for _, hash := range hashes {
+		p.proxyRoutes[hash] = identity
+	}
+	p.liveProxy.Store(publisher)
 	return nil
 }
 
-func (p *Peer) dropProxy(hexHash string) {
-	hashBytes, err := hex.DecodeString(hexHash)
-	if err != nil || len(hashBytes) != 20 {
+func proxyRouteGroup(identity Identity) ([][20]byte, error) {
+	routes, err := identity.WireRoutes()
+	if err != nil {
+		return nil, err
+	}
+	hashes := make([][20]byte, 0, len(routes))
+	for _, route := range routes {
+		hashes = append(hashes, [20]byte(route))
+	}
+	return hashes, nil
+}
+
+func (p *Peer) checkProxyRoutesLocked(identity Identity, hashes [][20]byte) error {
+	for _, hash := range hashes {
+		owner, exists := p.proxyRoutes[hash]
+		if exists && !owner.RefersTo(identity) {
+			return fmt.Errorf("ambiguous got-proxy route %x for %s", hash, identity.Primary())
+		}
+	}
+	return nil
+}
+
+func (p *Peer) dropProxy(identity Identity) {
+	if p.proxyEndpoint == "" {
 		return
 	}
-	var hash [20]byte
-	copy(hash[:], hashBytes)
+	hashes, err := proxyRouteGroup(identity)
+	if err != nil {
+		return
+	}
 	p.proxyMu.Lock()
 	defer p.proxyMu.Unlock()
-	if p.proxy != nil {
-		p.proxy.Drop(hash)
+	for _, hash := range hashes {
+		delete(p.proxyRoutes, hash)
+		if p.proxy != nil {
+			p.proxy.Drop(hash)
+		}
 	}
 }
 
@@ -96,6 +127,7 @@ func (p *Peer) closeProxy() {
 		p.proxy = nil
 	}
 	clear(p.proxyKey)
+	clear(p.proxyRoutes)
 }
 
 // proxyAddr is non-blocking: connection setup never runs in an advertisement

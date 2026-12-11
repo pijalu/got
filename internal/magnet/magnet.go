@@ -1,10 +1,10 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Package magnet implements magnet v1 (docs/plan.md §3.2c): the encoding and
-// strict parsing of the link that locates a published snapshot by the info-hash
-// of the immutable torrent that carries it, plus the resolver that turns such a
-// link into verified snapshot bytes.
+// Package magnet implements legacy, dual, and v2-only magnet links
+// (docs/plan.md §3.2c): encoding and strict parsing of the identities that
+// locate a published snapshot's immutable torrent, plus the resolver that turns
+// such a link into verified snapshot bytes.
 //
 // A magnet is a hint, never a trust root. It supplies an info-hash and peer
 // addresses; everything the client accepts is still proven by the snapshot
@@ -44,12 +44,14 @@ const (
 	btihBase32Len = 32
 	// BTIHPrefix introduces a v1 info-hash in an xt parameter.
 	BTIHPrefix = "urn:btih:"
+	// BTMHPrefix introduces a full SHA-256 v2 infohash (multihash 0x12, 32 bytes).
+	BTMHPrefix = "urn:btmh:1220"
 )
 
 // Parameter names this implementation accepts. Everything else is rejected.
 // Tracker hints (tr) are accepted since tracker support: a publisher-chosen
 // tracker is a named endpoint the client can announce to, unlike a webseed,
-// which would promise a fetch path v1 does not implement.
+// which would promise a fetch path this resolver does not implement.
 const (
 	paramExactTopic = "xt"
 	paramDisplayNm  = "dn"
@@ -66,10 +68,12 @@ var (
 	ErrBadMagnet = errors.New("invalid magnet link")
 )
 
-// Link is a parsed magnet v1 URI.
+// Link is a parsed legacy, dual, or v2-only magnet URI.
 type Link struct {
 	// SnapshotInfoHash is the v1 info-hash of the snapshot torrent, lowercase hex.
 	SnapshotInfoHash string
+	// SnapshotInfoHashV2 is the full v2 infohash, lowercase hex; empty for v1-only.
+	SnapshotInfoHashV2 string
 	// Name is the optional dn parameter: the snapshot torrent's file name.
 	Name string
 	// Length is the optional xl parameter: the snapshot file's byte length, or
@@ -91,8 +95,17 @@ func (l Link) String() string {
 	b.WriteString(Prefix)
 	b.WriteString(paramExactTopic)
 	b.WriteString("=")
-	b.WriteString(BTIHPrefix)
-	b.WriteString(l.SnapshotInfoHash)
+	if l.SnapshotInfoHash != "" {
+		b.WriteString(BTIHPrefix)
+		b.WriteString(l.SnapshotInfoHash)
+	}
+	if l.SnapshotInfoHashV2 != "" {
+		if l.SnapshotInfoHash != "" {
+			b.WriteString("&" + paramExactTopic + "=")
+		}
+		b.WriteString(BTMHPrefix)
+		b.WriteString(l.SnapshotInfoHashV2)
+	}
 	if l.Name != "" {
 		b.WriteString("&" + paramDisplayNm + "=" + url.QueryEscape(l.Name))
 	}
@@ -113,13 +126,50 @@ func (l Link) String() string {
 	return b.String()
 }
 
+// Identity converts the serialized exact topics to the opaque transfer value.
+func (l Link) Identity() (torrentx.Identity, error) {
+	return torrentx.NewIdentity(l.SnapshotInfoHash, l.SnapshotInfoHashV2)
+}
+
 // New builds a link for a snapshot torrent. Peers and trackers are validated
 // exactly as a parsed link's hints are, so a publisher cannot emit an unusable
 // link.
 func New(snapshotInfoHash, name string, length int64, peers []string, trackers []string) (Link, error) {
-	l := Link{SnapshotInfoHash: snapshotInfoHash, Name: name, Length: length}
-	if err := validateInfoHash(snapshotInfoHash); err != nil {
-		return Link{}, err
+	return newLink(snapshotInfoHash, "", name, length, peers, trackers)
+}
+
+// NewHybrid builds a deterministic v1-then-v2 magnet for a hybrid snapshot.
+func NewHybrid(snapshotInfoHash, snapshotInfoHashV2, name string, length int64, peers, trackers []string) (Link, error) {
+	return newLink(snapshotInfoHash, snapshotInfoHashV2, name, length, peers, trackers)
+}
+
+// NewV2 builds a v2-only locator. Authenticated hybrid metadata supplies v1 later.
+func NewV2(snapshotInfoHashV2, name string, length int64, peers, trackers []string) (Link, error) {
+	return newLink("", snapshotInfoHashV2, name, length, peers, trackers)
+}
+
+// ShortSnapshotInfoHashV2 is only the 20-byte wire/DHT route, never full identity.
+func (l Link) ShortSnapshotInfoHashV2() string {
+	if l.SnapshotInfoHashV2 == "" {
+		return ""
+	}
+	return l.SnapshotInfoHashV2[:40]
+}
+
+func newLink(v1, v2, name string, length int64, peers, trackers []string) (Link, error) {
+	l := Link{SnapshotInfoHash: v1, SnapshotInfoHashV2: v2, Name: name, Length: length}
+	if v1 == "" && v2 == "" {
+		return Link{}, fmt.Errorf("%w: no snapshot infohash", ErrBadMagnet)
+	}
+	if v1 != "" {
+		if err := validateInfoHash(v1); err != nil {
+			return Link{}, err
+		}
+	}
+	if v2 != "" {
+		if err := validateInfoHashV2(v2); err != nil {
+			return Link{}, err
+		}
 	}
 	if name != "" {
 		if err := validateSnapshotName(name); err != nil {
@@ -142,13 +192,13 @@ func New(snapshotInfoHash, name string, length int64, peers []string, trackers [
 	return l, nil
 }
 
-// Parse strictly decodes a magnet v1 URI.
+// Parse strictly decodes a legacy, dual, or v2-only magnet URI.
 func Parse(uri string) (*Link, error) {
 	values, err := parseQuery(uri)
 	if err != nil {
 		return nil, err
 	}
-	hash, err := singleInfoHash(values)
+	hash, hashV2, err := parseInfoHashes(values)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +218,7 @@ func Parse(uri string) (*Link, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Link{SnapshotInfoHash: hash, Name: name, Length: length, Peers: peers, Trackers: trackers}, nil
+	return &Link{SnapshotInfoHash: hash, SnapshotInfoHashV2: hashV2, Name: name, Length: length, Peers: peers, Trackers: trackers}, nil
 }
 
 // parseQuery bounds the URI, checks the scheme, and rejects parameters this
@@ -215,7 +265,7 @@ func checkParamNames(query string) error {
 			return fmt.Errorf("%w: parameter %q is not supported in magnet v1", ErrBadMagnet, key)
 		}
 		seen[key]++
-		if seen[key] > 1 && key != paramPeer && key != paramTracker {
+		if seen[key] > 2 && key == paramExactTopic || seen[key] > 1 && key != paramPeer && key != paramTracker && key != paramExactTopic {
 			return fmt.Errorf("%w: parameter %q appears %d times", ErrBadMagnet, key, seen[key])
 		}
 	}
@@ -225,21 +275,57 @@ func checkParamNames(query string) error {
 	return nil
 }
 
-// singleInfoHash returns the one urn:btih info-hash as lowercase hex.
-func singleInfoHash(values url.Values) (string, error) {
+// parseInfoHashes accepts one v1 topic, one full-v2 topic, or one of each.
+func parseInfoHashes(values url.Values) (string, string, error) {
 	raw := values[paramExactTopic]
-	if len(raw) != 1 {
-		return "", fmt.Errorf("%w: expected exactly one %s parameter, found %d", ErrBadMagnet, paramExactTopic, len(raw))
+	if len(raw) < 1 || len(raw) > 2 {
+		return "", "", fmt.Errorf("%w: expected exactly one %s parameter, or one legacy and one extended exact topic; found %d", ErrBadMagnet, paramExactTopic, len(raw))
 	}
-	if !strings.HasPrefix(raw[0], BTIHPrefix) {
-		return "", fmt.Errorf("%w: %s %q is not a %s info-hash (v2/urn:btmh links are not supported)",
-			ErrBadMagnet, paramExactTopic, raw[0], BTIHPrefix)
+	var v1, v2 string
+	for _, topic := range raw {
+		hash, extended, err := decodeExactTopic(topic)
+		if err != nil {
+			return "", "", err
+		}
+		if extended {
+			if v2 != "" {
+				return "", "", duplicateExactTopic(len(raw), "extended")
+			}
+			v2 = hash
+			continue
+		}
+		if v1 != "" {
+			return "", "", duplicateExactTopic(len(raw), "legacy")
+		}
+		v1 = hash
 	}
-	hash, err := decodeInfoHash(strings.TrimPrefix(raw[0], BTIHPrefix))
-	if err != nil {
-		return "", err
+	return v1, v2, nil
+}
+
+func duplicateExactTopic(count int, kind string) error {
+	return fmt.Errorf("%w: parameter %q appears %d times; duplicate %s exact topic",
+		ErrBadMagnet, paramExactTopic, count, kind)
+}
+
+func decodeExactTopic(topic string) (string, bool, error) {
+	switch {
+	case strings.HasPrefix(topic, BTIHPrefix):
+		hash, err := decodeInfoHash(strings.TrimPrefix(topic, BTIHPrefix))
+		return hash, false, err
+	case strings.HasPrefix(topic, BTMHPrefix):
+		payload := strings.TrimPrefix(topic, BTMHPrefix)
+		decoded, err := hex.DecodeString(payload)
+		if err != nil || len(decoded) != 32 {
+			return "", false, fmt.Errorf("%w: extended exact topic is not a full SHA-256 infohash: want 64 hex characters", ErrBadMagnet)
+		}
+		hash := hex.EncodeToString(decoded)
+		if err := validateInfoHashV2(hash); err != nil {
+			return "", false, err
+		}
+		return hash, true, nil
+	default:
+		return "", false, fmt.Errorf("%w: unsupported exact topic %q", ErrBadMagnet, topic)
 	}
-	return hash, nil
 }
 
 // decodeInfoHash normalises a 40-hex or 32-base32 info-hash to lowercase hex.
@@ -277,6 +363,13 @@ func validateInfoHash(hash string) error {
 	}
 	if hash != strings.ToLower(hash) {
 		return fmt.Errorf("%w: info-hash %q is not lowercase", ErrBadMagnet, hash)
+	}
+	return nil
+}
+
+func validateInfoHashV2(hash string) error {
+	if _, err := torrentx.ParseFullInfoHashV2(hash); err != nil {
+		return fmt.Errorf("%w: %v", ErrBadMagnet, err)
 	}
 	return nil
 }

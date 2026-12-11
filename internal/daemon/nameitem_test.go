@@ -50,6 +50,12 @@ func (r *putRecorder) setErr(err error) {
 	r.err = err
 }
 
+func (r *putRecorder) putError() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.err
+}
+
 func (r *putRecorder) snapshot() []putCall {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -248,7 +254,7 @@ func TestRestartReconcilesTheNameItemWithoutNewPublication(t *testing.T) {
 	const newInfoHash = "abcdef0123456789abcdef0123456789abcdef01"
 	rewritePublisherState(t, gitDir, newSequence, newInfoHash)
 
-	puts.err = nil
+	puts.setErr(nil)
 	start()
 	waitForPuts(t, puts, 2)
 	found := false
