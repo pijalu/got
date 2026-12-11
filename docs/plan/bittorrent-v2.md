@@ -63,6 +63,21 @@ Consequences:
 | Transparently rewrite every old publication as hybrid | Violates the no-silent-rehash requirement. Hybrid creation is explicit in this milestone. |
 | Send repository identity, full destination addresses, or proxy keys to `got-proxy` | Violates the dedicated packet-relay boundary and is unnecessary for BitTorrent routing. |
 
+### 2.4 Substitutable identity contract
+
+All locator, discovery, metadata, download, persistence, and proxy callers use one
+`torrentx.Identity` value. Legacy v1-only and hybrid v1+full-v2 identities are
+interchangeable under the same contract: validation, primary lookup, alias
+enumeration, metainfo matching, peer-route enumeration, and engine attach options.
+Callers never select separate legacy and hybrid transfer paths.
+
+Full-v2 verification and 20-byte v2 peer/DHT routing are methods of that contract;
+only the route method truncates. A v1-only locator may learn full v2 from exact,
+hash-checked BEP-9 info bytes and continue through the same identity contract.
+Existing serialized fields remain for compatibility, but no caller may infer
+protocol behavior from their lengths. Conformance tests run legacy and hybrid
+through the same API, with protocol-vector tests confined to contract boundaries.
+
 ## 3. Versioned publication contract
 
 ### 3.1 Explicit mode and no mutation of old signed records

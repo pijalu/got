@@ -137,14 +137,14 @@ func startDiscovery(ctx context.Context, result *publish.Result, repoPath string
 	d := &discovery{
 		node:     node,
 		key:      key,
-		item:     dhtx.Item{Sequence: result.Sequence, InfoHash: result.SnapshotArtifact.InfoHash},
+		item:     dhtx.Item{Sequence: result.Sequence, InfoHash: result.SnapshotArtifact.InfoHash, InfoHashV2: result.SnapshotArtifact.InfoHashV2},
 		peers:    result.Seeder.Addrs(),
 		port:     port,
 		announce: flags.announcing(),
 		// Everything the seeder holds: one publication for a publish, every
 		// recorded publication a resume revived, so pinned links for older
 		// sequences stay findable too.
-		hashes:    result.Seeder.Hashes(),
+		hashes:    result.Seeder.AnnounceHashes(),
 		announces: swarm.NewAnnounces(node, swarm.AnnounceInterval, warn),
 	}
 	// The item is the publication's name, so it is published and refreshed either
@@ -184,10 +184,10 @@ type discovery struct {
 // finalized. The listener stays the same; the item and announce set move.
 func (d *discovery) update(ctx context.Context, result *publish.Result, announce bool) {
 	d.mu.Lock()
-	d.item = dhtx.Item{Sequence: result.Sequence, InfoHash: result.SnapshotArtifact.InfoHash}
+	d.item = dhtx.Item{Sequence: result.Sequence, InfoHash: result.SnapshotArtifact.InfoHash, InfoHashV2: result.SnapshotArtifact.InfoHashV2}
 	d.announce = announce
 	d.peers = result.Seeder.Addrs()
-	d.hashes = result.Seeder.Hashes()
+	d.hashes = result.Seeder.AnnounceHashes()
 	hashes := append([]string(nil), d.hashes...)
 	d.mu.Unlock()
 	d.publishItem(ctx)

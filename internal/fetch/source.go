@@ -8,6 +8,7 @@ import (
 	"io"
 
 	"github.com/pijalu/got/internal/pointer"
+	"github.com/pijalu/got/internal/torrentx"
 )
 
 // This file is the consumer-side source contract: what a resolver has to provide,
@@ -21,7 +22,7 @@ type Source interface {
 	// Resolve returns raw snapshot bytes and the peers serving the artifacts.
 	Resolve(ctx context.Context) (pointer.Snapshot, error)
 	// MetainfoFor returns metainfo bytes for a signed artifact info-hash.
-	MetainfoFor(ctx context.Context, infoHash string) ([]byte, error)
+	MetainfoFor(ctx context.Context, identity torrentx.Identity) ([]byte, error)
 }
 
 // CloseSource releases whatever a resolver opened. Only a discovery-backed source

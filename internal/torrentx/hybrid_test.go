@@ -167,8 +167,12 @@ func TestPeerFetchByFullV2Hash(t *testing.T) {
 	t.Cleanup(func() { _ = peer.Close() })
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
+	identity, err := NewIdentity(desc.InfoHashV2)
+	if err != nil {
+		t.Fatal(err)
+	}
 	info, metainfoBytes, path, err := peer.FetchByInfoHash(ctx, FetchSpec{
-		InfoHashV2: desc.InfoHashV2, Peers: seeder.Addrs(), WantSHA256: desc.SHA256, Timeout: 30 * time.Second,
+		Identity: identity, Peers: seeder.Addrs(), WantSHA256: desc.SHA256, Timeout: 30 * time.Second,
 	})
 	if err != nil {
 		t.Fatalf("FetchByInfoHash full v2: %v", err)
@@ -188,7 +192,16 @@ func TestPeerFetchByFullV2Hash(t *testing.T) {
 	if err != nil || !bytes.Equal(got, want) {
 		t.Fatalf("full-v2 payload mismatch: %v", err)
 	}
-	if _, err := parseSpecMetainfo(FetchSpec{Metainfo: desc.Metainfo, InfoHashV2: strings.Repeat("0", 64)}); err == nil {
+	assertWrongIdentityRefused(t, desc)
+}
+
+func assertWrongIdentityRefused(t *testing.T, desc artifact.Descriptor) {
+	t.Helper()
+	wrong, err := NewIdentity(strings.Repeat("1", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseSpecMetainfo(FetchSpec{Metainfo: desc.Metainfo, Identity: wrong}); err == nil {
 		t.Fatal("metainfo with a mismatched full v2 spec hash was accepted")
 	}
 }

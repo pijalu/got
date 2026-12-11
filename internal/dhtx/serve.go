@@ -72,16 +72,26 @@ func (r *Resolver) Announce(infoHash string, port int) (func(), error) {
 // PeersFor returns the peers announced for one artifact info-hash. The fetch side
 // asks per chunk, which is what lets two seeders holding disjoint chunk sets both
 // contribute: neither has to hold the whole publication.
-func (r *Resolver) PeersFor(ctx context.Context, infoHash string) ([]string, error) {
-	discovered, err := r.peers(ctx, infoHash)
-	if err != nil && len(r.Peers) == 0 {
-		return nil, fmt.Errorf("discover peers for %s: %w", infoHash, err)
-	}
+func (r *Resolver) PeersFor(ctx context.Context, identity torrentx.Identity) ([]string, error) {
+	discovered, err := identity.DiscoverPeers(ctx, r.peers)
 	peers, rejected := swarm.Normalize(r.Peers, discovered, r.rememberedPeers())
 	if len(rejected) > 0 {
-		r.warnf("ignoring %d undialable peer hint(s) for %s", len(rejected), infoHash)
+		r.warnf("ignoring %d undialable peer hint(s) for %s", len(rejected), identity.Primary())
 	}
-	return peers, nil
+	if err != nil && len(peers) == 0 {
+		return nil, fmt.Errorf("discover peers for %s: %w", identity.Primary(), err)
+	}
+	return peers, err
+}
+
+// peersForItem queries every identity route and merges usable results under the
+// caller's existing deadline.
+func (r *Resolver) peersForItem(ctx context.Context, item Item) ([]string, error) {
+	identity, err := item.Identity()
+	if err != nil {
+		return nil, err
+	}
+	return r.PeersFor(ctx, identity)
 }
 
 // transferPeer returns the resolver's single torrent peer, opening it on first
@@ -126,7 +136,7 @@ func (r *Resolver) serve(miBytes []byte) {
 	if err != nil {
 		return
 	}
-	r.announceLocked(peer.Hashes(), port)
+	r.announceLocked(peer.AnnounceHashes(), port)
 }
 
 // announceLocked keeps the given hashes advertised through the resolver's node.
@@ -175,10 +185,9 @@ func (r *Resolver) storeHint(infoHash string, peers []string) {
 	r.hints[infoHash] = peerHint{peers: append([]string(nil), peers...), expiry: time.Now().Add(hintTTL)}
 }
 
-// discover is the peer-refresh function a transfer polls: a seeder that appears
-// or replaces a vanished one is picked up without restarting the transfer.
-func (r *Resolver) discover(infoHash string) func(context.Context) ([]string, error) {
+// discoverItem refreshes both hybrid routes during a transfer.
+func (r *Resolver) discoverItem(item Item) func(context.Context) ([]string, error) {
 	return func(ctx context.Context) ([]string, error) {
-		return r.PeersFor(ctx, infoHash)
+		return r.peersForItem(ctx, item)
 	}
 }

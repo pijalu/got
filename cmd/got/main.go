@@ -426,6 +426,9 @@ func reportPublishResult(result *publish.Result, trackerList []string) {
 		result.Repository, result.Sequence, result.Packed, len(result.Chunks), result.NewChunkCount(),
 		result.ReusedChunks, result.SnapshotArtifact.InfoHash, result.Magnet, result.PointerPath,
 		peerHints)
+	if result.MagnetV2 != "" {
+		fmt.Printf("magnet-v2 %s\n", result.MagnetV2)
+	}
 	// One line per tracker the publication names, parseable like every other
 	// `key value` line — a publisher confirms at a glance where the swarm
 	// also lives (plan/tracker.md §5).

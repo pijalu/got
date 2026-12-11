@@ -18,6 +18,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/pijalu/got/internal/torrentx"
 )
 
 // Format is the pointer schema version produced by this implementation.
@@ -44,8 +46,14 @@ var (
 // remains authoritative for what the artifact must hash to; these locations are
 // hints and are verified after reading.
 type ArtifactLink struct {
-	InfoHash string `json:"infoHash"`
-	Torrent  string `json:"torrent"`
+	InfoHash   string `json:"infoHash"`
+	InfoHashV2 string `json:"infoHashV2,omitempty"`
+	Torrent    string `json:"torrent"`
+}
+
+// Identity converts the serialized artifact locator to the opaque transfer value.
+func (a ArtifactLink) Identity() (torrentx.Identity, error) {
+	return torrentx.NewIdentity(a.InfoHash, a.InfoHashV2)
 }
 
 // Pointer is the mutable record consumers resolve first.
@@ -157,6 +165,9 @@ func validateArtifactLinks(links []ArtifactLink) error {
 		if a.InfoHash == "" || a.Torrent == "" {
 			return fmt.Errorf("%w: artifact %d lacks an info-hash or torrent location", ErrBadPointer, i)
 		}
+		if err := validateSnapshotSHA256(a.InfoHashV2); err != nil {
+			return fmt.Errorf("%w: artifact %d has invalid infoHashV2", ErrBadPointer, i)
+		}
 	}
 	return nil
 }
@@ -230,15 +241,22 @@ func (r FileResolver) Resolve(_ context.Context) (Snapshot, error) {
 	return Snapshot{Bytes: snapshotBytes, Peers: p.Peers, Trackers: p.Trackers, SnapshotSHA256: p.SnapshotSHA256}, nil
 }
 
-// MetainfoFor returns the metainfo bytes this pointer links for infoHash. The
+// MetainfoFor returns the metainfo bytes this pointer links for identity. The
 // bytes are untrusted hints: the signed snapshot stays authoritative.
-func (r FileResolver) MetainfoFor(_ context.Context, infoHash string) ([]byte, error) {
-	return ReadArtifactMetainfo(r.Path, infoHash)
+func (r FileResolver) MetainfoFor(_ context.Context, identity torrentx.Identity) ([]byte, error) {
+	return readArtifactMetainfo(r.Path, identity)
 }
 
-// ReadArtifactMetainfo reads the metainfo bytes a pointer file links for the
-// given info-hash. The result is untrusted and must be validated by the caller.
+// ReadArtifactMetainfo retains the string-addressed compatibility helper.
 func ReadArtifactMetainfo(pointerPath, infoHash string) ([]byte, error) {
+	identity, err := torrentx.NewIdentity(infoHash)
+	if err != nil {
+		return nil, err
+	}
+	return readArtifactMetainfo(pointerPath, identity)
+}
+
+func readArtifactMetainfo(pointerPath string, identity torrentx.Identity) ([]byte, error) {
 	data, err := readBoundedPointer(pointerPath)
 	if err != nil {
 		return nil, err
@@ -248,7 +266,11 @@ func ReadArtifactMetainfo(pointerPath, infoHash string) ([]byte, error) {
 		return nil, err
 	}
 	for _, link := range p.Artifacts {
-		if link.InfoHash != infoHash {
+		candidate, err := link.Identity()
+		if err != nil {
+			return nil, err
+		}
+		if !identity.RefersTo(candidate) {
 			continue
 		}
 		resolved, err := resolveLocal(pointerPath, link.Torrent)
@@ -257,7 +279,7 @@ func ReadArtifactMetainfo(pointerPath, infoHash string) ([]byte, error) {
 		}
 		return readBoundedPointer(resolved)
 	}
-	return nil, fmt.Errorf("%w: pointer does not list artifact %s", ErrBadPointer, infoHash)
+	return nil, fmt.Errorf("%w: pointer does not list artifact %s", ErrBadPointer, identity.Primary())
 }
 
 // resolveLocal resolves a pointer-relative location. Absolute locations are

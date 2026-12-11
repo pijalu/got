@@ -130,7 +130,9 @@ type Result struct {
 	ReusedChunks     int
 	SnapshotArtifact artifact.Descriptor
 	Magnet           string
-	Packed           string
+	// MagnetV2 adds the full-v2 exact topic for hybrid publications; empty for v1.
+	MagnetV2 string
+	Packed   string
 	TorrentPath      string
 	PointerPath      string
 	Seeder           *torrentx.Seeder
@@ -287,7 +289,7 @@ func resumeResult(previous *previousPublication, archived []*previousPublication
 	if err != nil {
 		return nil, err
 	}
-	link, err := magnetLink(previous.snapshot, seeder.Addrs(), opts.Trackers)
+	link, linkV2, err := magnetLinks(previous.snapshot, seeder.Addrs(), opts.Trackers)
 	if err != nil {
 		return nil, err
 	}
@@ -318,6 +320,7 @@ func resumeResult(previous *previousPublication, archived []*previousPublication
 		ReusedChunks:     len(previous.chunks),
 		SnapshotArtifact: previous.snapshot,
 		Magnet:           link,
+		MagnetV2:         linkV2,
 		Packed:           short,
 		TorrentPath:      torrentFile,
 		PointerPath:      pointerFile,
@@ -499,7 +502,7 @@ func recordPublication(ctx context.Context, opts Options, key *identity.Key, sna
 	if err := writePointer(pointerFile, stateDir, key, snap.Sequence, digest, chunks, seeder.Addrs(), opts.Trackers); err != nil {
 		return nil, err
 	}
-	link, err := magnetLink(snapDesc, seeder.Addrs(), opts.Trackers)
+	link, linkV2, err := magnetLinks(snapDesc, seeder.Addrs(), opts.Trackers)
 	if err != nil {
 		return nil, err
 	}
@@ -525,6 +528,7 @@ func recordPublication(ctx context.Context, opts Options, key *identity.Key, sna
 		Chunks:           chunks,
 		SnapshotArtifact: snapDesc,
 		Magnet:           link,
+		MagnetV2:         linkV2,
 		Packed:           short,
 		TorrentPath:      torrentFile,
 		PointerPath:      pointerFile,

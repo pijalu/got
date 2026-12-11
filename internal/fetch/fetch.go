@@ -396,8 +396,16 @@ func downloadArtifacts(ctx context.Context, opts Options, serving *Serving, snap
 	peers []string,
 ) (map[string]string, error) {
 	paths := make(map[string]string, len(snap.Artifacts))
+	pairs, _, err := snap.V2InfoHashes()
+	if err != nil {
+		return nil, err
+	}
 	for _, want := range snap.Artifacts {
-		path, err := downloadArtifact(ctx, opts, serving, want, peers)
+		identity, err := torrentx.NewIdentity(want.InfoHash, pairs[want.InfoHash])
+		if err != nil {
+			return nil, err
+		}
+		path, err := downloadArtifact(ctx, opts, serving, want, peers, identity)
 		if err != nil {
 			return nil, err
 		}
@@ -416,13 +424,13 @@ func downloadArtifacts(ctx context.Context, opts Options, serving *Serving, snap
 // two seeders with disjoint chunk sets both contribute, and what lets a peer that
 // disappears mid-transfer be replaced (§9.6, §9.7).
 func downloadArtifact(ctx context.Context, opts Options, serving *Serving, want snapshot.Artifact,
-	peers []string,
+	peers []string, identity torrentx.Identity,
 ) (string, error) {
-	miBytes, err := opts.Source.MetainfoFor(ctx, want.InfoHash)
+	miBytes, err := opts.Source.MetainfoFor(ctx, identity)
 	if err != nil {
 		return "", err
 	}
-	info, err := checkArtifactMetainfo(miBytes, want)
+	info, err := checkArtifactMetainfoPair(miBytes, want, identity)
 	if err != nil {
 		return "", err
 	}
@@ -443,10 +451,10 @@ func downloadArtifact(ctx context.Context, opts Options, serving *Serving, want 
 		return "", fmt.Errorf("remove invalid cached artifact %s: %w", dest, err)
 	}
 	path, err := serving.Peer().Fetch(ctx, torrentx.FetchSpec{
-		InfoHash:   want.InfoHash,
+		Identity:   identity,
 		Metainfo:   miBytes,
-		Peers:      artifactPeers(ctx, opts, want.InfoHash, peers),
-		Discover:   peerDiscovery(opts, want.InfoHash),
+		Peers:      artifactPeers(ctx, opts, identity, peers),
+		Discover:   peerDiscovery(opts, identity),
 		WantSHA256: want.SHA256,
 		OnDone:     func(artifact.Info) { serving.hold(ctx, miBytes) },
 		Warn:       opts.Warn,
@@ -483,6 +491,17 @@ func checkArtifactMetainfo(miBytes []byte, want snapshot.Artifact) (artifact.Inf
 	if info.Length != want.Size {
 		return artifact.Info{}, fmt.Errorf("%w: metainfo length %d does not match signed size %d",
 			artifact.ErrUnsafeMetainfo, info.Length, want.Size)
+	}
+	return info, nil
+}
+
+func checkArtifactMetainfoPair(miBytes []byte, want snapshot.Artifact, identity torrentx.Identity) (artifact.Info, error) {
+	info, err := checkArtifactMetainfo(miBytes, want)
+	if err != nil {
+		return artifact.Info{}, err
+	}
+	if err := identity.Matches(info); err != nil {
+		return artifact.Info{}, err
 	}
 	return info, nil
 }

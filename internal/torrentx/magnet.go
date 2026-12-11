@@ -28,10 +28,8 @@ type MetadataSpec struct {
 	// DataDir is the client data directory; metadata exchange needs one but
 	// writes nothing into it.
 	DataDir string
-	// InfoHash is the optional v1 info-hash in lowercase hex.
-	InfoHash string
-	// InfoHashV2 is the optional full 32-byte v2 info-hash in lowercase hex.
-	InfoHashV2 string
+	// Identity is the opaque content identity whose metadata is requested.
+	Identity Identity
 	// Peers are explicit "host:port" addresses; swarm discovery is disabled
 	// unless Discover is also set.
 	Peers []string
@@ -55,12 +53,11 @@ func Metadata(ctx context.Context, spec MetadataSpec) (artifact.Info, []byte, er
 	}
 	defer func() { _ = peer.Close() }()
 	return peer.Metadata(ctx, FetchSpec{
-		InfoHash:   spec.InfoHash,
-		InfoHashV2: spec.InfoHashV2,
-		Peers:      spec.Peers,
-		Discover:   spec.Discover,
-		Trackers:   spec.Trackers,
-		Timeout:    spec.Timeout,
+		Identity: spec.Identity,
+		Peers:    spec.Peers,
+		Discover: spec.Discover,
+		Trackers: spec.Trackers,
+		Timeout:  spec.Timeout,
 	})
 }
 
@@ -69,10 +66,8 @@ func Metadata(ctx context.Context, spec MetadataSpec) (artifact.Info, []byte, er
 type ByInfoHashSpec struct {
 	// DataDir receives the downloaded file.
 	DataDir string
-	// InfoHash is the optional v1 info-hash in lowercase hex.
-	InfoHash string
-	// InfoHashV2 is the optional full 32-byte v2 info-hash in lowercase hex.
-	InfoHashV2 string
+	// Identity is the opaque content identity whose metadata is requested.
+	Identity Identity
 	// Peers are explicit "host:port" addresses.
 	Peers []string
 	// Discover is polled while the transfer runs, so a locator with no peer
@@ -98,12 +93,11 @@ func DownloadByInfoHash(ctx context.Context, spec ByInfoHashSpec) (artifact.Info
 	}
 	defer func() { _ = peer.Close() }()
 	info, miBytes, path, err := peer.FetchByInfoHash(ctx, FetchSpec{
-		InfoHash:   spec.InfoHash,
-		InfoHashV2: spec.InfoHashV2,
-		Peers:      spec.Peers,
-		Discover:   spec.Discover,
-		Trackers:   spec.Trackers,
-		Timeout:    spec.Timeout,
+		Identity: spec.Identity,
+		Peers:    spec.Peers,
+		Discover: spec.Discover,
+		Trackers: spec.Trackers,
+		Timeout:  spec.Timeout,
 	})
 	if err != nil {
 		return artifact.Info{}, nil, "", err
@@ -133,6 +127,21 @@ func ParseInfoHash(hexHash string) (infohash.T, error) {
 		return infohash.T{}, fmt.Errorf("info-hash %q is the zero hash", hexHash)
 	}
 	return hash, nil
+}
+
+// ParseRouteInfoHash returns the 20-byte peer/DHT route for v1 or full v2.
+// Truncation happens here only; full v2 verification always uses all 32 bytes.
+func ParseRouteInfoHash(hexHash string) (infohash.T, error) {
+	if len(hexHash) == 64 {
+		hash, err := ParseFullInfoHashV2(hexHash)
+		if err != nil {
+			return infohash.T{}, err
+		}
+		var route infohash.T
+		copy(route[:], hash[:20])
+		return route, nil
+	}
+	return ParseInfoHash(hexHash)
 }
 
 // ParseFullInfoHashV2 validates a complete, lowercase SHA-256 v2 infohash. A

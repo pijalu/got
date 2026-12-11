@@ -270,6 +270,9 @@ func (s *Seeder) SeededInfoHashes() []string { return s.peer.Hashes() }
 // and a cache server are interchangeable where counters are printed.
 func (s *Seeder) Hashes() []string { return s.peer.Hashes() }
 
+// AnnounceHashes includes every alias for hybrid seeding.
+func (s *Seeder) AnnounceHashes() []string { return s.peer.AnnounceHashes() }
+
 // Uploaded reports the payload bytes this seeder has sent for one info-hash.
 func (s *Seeder) Uploaded(infoHash string) int64 { return s.peer.Uploaded(infoHash) }
 

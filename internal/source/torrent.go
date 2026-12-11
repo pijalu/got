@@ -14,6 +14,7 @@ import (
 	"github.com/pijalu/got/internal/packed"
 	"github.com/pijalu/got/internal/pointer"
 	"github.com/pijalu/got/internal/torrentfile"
+	"github.com/pijalu/got/internal/torrentx"
 	"github.com/pijalu/got/internal/trackerlist"
 )
 
@@ -154,13 +155,13 @@ func (s swarmSource) Resolve(ctx context.Context) (pointer.Snapshot, error) {
 }
 
 // MetainfoFor returns metainfo bytes for a signed artifact info-hash.
-func (s swarmSource) MetainfoFor(ctx context.Context, infoHash string) ([]byte, error) {
-	return s.inner.MetainfoFor(ctx, infoHash)
+func (s swarmSource) MetainfoFor(ctx context.Context, identity torrentx.Identity) ([]byte, error) {
+	return s.inner.MetainfoFor(ctx, identity)
 }
 
 // PeersFor exposes per-info-hash discovery to the fetch side.
-func (s swarmSource) PeersFor(ctx context.Context, infoHash string) ([]string, error) {
-	return s.inner.PeersFor(ctx, infoHash)
+func (s swarmSource) PeersFor(ctx context.Context, identity torrentx.Identity) ([]string, error) {
+	return s.inner.PeersFor(ctx, identity)
 }
 
 // Announce advertises a torrent this process holds through its node.

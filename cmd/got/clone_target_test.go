@@ -11,6 +11,7 @@ import (
 	"github.com/pijalu/got/internal/identity"
 	"github.com/pijalu/got/internal/pointer"
 	"github.com/pijalu/got/internal/snapshot"
+	"github.com/pijalu/got/internal/torrentx"
 )
 
 type cloneTargetSource struct {
@@ -22,7 +23,7 @@ func (s *cloneTargetSource) Resolve(context.Context) (pointer.Snapshot, error) {
 	return pointer.Snapshot{Bytes: s.bytes}, nil
 }
 
-func (s *cloneTargetSource) MetainfoFor(context.Context, string) ([]byte, error) {
+func (s *cloneTargetSource) MetainfoFor(context.Context, torrentx.Identity) ([]byte, error) {
 	return nil, errors.New("unexpected artifact request")
 }
 
@@ -81,7 +82,7 @@ func (s *cancelledCloneTargetSource) Resolve(ctx context.Context) (pointer.Snaps
 	return pointer.Snapshot{}, ctx.Err()
 }
 
-func (s *cancelledCloneTargetSource) MetainfoFor(context.Context, string) ([]byte, error) {
+func (s *cancelledCloneTargetSource) MetainfoFor(context.Context, torrentx.Identity) ([]byte, error) {
 	return nil, errors.New("unexpected artifact request")
 }
 

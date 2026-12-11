@@ -62,6 +62,40 @@ Read before changing anything: [`docs/feasibility.md`](docs/feasibility.md) (evi
 - **Direct operation never needs a server.** The default direct path must keep working without a tracker, webseed, HTTP pointer feed, official seeder, account or central index (plan.md §7, §9.1, §9.9). The explicitly requested optional `got-proxy` is the sole relay exception: it must remain a small, authenticated, got-only reverse relay chosen by the publisher, never mandatory, authoritative, consumer-configured, or general-purpose. See [`docs/plan/proxy.md`](docs/plan/proxy.md).
 - **Refuse unsupported inputs loudly:** SHA-256 repos, shallow/partial repositories, alternates, symlinks in artifacts, thin packs, LFS payload expectations, oversized metainfo.
 
+## SOLID and substitutable implementations
+
+These are correctness and change-safety requirements, not style preferences:
+
+- **Single responsibility:** keep parsing, verification, persistence, discovery,
+  transfer, and orchestration separate. A policy change belongs in one owner, not
+  repeated across CLI, fetch, publish, daemon, and proxy paths.
+- **Open/closed:** add a representation or transport by implementing an existing
+  capability contract. Do not add a parallel call path through application code.
+- **Liskov substitution:** every implementation of a capability must preserve the
+  same validation, failure, fallback, persistence, and shutdown semantics. Run all
+  implementations through the same contract tests. Callers must not branch on an
+  implementation name, version, hash length, engine, or concrete type.
+- **Interface segregation:** define small contracts around the caller's actual
+  operations. Do not expose a torrent engine, repository engine, or proxy control
+  surface when the caller needs only identity lookup, metadata, or byte transfer.
+- **Dependency inversion:** application policy owns its contracts; codecs,
+  databases, Git engines, torrent engines, DHT, and network transports adapt to
+  those contracts. Version numbers and implementation-specific field names are
+  confined to those adapters and serialized compatibility records.
+
+In particular, an opaque multi-hash `torrentx.Identity` owns primary lookup,
+aliases, exact-metainfo matching, peer routes, learning from validated metadata,
+and engine attachment. Application code uses those operations uniformly. If
+application logic needs to say "v1" or "v2" to choose behavior, the abstraction
+is missing: introduce or refine the capability and refactor the older path rather
+than copying it. Only the metainfo/magnet/DHT codecs and the anacrolix engine
+adapter may name protocol-specific fields.
+
+Older code may and should be refactored to satisfy these rules when a change
+exposes a parallel or leaky path. Such cleanup is in scope, but must be covered by
+legacy compatibility fixtures and the same behavior/contract tests; refactoring
+never waives signature, hash, availability, timeout, or persistence gates.
+
 ## Layout
 
 ```

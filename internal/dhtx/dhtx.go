@@ -75,6 +75,8 @@ type Item struct {
 	Sequence int64
 	// InfoHash is the lowercase hex v1 info-hash of the snapshot torrent.
 	InfoHash string
+	// InfoHashV2 is the full SHA-256 v2 identity in a got/v2 record only.
+	InfoHashV2 string
 }
 
 // Target returns the rendezvous point for a repository public key.
@@ -105,6 +107,9 @@ func EncodeItem(it Item) ([]byte, error) {
 
 // ValidateItem checks an item's fields without encoding them.
 func ValidateItem(it Item) error {
+	if it.InfoHashV2 != "" {
+		return fmt.Errorf("%w: full v2 identity belongs in got/v2, not a legacy value", ErrBadItem)
+	}
 	if it.Sequence < 1 {
 		return fmt.Errorf("%w: sequence %d must be positive", ErrBadItem, it.Sequence)
 	}

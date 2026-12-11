@@ -45,6 +45,10 @@ type resolveFixture struct {
 // client, publishes the DHT item, and announces every info-hash. Nothing here
 // hands the consumer a pointer, a magnet or a peer address.
 func newResolveFixture(t *testing.T) *resolveFixture {
+	return newResolveFixtureVersion(t, publish.TorrentVersionV1)
+}
+
+func newResolveFixtureVersion(t *testing.T, version string) *resolveFixture {
 	t.Helper()
 	root := t.TempDir()
 	repoDir := filepath.Join(root, "source")
@@ -52,7 +56,7 @@ func newResolveFixture(t *testing.T) *resolveFixture {
 	if _, err := publish.Init(strings.TrimSpace(gittest.Git(t, repoDir, "rev-parse", "--absolute-git-dir"))); err != nil {
 		t.Fatalf("publish.Init: %v", err)
 	}
-	result := runPublish(t, repoDir, filepath.Join(root, "pointer.json"))
+	result := runPublishVersion(t, repoDir, filepath.Join(root, "pointer.json"), version)
 	cacheRoot := filepath.Join(root, "cache")
 	relay := newNode(t, Config{})
 	node := newNode(t, Config{Bootstrap: []string{relay.Addr()}})
@@ -71,13 +75,18 @@ func newResolveFixture(t *testing.T) *resolveFixture {
 }
 
 func runPublish(t *testing.T, repoDir, pointerPath string) *publish.Result {
+	return runPublishVersion(t, repoDir, pointerPath, publish.TorrentVersionV1)
+}
+
+func runPublishVersion(t *testing.T, repoDir, pointerPath, version string) *publish.Result {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	result, err := publish.Publish(ctx, publish.Options{
-		RepoPath:    repoDir,
-		PointerPath: pointerPath,
-		Now:         func() time.Time { return time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC) },
+		RepoPath:       repoDir,
+		PointerPath:    pointerPath,
+		TorrentVersion: version,
+		Now:            func() time.Time { return time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC) },
 	})
 	if err != nil {
 		t.Fatalf("publish: %v", err)
@@ -93,7 +102,7 @@ func (f *resolveFixture) publishItem(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load repository key: %v", err)
 	}
-	item := Item{Sequence: f.result.Sequence, InfoHash: f.result.SnapshotArtifact.InfoHash}
+	item := Item{Sequence: f.result.Sequence, InfoHash: f.result.SnapshotArtifact.InfoHash, InfoHashV2: f.result.SnapshotArtifact.InfoHashV2}
 	if err := f.node.Put(testContext(t), key, item); err != nil {
 		t.Fatalf("put dht item: %v", err)
 	}
@@ -105,7 +114,7 @@ func (f *resolveFixture) publishItem(t *testing.T) {
 // so the fixture repeats it instead of racing the test that reads the result.
 func (f *resolveFixture) announceAll(t *testing.T) {
 	t.Helper()
-	hashes := append([]string{f.result.SnapshotArtifact.InfoHash}, chunkHashes(f.result)...)
+	hashes := f.result.Seeder.AnnounceHashes()
 	stops := make([]func(), 0, len(hashes))
 	announce := func(hash string) error {
 		stop, err := f.node.Announce(hash, f.torrentPort)
@@ -169,14 +178,6 @@ const (
 	announceLandTimeout = 20 * time.Second
 	announceLandPoll    = 200 * time.Millisecond
 )
-
-func chunkHashes(result *publish.Result) []string {
-	hashes := make([]string, 0, len(result.Chunks))
-	for _, chunk := range result.Chunks {
-		hashes = append(hashes, chunk.InfoHash)
-	}
-	return hashes
-}
 
 // torrentPort extracts the dialable port from the seeder's listen addresses.
 func torrentPort(t *testing.T, addrs []string) int {
@@ -252,6 +253,50 @@ func TestResolveThroughDHTThenFetch(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(got.MirrorDir, "HEAD")); err != nil {
 		t.Fatalf("verified mirror is missing: %v", err)
+	}
+}
+
+func TestHybridBeaconOnlyResolveAndFetch(t *testing.T) {
+	fx := newResolveFixtureVersion(t, publish.TorrentVersionHybrid)
+	resolver := fx.resolver(t, logLine(t))
+	if len(resolver.Peers) != 0 {
+		t.Fatal("beacon-only test received an explicit peer hint")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	got, err := fetch.Fetch(ctx, fetch.Options{
+		CacheDir: fx.cacheRoot, Repository: fx.repoID, Source: resolver, Timeout: 120 * time.Second,
+	})
+	if err != nil {
+		t.Fatalf("hybrid beacon-only fetch: %v", err)
+	}
+	t.Cleanup(got.Close)
+	if got.Digest != fx.result.Digest || got.Sequence != fx.result.Sequence {
+		t.Fatalf("hybrid fetch = digest %s sequence %d", got.Digest, got.Sequence)
+	}
+	if _, err := os.Stat(filepath.Join(got.MirrorDir, "HEAD")); err != nil {
+		t.Fatalf("verified hybrid mirror is missing: %v", err)
+	}
+}
+
+func TestResolverPeersRetainLegacyRouteWhenExtendedLookupFails(t *testing.T) {
+	identity, err := (Item{InfoHash: snapshotHash, InfoHashV2: snapshotV2}).Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const peer = "192.0.2.10:6881"
+	resolver := &Resolver{
+		Node: nil,
+		hints: map[string]peerHint{
+			snapshotHash: {peers: []string{peer}, expiry: time.Now().Add(time.Minute)},
+		},
+	}
+	peers, err := resolver.PeersFor(testContext(t), identity)
+	if err == nil {
+		t.Fatal("failed extended lookup was not reported")
+	}
+	if len(peers) != 1 || peers[0] != peer {
+		t.Fatalf("usable legacy peers were discarded: %v (lookup error %v)", peers, err)
 	}
 }
 
@@ -357,7 +402,11 @@ func TestResolverMetainfoForUsesAnnouncedPeers(t *testing.T) {
 		t.Fatal("publication has no chunks")
 	}
 	chunk := fx.result.Chunks[0]
-	miBytes, miErr := fx.resolver(t, nil).MetainfoFor(testContext(t), chunk.InfoHash)
+	identity, err := (Item{InfoHash: chunk.InfoHash}).Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	miBytes, miErr := fx.resolver(t, nil).MetainfoFor(testContext(t), identity)
 	if miErr != nil {
 		t.Fatalf("MetainfoFor: %v", miErr)
 	}

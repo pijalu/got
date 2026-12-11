@@ -29,6 +29,7 @@ import (
 	"github.com/pijalu/got/internal/packed"
 	"github.com/pijalu/got/internal/pointer"
 	"github.com/pijalu/got/internal/torrentfile"
+	"github.com/pijalu/got/internal/torrentx"
 )
 
 // FollowPrefix marks a locator that should follow the newest publication of the
@@ -104,12 +105,12 @@ func (f *following) Resolve(ctx context.Context) (pointer.Snapshot, error) {
 
 // MetainfoFor follows the same order, so every chunk of the publication Resolve
 // returned is fetched through the resolver that named it.
-func (f *following) MetainfoFor(ctx context.Context, infoHash string) ([]byte, error) {
-	data, err := f.newest.MetainfoFor(ctx, infoHash)
+func (f *following) MetainfoFor(ctx context.Context, identity torrentx.Identity) ([]byte, error) {
+	data, err := f.newest.MetainfoFor(ctx, identity)
 	if err == nil {
 		return data, nil
 	}
-	return f.pinned.MetainfoFor(ctx, infoHash)
+	return f.pinned.MetainfoFor(ctx, identity)
 }
 
 // Peers reports the hints the origin carries, which the caller merges into the

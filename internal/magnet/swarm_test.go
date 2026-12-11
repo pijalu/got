@@ -123,7 +123,11 @@ func TestPeerlessSourceMetainfoThroughSwarm(t *testing.T) {
 	// Windows refuses to delete an open file, so release it before the TempDir
 	// cleanup runs.
 	t.Cleanup(func() { _ = source.Close() })
-	miBytes, err := source.MetainfoFor(ctx, desc.InfoHash)
+	identity, err := source.Link.Identity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	miBytes, err := source.MetainfoFor(ctx, identity)
 	if err != nil {
 		t.Fatalf("MetainfoFor: %v", err)
 	}
