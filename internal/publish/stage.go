@@ -45,7 +45,7 @@ type stagedPublication struct {
 // before the snapshot is signed: nothing may be signed that does not already
 // reconstruct the ref state being published.
 func stageChunks(ctx context.Context, runner gitops.Ops, repo gitops.Repo, refSet *gitops.RefSet,
-	stateDir string, sequence int64, chunkBytes int64, trackers [][]string,
+	stateDir string, sequence int64, chunkBytes int64, trackers [][]string, hybrid bool,
 ) (*stagedPublication, error) {
 	dataDir := DataDir(stateDir)
 	scratch := filepath.Join(stateDir, "scratch", strconv.FormatInt(sequence, 10))
@@ -63,7 +63,7 @@ func stageChunks(ctx context.Context, runner gitops.Ops, repo gitops.Repo, refSe
 	}
 	staged := &stagedPublication{Chunks: make([]artifact.Descriptor, 0, len(packs))}
 	for _, pack := range packs {
-		desc, reused, err := stageChunk(dataDir, pack, trackers)
+		desc, reused, err := stageChunk(dataDir, pack, trackers, hybrid)
 		if err != nil {
 			return nil, err
 		}
@@ -78,9 +78,9 @@ func stageChunks(ctx context.Context, runner gitops.Ops, repo gitops.Repo, refSe
 // stageChunk puts one chunk into the data directory unless it is already there.
 // The name is the content address, so an existing file with its metainfo is the
 // same artifact this build would have written.
-func stageChunk(dataDir string, pack chunk.Pack, trackers [][]string) (artifact.Descriptor, bool, error) {
+func stageChunk(dataDir string, pack chunk.Pack, trackers [][]string, hybrid bool) (artifact.Descriptor, bool, error) {
 	target := filepath.Join(dataDir, pack.Name)
-	if desc, ok := loadStagedChunk(target, pack); ok {
+	if desc, ok := loadStagedChunk(target, pack, hybrid); ok {
 		upgraded, err := reannounce(desc, trackers)
 		if err != nil {
 			return artifact.Descriptor{}, false, err
@@ -91,7 +91,12 @@ func stageChunk(dataDir string, pack chunk.Pack, trackers [][]string) (artifact.
 	if err != nil {
 		return artifact.Descriptor{}, false, err
 	}
-	desc, err := dir.IngestWithTrackerTiers(pack.Path, pack.Name, trackers)
+	var desc artifact.Descriptor
+	if hybrid {
+		desc, err = dir.IngestHybridWithTrackerTiers(pack.Path, pack.Name, trackers)
+	} else {
+		desc, err = dir.IngestWithTrackerTiers(pack.Path, pack.Name, trackers)
+	}
 	if err != nil {
 		return artifact.Descriptor{}, false, err
 	}
@@ -107,11 +112,11 @@ func stageChunk(dataDir string, pack chunk.Pack, trackers [][]string) (artifact.
 
 // loadStagedChunk rebuilds a descriptor for an already staged chunk, reusing its
 // stored metainfo so a re-publication produces byte-identical torrents.
-func loadStagedChunk(target string, pack chunk.Pack) (artifact.Descriptor, bool) {
+func loadStagedChunk(target string, pack chunk.Pack, hybrid bool) (artifact.Descriptor, bool) {
 	if _, err := os.Stat(target); err != nil {
 		return artifact.Descriptor{}, false
 	}
-	miBytes, err := os.ReadFile(target + ".torrent")
+	miBytes, err := os.ReadFile(stagedTorrentPath(target, hybrid))
 	if err != nil {
 		return artifact.Descriptor{}, false
 	}
@@ -119,24 +124,29 @@ func loadStagedChunk(target string, pack chunk.Pack) (artifact.Descriptor, bool)
 	if err != nil || info.InfoHash == "" || info.Length != pack.Size {
 		return artifact.Descriptor{}, false
 	}
+	payload, err := os.ReadFile(target)
+	if err != nil || artifact.VerifyData(payload, miBytes) != nil {
+		return artifact.Descriptor{}, false
+	}
 	digest, size, err := fsx.HashFile(target)
 	if err != nil || digest != pack.SHA256 || size != pack.Size {
 		return artifact.Descriptor{}, false
 	}
 	return artifact.Descriptor{
-		Name:     pack.Name,
-		Path:     target,
-		SHA256:   digest,
-		Size:     size,
-		InfoHash: info.InfoHash,
-		Metainfo: miBytes,
+		Name:       pack.Name,
+		Path:       target,
+		SHA256:     digest,
+		Size:       size,
+		InfoHash:   info.InfoHash,
+		InfoHashV2: info.InfoHashV2,
+		Metainfo:   miBytes,
 	}, true
 }
 
 // writeMetainfo stores a descriptor's torrent next to its data, so a restarted
 // publisher re-seeds without re-deriving anything.
 func writeMetainfo(desc artifact.Descriptor) error {
-	if err := fsx.WriteFileAtomic(desc.Path+".torrent", desc.Metainfo, 0o600); err != nil {
+	if err := fsx.WriteFileAtomic(descriptorTorrentPath(desc), desc.Metainfo, 0o600); err != nil {
 		return fmt.Errorf("write metainfo for %s: %w", desc.Name, err)
 	}
 	return nil
@@ -161,7 +171,7 @@ func reannounce(desc artifact.Descriptor, trackers [][]string) (artifact.Descrip
 
 // stageSnapshot doc publishes the signed snapshot document as its own single-file
 // torrent, whose info-hash is the magnet's locator.
-func stageSnapshotDoc(stateDir, repository string, sequence int64, snapshotBytes []byte, trackers [][]string) (artifact.Descriptor, error) {
+func stageSnapshotDoc(stateDir, repository string, sequence int64, snapshotBytes []byte, trackers [][]string, hybrid bool) (artifact.Descriptor, error) {
 	name := magnet.SnapshotName(repository, sequence)
 	dir, err := artifact.NewDir(DataDir(stateDir))
 	if err != nil {
@@ -171,7 +181,12 @@ func stageSnapshotDoc(stateDir, repository string, sequence int64, snapshotBytes
 	if err := fsx.WriteFileAtomic(src, snapshotBytes, 0o600); err != nil {
 		return artifact.Descriptor{}, fmt.Errorf("write snapshot: %w", err)
 	}
-	desc, err := dir.IngestWithTrackerTiers(src, name, trackers)
+	var desc artifact.Descriptor
+	if hybrid {
+		desc, err = dir.IngestHybridWithTrackerTiers(src, name, trackers)
+	} else {
+		desc, err = dir.IngestWithTrackerTiers(src, name, trackers)
+	}
 	if err != nil {
 		return artifact.Descriptor{}, err
 	}
@@ -192,6 +207,19 @@ func flattenTiers(tiers [][]string) []string {
 		}
 	}
 	return flat
+}
+
+// descriptorTorrentPath keeps v1 and hybrid sidecars for one payload separate,
+// so switching modes never overwrites an older signed generation's metainfo.
+func descriptorTorrentPath(desc artifact.Descriptor) string {
+	return stagedTorrentPath(desc.Path, desc.InfoHashV2 != "")
+}
+
+func stagedTorrentPath(dataPath string, hybrid bool) string {
+	if hybrid {
+		return dataPath + ".hybrid.torrent"
+	}
+	return dataPath + ".torrent"
 }
 
 // dataRel is the state-relative path of a file inside the seeding directory.

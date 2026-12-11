@@ -63,6 +63,8 @@ type Options struct {
 	// ChunkBytes is the chunk size to aim for. Zero means the default, which is chosen so
 	// that an update costs about one chunk rather than the whole repository.
 	ChunkBytes int64
+	// TorrentVersion is v1 (the default) or hybrid for explicit v1+v2.
+	TorrentVersion string
 	// Limits bounds what the seeder may consume. Zero fields mean unlimited, which is
 	// the right answer for a laptop; a service sets them once.
 	Limits torrentx.Limits
@@ -151,6 +153,9 @@ func (r *Result) NewChunkCount() int { return len(r.Chunks) - r.ReusedChunks }
 // An archived publication whose files are gone is skipped with a warning, never a
 // failure: the newest one must still come up.
 func Resume(ctx context.Context, opts Options) (*Result, error) {
+	if _, err := NormalizeTorrentVersion(opts.TorrentVersion); err != nil {
+		return nil, err
+	}
 	progress.Report(ctx, "loading recorded publications", "")
 	runner, err := gitengine.Open(ctx)
 	if err != nil {
@@ -230,7 +235,11 @@ func archivedPublication(stateDir string, record *state.Publisher, key *identity
 	if err != nil {
 		return nil, err
 	}
-	return &previousPublication{record: record, chunks: chunks, snapshot: snapDesc}, nil
+	snap, snapshotBytes, err := loadVerifiedSnapshot(stateDir, record, key, chunks)
+	if err != nil {
+		return nil, err
+	}
+	return &previousPublication{record: record, chunks: chunks, snapshot: snapDesc, snapshotDoc: snap, snapshotBytes: snapshotBytes}, nil
 }
 
 // seedMetainfos collects every torrent the publisher seeds: each archived
@@ -372,6 +381,11 @@ func PublishCurrent(ctx context.Context, opts Options) (*Result, bool, error) {
 }
 
 func publish(ctx context.Context, opts Options, onlyChanged bool) (*Result, bool, error) {
+	version, err := NormalizeTorrentVersion(opts.TorrentVersion)
+	if err != nil {
+		return nil, false, err
+	}
+	opts.TorrentVersion = version
 	runner, err := gitengine.Open(ctx)
 	if err != nil {
 		return nil, false, err
@@ -402,7 +416,7 @@ func publish(ctx context.Context, opts Options, onlyChanged bool) (*Result, bool
 		sequence = prev.Sequence + 1
 	}
 	rewritten := rewrittenRefs(ctx, runner, repo, prev, refSet)
-	staged, err := stageChunks(ctx, runner, repo, refSet, stateDir, sequence, opts.ChunkBytes, opts.Trackers)
+	staged, err := stageChunks(ctx, runner, repo, refSet, stateDir, sequence, opts.ChunkBytes, opts.Trackers, hybridMode(opts.TorrentVersion))
 	if err != nil {
 		return nil, false, err
 	}
@@ -433,7 +447,7 @@ func publishSnapshot(ctx context.Context, opts Options, key *identity.Key, refSe
 		return nil, err
 	}
 	progress.Report(ctx, "staging snapshot", "")
-	snapDesc, err := stageSnapshotDoc(stateDir, key.ID(), sequence, snapshotBytes, opts.Trackers)
+	snapDesc, err := stageSnapshotDoc(stateDir, key.ID(), sequence, snapshotBytes, opts.Trackers, hybridMode(opts.TorrentVersion))
 	if err != nil {
 		return nil, err
 	}

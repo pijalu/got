@@ -450,8 +450,24 @@ func registerPublication(ctx context.Context, command string, settings daemon.Se
 	return true
 }
 
+func resolveSeedFormats(chunkValue, versionValue string) (int64, string, error) {
+	version, err := publish.NormalizeTorrentVersion(versionValue)
+	if err != nil {
+		return 0, "", err
+	}
+	chunkBytes, err := resolveChunkBytes(chunkValue)
+	if err != nil {
+		return 0, "", err
+	}
+	return chunkBytes, version, nil
+}
+
 func runSeedCommand(args []string, command string, run func(context.Context, publish.Options) (*publish.Result, error)) error {
 	fs := newFlagSet("publish")
+	torrentVersion := ""
+	if command == "publish" {
+		fs.StringVar(&torrentVersion, "torrent-version", publish.TorrentVersionV1, "torrent metainfo version: v1 or hybrid")
+	}
 	flags, err := parseSeedFlags(fs, args)
 	if err != nil {
 		return err
@@ -467,7 +483,7 @@ func runSeedCommand(args []string, command string, run func(context.Context, pub
 	if err != nil {
 		return err
 	}
-	chunkBytes, err := resolveChunkBytes(flags.chunkBytes)
+	chunkBytes, torrentVersion, err := resolveSeedFormats(flags.chunkBytes, torrentVersion)
 	if err != nil {
 		return err
 	}
@@ -486,19 +502,20 @@ func runSeedCommand(args []string, command string, run func(context.Context, pub
 
 	proxyEndpoint, proxyKeyFile := proxyFromDHTFlags(&flags.dht)
 	opts := publish.Options{
-		RepoPath:      flags.repo,
-		PointerPath:   flags.pointer,
-		ListenAddr:    flags.listen,
-		TorrentPath:   flags.torrent,
-		Limits:        limits,
-		ChunkBytes:    chunkBytes,
-		Trackers:      trackerTiers,
-		NoTrackers:    noTrackers,
-		NoAnnounce:    !flags.dht.announcing(),
-		Advertise:     advertiseFromDHTFlags(&flags.dht),
-		ProxyEndpoint: proxyEndpoint,
-		ProxyKeyFile:  proxyKeyFile,
-		Warn:          warn,
+		RepoPath:       flags.repo,
+		PointerPath:    flags.pointer,
+		ListenAddr:     flags.listen,
+		TorrentPath:    flags.torrent,
+		Limits:         limits,
+		ChunkBytes:     chunkBytes,
+		TorrentVersion: torrentVersion,
+		Trackers:       trackerTiers,
+		NoTrackers:     noTrackers,
+		NoAnnounce:     !flags.dht.announcing(),
+		Advertise:      advertiseFromDHTFlags(&flags.dht),
+		ProxyEndpoint:  proxyEndpoint,
+		ProxyKeyFile:   proxyKeyFile,
+		Warn:           warn,
 	}
 	result, err := run(ctx, opts)
 	if err != nil {

@@ -139,7 +139,7 @@ func writePointer(path, stateDir string, key *identity.Key, sequence int64, dige
 func artifactLinks(dir string, chunks []artifact.Descriptor) ([]pointer.ArtifactLink, error) {
 	links := make([]pointer.ArtifactLink, 0, len(chunks))
 	for _, desc := range chunks {
-		location, err := relativeTo(dir, desc.Path+".torrent")
+		location, err := relativeTo(dir, descriptorTorrentPath(desc))
 		if err != nil {
 			return nil, err
 		}
