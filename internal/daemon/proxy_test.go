@@ -4,6 +4,7 @@
 package daemon
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -36,12 +37,21 @@ func TestProxyNetworkPolicyResolutionPersistenceAndForwarding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(data), "key material") || !strings.Contains(string(data), keyPath) {
-		t.Fatalf("persisted config does not contain exactly the non-secret path: %s", data)
-	}
+	requirePersistedProxyPath(t, data, keyPath)
 	requireProxyChildArgs(t, ov, keyPath)
 	if err := CheckNetworkPolicyMatches(root, PolicyOverrides{ProxyEndpoint: "other.example:7443"}); err == nil {
 		t.Fatal("running daemon accepted a different proxy endpoint")
+	}
+}
+
+func requirePersistedProxyPath(t *testing.T, data []byte, keyPath string) {
+	t.Helper()
+	var persisted Config
+	if err := json.Unmarshal(data, &persisted); err != nil {
+		t.Fatalf("decode persisted proxy policy: %v", err)
+	}
+	if strings.Contains(string(data), "key material") || persisted.Network == nil || persisted.Network.ProxyKeyFile != keyPath {
+		t.Fatalf("persisted config does not contain exactly the non-secret path: %s", data)
 	}
 }
 
