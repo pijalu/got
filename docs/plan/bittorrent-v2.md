@@ -377,7 +377,7 @@ Each row is one reviewable commit after its tests are green. Update this table w
 | Keystone | Scope and commit boundary | Gate required before commit | Current state |
 | --- | --- | --- | --- |
 | V0 — specification | This document and navigation/policy links only; no v2 production code | Documentation validation and maintainer-approved compatibility decision | **Landed as `0decc67` and pushed; implementation not started.** |
-| V1 — metainfo core | Artifact hash-pair type, explicit hybrid builder/parser/verifier, vectors, hostile/fuzz tests | §10.1 RED then green; legacy artifact suite; package race test | Not started |
+| V1 — metainfo core | Artifact hash-pair type, explicit hybrid builder/parser/verifier, vectors, hostile/fuzz tests | §10.1 RED then green; legacy artifact suite; package race test | **Implementation and focused gates complete; commit-ID checkpoint follows.** RED was the missing hybrid builder/full-v2 fields. Six independent known-answer vectors, exact legacy fixture, dual verification, hostile shapes, duplicate keys, race, and a 3-second/1.66M-exec fuzz run are green. |
 | V2 — signed schema/state | Snapshot extension, dual lookup, hybrid publish option, staging/reopen persistence | §10.2 and §10.6 focused tests RED then green; legacy signature fixtures | Not started |
 | V3 — real transfer | Torrentx dual identity mounting, metadata/download APIs, v1/dual/v2-only real clients | §10.3 normal and race tests; no discovery/proxy shortcut | Not started |
 | V4 — locators/discovery | Strict magnets, pointer/torrent integration, `got/v2` DHT record, dual announces, beacon E2E | §10.4 and beacon-only real UDP/transfer E2E | Not started |

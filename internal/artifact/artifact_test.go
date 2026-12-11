@@ -168,7 +168,7 @@ func TestIngestRejectsUnsafeNames(t *testing.T) {
 // can be tested directly.
 func metainfoBytes(t *testing.T, info metainfo.Info) []byte {
 	t.Helper()
-	infoBytes, err := bencode.Marshal(info)
+	infoBytes, err := bencode.Marshal(&info)
 	if err != nil {
 		t.Fatalf("bencode info: %v", err)
 	}
@@ -240,7 +240,7 @@ func TestParseRejectsHostileMetainfo(t *testing.T) {
 	}
 }
 
-func TestParseRejectsV2Hybrid(t *testing.T) {
+func TestParseRejectsLegacyPieceLayers(t *testing.T) {
 	const pieceLength = 262144
 	infoBytes, err := bencode.Marshal(metainfo.Info{
 		Name:        "got-1.bundle",
@@ -259,7 +259,7 @@ func TestParseRejectsV2Hybrid(t *testing.T) {
 		t.Fatalf("bencode metainfo: %v", err)
 	}
 	if _, err := artifact.Parse(data); err == nil {
-		t.Fatal("Parse accepted a v2/hybrid metainfo")
+		t.Fatal("Parse accepted piece layers on a legacy v1 metainfo")
 	}
 }
 
