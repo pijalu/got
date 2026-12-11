@@ -26,6 +26,7 @@ import (
 	"github.com/pijalu/got/internal/fetch"
 	"github.com/pijalu/got/internal/swarm"
 	"github.com/pijalu/got/internal/torrentx"
+	"github.com/pijalu/got/internal/transfer"
 )
 
 // torrentSuffix marks the metainfo a cache keeps beside each artifact.
@@ -62,6 +63,9 @@ type Options struct {
 	// Advertise is the operator-pinned public host or host:port for every peer.
 	// Empty keeps automatic address selection.
 	Advertise string
+	// ProxyEndpoint and ProxyKeyFile enable the optional publisher route relay.
+	ProxyEndpoint string
+	ProxyKeyFile  string
 	// NoAnnounce is the --no-announce switch: with it set, mounted torrents do
 	// not announce to trackers either, whatever their metainfo names.
 	NoAnnounce bool
@@ -74,13 +78,12 @@ type Options struct {
 	Warn func(string)
 }
 
-// Server is a cache being served: one peer per data directory, one announce set
-// for all of them.
+// Server is a cache being served by one multi-root peer and one announce set.
+// Sharing the transfer engine gives every cache directory one listener and one
+// optional authenticated publisher proxy session without copying any bytes.
 type Server struct {
-	peers        []*torrentx.Peer
+	engine       *transfer.Engine
 	addrs        []string
-	announce     *swarm.Announces
-	warn         func(string)
 	releaseCache func()
 }
 
@@ -198,58 +201,26 @@ func Serve(ctx context.Context, opts Options) (*Server, error) {
 		release()
 		return nil, err
 	}
-	server := &Server{warn: warnOr(opts.Warn), releaseCache: release}
-	server.announce = swarm.NewAnnounces(opts.Announce, opts.Interval, opts.Warn)
-	for _, group := range groups {
-		peer, err := holdGroup(ctx, group, opts)
-		if err != nil {
-			server.Close()
-			return nil, err
-		}
-		if peer != nil {
-			server.peers = append(server.peers, peer)
-			server.announce.Add(group.InfoHashes, mustAnnouncePort(peer))
-			server.addrs = append(server.addrs, peer.AdvertiseAddrs()...)
-		}
-	}
-	go server.announce.Run(ctx)
-	return server, nil
-}
-
-// holdGroup starts one peer for a group and registers its verified torrents.
-func holdGroup(ctx context.Context, group Group, opts Options) (*torrentx.Peer, error) {
-	peer, err := torrentx.OpenPeer(torrentx.PeerConfig{DataDir: group.DataDir, ListenAddr: opts.ListenAddr, Public: true,
+	engine, err := transfer.New(transfer.Config{
+		DataDir: fetch.ChunkDir(opts.CacheRoot), ListenAddr: opts.ListenAddr, Public: true,
 		Limits: opts.Limits, Trackers: opts.Trackers, NoTrackers: opts.NoTrackers, NoAnnounce: opts.NoAnnounce,
-		Advertise: opts.Advertise})
+		Announcer: opts.Announce, AnnounceInterval: opts.Interval, Advertise: opts.Advertise,
+		ProxyEndpoint: opts.ProxyEndpoint, ProxyKeyFile: opts.ProxyKeyFile, Warn: opts.Warn,
+	})
 	if err != nil {
+		release()
 		return nil, err
 	}
-	for i, miBytes := range group.Metainfos {
-		if _, err := peer.Hold(ctx, miBytes); err != nil {
-			warnf(opts.Warn, "serve %s: %v (skipped)", group.InfoHashes[i], err)
+	server := &Server{engine: engine, releaseCache: release}
+	for _, group := range groups {
+		for i, miBytes := range group.Metainfos {
+			if _, err := engine.Seed(ctx, group.DataDir, miBytes); err != nil {
+				warnf(opts.Warn, "serve %s: %v (skipped)", group.InfoHashes[i], err)
+			}
 		}
 	}
-	return peer, nil
-}
-
-// mustAnnouncePort is the port announce payloads carry: the router-proved
-// external port when a mapping exists, else the bound port — a remapping
-// gateway forwards a different edge port than the socket got, and the
-// announce names the edge (transmission's advertised_peer_port split).
-func mustAnnouncePort(peer *torrentx.Peer) int {
-	if port := peer.AdvertisedPort(); port != 0 {
-		return port
-	}
-	return mustPort(peer)
-}
-
-// mustPort reads the peer's dialable port, which OpenPeer guarantees.
-func mustPort(peer *torrentx.Peer) int {
-	port, err := peer.Port()
-	if err != nil {
-		return 0
-	}
-	return port
+	server.addrs = engine.AdvertiseAddrs()
+	return server, nil
 }
 
 // Addrs are the dialable addresses this node serves on: what another peer has to
@@ -258,21 +229,18 @@ func (s *Server) Addrs() []string { return append([]string(nil), s.addrs...) }
 
 // Hashes lists every info-hash this node serves.
 func (s *Server) Hashes() []string {
-	var hashes []string
-	for _, peer := range s.peers {
-		hashes = append(hashes, peer.Hashes()...)
+	if s == nil || s.engine == nil {
+		return nil
 	}
-	return hashes
+	return s.engine.Hashes()
 }
 
 // Uploaded reports the payload bytes this node has sent for one info-hash.
 func (s *Server) Uploaded(infoHash string) int64 {
-	for _, peer := range s.peers {
-		if uploaded := peer.Uploaded(infoHash); uploaded > 0 {
-			return uploaded
-		}
+	if s == nil || s.engine == nil {
+		return 0
 	}
-	return 0
+	return s.engine.Uploaded(infoHash)
 }
 
 // Close stops announcing and stops serving every peer, then releases the
@@ -281,13 +249,10 @@ func (s *Server) Close() {
 	if s == nil {
 		return
 	}
-	if s.announce != nil {
-		s.announce.Stop()
+	if s.engine != nil {
+		_ = s.engine.Close()
+		s.engine = nil
 	}
-	for _, peer := range s.peers {
-		_ = peer.Close()
-	}
-	s.peers = nil
 	if s.releaseCache != nil {
 		s.releaseCache()
 		s.releaseCache = nil
@@ -305,14 +270,6 @@ func Check(server *Server) error {
 		return ErrNothingToServe
 	}
 	return nil
-}
-
-// warnOr keeps a nil sink cheap.
-func warnOr(warn func(string)) func(string) {
-	if warn != nil {
-		return warn
-	}
-	return func(string) {}
 }
 
 // warnf reports one degraded result.

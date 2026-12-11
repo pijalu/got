@@ -285,27 +285,33 @@ func Probe(stateDir string) (*HealthSnapshot, error) {
 		return nil, err
 	}
 	return &HealthSnapshot{
-		PID:            int(st.Pid),
-		Version:        st.Version,
-		Protocol:       int(ProtocolVersion),
-		UptimeSeconds:  st.UptimeSeconds,
-		Ready:          st.Running,
-		SwarmAddrs:     st.SwarmAddrs,
-		SwarmBindAddrs: st.SwarmBindAddrs,
-		Listen:         st.Listen,
+		PID:             int(st.Pid),
+		Version:         st.Version,
+		Protocol:        int(ProtocolVersion),
+		UptimeSeconds:   st.UptimeSeconds,
+		Ready:           st.Running,
+		SwarmAddrs:      st.SwarmAddrs,
+		SwarmBindAddrs:  st.SwarmBindAddrs,
+		ProxyEndpoint:   st.ProxyEndpoint,
+		ProxyConnected:  st.ProxyConnected,
+		ProxyRegistered: int(st.ProxyRegisteredHashes),
+		Listen:          st.Listen,
 	}, nil
 }
 
 // HealthSnapshot is the CLI-facing health reply.
 type HealthSnapshot struct {
-	PID            int
-	Version        string
-	Protocol       int
-	Listen         string // control endpoint: "local" or the remote host:port
-	UptimeSeconds  int64
-	Ready          bool
-	SwarmAddrs     []string
-	SwarmBindAddrs []string // raw bind addresses; may differ from advertised SwarmAddrs
+	PID             int
+	Version         string
+	Protocol        int
+	Listen          string // control endpoint: "local" or the remote host:port
+	UptimeSeconds   int64
+	Ready           bool
+	SwarmAddrs      []string
+	SwarmBindAddrs  []string // raw bind addresses; may differ from advertised SwarmAddrs
+	ProxyEndpoint   string
+	ProxyConnected  bool
+	ProxyRegistered int
 }
 
 // EnsureLocal returns a healthy local daemon, starting one when none is

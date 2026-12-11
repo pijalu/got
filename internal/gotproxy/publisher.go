@@ -1,0 +1,372 @@
+// Copyright (C) 2026 Pierre Poissinger
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package gotproxy
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/hashicorp/yamux"
+)
+
+// Publisher is an authenticated outbound session and a torrent.Listener. One
+// TCP session carries one replaceable idle stream per held infohash plus every
+// active consumer connection.
+type Publisher struct {
+	endpoint string
+	key      []byte
+	timeout  time.Duration
+	accepts  chan net.Conn
+	ctx      context.Context
+	cancel   context.CancelFunc
+	done     chan struct{}
+	once     sync.Once
+	wg       sync.WaitGroup
+
+	mu         sync.Mutex
+	session    *yamux.Session
+	live       atomic.Pointer[yamux.Session]
+	registered atomic.Int64
+
+	workersMu sync.Mutex
+	workers   map[[20]byte]*publisherWorker
+}
+
+type publisherWorker struct {
+	cancel context.CancelFunc
+	mu     sync.Mutex
+	idle   net.Conn
+}
+
+// DialPublisher establishes and authenticates the shared outbound session.
+// Registration remains explicit so no proxy traffic occurs for an idle peer.
+func DialPublisher(ctx context.Context, endpoint string, key []byte) (*Publisher, error) {
+	if len(key) != KeySize {
+		return nil, errors.New("got-proxy key must be exactly 32 bytes")
+	}
+	if _, _, err := net.SplitHostPort(endpoint); err != nil {
+		return nil, fmt.Errorf("invalid got-proxy endpoint: %w", err)
+	}
+	clientCtx, cancel := context.WithCancel(context.Background())
+	publisher := &Publisher{
+		endpoint: endpoint, key: append([]byte(nil), key...), timeout: DefaultSetupLimit,
+		accepts: make(chan net.Conn, 128), ctx: clientCtx, cancel: cancel,
+		done: make(chan struct{}), workers: make(map[[20]byte]*publisherWorker),
+	}
+	session, err := publisher.connect(ctx)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	publisher.session = session
+	publisher.live.Store(session)
+	return publisher, nil
+}
+
+func (p *Publisher) connect(ctx context.Context) (*yamux.Session, error) {
+	dialer := net.Dialer{Timeout: p.timeout}
+	conn, err := dialer.DialContext(ctx, "tcp", p.endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("dial got-proxy: %w", err)
+	}
+	_ = conn.SetDeadline(time.Now().Add(p.timeout))
+	if err := clientAuthenticate(conn, p.key); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	_ = conn.SetDeadline(time.Time{})
+	session, err := yamux.Client(conn, multiplexConfig(p.timeout, 256))
+	if err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	return session, nil
+}
+
+func (p *Publisher) getSession(ctx context.Context) (*yamux.Session, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.session != nil && !p.session.IsClosed() {
+		return p.session, nil
+	}
+	session, err := p.connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p.session = session
+	p.live.Store(session)
+	return session, nil
+}
+
+func (p *Publisher) invalidate(session *yamux.Session) {
+	p.mu.Lock()
+	if p.session == session {
+		p.session = nil
+		p.live.CompareAndSwap(session, nil)
+	}
+	p.mu.Unlock()
+	_ = session.Close()
+}
+
+// Register proves one idle route before returning. A worker consumes a peer
+// handshake and replenishes the route until Drop or Close.
+func (p *Publisher) Register(ctx context.Context, hash [20]byte) error {
+	p.workersMu.Lock()
+	defer p.workersMu.Unlock()
+	if _, exists := p.workers[hash]; exists {
+		return nil
+	}
+	if p.isClosed() {
+		return net.ErrClosed
+	}
+	stream, err := p.openRegistration(ctx, hash)
+	if err != nil {
+		return err
+	}
+	if p.isClosed() {
+		_ = stream.Close()
+		return net.ErrClosed
+	}
+	workerCtx, cancel := context.WithCancel(p.ctx)
+	worker := &publisherWorker{cancel: cancel}
+	worker.setIdle(stream)
+	p.workers[hash] = worker
+	p.registered.Add(1)
+	p.wg.Add(1)
+	go p.runWorker(workerCtx, worker, hash, stream)
+	return nil
+}
+
+func (p *Publisher) openRegistration(ctx context.Context, hash [20]byte) (net.Conn, error) {
+	session, err := p.getSession(ctx)
+	if err != nil {
+		return nil, err
+	}
+	stream, err := session.OpenStream()
+	if err != nil {
+		p.invalidate(session)
+		return nil, fmt.Errorf("open got-proxy registration: %w", err)
+	}
+	_ = stream.SetDeadline(time.Now().Add(p.timeout))
+	frame := make([]byte, registrationSize)
+	frame[0] = 1
+	copy(frame[1:], hash[:])
+	if _, err := stream.Write(frame); err != nil {
+		_ = stream.Close()
+		p.invalidate(session)
+		return nil, fmt.Errorf("write got-proxy registration: %w", err)
+	}
+	if err := readStatus(stream, "infohash registration"); err != nil {
+		_ = stream.Close()
+		if !errors.Is(err, errRefused) {
+			p.invalidate(session)
+		}
+		return nil, err
+	}
+	_ = stream.SetDeadline(time.Time{})
+	return stream, nil
+}
+
+func (p *Publisher) runWorker(ctx context.Context, worker *publisherWorker, hash [20]byte, stream net.Conn) {
+	defer p.wg.Done()
+	defer worker.cancel()
+	for ctx.Err() == nil {
+		worker.setIdle(stream)
+		accepted, err := readProxiedHandshake(stream, hash)
+		worker.setIdle(nil)
+		if err != nil {
+			_ = stream.Close()
+		} else if !p.deliver(ctx, accepted) {
+			return
+		}
+		stream = p.replenish(ctx, hash, err != nil)
+		if stream == nil {
+			return
+		}
+	}
+}
+
+func (p *Publisher) deliver(ctx context.Context, conn net.Conn) bool {
+	select {
+	case p.accepts <- conn:
+		return true
+	case <-ctx.Done():
+		_ = conn.Close()
+		return false
+	}
+}
+
+func (p *Publisher) replenish(ctx context.Context, hash [20]byte, failed bool) net.Conn {
+	backoff := time.Second
+	if failed && !waitReconnect(ctx, backoff) {
+		return nil
+	}
+	for {
+		stream, err := p.openRegistration(ctx, hash)
+		if err == nil {
+			return stream
+		}
+		if !waitReconnect(ctx, backoff) {
+			return nil
+		}
+		backoff = nextBackoff(backoff)
+	}
+}
+
+func readProxiedHandshake(stream net.Conn, hash [20]byte) (net.Conn, error) {
+	reader := bufio.NewReader(stream)
+	handshake := make([]byte, btHandshakeSize)
+	if _, err := io.ReadFull(reader, handshake); err != nil {
+		return nil, err
+	}
+	if string(handshake[1:20]) != "BitTorrent protocol" {
+		return nil, errors.New("proxy returned invalid BitTorrent protocol")
+	}
+	if string(handshake[28:48]) != string(hash[:]) {
+		return nil, errors.New("proxy returned mismatched infohash")
+	}
+	return &replayConn{Conn: stream, reader: io.MultiReader(bytes.NewReader(handshake), reader)}, nil
+}
+
+type replayConn struct {
+	net.Conn
+	reader io.Reader
+}
+
+func (c *replayConn) Read(buffer []byte) (int, error) { return c.reader.Read(buffer) }
+
+func (c *replayConn) CloseWrite() error {
+	closeWrite(c.Conn)
+	return nil
+}
+
+func waitReconnect(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func nextBackoff(current time.Duration) time.Duration {
+	current *= 2
+	if current > 30*time.Second {
+		return 30 * time.Second
+	}
+	return current
+}
+
+func (w *publisherWorker) setIdle(conn net.Conn) {
+	w.mu.Lock()
+	w.idle = conn
+	w.mu.Unlock()
+}
+
+func (w *publisherWorker) stop() {
+	w.cancel()
+	w.mu.Lock()
+	if w.idle != nil {
+		_ = w.idle.Close()
+	}
+	w.mu.Unlock()
+}
+
+// Drop cancels registration and replenishment for hash. Already accepted peer
+// connections remain owned by the torrent engine.
+func (p *Publisher) Drop(hash [20]byte) {
+	p.workersMu.Lock()
+	worker := p.workers[hash]
+	delete(p.workers, hash)
+	p.workersMu.Unlock()
+	if worker != nil {
+		p.decrementRegistered()
+		worker.stop()
+	}
+}
+
+func (p *Publisher) decrementRegistered() {
+	for {
+		current := p.registered.Load()
+		if current <= 0 || p.registered.CompareAndSwap(current, current-1) {
+			return
+		}
+	}
+}
+
+// Registered reports currently held hash workers without waiting on setup.
+func (p *Publisher) Registered() int { return int(p.registered.Load()) }
+
+// Accept implements torrent.Listener.
+func (p *Publisher) Accept() (net.Conn, error) {
+	select {
+	case conn := <-p.accepts:
+		return conn, nil
+	case <-p.done:
+		return nil, net.ErrClosed
+	}
+}
+
+type endpointAddr string
+
+func (a endpointAddr) Network() string { return "tcp" }
+func (a endpointAddr) String() string  { return string(a) }
+
+// Addr implements torrent.Listener and names the configured public endpoint.
+func (p *Publisher) Addr() net.Addr { return endpointAddr(p.endpoint) }
+
+// Connected reports whether the shared authenticated session is currently live.
+func (p *Publisher) Connected() bool {
+	session := p.live.Load()
+	return session != nil && !session.IsClosed()
+}
+
+func (p *Publisher) isClosed() bool {
+	select {
+	case <-p.done:
+		return true
+	default:
+		return false
+	}
+}
+
+// Close stops all workers and the shared session. It is idempotent.
+func (p *Publisher) Close() error {
+	p.once.Do(func() {
+		close(p.done)
+		p.cancel()
+		p.registered.Store(0)
+		p.workersMu.Lock()
+		for _, worker := range p.workers {
+			worker.stop()
+		}
+		p.workersMu.Unlock()
+		p.mu.Lock()
+		if p.session != nil {
+			_ = p.session.Close()
+			p.session = nil
+			p.live.Store(nil)
+		}
+		p.mu.Unlock()
+	})
+	p.wg.Wait()
+	for {
+		select {
+		case conn := <-p.accepts:
+			_ = conn.Close()
+		default:
+			return nil
+		}
+	}
+}

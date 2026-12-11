@@ -20,10 +20,13 @@ import (
 
 // daemonStatus mirrors the `got daemon status --json` document this test reads.
 type daemonStatus struct {
-	Running    bool     `json:"running"`
-	PID        int      `json:"pid"`
-	Listen     string   `json:"listen"`
-	SwarmAddrs []string `json:"swarmAddrs"`
+	Running               bool     `json:"running"`
+	PID                   int      `json:"pid"`
+	Listen                string   `json:"listen"`
+	SwarmAddrs            []string `json:"swarmAddrs"`
+	ProxyEndpoint         string   `json:"proxyEndpoint"`
+	ProxyConnected        bool     `json:"proxyConnected"`
+	ProxyRegisteredHashes int32    `json:"proxyRegisteredHashes"`
 }
 
 // daemonProc is the real detached daemon behind one state dir.

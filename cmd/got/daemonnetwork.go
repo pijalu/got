@@ -23,6 +23,8 @@ type networkFlags struct {
 	offline    bool
 	noAnnounce bool
 	advertise  string
+	proxy      string
+	proxyKey   string
 }
 
 // registerNetworkFlags adds the daemon network policy flags to a flag set
@@ -47,6 +49,8 @@ func (f *networkFlags) register(fs *flag.FlagSet) {
 		"seed without announcing peers or trackers; the signed name item is unaffected")
 	fs.StringVar(&f.advertise, "advertise", "",
 		"announce this address instead of the automatic one (default GOT_ADVERTISE): your static public IP when the router forward is configured by hand")
+	fs.StringVar(&f.proxy, "proxy", "", "authenticated got-proxy endpoint for outbound publisher reachability (default GOT_PROXY; explicit --proxy= disables saved proxy configuration)")
+	fs.StringVar(&f.proxyKey, "proxy-key-file", "", "32-byte got-proxy publisher key file (default GOT_PROXY_KEY_FILE; contents are never logged)")
 }
 
 // overrides folds the parsed flags into explicit daemon.PolicyOverrides,
@@ -76,6 +80,15 @@ func (f *networkFlags) overrides(fs *flag.FlagSet) daemon.PolicyOverrides {
 	if f.advertise != "" {
 		ov.Advertise = f.advertise
 	}
+	if _, ok := set["proxy"]; ok && f.proxy == "" {
+		ov.ClearProxy = true
+	}
+	if f.proxy != "" {
+		ov.ProxyEndpoint = f.proxy
+	}
+	if f.proxyKey != "" {
+		ov.ProxyKeyFile = f.proxyKey
+	}
 	return ov
 }
 
@@ -86,6 +99,20 @@ func advertiseFromDHTFlags(f *dhtFlags) string {
 		return f.advertise
 	}
 	return os.Getenv(daemon.EnvAdvertise)
+}
+
+func proxyFromDHTFlags(f *dhtFlags) (string, string) {
+	if f != nil && (f.proxy != "" || f.proxyKey != "") {
+		endpoint, keyFile := f.proxy, f.proxyKey
+		if endpoint == "" {
+			endpoint = os.Getenv(daemon.EnvProxy)
+		}
+		if keyFile == "" {
+			keyFile = os.Getenv(daemon.EnvProxyKeyFile)
+		}
+		return endpoint, keyFile
+	}
+	return os.Getenv(daemon.EnvProxy), os.Getenv(daemon.EnvProxyKeyFile)
 }
 
 // networkOverridesFromDHTFlags renders the network policy a publishing or
@@ -109,6 +136,8 @@ func networkOverridesFromDHTFlags(f *dhtFlags) daemon.PolicyOverrides {
 	if f.advertise != "" {
 		ov.Advertise = f.advertise
 	}
+	ov.ProxyEndpoint = f.proxy
+	ov.ProxyKeyFile = f.proxyKey
 	return ov
 }
 
@@ -133,6 +162,22 @@ func mergeOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrides {
 	}
 	if flags.Advertise == "" {
 		flags.Advertise = env.Advertise
+	}
+	return mergeProxyOverrides(env, flags)
+}
+
+func mergeProxyOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrides {
+	if flags.ProxyEndpoint == "" && flags.ProxyKeyFile == "" {
+		flags.ClearProxy = flags.ClearProxy || env.ClearProxy
+	}
+	if flags.ClearProxy {
+		return flags
+	}
+	if flags.ProxyEndpoint == "" {
+		flags.ProxyEndpoint = env.ProxyEndpoint
+	}
+	if flags.ProxyKeyFile == "" {
+		flags.ProxyKeyFile = env.ProxyKeyFile
 	}
 	return flags
 }

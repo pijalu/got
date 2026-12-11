@@ -549,8 +549,13 @@ type StatusReply struct {
 	// Raw swarm bind addresses, diagnostics only: a wildcard bind appears
 	// here verbatim ("[::]:port") and is not a peer hint.
 	SwarmBindAddrs []string `protobuf:"bytes,12,rep,name=swarm_bind_addrs,json=swarmBindAddrs,proto3" json:"swarm_bind_addrs,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Publisher-only authenticated route-relay state. The key path and key
+	// material are never returned; consumers do not need proxy credentials.
+	ProxyEndpoint         string `protobuf:"bytes,13,opt,name=proxy_endpoint,json=proxyEndpoint,proto3" json:"proxy_endpoint,omitempty"`
+	ProxyConnected        bool   `protobuf:"varint,14,opt,name=proxy_connected,json=proxyConnected,proto3" json:"proxy_connected,omitempty"`
+	ProxyRegisteredHashes int32  `protobuf:"varint,15,opt,name=proxy_registered_hashes,json=proxyRegisteredHashes,proto3" json:"proxy_registered_hashes,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *StatusReply) Reset() {
@@ -665,6 +670,27 @@ func (x *StatusReply) GetSwarmBindAddrs() []string {
 		return x.SwarmBindAddrs
 	}
 	return nil
+}
+
+func (x *StatusReply) GetProxyEndpoint() string {
+	if x != nil {
+		return x.ProxyEndpoint
+	}
+	return ""
+}
+
+func (x *StatusReply) GetProxyConnected() bool {
+	if x != nil {
+		return x.ProxyConnected
+	}
+	return false
+}
+
+func (x *StatusReply) GetProxyRegisteredHashes() int32 {
+	if x != nil {
+		return x.ProxyRegisteredHashes
+	}
+	return 0
 }
 
 // StatisticsRequest asks for cumulative counters and interval gauges.
@@ -2740,7 +2766,7 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\aseeding\x18\x03 \x01(\x05R\aseeding\"=\n" +
 	"\vJobsSummary\x12\x16\n" +
 	"\x06active\x18\x01 \x01(\x05R\x06active\x12\x16\n" +
-	"\x06queued\x18\x02 \x01(\x05R\x06queued\"\x97\x03\n" +
+	"\x06queued\x18\x02 \x01(\x05R\x06queued\"\x9f\x04\n" +
 	"\vStatusReply\x12\x18\n" +
 	"\arunning\x18\x01 \x01(\bR\arunning\x12\x10\n" +
 	"\x03pid\x18\x02 \x01(\x05R\x03pid\x12\x18\n" +
@@ -2757,7 +2783,10 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	" \x01(\tR\tlastError\x12\x1f\n" +
 	"\vswarm_addrs\x18\v \x03(\tR\n" +
 	"swarmAddrs\x12(\n" +
-	"\x10swarm_bind_addrs\x18\f \x03(\tR\x0eswarmBindAddrs\"C\n" +
+	"\x10swarm_bind_addrs\x18\f \x03(\tR\x0eswarmBindAddrs\x12%\n" +
+	"\x0eproxy_endpoint\x18\r \x01(\tR\rproxyEndpoint\x12'\n" +
+	"\x0fproxy_connected\x18\x0e \x01(\bR\x0eproxyConnected\x126\n" +
+	"\x17proxy_registered_hashes\x18\x0f \x01(\x05R\x15proxyRegisteredHashes\"C\n" +
 	"\x11StatisticsRequest\x12.\n" +
 	"\x06header\x18\x01 \x01(\v2\x16.gotd.v1.RequestHeaderR\x06header\"\xdc\x04\n" +
 	"\x1aServedRepositoryStatistics\x12#\n" +

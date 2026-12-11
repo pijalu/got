@@ -83,10 +83,10 @@ copied. The notice directory is copied into the generated Pages artifact and rel
 ## Dependency audit
 
 Basis: modules whose packages actually compile into project commands (including `gotdocs`) or
-tests — the union of `go list -deps ./...` module paths. The current host graph has 92 paths, one
-of which is this repository's own module, so **91 dependencies** are classified below
-(15 + 43 + 19 + 2 + 3 + 9). This recount also classifies `golang.org/x/term`, which the previous
-host-graph list omitted.
+tests — the union of `go list -deps ./...` module paths. The current host graph has 95 paths, one
+of which is this repository's own module, so **94 dependencies** are classified below
+(16 + 43 + 20 + 2 + 3 + 10). Yamux is the new proxy dependency; this recount also classifies the
+previously omitted `github.com/jackpal/gateway` and `github.com/jackpal/go-nat-pmp` modules.
 Modules that appear only in the `go list -m all` graph are neither built nor distributed and are
 listed separately in `§ Graph-only modules`.
 
@@ -94,11 +94,12 @@ License detection: the `LICENSE*` / `COPYING*` / `LICENCE*` files inside each mo
 `$(go env GOMODCACHE)`, classified by their opening text; every non-trivial case was opened and
 read by hand.
 
-### Apache-2.0 (15)
+### Apache-2.0 (16)
 
 `github.com/anacrolix/btree`, `github.com/go-git/go-billy/v6`, `github.com/go-git/go-git/v6`,
 `github.com/go-logr/logr`, `github.com/go-logr/stdr`, `github.com/google/btree`,
-`github.com/mschoch/smat`, `github.com/pjbgf/sha1cd`, `github.com/RoaringBitmap/roaring/v2`,
+`github.com/jackpal/go-nat-pmp`, `github.com/mschoch/smat`, `github.com/pjbgf/sha1cd`,
+`github.com/RoaringBitmap/roaring/v2`,
 `go.opentelemetry.io/auto/sdk`, `go.opentelemetry.io/otel`, `go.opentelemetry.io/otel/metric`,
 `go.opentelemetry.io/otel/trace`, `google.golang.org/genproto/googleapis/rpc`,
 `google.golang.org/grpc`.
@@ -130,11 +131,12 @@ distributions. (`github.com/pion/*` also ships a `LICENSES/` directory for its s
 those texts ride along with the module cache and are not needed for our binary distribution, but
 do not delete them from vendored copies.)
 
-### BSD-3-Clause (19)
+### BSD-3-Clause (20)
 
 `github.com/bahlo/generic-list-go`, `github.com/bits-and-blooms/bitset`, `github.com/bradfitz/iter`,
 `github.com/cloudflare/circl`, `github.com/edsrzf/mmap-go`, `github.com/go-git/gcfg/v2`,
-`github.com/google/go-cmp`, `github.com/google/uuid`, `github.com/ProtonMail/go-crypto`,
+`github.com/google/go-cmp`, `github.com/google/uuid`, `github.com/jackpal/gateway`,
+`github.com/ProtonMail/go-crypto`,
 `github.com/spaolacci/murmur3`, `github.com/wlynxg/anet`, `golang.org/x/crypto`,
 `golang.org/x/exp`, `golang.org/x/net`, `golang.org/x/sync`, `golang.org/x/sys`,
 `golang.org/x/term`, `golang.org/x/text`, `golang.org/x/time`.
@@ -155,11 +157,12 @@ amalgamation, which is in the **public domain** (SQLite blessing); no attributio
 the ISC notice applies to the binding only. ISC is GPL-compatible (equivalent in effect to MIT).
 Obligation: retain the copyright and permission notice.
 
-### MPL-2.0 (9)
+### MPL-2.0 (10)
 
 `github.com/anacrolix/dht/v2`, `github.com/anacrolix/generics`, `github.com/anacrolix/log`,
 `github.com/anacrolix/mmsg`, `github.com/anacrolix/multiless`, `github.com/anacrolix/sync`,
-`github.com/anacrolix/torrent`, `github.com/anacrolix/upnp`, `github.com/go-llsqlite/adapter`.
+`github.com/anacrolix/torrent`, `github.com/anacrolix/upnp`, `github.com/go-llsqlite/adapter`,
+`github.com/hashicorp/yamux`.
 
 MPL-2.0 is GPLv3-compatible through its secondary-license clause (§3.3, Exhibit B: MPL-2.0 code
 that is not marked "Incompatible With Secondary Licenses" may be distributed under GPLv3).

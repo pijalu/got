@@ -70,6 +70,7 @@ build:
 	@mkdir -p $(BIN)
 	$(GO) build -ldflags "$(LDFLAGS)" -o $(BIN)/got ./cmd/got
 	$(GO) build -ldflags "$(LDFLAGS)" -o $(BIN)/git-remote-got ./cmd/git-remote-got
+	$(GO) build -ldflags "$(LDFLAGS)" -o $(BIN)/got-proxy ./cmd/got-proxy
 
 # cross proves every supported target still compiles, on any host. CGO is off
 # because the release archives are static Go plus an exec'd git, and a cgo
@@ -82,13 +83,13 @@ cross:
 	@set -e; for target in $(CROSS_TARGETS); do \
 		os=$${target%/*}; arch=$${target#*/}; \
 		echo "cross: $$os/$$arch"; \
-		GOOS=$$os GOARCH=$$arch CGO_ENABLED=0 $(GO) build ./cmd/got ./cmd/git-remote-got; \
+		GOOS=$$os GOARCH=$$arch CGO_ENABLED=0 $(GO) build ./cmd/got ./cmd/git-remote-got ./cmd/got-proxy; \
 	done
 	GOOS=windows CGO_ENABLED=0 $(GO) vet ./...
 
-# install both CLIs into GOBIN ($(go env GOBIN), else $(go env GOPATH)/bin).
+# install all three CLIs into GOBIN ($(go env GOBIN), else $(go env GOPATH)/bin).
 install:
-	$(GO) install -ldflags "$(LDFLAGS)" ./cmd/got ./cmd/git-remote-got
+	$(GO) install -ldflags "$(LDFLAGS)" ./cmd/got ./cmd/git-remote-got ./cmd/got-proxy
 
 # hooks wires the versioned hooks in .githooks into this checkout: they refuse
 # a direct commit on main and a direct push to main, keeping every change on

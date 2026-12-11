@@ -3,8 +3,8 @@ name: got
 description: >
   Operate `got` (Git Over Torrent): initialise and commit without Git, publish and seed signed
   snapshots, clone and update them, reconcile divergence, run the daemon, and diagnose transfers.
-  Covers every command, locator, discovery and tracker control, remote administration, cache,
-  resource limit, verification step, and common failure.
+  Covers every command, locator, discovery and tracker control, remote administration, optional
+  got-proxy and remote-seedbox availability, cache, resource limit, verification step, and common failure.
 when_to_use: >
   Use when distributing, mirroring, archiving, or transferring a Git repository without a hosting
   server; when a machine needs local Git operations without a `git` executable; or when inspecting
@@ -19,7 +19,8 @@ snapshots; Ed25519 is used only to sign BEP-44 discovery records. There is no le
 authentication mode and no anonymous write path.
 
 Treat publications as **public**: torrents expose peer addresses and provide no access control.
-Never send `.git/got/keys/`, an ML-DSA-87 private key, or daemon credentials. Back up the publisher's
+Never send `.git/got/keys/`, an ML-DSA-87 private key, a got-proxy key file, or daemon credentials.
+Back up the publisher's
 key privately; losing it means a new repository identity.
 
 Start with `got version`, `got help`, and `got help COMMAND`. Install matching versions of both
@@ -29,8 +30,9 @@ use the helper; only clone has an automatic fallback. Git-backed `got push` need
 2.40+ and the helper; plain Git needs Git and the helper on `PATH`, not the `got` CLI. `got clone`
 uses a usable `git-remote-got` next to `got` or on `PATH`, but falls back to the same verified
 built-in checkout when the helper is missing or broken. `GOT_NO_GIT=1` forces the built-in engine
-and clone/push paths and forbids canonical Git subprocesses even when Git is installed.
-Keep `GOT_CACHE` and, for isolated tests,
+and clone/push paths and forbids canonical Git subprocesses even when Git is installed. Proxy
+operators may install only `github.com/pijalu/got/cmd/got-proxy`; consumers never need that addon
+or its key. Keep `GOT_CACHE` and, for isolated tests,
 `GOT_DAEMON_STATE_DIR` explicit.
 
 ## Publisher quickstart
@@ -98,6 +100,31 @@ addresses, so do not describe a dial request as a successful peer connection. A 
 seeding to the automatically started per-user daemon and returns. With daemon use disabled or a failed handoff,
 stopping the foreground process stops that source of bytes. Run `got serve` from the publisher checkout to re-seed recorded
 publications without creating a sequence; share its fresh `packed` locator if addresses changed.
+
+### Optional public exit versus persistent seedbox
+
+Direct public binding or router mapping remains the default. If the publisher cannot accept inbound
+connections, provision a key with `got-proxy -keygen PRIVATE_PATH`, run `got-proxy -listen :7443
+-key-file PRIVATE_PATH` on a genuinely public TCP host, and start the publisher with `got daemon
+start --proxy HOST:PORT --proxy-key-file PRIVATE_PATH`. `GOT_PROXY` and `GOT_PROXY_KEY_FILE` are the
+environment forms. Never print or commit the 32-byte key; Unix rejects group/world access. Do not
+combine proxy configuration with `--advertise`. To disable a persisted daemon proxy, stop the daemon and
+start it with the explicitly empty `--proxy=`; this clears both saved fields, while omission preserves them.
+
+The proxy stores **no repository payload or metadata**. It authenticates publisher registration,
+then relays ordinary BitTorrent packets by exact infohash over one outbound publisher TCP session.
+Consumers use the same beacon/locator, no proxy flag, and no key. Check `got daemon status --json`
+for `proxyEndpoint`, `proxyConnected`, and `proxyRegisteredHashes`; connected plus registered routes
+is readiness evidence, not proof of public Internet reachability. A proxy failure is an availability
+failure and never a reason to relax repository verification.
+
+A **remote Got daemon seedbox** is different: configure authenticated remote control, submit a remote
+clone/pull, and let that full daemon verify and persist its own mirror, chunks, metainfo, jobs, and
+cache before reseeding them. Independent proxy or seedbox operators can serve a community without
+becoming signing/discovery/repository authorities. A shared proxy key does not isolate mutually
+untrusted publishers from route abuse; use separate instances/keys. Loopback proxy tests do not
+prove a public deployment; final acceptance uses a fresh consumer HOME/cache, only the beacon, and
+matching HEAD/content.
 
 For authenticated push, use the focused [publisher push guide](../../docs/quickstart/push.md). It
 requires Git 2.40+ on the client and daemon host, a running publisher daemon, and the signing key in
@@ -262,7 +289,9 @@ bypass a rollback refusal.
 Publish, serve, and seed accept `--chunk-bytes SIZE`, `--max-upload RATE`, `--max-download RATE`, and
 `--max-peers N` where shown by `got help COMMAND`. Sizes/rates accept forms such as `256k` and `2M`.
 `--chunk-bytes` defaults to 512 KiB; transfer rates are otherwise unlimited and peer count uses the
-torrent library default. These limits do not weaken content verification.
+torrent library default. These limits do not weaken content verification. Publish/serve/seed also
+accept the publisher-only `--proxy HOST:PORT` and `--proxy-key-file PATH` pair; consumers reject
+those flags.
 
 ### Local Git operations without a `git` executable
 
@@ -285,7 +314,7 @@ Normal init/clone/pull/publish/serve/seed operations automatically start or reus
 idle shutdown.
 
 ```text
-got daemon start [--foreground]
+got daemon start [--foreground] [--proxy HOST:PORT --proxy-key-file PATH]
 got daemon status [--json]
 got daemon statistics [--json]
 got daemon stop
@@ -338,7 +367,9 @@ $ got daemon repo list --json
 A terminal prompts without echo when a user is configured but no password is supplied. Prefer that
 prompt: environment values can be visible to process or service inspection. Never put passwords in
 repository files, transcripts, or URLs. Remote fetches still construct and verify a local
-mirror; an endpoint does not turn the remote daemon into an unverified file proxy.
+mirror; an endpoint does not turn the remote daemon into an unverified file proxy. A remote daemon
+used as a seedbox deliberately retains that verified mirror and cache and keeps serving it after
+the submitting client exits; this persistent storage role is not the stateless `got-proxy` addon.
 
 ## Discovery, trackers, and offline operation
 
@@ -378,6 +409,8 @@ configuration through the environment because canonical Git cannot pass CLI flag
 | `GOT_DHT_BOOTSTRAP` | Comma-separated DHT bootstrap nodes; public routers. |
 | `GOT_DHT_LISTEN` | DHT UDP bind address; empty/all interfaces. |
 | `GOT_PEERS` | Comma-separated direct peer hints merged with discovered peers; none. |
+| `GOT_PROXY` | Publisher-only authenticated got-proxy endpoint `HOST:PORT`; unset/direct. |
+| `GOT_PROXY_KEY_FILE` | Owner-only 32-byte publisher key path paired with `GOT_PROXY`; never a consumer setting or logged value. |
 | `GOT_NO_GIT` | `1` forbids canonical Git subprocesses and forces built-in engine/clone/push paths; Git-only operations refuse. Set it on each existing daemon that must also avoid Git. |
 | `GOT_NO_TRACKER` | `1` disables all configured and carried trackers; unset. |
 | `GOT_TRACKERS`, `GOT_TRACKER_LIST` | Explicit announce tiers or a tracker-list file/URL; refreshed public default. |
@@ -399,7 +432,9 @@ configuration through the environment because canonical Git cannot pass CLI flag
 `pointer`, `seeders`, and one `tracker` line per configured announce URL. The `beacon` line is what a new
 consumer needs; it contains the stable, unique public `got1` repository key. `packed` pins one sequence instead.
 `sequence` must increase for changed source; `seeders` must be dialable by the intended consumer. `infohash` is
-the snapshot torrent's hash, while `chunks` reports total/new/already-staged counts. `got serve` can also print
+the snapshot torrent's hash, while `chunks` reports total/new/already-staged counts. Daemon status
+adds `proxyEndpoint`, `proxyConnected`, and `proxyRegisteredHashes` without exposing the key file
+contents. `got serve` can also print
 `publications` when old pinned sequences are available again. During serving, `upload <info-hash> <bytes>`
 reports growing verified upload totals as peer activity occurs.
 
@@ -463,7 +498,8 @@ re-run its gates, stamp binaries, package archives, and publish checksums.
 | Divergent pull | Choose `got rebase` or `got pull --merge`; the fetched tip is recorded under `refs/remotes/REMOTE/` (`origin` by default; name the ref for `got rebase refs/remotes/NAME/<branch>`). |
 | Pull refused: tag points inside another remote's history | Two beacons published one tag name with different targets. Keep the current tag or drop it with `got tag -d NAME` and pull again; no ref was written. |
 | `got remote add` refuses the name | Same rules as git: not empty, `.`, `..`, a leading `-`, or an invalid ref namespace. `got pull NAME` refuses such a hand-edited name before resolving anything. |
-| Key requires mode `0600` | On Unix, restrict `.git/got/keys/repository.mldsa87.pem` with `chmod 600`; never weaken key handling. |
+| Key requires mode `0600` | On Unix, restrict `.git/got/keys/repository.mldsa87.pem` or the configured got-proxy key file with `chmod 600`; never weaken key handling. |
+| Proxy endpoint/key pair is refused | Set both `--proxy` and `--proxy-key-file`, use a dialable `HOST:PORT`, and remove `--advertise`. Check key permissions and `got daemon status`; never pass proxy credentials to a consumer. |
 | Push needs a running/registered daemon | Run `got daemon start`, inspect `got daemon repo list`, and use the daemon host holding the signing key. `GOT_NO_DAEMON=1` intentionally disables this path. |
 | Remote is read-only | Expected for a stranger or a daemon without the writable registration/key. Publish a separate fork identity instead of bypassing authentication. |
 | Push needs the repository's own pointer | Set `origin` to `got::/absolute/path/pointer.json`; a `follow:` origin is for reading. |
@@ -475,6 +511,7 @@ re-run its gates, stamp binaries, package archives, and publish checksums.
 
 - [Concepts and verification](../../docs/concepts.md)
 - [Publisher and seeding guide](../../docs/seeding.md)
+- [Stateless proxy and persistent seedbox guide](../../docs/proxy.md)
 - [Plain Git and push guide](../../docs/git.md)
 - [Platform support](../../docs/platforms.md)
 - [Production readiness](../../docs/production-readiness.md)

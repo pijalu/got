@@ -71,6 +71,12 @@ const EnvNetworkProfile = "GOT_DAEMON_PROFILE"
 // ladder.
 const EnvAdvertise = "GOT_ADVERTISE"
 
+// EnvProxy and EnvProxyKeyFile opt the publisher daemon into an
+// authenticated outbound route relay. Only the key path is configuration;
+// key contents never enter policy, status, logs, or detached arguments.
+const EnvProxy = "GOT_PROXY"
+const EnvProxyKeyFile = "GOT_PROXY_KEY_FILE"
+
 // ErrBadNetworkPolicy reports a policy combination the daemon refuses: a
 // usage error, never a half-started daemon.
 var ErrBadNetworkPolicy = errors.New("invalid daemon network policy")
@@ -102,6 +108,10 @@ type NetworkPolicy struct {
 	// static public IP behind a router with a manually configured forward.
 	// Empty keeps the automatic ladder (proven UPnP edge, then LAN).
 	Advertise string `json:"advertise,omitempty"`
+	// ProxyEndpoint is the public got-proxy host:port. ProxyKeyFile is the
+	// non-secret path to the 32-byte publisher authentication key.
+	ProxyEndpoint string `json:"proxyEndpoint,omitempty"`
+	ProxyKeyFile  string `json:"proxyKeyFile,omitempty"`
 }
 
 // InternetPolicy is the production default: a public-capable swarm listener
@@ -144,14 +154,20 @@ type PolicyOverrides struct {
 	// Advertise is an explicit --advertise / GOT_ADVERTISE pin. It is a
 	// knowing override of the automatic public-first ladder and is treated
 	// like every other explicit field: it must match a saved policy exactly.
-	Advertise string
+	Advertise     string
+	ProxyEndpoint string
+	ProxyKeyFile  string
+	// ClearProxy records an explicitly empty --proxy= / GOT_PROXY value.
+	// Unlike an unset value, it removes both saved proxy fields.
+	ClearProxy bool
 }
 
 // Empty reports whether the operator named nothing at all, in which case a
 // start or handoff accepts whatever policy is saved.
 func (ov PolicyOverrides) Empty() bool {
 	return ov.Profile == "" && ov.Listen == "" && len(ov.Bootstrap) == 0 &&
-		ov.Offline == nil && ov.NoAnnounce == nil && ov.Advertise == ""
+		ov.Offline == nil && ov.NoAnnounce == nil && ov.Advertise == "" &&
+		ov.ProxyEndpoint == "" && ov.ProxyKeyFile == "" && !ov.ClearProxy
 }
 
 // OverridesFromEnv reads the network policy the environment names explicitly.
@@ -173,6 +189,11 @@ func OverridesFromEnv() PolicyOverrides {
 	if advertise := strings.TrimSpace(os.Getenv(EnvAdvertise)); advertise != "" {
 		ov.Advertise = advertise
 	}
+	if endpoint, present := os.LookupEnv(EnvProxy); present {
+		ov.ProxyEndpoint = strings.TrimSpace(endpoint)
+		ov.ClearProxy = ov.ProxyEndpoint == ""
+	}
+	ov.ProxyKeyFile = strings.TrimSpace(os.Getenv(EnvProxyKeyFile))
 	return ov
 }
 
@@ -203,6 +224,8 @@ func ResolveNetworkPolicy(root string, ov PolicyOverrides) (NetworkPolicy, error
 		if advertise := strings.TrimSpace(os.Getenv(EnvAdvertise)); advertise != "" {
 			policy.Advertise = advertise
 		}
+		policy.ProxyEndpoint = strings.TrimSpace(os.Getenv(EnvProxy))
+		policy.ProxyKeyFile = strings.TrimSpace(os.Getenv(EnvProxyKeyFile))
 	case err != nil:
 		// A corrupt or unsupported state file is not silently replaced.
 		return NetworkPolicy{}, fmt.Errorf("read saved daemon policy: %w", err)
@@ -241,6 +264,10 @@ func applyOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, er
 	}
 	if ov.Advertise != "" {
 		policy.Advertise = ov.Advertise
+	}
+	policy, err = applyProxyOverrides(policy, ov)
+	if err != nil {
+		return NetworkPolicy{}, err
 	}
 	if err := policy.Validate(); err != nil {
 		return NetworkPolicy{}, err
@@ -282,6 +309,26 @@ func applyDiscoveryOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkP
 	return policy, nil
 }
 
+// applyProxyOverrides distinguishes an unset proxy from an explicit return to
+// direct mode, which must remove the saved key-file path as well as endpoint.
+func applyProxyOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, error) {
+	if ov.ClearProxy && (ov.ProxyEndpoint != "" || ov.ProxyKeyFile != "") {
+		return NetworkPolicy{}, fmt.Errorf("%w: explicit proxy disable cannot be combined with an endpoint or key file", ErrBadNetworkPolicy)
+	}
+	if ov.ClearProxy {
+		policy.ProxyEndpoint = ""
+		policy.ProxyKeyFile = ""
+		return policy, nil
+	}
+	if ov.ProxyEndpoint != "" {
+		policy.ProxyEndpoint = ov.ProxyEndpoint
+	}
+	if ov.ProxyKeyFile != "" {
+		policy.ProxyKeyFile = ov.ProxyKeyFile
+	}
+	return policy, nil
+}
+
 // Validate refuses combinations that name no coherent network: an unknown
 // profile, an unusable listen address, bootstrap nodes with the DHT off, or
 // discovery with no way to run it in the loopback posture.
@@ -297,6 +344,21 @@ func (p NetworkPolicy) Validate() error {
 	if port, err := strconv.Atoi(portOf(p.Listen)); err != nil || port < 0 || port > 65535 {
 		return fmt.Errorf("%w: swarm listen port %q", ErrBadNetworkPolicy, p.Listen)
 	}
+	if err := p.validateDiscovery(); err != nil {
+		return err
+	}
+	for _, addr := range p.Bootstrap {
+		if _, _, err := net.SplitHostPort(addr); err != nil {
+			return fmt.Errorf("%w: bootstrap node %q is not host:port", ErrBadNetworkPolicy, addr)
+		}
+	}
+	if err := validateAdvertise(p); err != nil {
+		return err
+	}
+	return validateProxyPolicy(p)
+}
+
+func (p NetworkPolicy) validateDiscovery() error {
 	switch p.DHT {
 	case DHTOn:
 		if p.Profile == ProfileLoopback {
@@ -309,12 +371,7 @@ func (p NetworkPolicy) Validate() error {
 	default:
 		return fmt.Errorf("%w: dht mode %q (want %q or %q)", ErrBadNetworkPolicy, p.DHT, DHTOn, DHTOff)
 	}
-	for _, addr := range p.Bootstrap {
-		if _, _, err := net.SplitHostPort(addr); err != nil {
-			return fmt.Errorf("%w: bootstrap node %q is not host:port", ErrBadNetworkPolicy, addr)
-		}
-	}
-	return validateAdvertise(p)
+	return nil
 }
 
 // validateAdvertise refuses an announce address that is not a concrete host:
@@ -376,6 +433,14 @@ func (ov PolicyOverrides) ChildArgs() []string {
 	if ov.Advertise != "" {
 		args = append(args, "--advertise="+ov.Advertise)
 	}
+	if ov.ClearProxy {
+		args = append(args, "--proxy=")
+	} else if ov.ProxyEndpoint != "" {
+		args = append(args, "--proxy="+ov.ProxyEndpoint)
+	}
+	if ov.ProxyKeyFile != "" {
+		args = append(args, "--proxy-key-file="+ov.ProxyKeyFile)
+	}
 	return args
 }
 
@@ -428,6 +493,9 @@ func policyConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	if c := advertiseConflict(ov, saved); c != "" {
 		conflicts = append(conflicts, c)
 	}
+	if ov.ClearProxy && (saved.ProxyEndpoint != "" || saved.ProxyKeyFile != "") {
+		conflicts = append(conflicts, "proxy is configured but this request names --proxy=")
+	}
 	return conflicts
 }
 
@@ -443,6 +511,8 @@ func scalarConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	}
 	pair("profile", saved.Profile, ov.Profile)
 	pair("swarm listen", saved.Listen, ov.Listen)
+	pair("proxy endpoint", saved.ProxyEndpoint, ov.ProxyEndpoint)
+	pair("proxy key file", saved.ProxyKeyFile, ov.ProxyKeyFile)
 	return out
 }
 
@@ -492,6 +562,9 @@ func (p NetworkPolicy) Describe() string {
 	}
 	if p.Advertise != "" {
 		parts = append(parts, "announce "+p.Advertise)
+	}
+	if p.ProxyEndpoint != "" {
+		parts = append(parts, "proxy "+p.ProxyEndpoint, "proxy key file "+p.ProxyKeyFile)
 	}
 	return strings.Join(parts, ", ")
 }

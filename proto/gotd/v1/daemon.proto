@@ -117,6 +117,11 @@ message StatusReply {
   // Raw swarm bind addresses, diagnostics only: a wildcard bind appears
   // here verbatim ("[::]:port") and is not a peer hint.
   repeated string swarm_bind_addrs = 12;
+  // Publisher-only authenticated route-relay state. The key path and key
+  // material are never returned; consumers do not need proxy credentials.
+  string proxy_endpoint = 13;
+  bool proxy_connected = 14;
+  int32 proxy_registered_hashes = 15;
 }
 
 // StatisticsRequest asks for cumulative counters and interval gauges.

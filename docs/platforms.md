@@ -1,13 +1,14 @@
 # Platform support
 
-`got` and `git-remote-got` target **macOS, Linux and Windows** on **amd64 and arm64**. This page
+`got`, `git-remote-got`, and the optional `got-proxy` target **macOS, Linux and Windows** on
+**amd64 and arm64**. This page
 records what is verified where, and which behaviour genuinely differs between platforms. Everything
 here is checked by the build itself, so the table cannot drift from the code silently: `make cross`
 fails if any target stops compiling, and `make check` runs it.
 
 ## Target matrix and test status
 
-Legend: **build** = `make cross` compiles both binaries for the target with `CGO_ENABLED=0`;
+Legend: **build** = `make cross` compiles all three binaries for the target with `CGO_ENABLED=0`;
 **unit** = the full `go test ./...` suite; **e2e** = `make e2e` (real `git` against local
 torrents); **vet** = `go vet` including the `e2e`-tagged sources.
 
@@ -39,7 +40,7 @@ other OS-specific file in the tree, and no shell is invoked by the produced bina
 | behaviour | unix | Windows | files |
 | --- | --- | --- | --- |
 | exclusive cache lock (one remote helper per clone) | `flock(2)`, `LOCK_EX` | `LockFileEx`, one-byte record lock | `internal/fetch/lock_unix.go`, `lock_windows.go` |
-| repository key permission gate (refuse group/other-readable) | `os.FileMode.Perm() & 0o077` | no-op, see below | `internal/identity/perm_unix.go`, `perm_windows.go` |
+| private-key permission gate (refuse group/other-readable) | `os.FileMode.Perm() & 0o077` | no-op, see below | `internal/identity/perm_{unix,windows}.go`, `internal/gotproxy/keyfile_{unix,windows}.go` |
 
 Shared code stays in `internal/fetch/lock.go` (opens the file, calls the tagged primitive), so the
 two platforms cannot diverge in anything but the lock call itself. `TestLockRepoSerializes`
@@ -53,9 +54,11 @@ These are real differences in what the platform can express, not bugs to be fixe
 - **File modes are not enforceable.** `os.Stat` reports `0666` for any writable file and `0444` for
   a read-only one, so there is no `0600` to check and `identity.LoadFile` cannot refuse a
   group-readable key the way it does on unix. Confidentiality of the key is an NTFS ACL property,
-  which `os.FileMode` does not carry; `got` still writes the key with `0o600` and places it inside
-  the repository state directory. The unix-only assertions live in `*_unix_test.go` files
-  (`internal/identity/perm_unix_test.go`, `internal/publish/publish_perm_unix_test.go`).
+  which `os.FileMode` does not carry; `got` and `got-proxy` still request `0o600` when creating keys.
+  Repository keys live inside the repository state directory; proxy operators must also protect the
+  key's parent directory with NTFS ACLs. The unix-only assertions live in `*_unix_test.go` files
+  (`internal/identity/perm_unix_test.go`, `internal/publish/publish_perm_unix_test.go`, and
+  `internal/gotproxy/keyfile_unix_test.go`).
 - **No executable bit.** `internal/gitlocal` reads the mode from the worktree when it computes a
   diff, so a mode-only change is not reported on Windows. This matches canonical `git`, which needs
   `core.filemode=false` on Windows for the same reason.
@@ -71,8 +74,8 @@ These are real differences in what the platform can express, not bugs to be fixe
   serving, and `fetch.CloseSource` releases the peer and socket a discovery-backed resolver opened.
   A long-running command (`got serve`, `got seed`, `got daemon`) is the deliberate exception and
   holds its peer for as long as it runs.
-- **Release archive is a `.zip`** containing `got.exe` and `git-remote-got.exe`. The `.exe`
-  extension is required: git finds the remote helper through `PATHEXT`, so an extensionless
+- **Release archive is a `.zip`** containing `got.exe`, `git-remote-got.exe`, and `got-proxy.exe`.
+  The `.exe` extension is required: git finds the remote helper through `PATHEXT`, so an extensionless
   `git-remote-got` would never be executed. Unix targets ship `.tar.gz` with the bare names.
 
 ## Requirements per platform
@@ -315,6 +318,23 @@ path are standard enough for a mainstream client to fetch a publication byte for
 not prove: interoperability with clients that only speak magnet/DHT (aria2 was given torrent files),
 swarm behaviour with many outside peers (all of them are local here), and trackerless publication on
 mainnet scale.
+
+## Optional proxy and remote seedbox coverage
+
+The standalone `got-proxy` builds for every target above. Unit/race tests exercise publisher
+authentication and permissions, bounded setup/registration/active relays, slow consumers, exact
+BitTorrent handshake replay, large half-closed transfers, concurrent routes, drop/re-register,
+restart/reconnect, and clean shutdown. The e2e suite publishes and clones through a **proxy-only
+hint**, then repeats with a daemon holding one snapshot and one chunk: the measured proxy counters
+show one authenticated publisher TCP session, two idle route registrations, and the clone's HEAD
+and file content match the source. Direct multi-cache `got seed` has the same one-session/two-route
+regression test using its real cache groups.
+
+These are real anacrolix torrent transfers over TCP/Yamux, but they run on loopback. No public
+`got-proxy` deployment or beacon-only Internet clone has been accepted yet. A remote daemon's
+persistent seedbox behavior is separately covered by `TestE2ERemoteDaemonPullJobPersistsAndServes`:
+the submitting client exits and a fresh peer verifies content from the remote daemon's stored
+cache. Neither result is evidence of Internet-scale capacity or carrier-grade NAT traversal.
 
 ## Known gaps
 

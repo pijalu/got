@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Project: **`got` — Git Over Torrent**. Signed, immutable snapshot distribution for public read-only Git repositories.
-Read before changing anything: [`docs/feasibility.md`](docs/feasibility.md) (evidence-backed spec) and [`docs/plan.md`](docs/plan.md) (normative decisions, milestones, contracts).
+Read before changing anything: [`docs/feasibility.md`](docs/feasibility.md) (evidence-backed spec) and [`docs/plan.md`](docs/plan.md) (normative decisions, milestones, contracts). Before BitTorrent v2 work, also read and follow [`docs/plan/bittorrent-v2.md`](docs/plan/bittorrent-v2.md); its committed specification and per-keystone gates precede implementation. Before proxy work, read [`docs/plan/proxy.md`](docs/plan/proxy.md) and preserve its direct/stateless-proxy/persistent-seedbox boundary.
 
 ## Ground rules
 
@@ -59,7 +59,7 @@ Read before changing anything: [`docs/feasibility.md`](docs/feasibility.md) (evi
   (`internal/swarm.Normalize`); "no peers yet" is a bounded wait when discovery exists, never a
   fatal error, and never an integrity failure.
 - **Discovery is never a trust anchor.** Anything that finds content — pointer, magnet, DHT item, PEX, peer hint — may only decide *what to request*. Nothing on a discovery path may construct a snapshot, mutate the mirror, or advance client state before the verification order above completes (plan.md §9.4), and no new verification step may be inserted before it. Availability failures are never reported as integrity failures, or the reverse.
-- **No servers in the path.** No tracker, webseed, HTTP pointer feed, relay, official seeder, account or central index, at any milestone (plan.md §7, §9.1, §9.9). If a change needs one to work, the change is wrong.
+- **Direct operation never needs a server.** The default direct path must keep working without a tracker, webseed, HTTP pointer feed, official seeder, account or central index (plan.md §7, §9.1, §9.9). The explicitly requested optional `got-proxy` is the sole relay exception: it must remain a small, authenticated, got-only reverse relay chosen by the publisher, never mandatory, authoritative, consumer-configured, or general-purpose. See [`docs/plan/proxy.md`](docs/plan/proxy.md).
 - **Refuse unsupported inputs loudly:** SHA-256 repos, shallow/partial repositories, alternates, symlinks in artifacts, thin packs, LFS payload expectations, oversized metainfo.
 
 ## Layout
@@ -69,6 +69,7 @@ cmd/got/                CLI: init, publish/serve/seed, clone, resolve, pull, cac
                         and the local Git vocabulary: add/status/commit/log/diff/show/branch/
                         checkout/switch/tag/merge/rebase/remote — every command with its own help topic
 cmd/git-remote-got/     Git remote helper (capabilities, option, connect git-upload-pack)
+cmd/got-proxy/          optional standalone authenticated reverse BitTorrent relay; no Git or torrent engine
 internal/gitops/        the engine contract: Repo/RefSet/LoggedCommit types + Ops interface, no
                         implementation, imported by both engines and by the pipeline above them
 internal/gitengine/     engine selection: canonical git when present and new enough, else go-git
@@ -87,8 +88,9 @@ internal/refs/          ref name + OID validation under the publication allowlis
 internal/snapshot/      snapshot v1 schema, canonical bytes, ML-DSA-87 sign/verify only
 internal/chunk/         content-addressed chunk plan, pack bytes, publish-side verification
 internal/artifact/      staging, sha256, v1 torrent metainfo creation, VerifyData (piece hashes)
+internal/gotproxy/      small authenticated proxy wire server and outbound publisher listener; no Git/torrent imports
 internal/torrentx/      anacrolix/torrent client config: hybrid peer (download + serve),
-                        seeder, BEP-9 metadata exchange
+                        seeder, BEP-9 metadata exchange, optional outbound proxy listener
 internal/swarm/         swarm policy: peer-set merge/cap/validation, announce loop
                         (cadence + deregistration); consumed by fetch/publish/seed
 internal/seed/          serve and announce everything a client cache holds (`got seed`)
@@ -126,8 +128,8 @@ Dependency direction: `cmd` → `internal/{helper,publish,fetch}` → shared pac
 ## Commands
 
 ```console
-$ make build       # build ./bin/got and ./bin/git-remote-got (version stamped from git describe)
-$ make install     # go install both CLIs into GOBIN (default GOPATH/bin), version stamped
+$ make build       # build ./bin/got, ./bin/git-remote-got and ./bin/got-proxy (version stamped)
+$ make install     # go install all three CLIs into GOBIN (default GOPATH/bin), version stamped
 $ make tools       # install pinned lint/protobuf tools and Hugo into GOBIN
 $ make hugo        # install or verify the pinned Hugo documentation renderer
 $ make site        # stage canonical docs, render with Hugo, and validate dist/site
@@ -214,6 +216,7 @@ Users install without a checkout:
 ```console
 $ go install github.com/pijalu/got/cmd/got@latest
 $ go install github.com/pijalu/got/cmd/git-remote-got@latest
+$ go install github.com/pijalu/got/cmd/got-proxy@latest  # optional public publisher-exit addon only
 ```
 
 That only works when a **semver tag exists on the pushed default branch**. With no tag, `@latest`
@@ -238,7 +241,7 @@ Release procedure (`.github/workflows/release.yml` runs on every push to `main`)
    triggering commit. Every push gets its own tag; no manual version bump or release PR is needed.
    An explicit `v*` tag push still uses the same pipeline for minor/major releases.
 3. The workflow runs the gates on `ubuntu-latest` and `macos-latest` plus a native
-   `windows-latest` gate (build, vet, unit tests), cross-builds `got`/`git-remote-got` for linux,
+   `windows-latest` gate (build, vet, unit tests), cross-builds `got`/`git-remote-got`/`got-proxy` for linux,
    darwin and windows on amd64 and arm64 with the tag stamped in, publishes
    `got-vX.Y.Z-<os>-<arch>.tar.gz` (`.zip` with `.exe` binaries for windows) plus a `SHA256SUMS`
    file, and creates the GitHub release with generated notes. A red gate publishes nothing.

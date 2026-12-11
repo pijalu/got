@@ -466,10 +466,13 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 		Public:           network.Public(),
 		Trackers:         o.trackers,
 		NoTrackers:       o.noTrackers,
+		NoAnnounce:       network.NoAnnounce,
 		Announcer:        announcer,
 		AnnounceInterval: o.announceInterval,
 		NATMapper:        o.natMapper,
 		Advertise:        network.Advertise,
+		ProxyEndpoint:    network.ProxyEndpoint,
+		ProxyKeyFile:     network.ProxyKeyFile,
 	})
 	if err != nil {
 		// A half-built daemon owns nothing it cannot release: the node opened
@@ -701,47 +704,6 @@ func (s *server) Health(ctx context.Context, req *gotdv1.HealthRequest) (*gotdv1
 		Pid:           int32(os.Getpid()),
 		UptimeSeconds: int64(time.Since(s.start).Seconds()),
 		Ready:         !s.isStopping(),
-	}, nil
-}
-
-func (s *server) Status(ctx context.Context, req *gotdv1.StatusRequest) (*gotdv1.StatusReply, error) {
-	running := !s.isStopping()
-	registry := &gotdv1.RegistrySummary{}
-	jobs := &gotdv1.JobsSummary{}
-	if s.jobs != nil {
-		active, queued := s.jobs.Counts()
-		jobs.Active = int32(active)
-		jobs.Queued = int32(queued)
-	}
-	if s.isStopping() || s.reg == nil {
-		registry = nil
-		if registry == nil {
-			registry = &gotdv1.RegistrySummary{}
-		}
-	} else {
-		records := s.reg.List()
-		registry.Repositories = int32(len(records))
-		for _, rec := range records {
-			if rec.Degraded {
-				registry.Degraded++
-			}
-		}
-	}
-	listen := "local"
-	if s.remoteListen != "" {
-		listen = s.remoteListen
-	}
-	return &gotdv1.StatusReply{
-		Running:        running,
-		Pid:            int32(os.Getpid()),
-		Version:        version.String(),
-		Endpoint:       listen,
-		UptimeSeconds:  int64(time.Since(s.start).Seconds()),
-		Listen:         listen,
-		Registry:       registry,
-		Jobs:           jobs,
-		SwarmAddrs:     s.engine.AdvertiseAddrsCached(),
-		SwarmBindAddrs: s.engine.ListenAddrs(),
 	}, nil
 }
 

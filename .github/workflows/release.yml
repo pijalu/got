@@ -190,7 +190,7 @@ jobs:
         run: make build VERSION="${RELEASE_TAG}"
       # Checksums are produced next to the archive on the runner that built it,
       # then concatenated into one SHA256SUMS in the release job.
-      # `go build -o` writes exactly the name it is given, so the Windows pair is
+      # `go build -o` writes exactly the name it is given, so the Windows binaries are
       # renamed to .exe here: git resolves the remote helper through PATHEXT, and a
       # helper without the extension would never be found. Windows ships a .zip
       # because that is the archive format its users open without extra tools.
@@ -203,11 +203,12 @@ jobs:
           name="got-${RELEASE_TAG}-${GOOS}-${GOARCH}"
           staging="dist/${name}"
           mkdir -p "$staging"
-          cp bin/got bin/git-remote-got LICENSE README.md "$staging/"
+          cp bin/got bin/git-remote-got bin/got-proxy LICENSE README.md "$staging/"
           cp -R third_party "$staging/"
           if [ "$GOOS" = windows ]; then
             mv "$staging/got" "$staging/got.exe"
             mv "$staging/git-remote-got" "$staging/git-remote-got.exe"
+            mv "$staging/got-proxy" "$staging/got-proxy.exe"
             (cd dist && zip -qr "${name}.zip" "${name}")
             archive="${name}.zip"
           else

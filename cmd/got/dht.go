@@ -38,6 +38,8 @@ type dhtFlags struct {
 	announce   bool
 	noAnnounce bool
 	advertise  string
+	proxy      string
+	proxyKey   string
 }
 
 // register adds the flags. `announce` is only meaningful where torrents are
@@ -49,6 +51,8 @@ func (f *dhtFlags) register(fs *flag.FlagSet, withAnnounce bool) {
 		"announce this address instead of the automatic one (default GOT_ADVERTISE): your static public IP when the router forward is configured by hand")
 	fs.BoolVar(&f.offline, "offline", false, "forbid network discovery; use only hints and the cache")
 	if withAnnounce {
+		fs.StringVar(&f.proxy, "proxy", "", "authenticated got-proxy endpoint for outbound publisher reachability (default GOT_PROXY)")
+		fs.StringVar(&f.proxyKey, "proxy-key-file", "", "32-byte got-proxy publisher key file (default GOT_PROXY_KEY_FILE)")
 		fs.BoolVar(&f.announce, "announce", true, "announce the seeded torrents to the DHT")
 		// The usage text has always spelled the off switch --no-announce, so it
 		// has to exist: --announce=false alone reads like a typo to a user who

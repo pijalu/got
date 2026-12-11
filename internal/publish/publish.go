@@ -80,6 +80,10 @@ type Options struct {
 	// Advertise is the operator-pinned public host or host:port for this seeder.
 	// Empty keeps the automatic public-first, then LAN, address selection.
 	Advertise string
+	// ProxyEndpoint and ProxyKeyFile enable authenticated outbound publisher
+	// reachability without changing the consumer protocol.
+	ProxyEndpoint string
+	ProxyKeyFile  string
 	// NoAnnounce is the --no-announce switch: the publication still names its
 	// trackers (in metainfo, pointer and magnet), but this process announces
 	// to nothing — no DHT item announces, no tracker announces.
@@ -89,6 +93,15 @@ type Options struct {
 	// Seeder reuses one running foreground seeder for an automatic refresh.
 	// Nil starts a new seeder owned by the returned Result.
 	Seeder *torrentx.Seeder
+}
+
+func publishPeerConfig(stateDir string, opts Options) torrentx.PeerConfig {
+	return torrentx.PeerConfig{
+		DataDir: DataDir(stateDir), ListenAddr: opts.ListenAddr, Public: true,
+		Limits: opts.Limits, Trackers: opts.Trackers, NoTrackers: opts.NoTrackers,
+		NoAnnounce: opts.NoAnnounce, Advertise: opts.Advertise,
+		ProxyEndpoint: opts.ProxyEndpoint, ProxyKeyFile: opts.ProxyKeyFile,
+	}
 }
 
 // Result reports what one publication produced. The caller owns Seeder and
@@ -161,7 +174,7 @@ func Resume(ctx context.Context, opts Options) (*Result, error) {
 		return nil, err
 	}
 	progress.Report(ctx, "starting seeder", "")
-	seeder, err := torrentx.SeedWithLimits(ctx, DataDir(stateDir), opts.ListenAddr, opts.Limits, opts.Trackers, opts.NoTrackers, opts.NoAnnounce, opts.Advertise,
+	seeder, err := torrentx.SeedWithPeerConfig(ctx, publishPeerConfig(stateDir, opts),
 		seedMetainfos(archived, previous)...)
 	if err != nil {
 		return nil, err
@@ -427,7 +440,7 @@ func publishSnapshot(ctx context.Context, opts Options, key *identity.Key, refSe
 	progress.Report(ctx, "starting seeder", "")
 	seeder := opts.Seeder
 	if seeder == nil {
-		seeder, err = torrentx.SeedWithLimits(ctx, DataDir(stateDir), opts.ListenAddr, opts.Limits, opts.Trackers, opts.NoTrackers, opts.NoAnnounce, opts.Advertise,
+		seeder, err = torrentx.SeedWithPeerConfig(ctx, publishPeerConfig(stateDir, opts),
 			chunkMetainfos(staged.Chunks, snapDesc)...)
 	} else {
 		err = seeder.Add(ctx, chunkMetainfos(staged.Chunks, snapDesc)...)

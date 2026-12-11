@@ -1,0 +1,253 @@
+# got-proxy: optional reverse BitTorrent relay
+
+Status: approved direction; specification keystone committed before the remaining implementation gates under issue #115. This is a product-policy exception to the earlier blanket relay exclusion, requested explicitly by the maintainer. Direct server-free publication remains supported and is the default. The checkboxes in §12 are the restart record: unchecked work is not done, and loopback evidence is not public-network acceptance.
+
+## 1. Problem and outcome
+
+A new got swarm can contain only the publisher and one consumer. If neither can accept a usable inbound connection, tracker and DHT discovery can succeed while every data dial fails. UPnP, NAT-PMP, and PCP cannot fix an unsupported or disabled gateway service or provider-controlled CGNAT. BEP 55 needs a third, already-connected relay peer, which a fresh two-peer swarm does not have.
+
+`got-proxy` supplies an optional availability path:
+
+1. An operator runs `got-proxy` on a host with a public TCP listener.
+2. The publisher makes an outbound authenticated connection to it.
+3. The publication's ordinary signed peer hints include the proxy endpoint.
+4. A consumer dials that endpoint as a normal BitTorrent peer, with no got-proxy-specific configuration.
+5. The proxy joins the consumer to an outbound publisher stream for the same infohash.
+
+The consumer command remains `got clone got1...`, with fresh state and no `--peer`, pointer file, manual address, tunnel, shared cache, or consumer credential.
+
+A public TCP host is a real deployment prerequisite. Running the proxy on another CGNAT-only host does not create public reachability.
+
+### 1.1 Three distinct availability roles
+
+The design has three roles. They may be operated by the publisher, by different community operators, or by any federation of independent operators; none becomes a signing, discovery, or repository authority.
+
+| Role | Runs | Stores repository data? | Purpose |
+| --- | --- | --- | --- |
+| Direct peer | Ordinary local Got daemon or direct publisher | Yes, in its normal verified cache | Seeds directly when its binding is public or UPnP, PCP, or NAT-PMP supplies a usable mapping. This remains the default. |
+| Stateless publisher exit | `got` daemon/publisher plus standalone `got-proxy` on a reachable host | **The proxy stores none.** The publisher retains its normal data. | Gives a publisher whose inbound route is blocked or NATed an outbound-authenticated public packet path. The proxy only joins sockets and relays live packets. |
+| Remote seedbox | Full remote Got daemon on a well-connected host | **Yes, persistently:** verified mirrors, packs/chunks, metainfo, jobs, and cache state | Fetches and verifies a publication, then keeps serving its cached repository data after the original publisher goes away. |
+
+`got-proxy` is not a seedbox and must not grow a repository cache. A remote Got daemon is not a proxy and does not need `got-proxy` unless its own publisher connectivity also needs that exit. A deployment may use either, both, or neither. A community proxy key authorizes registration only; it does not authenticate repository content. A community seedbox still verifies exactly the same signed snapshot, digest, refs, HEAD, and pack chain as any other consumer.
+
+Independent operators improve availability, not truth. A shared proxy key does not isolate mutually untrusted publishers from route or availability abuse; operators serving such groups should use separate service instances and keys. There is no project-operated mandatory proxy, official seedbox, global registry, or consumer account.
+
+The consumer-visible contract is identical in all three roles: begin with the beacon or another existing locator, use ordinary BitTorrent peers, and verify the repository. Consumers need neither proxy credentials nor a `got-proxy` installation.
+
+## 2. Goals and boundaries
+
+Goals:
+
+- Small standalone executable for got's standard BitTorrent peer traffic.
+- One outbound TCP connection per publisher process, multiplexing all of its artifacts.
+- Multiple publishers and infohashes on one public proxy listener.
+- Direct IPv4/IPv6, proven router mappings, and private hints remain available alongside the proxy hint.
+- Publisher registration is authenticated and replay-resistant.
+- No consumer-side key, flag, account, or discovery-format change.
+- Bounded setup work, idle streams, active sessions, and copy buffers.
+- Reconnect after publisher/proxy/network failure and clean shutdown on removal or exit.
+- Preserve all existing piece-hash, snapshot-signature, sequence, HEAD, and content verification.
+
+Non-goals:
+
+- No Git repository, Git signing key, snapshot generation, torrent engine, DHT node, tracker, cache, or durable payload storage in `got-proxy`.
+- No SOCKS, HTTP proxy, VPN, arbitrary TCP forwarding, port scanner, or generic TURN service.
+- No mandatory project-operated service and no change to direct server-free operation.
+- No confidentiality or anonymity claim. Repository content is public; the proxy can observe transport and deny or alter it, but cannot forge content that passes got's verification.
+- No guarantee for UDP/uTP through the proxy. Existing direct TCP/UDP IPv4/IPv6 listeners continue independently.
+
+## 3. Component layout and dependency rule
+
+- `cmd/got-proxy`: flags, key-file loading, signal handling, and serving.
+- `internal/gotproxy`: wire authentication, proxy server, multiplexing, publisher listener, copying, and limits. It uses byte-level infohashes and must not import got's Git, snapshot, torrent, DHT, or daemon packages.
+- `internal/torrentx`: installs the publisher listener with `anacrolix/torrent`'s public `Client.AddListener(torrent.Listener)` hook, registers held hashes, removes dropped hashes, and includes the proxy peer hint.
+- `internal/transfer`, `internal/seed`, and `internal/daemon`: pass explicit configuration and own lifecycle.
+- `cmd/got`: expose publisher flags/environment without adding any consumer requirement.
+
+Use `github.com/hashicorp/yamux` at a pinned release for the internal publisher/session stream multiplexer. It provides bidirectional streams, back-pressure, keepalive, half-close semantics, and server-side stream acceptance. This avoids both a hand-written security-sensitive multiplexer and one idle TCP connection per artifact. Its MPL-2.0 license and transitive dependencies enter the normal license audit. The standalone proxy's dependency test must still exclude the torrent and Git engines.
+
+## 4. Wire protocol v1
+
+All integers and hashes below are fixed-size binary fields. There are no unbounded strings, gob values, or attacker-controlled allocations. Unknown versions, invalid lengths, malformed handshakes, and failed authentication close the connection or stream.
+
+### 4.1 Connection classification
+
+The proxy reads one byte with the setup deadline:
+
+- `19` starts a standard 68-byte BitTorrent v1 peer handshake. The proxy reads the remaining 67 bytes and verifies the literal `BitTorrent protocol` string.
+- The first byte of the eight-byte publisher magic `GOTPX\x00\x00\x01` starts publisher registration. Anything else is rejected.
+
+Consumers and publishers use the same public TCP port. The proxy never accepts a destination address from either side.
+
+### 4.2 Authenticated publisher session
+
+1. Publisher sends the eight-byte magic/version.
+2. Proxy reads 32 cryptographically random challenge bytes with `crypto/rand` and sends them.
+3. Publisher sends `HMAC-SHA256(key, "got-proxy/publisher/v1\x00" || challenge)`.
+4. Proxy computes the same value and compares with `hmac.Equal`.
+5. Proxy sends one status byte: `1` for success; `0` followed by close for failure.
+6. Both sides construct a yamux session over the authenticated TCP connection.
+
+The key itself is never transmitted. A fresh server challenge binds each proof to one registration attempt and prevents replaying a captured proof for a later session. Authentication identifies an authorized publisher, not repository content.
+
+After successful authentication, TCP setup deadlines are cleared. Yamux keepalive and write/open timeouts detect dead sessions.
+
+### 4.3 Infohash registration stream
+
+For each currently held infohash, the publisher opens one yamux stream and sends exactly 21 bytes:
+
+- one-byte registration version `1`;
+- the 20-byte BitTorrent infohash.
+
+The proxy reads that fixed frame under the stream setup deadline, enforces idle-stream limits, records the stream under that hash, and replies with status `1`. Failure uses `0` and closes the stream.
+
+An acknowledged idle stream is readiness evidence for that hash. The publisher must not advertise the proxy as its only usable route before initial registration succeeds. Thereafter the publisher waits for a consumer handshake without starting a BitTorrent handshake timeout.
+
+Only one replenishment worker per held hash may exist. When a stream is consumed, the publisher opens a replacement if the hash is still held. Removing a hash cancels its worker and closes its unused stream. Duplicate registration calls are idempotent.
+
+### 4.4 Consumer match and transfer
+
+1. Proxy extracts bytes 28–47 of the consumer's standard handshake as the infohash.
+2. It claims an idle stream for that hash, waiting only within the bounded consumer setup deadline if a consumed stream is being replenished.
+3. The proxy writes the complete original 68-byte consumer handshake to that stream and clears setup deadlines.
+4. The publisher reads and validates the protocol string and exact registered infohash, then queues a buffered `net.Conn` to `torrent.Client.AddListener`'s accept loop. The consumed handshake bytes are replayed to the torrent engine, not stripped from its view.
+5. Proxy and torrent engine continue the normal BitTorrent exchange. The proxy performs bounded-buffer full-duplex copying only.
+
+A missing route, dead stream, mismatched handshake, or capacity refusal fails that dial. Ordinary BitTorrent retry remains responsible for another attempt. No error is promoted to an integrity failure.
+
+## 5. Authentication keys and command line
+
+Generate a 32-byte key on the proxy host without printing it:
+
+- `got-proxy -keygen /etc/got/proxy.key`
+- `got-proxy -listen :7443 -key-file /etc/got/proxy.key`
+
+Key generation refuses to overwrite an existing file and creates it with mode `0600`. Loading requires exactly 32 bytes and rejects group/world-accessible files on platforms that expose the needed permission checks. The same file is provisioned to the publisher through an operator-chosen secure channel; got does not invent a key-distribution service.
+
+Publisher configuration:
+
+`GOT_PROXY=proxy.example:7443 GOT_PROXY_KEY_FILE=/private/path/proxy.key got publish`
+
+Equivalent publisher flags are `--proxy` and `--proxy-key-file`. Secrets are never accepted as command-line arguments, written to daemon policy, included in status, or logged. The daemon persists only the proxy endpoint and key-file path, and hands them to its child without exposing key contents. Changing either on a running daemon follows the existing explicit-policy conflict rules. On a stopped daemon, explicit `--proxy=` clears both saved fields and restores direct-only operation; omission preserves them, and combining the empty endpoint with a key path is refused.
+
+The proxy endpoint is also the public peer hint. It must be the DNS name or IP and TCP port consumers can reach, not a wildcard bind or an unreachable private alias. `GOT_PROXY` and an incompatible explicit `GOT_ADVERTISE` are rejected rather than silently hiding the configured proxy.
+
+The proxy requires a key file at startup; there is no unauthenticated open-proxy mode. `-listen`, connection limits, and timeouts are operator flags with safe defaults.
+
+## 6. Advertisement and discovery
+
+`GOT_PROXY` adds its host:port to `AdvertiseAddrs`; it does not replace the listener's dual-stack configuration. Address ordering remains:
+
+1. explicit operator pin when no proxy is configured;
+2. directly bound or router-proven public addresses;
+3. the registered proxy endpoint;
+4. private/local hints.
+
+The existing signed pointer, magnet, packed locator, and `.torrent` paths already carry `x.pe` hints, so no new locator parameter or discovery authority is needed. The beacon's signed item carries those same hints for ID-only clone. Tracker and DHT announce wire formats are unchanged; the proxy does not announce on the publisher's behalf.
+
+Direct and proxy dials are all hints. Source merging, caps, timeout behavior, and content verification remain unchanged. Status identifies configured/connected/degraded proxy state without exposing the key or claiming that a proxy proves direct router reachability.
+
+## 7. Lifecycle and failure handling
+
+- Opening a proxy-enabled peer installs the custom listener but opens no session until the first held hash.
+- Initial registration is bounded by the publish/seed context. A configured proxy that cannot complete initial authentication returns a clear error; it is never advertised as though registration had succeeded.
+- After initial readiness, network failure invalidates the shared session. All affected workers reconnect with bounded exponential backoff and re-register only hashes still held.
+- A session-generation check prevents an old worker from closing or replacing a newer session.
+- `Drop` cancels registration and replenishment for that hash. Active torrent connections remain owned by the torrent engine.
+- `Peer.Close` stops accepting/replenishing proxy streams, closes the shared session, closes the torrent client, and releases router mappings. It is idempotent and leaves no accept/read goroutine behind.
+- Proxy shutdown stops new accepts, closes publisher sessions and consumer connections, wakes route waiters, and waits for bounded handler teardown.
+- Logs name endpoint, hash, session generation, and error class as useful, but never key material or HMAC proofs.
+
+## 8. Resource limits
+
+Safe defaults, independently testable and operator-configurable:
+
+| Resource | Default |
+| --- | ---: |
+| Connection/stream setup deadline | 10s |
+| Concurrent setting-up connections | 64 globally, 8 per remote IP |
+| Idle registered streams | 1024 globally, 256 per publisher |
+| In-progress registration setup | 1024 globally, 256 per publisher, separate from idle so stalled streams are also bounded |
+| Active proxied consumer sessions | 128 |
+| Copy buffer | 32 KiB per direction |
+| Publisher reconnect backoff | 1s initially, 30s maximum |
+| Yamux keepalive | 30s |
+
+There is no total transfer-size or total transfer-duration limit; large repositories must complete. Back-pressure, not unbounded buffering, handles slow peers. A full session refuses new work instead of allocating without limit.
+
+Both copy directions propagate half-close where available. Completion of one direction must not truncate the other. Once both finish, or the context/listener closes, both endpoints are closed and their limits released.
+
+## 9. Test and acceptance gates
+
+### 9.1 Protocol and adversarial tests
+
+- Exact request/response encodings; short reads/writes; unknown magic/version; invalid BitTorrent protocol string; wrong hash; trailing registration garbage.
+- Correct key, wrong key, modified challenge, zero-length/oversized key, replayed proof on a new challenge, and constant-time comparison usage.
+- Slow publisher, slow consumer, stalled stream setup, missing route, idle/active limits, per-IP limits, and repeated cleanup.
+- Full-duplex payloads larger than stream windows and copy buffers; half-close in both directions; no truncated final bytes.
+- `go test -race` for registration/removal, concurrent consumers, reconnect, and shutdown.
+
+### 9.2 Real transfer integration
+
+- Real anacrolix publisher and consumer transfer through loopback `got-proxy`, with only the proxy hint supplied to the consumer.
+- Two hashes and multiple concurrent consumers prove routing and replenishment.
+- Publisher restart, proxy restart, hash removal, and client close prove recovery and cleanup.
+- A proxy-enabled publication still produces the same verified HEAD and bytes as direct publication.
+- Corrupted relay payload is rejected by the existing piece/signature checks; tests must not weaken those assertions.
+
+### 9.3 Build and network acceptance
+
+- Normal vet, lint, license/dependency, full tests, site build, e2e, and six-target cross-compilation include `cmd/got-proxy`.
+- A dependency test proves the standalone proxy does not link Git, go-git, anacrolix/torrent, or DHT packages. Record binary size and stream/TCP counts as evidence rather than claiming efficiency without measurement.
+- Linux network-namespace test: publisher inbound is blocked, outbound proxy access is allowed, consumer reaches only the proxy, and a fresh beacon-only clone completes.
+- Final real-network gate: current merged `main` publishes on macOS through a deployed public `got-proxy`; Segfault uses a fresh HOME/cache and only the beacon. Verify cloned HEAD and expected content hash. If no mutually reachable public TCP host is available, mark this gate unverified rather than substituting loopback evidence.
+
+## 10. Documentation deliverables
+
+Documentation ships with the corresponding implementation, not after public acceptance:
+
+- `docs/proxy.md`: operator setup, three-role/federation model, key provisioning, listener/firewall requirements, publisher flags/environment, reconnect/status behavior, security and non-storage boundary, community trust-isolation caveat, and consumer invisibility.
+- `docs/seeding.md`: a `Remote daemon as a seedbox` section showing authenticated remote control, persistent verified storage, and reseeding; it must not describe the remote daemon as stateless or as part of `got-proxy`.
+- `docs/install.md`, `README.md`, release notes/workflow, and `docs/platforms.md`: optional third binary, supported targets, package contents, and measured rather than presumed size/reachability.
+- `docs/decentralization.md`, `docs/plan.md`, and `docs/router-port-mapping.md`: direct operation remains the default; proxy and remote seedbox are availability choices, never authorities.
+- `docs/production-readiness.md`: explicit capacity, public-host, key-isolation, and unproven Internet-scale limits.
+- `docs/licensing.md`: Yamux and the complete dependency inventory, with generated counts matching an actual audit.
+- `skills/got/SKILL.md` and CLI help: publisher-only proxy setup, status diagnostics, and remote-seedbox distinction; no consumer proxy flag or credential instructions.
+
+Site/link validation and command-help tests must cover every new link and example. Secrets in examples are paths or placeholders, never real keys.
+
+## 11. Restartable rollout and commit keystones
+
+Each keystone is committed only after its listed focused checks are green. A later full-suite failure blocks merge and is fixed in a new commit; it is not hidden by rewriting an earlier checkpoint. On restart, inspect `git status`, `git log`, this table, and the open PR checks, then resume at the first unchecked item. Never recreate worktrees or infer success from an old log.
+
+| Keystone | Commit contents | Required evidence before commit | Restart state |
+| --- | --- | --- | --- |
+| P0 — specification | This plan, the three-role policy edits, navigation to the plan | Documentation formatting/link checks; no production behavior change | **Landed as `0decc67` and pushed.** Implementation remains unmerged. |
+| P1 — stateless transport | `internal/gotproxy`, key files, protocol/adversarial/concurrency/reconnect tests | Focused package tests and race tests, including real half-close and restart cases | **Landed as `c27b5b0`; hardening as `067e034`.** Capacity tests/fixes cover setup-slot release, stalled registration bounds, slow consumers, and Unix key permissions. |
+| P2 — torrent publisher listener | `internal/torrentx` proxy configuration, lazy registration, hints, lifecycle, real transfer tests | Real anacrolix proxy-only transfer; two hashes/reconnect/drop/close; race tests | **Landed as `8eff8db`.** Real-transfer, restart, and race evidence is green; not yet merged or publicly reachable. |
+| P3 — Got lifecycle/control | publish/seed/transfer/daemon flags, persistence, protobuf status, CLI tests | Publisher-only CLI rejection matrix; daemon persistence/conflict/detach tests; direct `got seed` session accounting resolved | **Landed as `db7b6f1`.** Direct multi-cache seed was RED at two TCP sessions and is green at one session/two routes; daemon proxy-only e2e independently measures one session/two routes. |
+| P4 — standalone distribution | `cmd/got-proxy`, Makefile, release packaging, dependency/license audit | Binary dependency/size evidence and six-target cross-build | **Landed as `5dca9d3`.** All six targets build; 95 module paths/94 dependencies reconcile, and the measured macOS arm64 binary is 3.82 MiB. |
+| P5 — operator/user documentation | All §10 deliverables and plan status update | Site, navigation, help, and documentation tests | **Landed as `37bf7ea`; explicit proxy-disable follow-up is included in the main-update merge.** README, seedbox, readiness, platforms, operator guide, CLI help, and skill updates pass site/help/documentation checks. |
+| P6 — merge and public proof | Final plan status with commit/PR/check URLs and acceptance transcript identifiers | `make check`, `make e2e`, race, site, cross-build; green PR; fresh two-network beacon-only clone | **PR #121 open; CI/public proof pending.** Main `90f5f5d` is merged into the branch; final `make check` and full `make e2e` exit 0. Segfault `adm-HostSkull` has CGNAT IPv4/no IPv6, and macOS to its shared egress `193.138.7.201:18443` timed out with no accepted connection, so it cannot substitute for a public proxy host. |
+
+## 12. Completion checklist
+
+- [x] Protocol authentication, fixed frames, routing, bounded buffers, half-close, and replay rejection specified.
+- [x] Focused real anacrolix proxy-only transfer and publisher reconnect exercised locally.
+- [x] Existing remote-daemon persistent pull-and-serve behavior exercised by its real E2E test.
+- [x] Latest complete lint, race, `make check`, `make e2e`, site, and cross-compilation gates green on the final proxy tree; full E2E rerun passed at 269.207s after the unrelated daemon-restart readiness flake passed six focused reruns.
+- [x] All §10 documentation delivered and all dependency counts reconciled.
+- [x] One publisher TCP session and measured route counts recorded for daemon and direct multi-cache `got seed` paths (two held v1 torrents → two idle registrations on one authenticated TCP session).
+- [ ] PR #121 reviewed, green across platforms, and merged; issue #115 closed with evidence.
+- [ ] `got-proxy` deployed on a genuinely public TCP host.
+- [ ] Fresh publication from merged current `main` on local macOS; fresh-HOME/cache Segfault clone using only its beacon; HEAD and content hash match.
+
+Only the final two boxes establish public proxy reachability. Local tests, a remote seedbox test, or a successful direct publication cannot substitute for them.
+
+## 13. Merge sequence
+
+1. **Done:** independent docsgen natural-exit fix #119 merged as `6e3e738` after all checks, including the original macOS E2E failure, passed.
+2. **Done:** PCP PR #117 updated onto that result and merged as `90f5f5d` with all six checks green; #116 closed with protocol/physical-router evidence separated.
+3. **In progress:** proxy PR #121 is open with final local gates green. Require green cross-platform CI and merge it to close #115.
+4. Implement BitTorrent v2 only from its separately committed specification, on a base containing merged proxy support.
+5. Run the final current-main public acceptance after the relevant changes are merged. If no mutually reachable public TCP host is available, leave the gate explicitly unverified.

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/anacrolix/torrent"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/pijalu/got/internal/artifact"
 	"github.com/pijalu/got/internal/fsx"
+	"github.com/pijalu/got/internal/gotproxy"
 	"github.com/pijalu/got/internal/progress"
 )
 
@@ -84,6 +86,11 @@ type PeerConfig struct {
 	// configured forward, where UPnP can prove nothing. It outranks every
 	// rung of the ladder; an empty value keeps the automatic ladder.
 	Advertise string
+	// ProxyEndpoint and ProxyKeyFile opt into an authenticated outbound
+	// got-proxy session on the first held hash. They must be set together and
+	// cannot be combined with an Advertise override.
+	ProxyEndpoint string
+	ProxyKeyFile  string
 }
 
 // Peer is one torrent client on one data directory. Unlike a throwaway download
@@ -126,11 +133,21 @@ type Peer struct {
 	// advertiseOverride is the operator-pinned announce address, announced
 	// verbatim with the advertised port. Empty means the ladder decides.
 	advertiseOverride string
+
+	proxyMu       sync.Mutex
+	proxy         *gotproxy.Publisher
+	proxyEndpoint string
+	proxyKey      []byte
+	liveProxy     atomic.Pointer[gotproxy.Publisher]
 }
 
 // OpenPeer starts a hybrid peer. The socket is opened before anything else so a
 // caller can read the port it got and announce it.
 func OpenPeer(cfg PeerConfig) (*Peer, error) {
+	proxyEndpoint, proxyKey, err := loadPeerProxyConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
 	clientCfg := LoopbackConfig(cfg.DataDir, cfg.ListenAddr)
 	if cfg.Public {
 		clientCfg = PublicConfig(cfg.DataDir, cfg.ListenAddr)
@@ -164,6 +181,8 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		nat:               peerNAT(cfg),
 		outboundAddrs:     primaryOutboundAddrs,
 		advertiseOverride: cfg.Advertise,
+		proxyEndpoint:     proxyEndpoint,
+		proxyKey:          proxyKey,
 	}
 	previousHandshake := clientCfg.Callbacks.CompletedHandshake
 	clientCfg.Callbacks.CompletedHandshake = func(conn *torrent.PeerConn, hash infohash.T) {
@@ -402,6 +421,9 @@ func (p *Peer) HoldIn(ctx context.Context, dir string, miBytes []byte) (artifact
 	if err := t.VerifyDataContext(ctx); err != nil {
 		return artifact.Info{}, fmt.Errorf("verify held data for %s: %w", info.Name, err)
 	}
+	if err := p.registerProxy(ctx, info.InfoHash); err != nil {
+		return artifact.Info{}, err
+	}
 	return info, nil
 }
 
@@ -426,6 +448,7 @@ func (p *Peer) Drop(infoHash string) bool {
 	p.connMu.Lock()
 	delete(p.connected, infoHash)
 	p.connMu.Unlock()
+	p.dropProxy(infoHash)
 	t.Drop()
 	return true
 }
@@ -532,7 +555,9 @@ func (p *Peer) Fetch(ctx context.Context, spec FetchSpec) (string, error) {
 	if path, cacheErr := verifyArtifact(verifyDir, complete, spec.WantSHA256); cacheErr == nil {
 		progress.Report(ctx, "using cached artifact", label)
 		progress.Report(ctx, "verified artifact", label)
-		p.track(complete, t)
+		if err := p.track(ctx, complete, t); err != nil {
+			return "", err
+		}
 		return path, nil
 	}
 	t.DownloadAll()
@@ -548,7 +573,9 @@ func (p *Peer) Fetch(ctx context.Context, spec FetchSpec) (string, error) {
 		return "", err
 	}
 	progress.Report(ctx, "verified artifact", label)
-	p.track(complete, t)
+	if err := p.track(ctx, complete, t); err != nil {
+		return "", err
+	}
 	if spec.OnDone != nil {
 		spec.OnDone(complete)
 	}
@@ -610,14 +637,14 @@ func (p *Peer) mergeTrackers(t *torrent.Torrent, extra [][]string) error {
 // track records a torrent the peer now holds, so it can be served, announced and
 // counted like any other. A torrent whose metadata arrived mid-transfer is
 // registered here rather than in register().
-func (p *Peer) track(info artifact.Info, t *torrent.Torrent) {
+func (p *Peer) track(ctx context.Context, info artifact.Info, t *torrent.Torrent) error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if _, ok := p.byHash[info.InfoHash]; ok {
-		return
+	if _, ok := p.byHash[info.InfoHash]; !ok {
+		p.byHash[info.InfoHash] = t
+		p.hashes = append(p.hashes, info.InfoHash)
 	}
-	p.byHash[info.InfoHash] = t
-	p.hashes = append(p.hashes, info.InfoHash)
+	p.mu.Unlock()
+	return p.registerProxy(ctx, info.InfoHash)
 }
 
 // Metadata performs the BEP-9 exchange for one torrent and returns the exact
@@ -653,7 +680,9 @@ func (p *Peer) Metadata(ctx context.Context, spec FetchSpec) (artifact.Info, []b
 		return artifact.Info{}, nil, fmt.Errorf("%w: peer supplied metadata for %s, want %s",
 			artifact.ErrUnsafeMetainfo, info.InfoHash, spec.InfoHash)
 	}
-	p.track(info, t)
+	if err := p.track(ctx, info, t); err != nil {
+		return artifact.Info{}, nil, err
+	}
 	return info, miBytes, nil
 }
 
@@ -677,7 +706,8 @@ func (p *Peer) FetchByInfoHash(ctx context.Context, spec FetchSpec) (artifact.In
 func (p *Peer) Close() error {
 	var err error
 	p.closeOnce.Do(func() {
-		// The client first: no inbound peer should land on a port whose
+		p.closeProxy()
+		// The direct client next: no inbound peer should land on a port whose
 		// forwarding is about to disappear.
 		errs := p.client.Close()
 		if p.nat != nil {
