@@ -283,6 +283,9 @@ func (s *Seeder) ActivePeers(infoHash string) int { return s.peer.ActivePeers(in
 // mounted torrents carry announce URLs after the configured tiers merged in.
 func (s *Seeder) TrackerAnnouncing() int64 { return s.peer.TrackerAnnouncing() }
 
+// PunchStats is the peer's holepunch counters under the seeder's name.
+func (s *Seeder) PunchStats() PunchCounters { return s.peer.PunchStats() }
+
 // Name returns the first seeded artifact's file name.
 func (s *Seeder) Name() string {
 	if len(s.names) == 0 {

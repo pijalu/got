@@ -430,6 +430,11 @@ func (e *Engine) Downloaded(infoHash string) int64 { return e.peer.Downloaded(in
 // ActivePeers reports the peers currently exchanging this info-hash.
 func (e *Engine) ActivePeers(infoHash string) int { return e.peer.ActivePeers(infoHash) }
 
+// PunchStats reports the library's holepunch counters. They are client-wide:
+// the library keeps one set per client, so the daemon prints one set for the
+// whole process rather than one per torrent.
+func (e *Engine) PunchStats() torrentx.PunchCounters { return e.peer.PunchStats() }
+
 // Close stops announcing, drops every registration and closes the shared
 // peer. It is safe to call any number of times; every caller sees the same
 // result. Client commands outliving the daemon fail in their own goroutines

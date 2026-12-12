@@ -175,6 +175,19 @@ message StatisticsReply {
   int64 announces_live = 12;
   repeated ServedRepositoryStatistics served_repositories = 13;
   int32 serving = 14;
+  // UDP holepunching (BEP 55) counters, client-wide: the torrent library keeps
+  // one set per client, not per torrent, so these describe the whole process.
+  // They are counters, not flags: zero is evidence that no punch was needed or
+  // attempted, never that holepunching is off. peers_undialable_without_
+  // holepunch counts peer addresses a plain dial failed on;
+  // peers_dialable_only_after_holepunch counts the ones that connected only
+  // after a holepunch connect message, which is the direct proof a punch
+  // worked.
+  int32 peers_undialable_without_holepunch = 15;
+  int32 peers_undialable_dialed_after_holepunch_connect = 16;
+  int32 peers_dialable_only_after_holepunch = 17;
+  int32 peers_dialed_after_holepunch_connect = 18;
+  int32 peers_connected_due_to_holepunch = 19;
 }
 
 // StopRequest begins a graceful drain: stop accepting new jobs, finish or

@@ -930,8 +930,21 @@ type StatisticsReply struct {
 	AnnouncesLive      int64                         `protobuf:"varint,12,opt,name=announces_live,json=announcesLive,proto3" json:"announces_live,omitempty"`
 	ServedRepositories []*ServedRepositoryStatistics `protobuf:"bytes,13,rep,name=served_repositories,json=servedRepositories,proto3" json:"served_repositories,omitempty"`
 	Serving            int32                         `protobuf:"varint,14,opt,name=serving,proto3" json:"serving,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// UDP holepunching (BEP 55) counters, client-wide: the torrent library keeps
+	// one set per client, not per torrent, so these describe the whole process.
+	// They are counters, not flags: zero is evidence that no punch was needed or
+	// attempted, never that holepunching is off. peers_undialable_without_
+	// holepunch counts peer addresses a plain dial failed on;
+	// peers_dialable_only_after_holepunch counts the ones that connected only
+	// after a holepunch connect message, which is the direct proof a punch
+	// worked.
+	PeersUndialableWithoutHolepunch            int32 `protobuf:"varint,15,opt,name=peers_undialable_without_holepunch,json=peersUndialableWithoutHolepunch,proto3" json:"peers_undialable_without_holepunch,omitempty"`
+	PeersUndialableDialedAfterHolepunchConnect int32 `protobuf:"varint,16,opt,name=peers_undialable_dialed_after_holepunch_connect,json=peersUndialableDialedAfterHolepunchConnect,proto3" json:"peers_undialable_dialed_after_holepunch_connect,omitempty"`
+	PeersDialableOnlyAfterHolepunch            int32 `protobuf:"varint,17,opt,name=peers_dialable_only_after_holepunch,json=peersDialableOnlyAfterHolepunch,proto3" json:"peers_dialable_only_after_holepunch,omitempty"`
+	PeersDialedAfterHolepunchConnect           int32 `protobuf:"varint,18,opt,name=peers_dialed_after_holepunch_connect,json=peersDialedAfterHolepunchConnect,proto3" json:"peers_dialed_after_holepunch_connect,omitempty"`
+	PeersConnectedDueToHolepunch               int32 `protobuf:"varint,19,opt,name=peers_connected_due_to_holepunch,json=peersConnectedDueToHolepunch,proto3" json:"peers_connected_due_to_holepunch,omitempty"`
+	unknownFields                              protoimpl.UnknownFields
+	sizeCache                                  protoimpl.SizeCache
 }
 
 func (x *StatisticsReply) Reset() {
@@ -1058,6 +1071,41 @@ func (x *StatisticsReply) GetServedRepositories() []*ServedRepositoryStatistics 
 func (x *StatisticsReply) GetServing() int32 {
 	if x != nil {
 		return x.Serving
+	}
+	return 0
+}
+
+func (x *StatisticsReply) GetPeersUndialableWithoutHolepunch() int32 {
+	if x != nil {
+		return x.PeersUndialableWithoutHolepunch
+	}
+	return 0
+}
+
+func (x *StatisticsReply) GetPeersUndialableDialedAfterHolepunchConnect() int32 {
+	if x != nil {
+		return x.PeersUndialableDialedAfterHolepunchConnect
+	}
+	return 0
+}
+
+func (x *StatisticsReply) GetPeersDialableOnlyAfterHolepunch() int32 {
+	if x != nil {
+		return x.PeersDialableOnlyAfterHolepunch
+	}
+	return 0
+}
+
+func (x *StatisticsReply) GetPeersDialedAfterHolepunchConnect() int32 {
+	if x != nil {
+		return x.PeersDialedAfterHolepunchConnect
+	}
+	return 0
+}
+
+func (x *StatisticsReply) GetPeersConnectedDueToHolepunch() int32 {
+	if x != nil {
+		return x.PeersConnectedDueToHolepunch
 	}
 	return 0
 }
@@ -2809,7 +2857,7 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\x0eother_torrents\x18\r \x01(\x05R\rotherTorrents\x12:\n" +
 	"\x19verified_bytes_downloaded\x18\x0e \x01(\x03R\x17verifiedBytesDownloaded\x126\n" +
 	"\x17verified_bytes_uploaded\x18\x0f \x01(\x03R\x15verifiedBytesUploaded\x12!\n" +
-	"\factive_peers\x18\x10 \x01(\x05R\vactivePeers\"\xf1\x04\n" +
+	"\factive_peers\x18\x10 \x01(\x05R\vactivePeers\"\x89\b\n" +
 	"\x0fStatisticsReply\x12:\n" +
 	"\x19verified_bytes_downloaded\x18\x01 \x01(\x03R\x17verifiedBytesDownloaded\x126\n" +
 	"\x17verified_bytes_uploaded\x18\x02 \x01(\x03R\x15verifiedBytesUploaded\x12\"\n" +
@@ -2827,7 +2875,12 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\x12tracker_announcing\x18\v \x01(\x03R\x11trackerAnnouncing\x12%\n" +
 	"\x0eannounces_live\x18\f \x01(\x03R\rannouncesLive\x12T\n" +
 	"\x13served_repositories\x18\r \x03(\v2#.gotd.v1.ServedRepositoryStatisticsR\x12servedRepositories\x12\x18\n" +
-	"\aserving\x18\x0e \x01(\x05R\aserving\"b\n" +
+	"\aserving\x18\x0e \x01(\x05R\aserving\x12K\n" +
+	"\"peers_undialable_without_holepunch\x18\x0f \x01(\x05R\x1fpeersUndialableWithoutHolepunch\x12c\n" +
+	"/peers_undialable_dialed_after_holepunch_connect\x18\x10 \x01(\x05R*peersUndialableDialedAfterHolepunchConnect\x12L\n" +
+	"#peers_dialable_only_after_holepunch\x18\x11 \x01(\x05R\x1fpeersDialableOnlyAfterHolepunch\x12N\n" +
+	"$peers_dialed_after_holepunch_connect\x18\x12 \x01(\x05R peersDialedAfterHolepunchConnect\x12F\n" +
+	" peers_connected_due_to_holepunch\x18\x13 \x01(\x05R\x1cpeersConnectedDueToHolepunch\"b\n" +
 	"\vStopRequest\x12.\n" +
 	"\x06header\x18\x01 \x01(\v2\x16.gotd.v1.RequestHeaderR\x06header\x12#\n" +
 	"\rgrace_seconds\x18\x02 \x01(\x05R\fgraceSeconds\"M\n" +

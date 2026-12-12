@@ -39,23 +39,38 @@ misses.
 **Goal.** Print what the library already measures, so punch claims stop being guesses.
 
 **Files.** `internal/torrentx/peer.go` (beside `ActivePeers`, `peer.go:403`),
-`internal/daemon/counters.go` or the status path, `proto/gotd/v1/daemon.proto`
-(`StatusReply` / `StatisticsReply`, fields near `active_peers = 16` / `= 5`).
+`internal/transfer/engine.go`, `internal/daemon/server.go` (`Statistics`),
+`cmd/got/daemon_statistics.go`, `proto/gotd/v1/daemon.proto` (`StatisticsReply`,
+fields near `active_peers = 5`).
 
 **Steps.**
-1. Add `Peer.PunchStats(infoHash string)` returning the three library counters from
-   `t.Stats()`: `NumPeersUndialableWithoutHolepunch`,
-   `NumPeersDialableOnlyAfterHolepunch`, `NumPeersSuccessfullyHolepunched`
-   (`client-stats.go:23` in the pinned lib). Name them as counters in Go, never as
-   booleans.
-2. Surface them on the status reply (new fields, no renames), and in the human status
-   table only when a value is non-zero, so ordinary output is unchanged.
-3. Unit test with a fabricated `torrent.Torrent` state where possible; otherwise a
-   two-peer loopback test asserting zero counters and no panic, plus a table test for
-   the formatting function.
+1. Add `Peer.PunchStats()` returning the library's `ClientStats` holepunch gauges:
+   `NumPeersUndialableWithoutHolepunch`,
+   `NumPeersUndialableWithoutHolepunchDialedAfterHolepunchConnect`,
+   `NumPeersDialableOnlyAfterHolepunch`,
+   `NumPeersDialedSuccessfullyAfterHolepunchConnect`,
+   `NumPeersProbablyOnlyConnectedDueToHolepunch` (`client-stats.go:31-42` in the
+   pinned lib). Two corrections to the first draft of this phase, both from the
+   pinned source: the counters live on `ClientStats`, not `TorrentStats`, so they are
+   client-wide and `PunchStats` takes no info-hash; and there is no
+   `NumPeersSuccessfullyHolepunched` — the success gauges are the Dialed/Connected
+   pairs above. Name them as counters in Go, never as booleans.
+2. Surface them as new `StatisticsReply` fields (no renames), and print one human line
+   only when a value is non-zero: the JSON shapes always carry a `punch` block with
+   the zeroes, so "nothing happened" stays observable without changing ordinary
+   output.
+3. Tests: a peer with no client and a loopback peer both report zeroes without
+   panicking; a table test covers the human formatting function and both JSON shapes
+   (the `punch` block is nested, so aggregate keys scripts already read are
+   untouched).
 
-**Gate H1.** `go test ./internal/torrentx/... -run 'Punch|Status'` passes, and a
-loopback run shows the counters as `0` rather than absent.
+**Gate H1.** `go test ./internal/torrentx/... -run 'Punch|Status'` and
+`go test ./cmd/got/... -run 'Punch|Statistics'` pass, and a loopback run reports the
+counters as `0` in the JSON `punch` block rather than omitting it.
+
+**Status: done.** Counters are wired end to end; no library capability is enabled.
+No loopback or LAN run has produced a non-zero counter yet, so the punch evidence P6
+needs does not exist until a run crosses two NATs.
 
 **Rollback.** Revert; nothing was enabled.
 

@@ -29,6 +29,7 @@ func daemonStatisticsJSON(stats *gotdv1.StatisticsReply, local bool) map[string]
 			"RestartRecoveryFailures": stats.RestartRecoveryFailures,
 			"serving":                 stats.Serving,
 			"served_repositories":     stats.ServedRepositories,
+			"punch":                   punchCountersJSON(stats),
 		}
 	}
 	return map[string]any{
@@ -46,7 +47,43 @@ func daemonStatisticsJSON(stats *gotdv1.StatisticsReply, local bool) map[string]
 		"jobs_failed":               stats.JobsFailed,
 		"restart_recovery_failures": stats.RestartRecoveryFailures,
 		"served_repositories":       stats.ServedRepositories,
+		"punch":                     punchCountersJSON(stats),
 	}
+}
+
+// punchCountersJSON is the holepunch counter block. It is nested under one key
+// in both wire shapes because the counters are one client-wide measurement, not
+// per-torrent data: nesting keeps the aggregate keys a script already reads
+// untouched, and it keeps the protocol names (snake_case) identical locally and
+// remotely so a punch claim is read the same way in both.
+func punchCountersJSON(stats *gotdv1.StatisticsReply) map[string]any {
+	return map[string]any{
+		"peers_undialable_without_holepunch":              stats.PeersUndialableWithoutHolepunch,
+		"peers_undialable_dialed_after_holepunch_connect": stats.PeersUndialableDialedAfterHolepunchConnect,
+		"peers_dialable_only_after_holepunch":             stats.PeersDialableOnlyAfterHolepunch,
+		"peers_dialed_after_holepunch_connect":            stats.PeersDialedAfterHolepunchConnect,
+		"peers_connected_due_to_holepunch":                stats.PeersConnectedDueToHolepunch,
+	}
+}
+
+// punchCountersLine renders the holepunch counters, and reports whether there is
+// anything to say. Ordinary runs print nothing: a swarm that never needed a
+// punch must keep the status output it had, and only a nonzero counter is
+// evidence worth a line.
+func punchCountersLine(stats *gotdv1.StatisticsReply) (string, bool) {
+	if stats.GetPeersUndialableWithoutHolepunch() == 0 &&
+		stats.GetPeersUndialableDialedAfterHolepunchConnect() == 0 &&
+		stats.GetPeersDialableOnlyAfterHolepunch() == 0 &&
+		stats.GetPeersDialedAfterHolepunchConnect() == 0 &&
+		stats.GetPeersConnectedDueToHolepunch() == 0 {
+		return "", false
+	}
+	return fmt.Sprintf("holepunch: %d undialable, %d retried after a connect request, %d dialable only after a punch, %d dialed after a punch, %d connected due to a punch\n",
+		stats.GetPeersUndialableWithoutHolepunch(),
+		stats.GetPeersUndialableDialedAfterHolepunchConnect(),
+		stats.GetPeersDialableOnlyAfterHolepunch(),
+		stats.GetPeersDialedAfterHolepunchConnect(),
+		stats.GetPeersConnectedDueToHolepunch()), true
 }
 
 func printDaemonStatistics(stats *gotdv1.StatisticsReply) {
@@ -65,6 +102,9 @@ func printDaemonStatistics(stats *gotdv1.StatisticsReply) {
 		stats.Repositories, stats.Serving, stats.Torrents, snapshots, chunks, other)
 	fmt.Printf("DHT announcements %d desired, %d live; tracker announcements: %d torrents\n",
 		stats.Announces, stats.AnnouncesLive, stats.TrackerAnnouncing)
+	if line, ok := punchCountersLine(stats); ok {
+		fmt.Print(line)
+	}
 	for _, repo := range stats.ServedRepositories {
 		printServedRepository(repo)
 	}

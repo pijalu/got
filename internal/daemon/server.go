@@ -739,6 +739,17 @@ func (s *server) Statistics(ctx context.Context, req *gotdv1.StatisticsRequest) 
 	// torrents that carry announce URLs. The announce schedule itself is the
 	// client library's (plan/tracker.md §6).
 	reply.TrackerAnnouncing = s.engine.TrackerAnnouncing()
+	// The holepunch counters are the library's own, read live from the client:
+	// they are client-wide gauges, so one set answers for the whole process.
+	// Printing them (rather than a boolean "holepunching: yes") is deliberate:
+	// a nonzero peers_dialable_only_after_holepunch is the only honest proof a
+	// punch reached a peer, and zero is evidence nobody needed one.
+	punch := s.engine.PunchStats()
+	reply.PeersUndialableWithoutHolepunch = int32(punch.UndialableWithoutHolepunch)
+	reply.PeersUndialableDialedAfterHolepunchConnect = int32(punch.UndialableDialedAfterHolepunchConnect)
+	reply.PeersDialableOnlyAfterHolepunch = int32(punch.DialableOnlyAfterHolepunch)
+	reply.PeersDialedAfterHolepunchConnect = int32(punch.DialedAfterHolepunchConnect)
+	reply.PeersConnectedDueToHolepunch = int32(punch.ConnectedDueToHolepunch)
 	return reply, nil
 }
 
