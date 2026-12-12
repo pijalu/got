@@ -15,7 +15,7 @@ phase starts only when the previous phase's gate passes.
 | P3 | super-seeding opt-in | publisher uploads each piece once | worse throughput for a 2-peer swarm | flag off |
 | P4 | webseed consumer | swarm-independent fetch path | fetching operator URLs | flag off |
 | P5 | webseed publisher | HTTPS origin for the staged artifact | new listener | listener off |
-| P6 | punch retry after first PEX | closes the timing window found in P1 | extra rendezvous messages | revert commit |
+| P6 | punch retry after first PEX | closes the timing window P1 was meant to measure | extra rendezvous messages | revert commit — **closed, not needed: P1 has no counter for the no-eligible-relay class (§7)** |
 
 Dependency: P4 depends on P2's flag plumbing shape (config → `PeerConfig` → status);
 P5 depends on P4's provenance rule; P6 MUST NOT start unless P1 data shows timing
@@ -334,6 +334,38 @@ is connected to the target. Without that evidence this phase does not start.
 
 **Gate H6.** `go test ./internal/torrentx/... -run 'Reoffer|Punch'` passes; P1's counters
 show the retry path firing.
+
+**Status: closed, not needed.** The precondition cannot be met by the data P1 added, and
+no run has produced punch data at all, so the phase does not start (ground rule 5).
+
+1. **No P1 counter counts this class.** The five `ClientStats` gauges P1 reports are
+   address *sets* (`client-stats.go:31-42`): undialable, undialable-then-dialed,
+   dialable-only-after-punch, dialed-after-punch, probably-connected-due-to-punch. A
+   rendezvous refused for having no eligible relay never enters any of them: the
+   library returns `errors.New("no eligible relays")` from
+   `trySendHolepunchRendezvous` (`torrent.go:3953`) and its only caller discards the
+   returned error (`client.go:936`). The one counter-visible site,
+   `cl.undialableWithoutHolepunch`, is filled *before* that call and regardless of its
+   outcome (`client.go:931-934`, the error at `torrent.go:3973`), so
+   `peers_undialable_without_holepunch > 0` beside a connected relay is the nearest
+   proxy and still cannot tell a timing miss from an ineligible relay.
+2. **The mapping is pinned, so the gap is checkable rather than asserted.**
+   `TestPunchGaugesCoverLibraryOnly` proves got reports every holepunch gauge the
+   pinned library has — there is no sixth counter to read — and
+   `TestPunchNoRendezvousEligibilityGauge` fails the moment one appears, which is the
+   condition that reopens this phase.
+3. **No run could show it either.** §2 records all-zero counters on every run so far,
+   the loopback half of gate H1 asserts the zeroes
+   (`TestPunchStatsLoopbackStaysZero`), and BEP 55 is uTP-only over mapped UDP paths,
+   which neither loopback nor a single host provides. The three-peer loopback test this
+   phase planned could not fire a rendezvous on a network where every address dials.
+
+**Consequence.** No retry loop is added and no dependency is patched. Hint addresses
+keep the library's own re-offer cadence (`reofferWhileStarved`, `discovery.go:113`),
+which the fetch already drives; the timing window this phase wanted to close is real
+but unmeasured, and adding a retry now would be the guess P1 exists to prevent.
+Reopening needs a counter for rendezvous refusals — upstream, or an expvar wrapper
+around the discarded error — observed non-zero while a relay holds the target.
 
 **Rollback.** Revert; the library still retries on its own cadence.
 

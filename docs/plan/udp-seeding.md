@@ -84,6 +84,15 @@ Gate (only if U1 justifies it): apply the archived patch to a scratch checkout, 
 paired test — knob off reproduces `no eligible relays`, knob on delivers a `Connect` to
 both ends.
 
+**Status: measurement closed the question, patch stays archived.** The refused
+rendezvous is not counted anywhere a status read can see: `trySendHolepunchRendezvous`
+returns `no eligible relays` (`torrent.go:3953`) and its only caller drops the value
+(`client.go:936`), so U1's counters cannot show the class even when it happens. Checked
+by `TestPunchGaugesCoverLibraryOnly` and `TestPunchNoRendezvousEligibilityGauge`
+(`internal/torrentx/punch_test.go`). See
+[reachability-implementation.md](reachability-implementation.md) §7 for the full
+evidence and the condition that reopens it.
+
 ### U3 — make the advertised port the punchable port (got only)
 
 A seeder SHOULD advertise an address whose UDP port is the mapped port, because the

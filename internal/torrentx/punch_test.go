@@ -4,8 +4,11 @@
 package torrentx_test
 
 import (
+	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/anacrolix/torrent"
 	"github.com/pijalu/got/internal/torrentx"
 )
 
@@ -54,6 +57,77 @@ func TestPunchCountersIsZero(t *testing.T) {
 	} {
 		if counters.IsZero() {
 			t.Errorf("counters %+v reported as zero", counters)
+		}
+	}
+}
+
+// holepunchGauge is one int field the library exposes on ClientStats, spelled as
+// the library spells it.
+type holepunchGauge string
+
+// mappedPunchGauges is the set PunchStats reports through the pinned field names
+// in punch.go. It is the other half of the reflection below: keeping both lists
+// lets the test fail in either direction.
+var mappedPunchGauges = []holepunchGauge{
+	"NumPeersUndialableWithoutHolepunch",
+	"NumPeersUndialableWithoutHolepunchDialedAfterHolepunchConnect",
+	"NumPeersDialableOnlyAfterHolepunch",
+	"NumPeersDialedSuccessfullyAfterHolepunchConnect",
+	"NumPeersProbablyOnlyConnectedDueToHolepunch",
+}
+
+// TestPunchGaugesCoverLibraryOnly is the drift guard behind P6's precondition
+// (docs/plan/reachability-implementation.md §7): the counters P1 surfaces are all
+// — and only — the holepunch gauges the pinned library has. If the library grows
+// a gauge, this fails and the P6 question (do misses of the no-eligible-relay
+// class ever get counted) has to be asked again against that gauge, rather than
+// answered from counters that cannot see the class at all.
+func TestPunchGaugesCoverLibraryOnly(t *testing.T) {
+	want := map[holepunchGauge]bool{}
+	for _, name := range mappedPunchGauges {
+		want[name] = true
+	}
+	seen := map[holepunchGauge]bool{}
+	typ := reflect.TypeOf(torrent.ClientStats{})
+	for i := 0; i < typ.NumField(); i++ {
+		field := typ.Field(i)
+		if field.Type.Kind() != reflect.Int {
+			continue
+		}
+		name := holepunchGauge(field.Name)
+		if !strings.Contains(strings.ToLower(field.Name), "holepunch") {
+			continue
+		}
+		seen[name] = true
+		if !want[name] {
+			t.Errorf("library gauge %s is not reported by PunchStats; re-check the P6 precondition in docs/plan/reachability-implementation.md §7", field.Name)
+		}
+	}
+	for _, name := range mappedPunchGauges {
+		if !seen[name] {
+			t.Errorf("PunchStats reads %s, which the pinned library no longer exposes", name)
+		}
+	}
+}
+
+// TestPunchNoRendezvousEligibilityGauge records why P6 is closed as not needed
+// rather than deferred. A rendezvous refused for having no eligible relay is an
+// error value in the library, not a gauge: trySendHolepunchRendezvous returns
+// "no eligible relays" and its only caller discards the result, so no status
+// field P1 added can show that class of miss. If a gauge for it ever appears,
+// this fails and P6's precondition becomes measurable.
+func TestPunchNoRendezvousEligibilityGauge(t *testing.T) {
+	typ := reflect.TypeOf(torrent.ClientStats{})
+	for i := 0; i < typ.NumField(); i++ {
+		field := typ.Field(i)
+		if field.Type.Kind() != reflect.Int {
+			continue
+		}
+		name := strings.ToLower(field.Name)
+		for _, forbidden := range []string{"rendezvous", "relay"} {
+			if strings.Contains(name, forbidden) {
+				t.Fatalf("ClientStats now has %s: the no-eligible-relay class may be countable, so re-run P6's precondition (docs/plan/reachability-implementation.md §7) against it", field.Name)
+			}
 		}
 	}
 }
