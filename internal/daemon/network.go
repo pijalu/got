@@ -71,6 +71,17 @@ const EnvNetworkProfile = "GOT_DAEMON_PROFILE"
 // ladder.
 const EnvAdvertise = "GOT_ADVERTISE"
 
+// EnvLocalDiscovery is GOT_LSD: the opt-in for BEP 14 local service discovery.
+// It exists because multicast is the one discovery carrier that reaches a
+// network got does not otherwise touch, so a LAN broadcast must be asked for
+// explicitly. Off unset.
+const EnvLocalDiscovery = "GOT_LSD"
+
+// EnvSuperSeed is GOT_SUPER_SEED: the opt-in for BEP 16 initial seeding. It is
+// an upload policy, not a discovery one, and it is off unset because it trades
+// throughput for upload volume and only pays off in a one-seeder swarm.
+const EnvSuperSeed = "GOT_SUPER_SEED"
+
 // EnvProxy and EnvProxyKeyFile opt the publisher daemon into an
 // authenticated outbound route relay. Only the key path is configuration;
 // key contents never enter policy, status, logs, or detached arguments.
@@ -108,10 +119,30 @@ type NetworkPolicy struct {
 	// static public IP behind a router with a manually configured forward.
 	// Empty keeps the automatic ladder (proven UPnP edge, then LAN).
 	Advertise string `json:"advertise,omitempty"`
+	// LocalDiscovery enables BEP 14 local service discovery: multicast
+	// announces on the LAN, so two machines on one network find each other with
+	// no tracker, DHT entry, or hand-supplied hint. Off by default: it is the
+	// only carrier that broadcasts, and it is refused in the loopback and
+	// offline postures, which promise no discovery at all.
+	LocalDiscovery bool `json:"localDiscovery,omitempty"`
+	// SuperSeed makes the daemon an initial seeder (BEP 16): each peer is
+	// offered one piece at a time, so a single publisher uploads each piece
+	// about once instead of once per consumer. Off by default, and it is an
+	// optimization for a one-seeder swarm: with two or three peers it costs
+	// throughput, because consumers wait their turn for one offered piece.
+	// Persisted like every other explicit field, so a restart does not silently
+	// change how the daemon uploads.
+	SuperSeed bool `json:"superSeed,omitempty"`
 	// ProxyEndpoint is the public got-proxy host:port. ProxyKeyFile is the
 	// non-secret path to the 32-byte publisher authentication key.
 	ProxyEndpoint string `json:"proxyEndpoint,omitempty"`
 	ProxyKeyFile  string `json:"proxyKeyFile,omitempty"`
+	// WebseedListen is the opt-in publisher webseed origin: host:port the
+	// daemon serves staged artifacts on (plan/reachability-implementation.md
+	// §6). Empty is the default and means no listener at all. The host must be
+	// explicit — a wildcard bind would publish every staged artifact on every
+	// interface, so it is refused rather than assumed.
+	WebseedListen string `json:"webseedListen,omitempty"`
 }
 
 // InternetPolicy is the production default: a public-capable swarm listener
@@ -154,20 +185,45 @@ type PolicyOverrides struct {
 	// Advertise is an explicit --advertise / GOT_ADVERTISE pin. It is a
 	// knowing override of the automatic public-first ladder and is treated
 	// like every other explicit field: it must match a saved policy exactly.
-	Advertise     string
+	Advertise string
+	// LocalDiscovery is an explicit --local-discovery / GOT_LSD request.
+	// Explicit false is meaningful: it disables a saved local discovery.
+	LocalDiscovery *bool
+	// SuperSeed is an explicit --super-seed / GOT_SUPER_SEED request. Explicit
+	// false is meaningful: it turns off a saved super-seeding policy.
+	SuperSeed     *bool
 	ProxyEndpoint string
 	ProxyKeyFile  string
+	// WebseedListen is an explicit --webseed-listen / GOT_WEBSEED_LISTEN
+	// value. Explicit false is meaningful: an empty value with ClearWebseed
+	// turns off a saved webseed origin.
+	WebseedListen string
+	ClearWebseed  bool
 	// ClearProxy records an explicitly empty --proxy= / GOT_PROXY value.
 	// Unlike an unset value, it removes both saved proxy fields.
 	ClearProxy bool
 }
 
 // Empty reports whether the operator named nothing at all, in which case a
-// start or handoff accepts whatever policy is saved.
+// start or handoff accepts whatever policy is saved. The two halves are split by
+// kind (addresses vs switches) so a new field has an obvious home and this
+// predicate stays readable.
 func (ov PolicyOverrides) Empty() bool {
+	return ov.emptyAddresses() && ov.emptySwitches()
+}
+
+// emptyAddresses reports that no address, profile, or key file was named.
+func (ov PolicyOverrides) emptyAddresses() bool {
 	return ov.Profile == "" && ov.Listen == "" && len(ov.Bootstrap) == 0 &&
-		ov.Offline == nil && ov.NoAnnounce == nil && ov.Advertise == "" &&
-		ov.ProxyEndpoint == "" && ov.ProxyKeyFile == "" && !ov.ClearProxy
+		ov.Advertise == "" && ov.WebseedListen == "" &&
+		ov.ProxyEndpoint == "" && ov.ProxyKeyFile == ""
+}
+
+// emptySwitches reports that no switch was named, whether it set a value or
+// explicitly cleared a saved one.
+func (ov PolicyOverrides) emptySwitches() bool {
+	return ov.Offline == nil && ov.NoAnnounce == nil && ov.LocalDiscovery == nil &&
+		ov.SuperSeed == nil && !ov.ClearProxy && !ov.ClearWebseed
 }
 
 // OverridesFromEnv reads the network policy the environment names explicitly.
@@ -189,11 +245,23 @@ func OverridesFromEnv() PolicyOverrides {
 	if advertise := strings.TrimSpace(os.Getenv(EnvAdvertise)); advertise != "" {
 		ov.Advertise = advertise
 	}
+	if lsd, present := os.LookupEnv(EnvLocalDiscovery); present {
+		local := envTruthy(lsd)
+		ov.LocalDiscovery = &local
+	}
+	if superSeed, present := os.LookupEnv(EnvSuperSeed); present {
+		super := envTruthy(superSeed)
+		ov.SuperSeed = &super
+	}
 	if endpoint, present := os.LookupEnv(EnvProxy); present {
 		ov.ProxyEndpoint = strings.TrimSpace(endpoint)
 		ov.ClearProxy = ov.ProxyEndpoint == ""
 	}
 	ov.ProxyKeyFile = strings.TrimSpace(os.Getenv(EnvProxyKeyFile))
+	if listen, present := os.LookupEnv(EnvWebseedListen); present {
+		ov.WebseedListen = strings.TrimSpace(listen)
+		ov.ClearWebseed = ov.WebseedListen == ""
+	}
 	return ov
 }
 
@@ -224,8 +292,15 @@ func ResolveNetworkPolicy(root string, ov PolicyOverrides) (NetworkPolicy, error
 		if advertise := strings.TrimSpace(os.Getenv(EnvAdvertise)); advertise != "" {
 			policy.Advertise = advertise
 		}
+		if lsd, present := os.LookupEnv(EnvLocalDiscovery); present {
+			policy.LocalDiscovery = envTruthy(lsd)
+		}
+		if superSeed, present := os.LookupEnv(EnvSuperSeed); present {
+			policy.SuperSeed = envTruthy(superSeed)
+		}
 		policy.ProxyEndpoint = strings.TrimSpace(os.Getenv(EnvProxy))
 		policy.ProxyKeyFile = strings.TrimSpace(os.Getenv(EnvProxyKeyFile))
+		policy.WebseedListen = strings.TrimSpace(os.Getenv(EnvWebseedListen))
 	case err != nil:
 		// A corrupt or unsupported state file is not silently replaced.
 		return NetworkPolicy{}, fmt.Errorf("read saved daemon policy: %w", err)
@@ -269,6 +344,10 @@ func applyOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, er
 	if err != nil {
 		return NetworkPolicy{}, err
 	}
+	policy, err = applyWebseedOverrides(policy, ov)
+	if err != nil {
+		return NetworkPolicy{}, err
+	}
 	if err := policy.Validate(); err != nil {
 		return NetworkPolicy{}, err
 	}
@@ -306,7 +385,23 @@ func applyDiscoveryOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkP
 	if ov.NoAnnounce != nil {
 		policy.NoAnnounce = *ov.NoAnnounce
 	}
+	if ov.LocalDiscovery != nil {
+		policy.LocalDiscovery = *ov.LocalDiscovery
+	}
+	if ov.SuperSeed != nil {
+		policy.SuperSeed = *ov.SuperSeed
+	}
 	return policy, nil
+}
+
+// envTruthy reads an environment switch the way the other GOT_* booleans are
+// read: "1", "true", "yes", "on" mean yes, anything else no.
+func envTruthy(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }
 
 // applyProxyOverrides distinguishes an unset proxy from an explicit return to
@@ -329,6 +424,49 @@ func applyProxyOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolic
 	return policy, nil
 }
 
+// applyWebseedOverrides folds an explicit webseed origin onto the policy. Two
+// spellings are meaningful: a value names the origin to serve, and an
+// explicitly empty value turns a saved origin off. Naming both is a usage
+// error, the same rule the proxy switch follows.
+func applyWebseedOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, error) {
+	if ov.ClearWebseed && ov.WebseedListen != "" {
+		return NetworkPolicy{}, fmt.Errorf("%w: --webseed-listen cannot be both empty and %q", ErrBadNetworkPolicy, ov.WebseedListen)
+	}
+	if ov.ClearWebseed {
+		policy.WebseedListen = ""
+		return policy, nil
+	}
+	if ov.WebseedListen != "" {
+		policy.WebseedListen = ov.WebseedListen
+	}
+	return policy, nil
+}
+
+// validateLocalDiscovery refuses BEP 14 in a posture that promises no discovery:
+// a LAN broadcast from a daemon told to stay offline (or bound to loopback) would
+// contradict what the operator asked for.
+func (p NetworkPolicy) validateLocalDiscovery() error {
+	if !p.LocalDiscovery {
+		return nil
+	}
+	if p.Offline() || p.Profile == ProfileLoopback {
+		return fmt.Errorf("%w: local discovery needs discovery, and the %s profile with dht %s has none",
+			ErrBadNetworkPolicy, p.Profile, p.DHT)
+	}
+	return nil
+}
+
+// validateBootstrap refuses a bootstrap list entry that is not host:port, which is
+// the only shape the DHT dialer can use.
+func (p NetworkPolicy) validateBootstrap() error {
+	for _, addr := range p.Bootstrap {
+		if _, _, err := net.SplitHostPort(addr); err != nil {
+			return fmt.Errorf("%w: bootstrap node %q is not host:port", ErrBadNetworkPolicy, addr)
+		}
+	}
+	return nil
+}
+
 // Validate refuses combinations that name no coherent network: an unknown
 // profile, an unusable listen address, bootstrap nodes with the DHT off, or
 // discovery with no way to run it in the loopback posture.
@@ -347,12 +485,16 @@ func (p NetworkPolicy) Validate() error {
 	if err := p.validateDiscovery(); err != nil {
 		return err
 	}
-	for _, addr := range p.Bootstrap {
-		if _, _, err := net.SplitHostPort(addr); err != nil {
-			return fmt.Errorf("%w: bootstrap node %q is not host:port", ErrBadNetworkPolicy, addr)
-		}
+	if err := p.validateLocalDiscovery(); err != nil {
+		return err
+	}
+	if err := p.validateBootstrap(); err != nil {
+		return err
 	}
 	if err := validateAdvertise(p); err != nil {
+		return err
+	}
+	if err := validateWebseedListen(p.WebseedListen); err != nil {
 		return err
 	}
 	return validateProxyPolicy(p)
@@ -414,6 +556,13 @@ func (ov PolicyOverrides) ChildArgs() []string {
 	if ov.Empty() {
 		return nil
 	}
+	args := ov.addressArgs()
+	args = append(args, ov.switchArgs()...)
+	return append(args, ov.carrierArgs()...)
+}
+
+// addressArgs renders the named address, profile, and boot-strap fields.
+func (ov PolicyOverrides) addressArgs() []string {
 	var args []string
 	if ov.Profile != "" {
 		args = append(args, "--profile", ov.Profile)
@@ -424,15 +573,36 @@ func (ov PolicyOverrides) ChildArgs() []string {
 	if len(ov.Bootstrap) > 0 {
 		args = append(args, "--bootstrap", strings.Join(ov.Bootstrap, ","))
 	}
-	if ov.Offline != nil {
-		args = append(args, "--offline="+strconv.FormatBool(*ov.Offline))
-	}
-	if ov.NoAnnounce != nil {
-		args = append(args, "--no-announce="+strconv.FormatBool(*ov.NoAnnounce))
-	}
 	if ov.Advertise != "" {
 		args = append(args, "--advertise="+ov.Advertise)
 	}
+	return args
+}
+
+// switchArgs renders the boolean switches that were named explicitly, including
+// an explicit false, which must not read as "unset" in the child.
+func (ov PolicyOverrides) switchArgs() []string {
+	var args []string
+	for _, sw := range []struct {
+		name  string
+		value *bool
+	}{
+		{"--offline", ov.Offline},
+		{"--no-announce", ov.NoAnnounce},
+		{"--local-discovery", ov.LocalDiscovery},
+		{"--super-seed", ov.SuperSeed},
+	} {
+		if sw.value != nil {
+			args = append(args, sw.name+"="+strconv.FormatBool(*sw.value))
+		}
+	}
+	return args
+}
+
+// carrierArgs renders the proxy and webseed origin fields, where an explicit
+// empty value clears a saved one instead of leaving it alone.
+func (ov PolicyOverrides) carrierArgs() []string {
+	var args []string
 	if ov.ClearProxy {
 		args = append(args, "--proxy=")
 	} else if ov.ProxyEndpoint != "" {
@@ -440,6 +610,11 @@ func (ov PolicyOverrides) ChildArgs() []string {
 	}
 	if ov.ProxyKeyFile != "" {
 		args = append(args, "--proxy-key-file="+ov.ProxyKeyFile)
+	}
+	if ov.ClearWebseed {
+		args = append(args, "--webseed-listen=")
+	} else if ov.WebseedListen != "" {
+		args = append(args, "--webseed-listen="+ov.WebseedListen)
 	}
 	return args
 }
@@ -493,8 +668,17 @@ func policyConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	if c := advertiseConflict(ov, saved); c != "" {
 		conflicts = append(conflicts, c)
 	}
+	if c := localDiscoveryConflict(ov, saved); c != "" {
+		conflicts = append(conflicts, c)
+	}
+	if c := superSeedConflict(ov, saved); c != "" {
+		conflicts = append(conflicts, c)
+	}
 	if ov.ClearProxy && (saved.ProxyEndpoint != "" || saved.ProxyKeyFile != "") {
 		conflicts = append(conflicts, "proxy is configured but this request names --proxy=")
+	}
+	if ov.ClearWebseed && saved.WebseedListen != "" {
+		conflicts = append(conflicts, "a webseed origin is configured but this request turns it off")
 	}
 	return conflicts
 }
@@ -513,6 +697,7 @@ func scalarConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	pair("swarm listen", saved.Listen, ov.Listen)
 	pair("proxy endpoint", saved.ProxyEndpoint, ov.ProxyEndpoint)
 	pair("proxy key file", saved.ProxyKeyFile, ov.ProxyKeyFile)
+	pair("webseed listen", saved.WebseedListen, ov.WebseedListen)
 	return out
 }
 
@@ -544,6 +729,26 @@ func noAnnounceConflict(ov PolicyOverrides, saved NetworkPolicy) string {
 	return "announcing is off but this request enables it"
 }
 
+func localDiscoveryConflict(ov PolicyOverrides, saved NetworkPolicy) string {
+	if ov.LocalDiscovery == nil || *ov.LocalDiscovery == saved.LocalDiscovery {
+		return ""
+	}
+	if *ov.LocalDiscovery {
+		return "local discovery is off but this request enables it"
+	}
+	return "local discovery is on but this request disables it"
+}
+
+func superSeedConflict(ov PolicyOverrides, saved NetworkPolicy) string {
+	if ov.SuperSeed == nil || *ov.SuperSeed == saved.SuperSeed {
+		return ""
+	}
+	if *ov.SuperSeed {
+		return "super-seeding is off but this request enables it"
+	}
+	return "super-seeding is on but this request disables it"
+}
+
 func advertiseConflict(ov PolicyOverrides, saved NetworkPolicy) string {
 	if ov.Advertise == "" || ov.Advertise == saved.Advertise {
 		return ""
@@ -563,8 +768,17 @@ func (p NetworkPolicy) Describe() string {
 	if p.Advertise != "" {
 		parts = append(parts, "announce "+p.Advertise)
 	}
+	if p.LocalDiscovery {
+		parts = append(parts, "local discovery")
+	}
+	if p.SuperSeed {
+		parts = append(parts, "super-seed")
+	}
 	if p.ProxyEndpoint != "" {
 		parts = append(parts, "proxy "+p.ProxyEndpoint, "proxy key file "+p.ProxyKeyFile)
+	}
+	if p.WebseedListen != "" {
+		parts = append(parts, "webseed listen "+p.WebseedListen)
 	}
 	return strings.Join(parts, ", ")
 }

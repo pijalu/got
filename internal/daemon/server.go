@@ -85,6 +85,18 @@ func Serve(ctx context.Context, root string, opts ...ServeOption) error {
 		return err
 	}
 	defer closeRemote()
+	// The webseed origin binds after the remote plane and before the daemon
+	// reports ready, so a named origin that cannot bind fails startup instead
+	// of leaving a publisher that promises an origin it does not serve.
+	if err := openWebseedIfConfigured(srv); err != nil {
+		_ = srv.webseed.Close()
+		_ = srv.engine.Close()
+		_ = srv.discovery.Close()
+		_ = listener.Close()
+		removeEndpoint()
+		return err
+	}
+	defer func() { _ = srv.webseed.Close() }()
 	return serveUntilStopped(ctx, root, srv, listener, removeEndpoint)
 }
 
@@ -177,6 +189,9 @@ func serveUntilStopped(ctx context.Context, root string, srv *server, listener n
 
 	_ = listener.Close()
 	removeEndpoint()
+	// The webseed origin stops before the counters flush: an HTTP read in
+	// flight is an upload, and it must not outlive the numbers that count it.
+	webseedErr := srv.webseed.Close()
 	// The counters flush lands before the engine closes: after Close the
 	// live deltas are gone. The engine is closed last, after the control
 	// plane stopped asking it to do work: a drain stops announcing new work
@@ -186,7 +201,7 @@ func serveUntilStopped(ctx context.Context, root string, srv *server, listener n
 	// Discovery closes last: the engine's announce stop-funcs run during its
 	// own Close, and nothing may advertise through a socket that is gone.
 	discErr := srv.discovery.Close()
-	return errors.Join(closeErr, flushErr, discErr, ClearPID(root))
+	return errors.Join(closeErr, flushErr, discErr, webseedErr, ClearPID(root))
 }
 
 // countersFlushInterval bounds how much a hard crash can lose of the
@@ -319,6 +334,10 @@ type server struct {
 	// names maintains the publisher records' signed name items against the
 	// discovery node; nil when there is no node (offline) or no publishers.
 	names *namePublisher
+	// webseed is the opt-in publisher webseed origin serving the staging
+	// directory; nil when the operator did not name one (§6 P5). It is
+	// independent of the swarm: closing it stops HTTP reads only.
+	webseed *webseedServer
 }
 
 // serveOpts is the resolved Serve configuration; tests override pieces of it.
@@ -473,6 +492,8 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 		Advertise:        network.Advertise,
 		ProxyEndpoint:    network.ProxyEndpoint,
 		ProxyKeyFile:     network.ProxyKeyFile,
+		LocalDiscovery:   network.LocalDiscovery,
+		SuperSeed:        network.SuperSeed,
 	})
 	if err != nil {
 		// A half-built daemon owns nothing it cannot release: the node opened
@@ -615,9 +636,20 @@ func (s *server) seedRecord(rec *Repository) error {
 func (s *server) sourceSeeds(rec *Repository) ([]seedCandidate, error) {
 	switch rec.Kind {
 	case KindPublisher:
-		root := publish.DataDir(state.PublisherDir(rec.Source))
+		stateDir := state.PublisherDir(rec.Source)
 		metainfos, err := PublisherTorrents(rec.Source)
-		return seedCandidatesAtRoot(root, metainfos), err
+		if err != nil {
+			return nil, err
+		}
+		// The webseed origin is a property of this daemon, not of whichever
+		// process staged the bytes, so the url-list is reconciled here: a
+		// publication staged by `got publish` advertises the origin while it is
+		// on, and stops advertising it when the operator turns it off.
+		metainfos, err = publish.ReconcileWebseeds(stateDir, metainfos, s.webseed.BaseURL())
+		if err != nil {
+			return nil, err
+		}
+		return seedCandidatesAtRoot(publish.DataDir(stateDir), metainfos), nil
 	case KindCache:
 		return cacheSeedCandidates(rec.Source)
 	default:
@@ -705,41 +737,6 @@ func (s *server) Health(ctx context.Context, req *gotdv1.HealthRequest) (*gotdv1
 		UptimeSeconds: int64(time.Since(s.start).Seconds()),
 		Ready:         !s.isStopping(),
 	}, nil
-}
-
-func (s *server) Statistics(ctx context.Context, req *gotdv1.StatisticsRequest) (*gotdv1.StatisticsReply, error) {
-	reply := &gotdv1.StatisticsReply{}
-	if s.reg != nil {
-		details, registered, serving := s.repositoryStatistics(callerIsRemote(ctx))
-		reply.Repositories = int32(registered)
-		reply.Serving = int32(serving)
-		reply.ServedRepositories = details
-	}
-	// Torrent and peer gauges come from the engine; byte counters are
-	// cumulative across restarts: the counters.json base plus the engine's
-	// live deltas since this process started (M24).
-	up, down := s.engineTotals()
-	s.mu.Lock()
-	up += s.countersUp
-	down += s.countersDown
-	s.mu.Unlock()
-	for _, hash := range s.engine.Hashes() {
-		reply.Torrents++
-		reply.ActivePeers += int32(s.engine.ActivePeers(hash))
-	}
-	reply.VerifiedBytesUploaded = up
-	reply.VerifiedBytesDownloaded = down
-	// The announce gauges are the engine's desired set and its live subset
-	// (item 8): a torrent mid-retry is wanted, and the gap between the two
-	// is the retry backlog. len(Hashes()) would have counted mounted
-	// torrents the engine never tries to advertise.
-	reply.Announces = s.engine.Announces()
-	reply.AnnouncesLive = s.engine.AnnouncesLive()
-	// The tracker gauge answers "is tracker announcing live here": mounted
-	// torrents that carry announce URLs. The announce schedule itself is the
-	// client library's (plan/tracker.md §6).
-	reply.TrackerAnnouncing = s.engine.TrackerAnnouncing()
-	return reply, nil
 }
 
 // flatTrackers is the configured announce tiers collapsed into one flat URL

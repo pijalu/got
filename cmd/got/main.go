@@ -668,9 +668,17 @@ func runClone(args []string) error {
 	flags.register(fs, false)
 	var trackers trackerFlags
 	trackers.register(fs)
+	var webseeds webseedFlags
+	webseeds.register(fs)
 	var daemonPolicy daemonFlags
 	daemonPolicy.register(fs)
 	if err := fs.Parse(flagsBeforeArgs(fs, args)); err != nil {
+		return err
+	}
+	if err := webseeds.validate(); err != nil {
+		return err
+	}
+	if err := webseeds.apply(); err != nil {
 		return err
 	}
 	if err := trackers.applyEnv(); err != nil {
@@ -705,27 +713,7 @@ func runClone(args []string) error {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Stdin = os.Stdin
-	cmd.Env = append(os.Environ(),
-		"PATH="+helperDir+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"GOT_CACHE="+cacheRoot,
-		"GIT_TERMINAL_PROMPT=0",
-		logx.Environment(),
-	)
-	// The helper is a child process, so discovery settings travel in its
-	// environment: whatever the user passed on the command line wins over
-	// whatever the shell exported.
-	if flags.offline {
-		cmd.Env = append(cmd.Env, "GOT_DHT=off")
-	} else if flags.bootstrap != "" {
-		cmd.Env = append(cmd.Env, "GOT_DHT_BOOTSTRAP="+flags.bootstrap)
-	}
-	if hints := flags.peerHints(); len(hints) > 0 {
-		cmd.Env = append(cmd.Env, swarm.EnvPeers+"="+strings.Join(hints, ","))
-	}
-	// git-remote-got is a child process, so its daemon policy travels in its
-	// environment too (plan/daemon.md §8): an explicit flag replaces the
-	// variable the shell exported, exactly as it did for the flags above.
-	cmd.Env = applyDaemonFlagsToEnv(cmd.Env, &daemonPolicy)
+	cmd.Env = helperEnv(helperDir, cacheRoot, &flags, &webseeds, &daemonPolicy)
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("git clone got::%s: %w", location, err)
 	}
@@ -737,6 +725,45 @@ func runClone(args []string) error {
 	}
 	progress.Report(ctx, "clone complete", "")
 	return nil
+}
+
+// helperEnv is the environment the git remote helper (a child process) runs with:
+// the built helper on PATH, the shared cache root, and every discovery and daemon
+// switch the user passed, so the child resolves the same policy the starter
+// promised. Command-line flags win over whatever the shell exported.
+func helperEnv(helperDir, cacheRoot string, flags *dhtFlags, webseeds *webseedFlags, daemonPolicy *daemonFlags) []string {
+	env := append(os.Environ(),
+		"PATH="+helperDir+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"GOT_CACHE="+cacheRoot,
+		"GIT_TERMINAL_PROMPT=0",
+		logx.Environment(),
+	)
+	env = append(env, flags.env()...)
+	// The helper fetches, so the origins an operator named travel in its
+	// environment for the same reason peer hints do.
+	if value, given := webseeds.env(); given {
+		env = append(env, value)
+	}
+	// git-remote-got is a child process, so its daemon policy travels in its
+	// environment too (plan/daemon.md §8).
+	return applyDaemonFlagsToEnv(env, daemonPolicy)
+}
+
+// env renders the discovery switches as child-process variables: an offline flag
+// toggles the DHT, an explicit bootstrap list is passed when the DHT stays on, and
+// peer hints always travel — a hint is how an offline clone reaches its seeder,
+// which is exactly the NAT case (--offline with --peer and no DHT).
+func (f *dhtFlags) env() []string {
+	var env []string
+	if f.offline {
+		env = append(env, "GOT_DHT=off")
+	} else if f.bootstrap != "" {
+		env = append(env, "GOT_DHT_BOOTSTRAP="+f.bootstrap)
+	}
+	if hints := f.peerHints(); len(hints) > 0 {
+		env = append(env, swarm.EnvPeers+"="+strings.Join(hints, ","))
+	}
+	return env
 }
 
 // recordFollowOrigin points the clone's origin at the locator it came from, marked to

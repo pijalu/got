@@ -59,7 +59,7 @@ func (p *Peer) finishMetadata(ctx context.Context, target fetchTarget, t *torren
 	if err != nil {
 		return artifact.Info{}, nil, err
 	}
-	info, err := artifact.Parse(miBytes)
+	info, err := artifact.ParsePeerMetainfo(miBytes)
 	if err != nil {
 		return artifact.Info{}, nil, err
 	}

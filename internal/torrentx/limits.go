@@ -154,8 +154,8 @@ func FormatRate(bytesPerSecond int64) string {
 // Apply installs the caps on a client configuration. An unset field leaves the library
 // default in place, so "no flag" really means "no cap".
 func (l Limits) Apply(cfg *torrent.ClientConfig) {
-	if l.UploadBytesPerSecond > 0 {
-		cfg.UploadRateLimiter = rate.NewLimiter(rate.Limit(l.UploadBytesPerSecond), burstFor(l.UploadBytesPerSecond))
+	if limiter := l.UploadLimiter(); limiter != nil {
+		cfg.UploadRateLimiter = limiter
 	}
 	if l.DownloadBytesPerSecond > 0 {
 		cfg.DownloadRateLimiter = rate.NewLimiter(rate.Limit(l.DownloadBytesPerSecond), burstFor(l.DownloadBytesPerSecond))
@@ -163,6 +163,17 @@ func (l Limits) Apply(cfg *torrent.ClientConfig) {
 	if l.PeersPerTorrent > 0 {
 		cfg.EstablishedConnsPerTorrent = l.PeersPerTorrent
 	}
+}
+
+// UploadLimiter is the upload budget under the same rate and burst the swarm
+// peer uses, or nil when nothing is capped. It exists so another upload path —
+// the publisher's webseed origin — spends the one GOT_MAX_UPLOAD budget instead
+// of inventing a second, larger one.
+func (l Limits) UploadLimiter() *rate.Limiter {
+	if l.UploadBytesPerSecond <= 0 {
+		return nil
+	}
+	return rate.NewLimiter(rate.Limit(l.UploadBytesPerSecond), burstFor(l.UploadBytesPerSecond))
 }
 
 // burstFor allows one 100 ms burst at the configured rate, with a floor of one chunk so a

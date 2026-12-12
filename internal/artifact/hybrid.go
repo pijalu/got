@@ -145,9 +145,9 @@ func rejectEmptyV2Carriers(data []byte) error {
 // validateVersionedShape distinguishes exact legacy v1 from hybrid v1+v2 and
 // returns a full v2 hash only for the latter. All tree invariants are checked
 // before calling the engine helpers that assume a 32-byte root.
-func validateVersionedShape(mi *metainfo.MetaInfo, info metainfo.Info) (string, error) {
-	if len(mi.UrlList) != 0 {
-		return "", fmt.Errorf("%w: webseeds are not supported", ErrUnsafeMetainfo)
+func validateVersionedShape(mi *metainfo.MetaInfo, info metainfo.Info, provenance Provenance) (string, error) {
+	if err := checkURLList(mi, provenance); err != nil {
+		return "", err
 	}
 	if info.MetaVersion == 0 {
 		if mi.PieceLayers != nil || info.FileTree.Dir != nil || info.FileTree.File.Length != 0 || len(info.FileTree.File.PiecesRoot) != 0 {
@@ -163,6 +163,25 @@ func validateVersionedShape(mi *metainfo.MetaInfo, info metainfo.Info) (string, 
 	}
 	hash := infohash_v2.HashBytes(mi.InfoBytes)
 	return hash.HexString(), nil
+}
+
+// checkURLList applies the provenance rule to the document's top-level url-list:
+// refused with the historical wording when nobody vouches for the document,
+// tolerated when only its info dict is proven, and bounded when got authored it
+// (webseed.go). No path returns the origins: the only webseeds a peer ever dials
+// are the ones an operator named, and they travel as an explicit fetch option.
+func checkURLList(mi *metainfo.MetaInfo, provenance Provenance) error {
+	if len(mi.UrlList) == 0 {
+		return nil
+	}
+	switch provenance {
+	case ProvenanceAuthored:
+		return validateWebseeds(mi.UrlList)
+	case ProvenancePeer:
+		return nil
+	default:
+		return fmt.Errorf("%w: webseeds are not supported", ErrUnsafeMetainfo)
+	}
 }
 
 func validateHybridShape(mi *metainfo.MetaInfo, info metainfo.Info) error {

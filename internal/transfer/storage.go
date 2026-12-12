@@ -175,7 +175,7 @@ func (s *rootStorage) Close() error {
 
 // descriptorHash is the info-hash of validated metainfo bytes.
 func descriptorHash(miBytes []byte) (metainfo.Hash, artifact.Info, error) {
-	info, err := artifact.Parse(miBytes)
+	info, err := artifact.ParsePeerMetainfo(miBytes)
 	if err != nil {
 		return metainfo.Hash{}, artifact.Info{}, err
 	}

@@ -280,6 +280,7 @@ down.
 | `GOT_DHT_BOOTSTRAP` | comma-separated DHT nodes to start from | the public routers |
 | `GOT_DHT_LISTEN` | UDP address the DHT node binds (empty ⇒ every interface) | all interfaces |
 | `GOT_PEERS` | comma-separated peer addresses to dial, merged with whatever discovery answers | none |
+| `GOT_WEBSEED` | comma-separated HTTP(S) origins (`--webseed`) a fetch may also read verified pieces from; every piece is hash-checked, and a metainfo's own `url-list` is never dialled | none |
 | `GOT_VERBOSE` | Numeric 0–3 helper verbosity (error/warn, info, debug, trace); `got` sets this automatically from `-v` flags | 0 |
 | `GOT_DEBUG` | `1` restores torrent libraries' debug logging when no explicit verbosity is selected | unset |
 | `GOT_FETCH_TIMEOUT` | bound on one fetch run (`90s`, `10m`, `1h30m`); raises the helper's 10-minute default and `got pull --timeout` when no flag is given | 10m for `git fetch` via the helper |

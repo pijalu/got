@@ -17,14 +17,17 @@ import (
 // which is what lets a later start reload the saved policy untouched while an
 // explicit replacement wins field by field.
 type networkFlags struct {
-	profile    string
-	listen     string
-	bootstrap  string
-	offline    bool
-	noAnnounce bool
-	advertise  string
-	proxy      string
-	proxyKey   string
+	profile        string
+	listen         string
+	bootstrap      string
+	offline        bool
+	noAnnounce     bool
+	localDiscovery bool
+	superSeed      bool
+	advertise      string
+	proxy          string
+	proxyKey       string
+	webseedListen  string
 }
 
 // registerNetworkFlags adds the daemon network policy flags to a flag set
@@ -47,10 +50,16 @@ func (f *networkFlags) register(fs *flag.FlagSet) {
 		"run the daemon with no discovery at all: no DHT node, no public routers")
 	fs.BoolVar(&f.noAnnounce, "no-announce", false,
 		"seed without announcing peers or trackers; the signed name item is unaffected")
+	fs.BoolVar(&f.localDiscovery, "local-discovery", false,
+		"discover peers on the local network only (BEP 14 multicast, default off; or GOT_LSD=1): announces got's non-private torrents to every machine on the LAN, so it broadcasts where nothing else does")
+	fs.BoolVar(&f.superSeed, "super-seed", false,
+		"seed as a BEP 16 initial seeder (default off; or GOT_SUPER_SEED=1): each peer is offered one piece at a time, so one publisher uploads each piece about once; slower in a small swarm, where consumers wait their turn")
 	fs.StringVar(&f.advertise, "advertise", "",
 		"announce this address instead of the automatic one (default GOT_ADVERTISE): your static public IP when the router forward is configured by hand")
 	fs.StringVar(&f.proxy, "proxy", "", "authenticated got-proxy endpoint for outbound publisher reachability (default GOT_PROXY; explicit --proxy= disables saved proxy configuration)")
 	fs.StringVar(&f.proxyKey, "proxy-key-file", "", "32-byte got-proxy publisher key file (default GOT_PROXY_KEY_FILE; contents are never logged)")
+	fs.StringVar(&f.webseedListen, "webseed-listen", "",
+		"serve the staged artifacts over HTTP at this host:port (default off, or GOT_WEBSEED_LISTEN): an explicit host is required and a wildcard is refused, because a webseed publishes artifacts to whoever can reach the address; explicit --webseed-listen= turns a saved origin off")
 }
 
 // overrides folds the parsed flags into explicit daemon.PolicyOverrides,
@@ -69,6 +78,15 @@ func (f *networkFlags) overrides(fs *flag.FlagSet) daemon.PolicyOverrides {
 	}
 	set := make(map[string]struct{})
 	fs.Visit(func(fl *flag.Flag) { set[fl.Name] = struct{}{} })
+	f.applyBoolOverrides(&ov, set)
+	f.applyAddressOverrides(&ov, set)
+	return ov
+}
+
+// applyBoolOverrides records the boolean switches that were given explicitly:
+// fs.Visit is the only thing that separates --local-discovery=false from the
+// switch never having been named.
+func (f *networkFlags) applyBoolOverrides(ov *daemon.PolicyOverrides, set map[string]struct{}) {
 	if _, ok := set["offline"]; ok {
 		offline := f.offline
 		ov.Offline = &offline
@@ -77,6 +95,20 @@ func (f *networkFlags) overrides(fs *flag.FlagSet) daemon.PolicyOverrides {
 		noAnnounce := f.noAnnounce
 		ov.NoAnnounce = &noAnnounce
 	}
+	if _, ok := set["local-discovery"]; ok {
+		localDiscovery := f.localDiscovery
+		ov.LocalDiscovery = &localDiscovery
+	}
+	if _, ok := set["super-seed"]; ok {
+		superSeed := f.superSeed
+		ov.SuperSeed = &superSeed
+	}
+}
+
+// applyAddressOverrides records the string switches, including the explicit-empty
+// forms (--proxy=, --webseed-listen=) that clear a saved value rather than leave
+// it alone.
+func (f *networkFlags) applyAddressOverrides(ov *daemon.PolicyOverrides, set map[string]struct{}) {
 	if f.advertise != "" {
 		ov.Advertise = f.advertise
 	}
@@ -89,7 +121,12 @@ func (f *networkFlags) overrides(fs *flag.FlagSet) daemon.PolicyOverrides {
 	if f.proxyKey != "" {
 		ov.ProxyKeyFile = f.proxyKey
 	}
-	return ov
+	if _, ok := set["webseed-listen"]; ok && f.webseedListen == "" {
+		ov.ClearWebseed = true
+	}
+	if f.webseedListen != "" {
+		ov.WebseedListen = f.webseedListen
+	}
 }
 
 // advertiseFromDHTFlags applies the same flag-over-environment rule to the
@@ -159,6 +196,12 @@ func mergeOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrides {
 	}
 	if flags.NoAnnounce == nil {
 		flags.NoAnnounce = env.NoAnnounce
+	}
+	if flags.LocalDiscovery == nil {
+		flags.LocalDiscovery = env.LocalDiscovery
+	}
+	if flags.SuperSeed == nil {
+		flags.SuperSeed = env.SuperSeed
 	}
 	if flags.Advertise == "" {
 		flags.Advertise = env.Advertise

@@ -79,7 +79,7 @@ Its normal-PC reachability comes from several ordinary mechanisms working togeth
 1. **A stable peer port.** `DefaultPeerPort` is 51413. A fixed high port is easier to forward and maintain than an unnamed ephemeral service.
 2. **Automatic router mapping enabled by default.** `port_forwarding_enabled = true`. Transmission's port-forwarding owner drives NAT-PMP and UPnP; its UPnP path requests TCP and UDP mappings for the same peer port.
 3. **TCP and uTP.** The peer listener accepts TCP and UDP on that port. uTP is the transport used by BEP 55 simultaneous-open hole punching.
-4. **Several peer-discovery paths.** Trackers, DHT, PEX, and local peer discovery can produce addresses. A peer with no usable inbound mapping can still make outbound connections to reachable peers and upload over those established connections.
+4. **Several peer-discovery paths.** Trackers, DHT, PEX, and local peer discovery can produce addresses. got keeps BEP 14 local peer discovery off unless the operator passes `--local-discovery` (`GOT_LSD=1`), because it is the only carrier that broadcasts to the LAN. A peer with no usable inbound mapping can still make outbound connections to reachable peers and upload over those established connections.
 5. **A larger swarm supplies reachable peers and introducers.** Public torrents often have many peers, so a new seeder can usually find at least one outbound route or another peer able to relay BEP 55 coordination.
 
 Sources:

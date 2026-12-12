@@ -170,7 +170,7 @@ func scanGroup(dir string) (Group, error) {
 		if err != nil {
 			return Group{}, fmt.Errorf("read %s: %w", name, err)
 		}
-		info, err := artifact.Parse(miBytes)
+		info, err := artifact.ParsePeerMetainfo(miBytes)
 		if err != nil {
 			// A cache is untrusted local state: one unreadable torrent must not
 			// stop the node from serving the rest.

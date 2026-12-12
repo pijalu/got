@@ -1,0 +1,155 @@
+diff --git a/config.go b/config.go
+index e1cb690..3b67d71 100644
+--- a/config.go
++++ b/config.go
+@@ -114,6 +114,13 @@ type ClientConfig struct {
+ 	NoDefaultPortForwarding bool
+ 	UpnpID                  string
+ 	DisablePEX              bool `long:"disable-pex"`
++	// HolepunchRendezvousAllRelays lets any connected peer that advertises
++	// ut_holepunch carry a rendezvous, instead of only peers that already know the
++	// target through PEX. Swarms whose addresses came from a tracker, LSD, a DHT
++	// lookup, or an out-of-band hint have legitimate relays that never appear in
++	// PEX live conns; without this they report "no eligible relays". Default false
++	// keeps the upstream rule. See GOT-PATCHES.md (P1).
++	HolepunchRendezvousAllRelays bool
+ 
+ 	// Never send chunks to peers.
+ 	NoUpload bool `long:"no-upload"`
+diff --git a/got-holepunch-relay-policy_test.go b/got-holepunch-relay-policy_test.go
+new file mode 100644
+index 0000000..1b997c5
+--- /dev/null
++++ b/got-holepunch-relay-policy_test.go
+@@ -0,0 +1,86 @@
++package torrent
++
++import (
++	"net/netip"
++	"testing"
++
++	qt "github.com/go-quicktest/qt"
++
++	pp "github.com/anacrolix/torrent/peer_protocol"
++	utHolepunch "github.com/anacrolix/torrent/peer_protocol/ut-holepunch"
++)
++
++// A relay that speaks ut_holepunch and PEX but was never told about the target over
++// PEX is unusable upstream: trySendHolepunchRendezvous skips it and the attempt
++// reports "no eligible relays". Swarms whose addresses came from a tracker, LSD, a
++// DHT lookup, or an out-of-band hint (got's normal case) are exactly that shape, so
++// ClientConfig.HolepunchRendezvousAllRelays lifts the PEX knowledge requirement
++// while leaving the extension and rendezvous-budget guards in place.
++func TestHolepunchRelayEligibilityAllRelays(t *testing.T) {
++	target := netip.MustParseAddrPort("198.51.100.7:6881")
++	for _, tc := range []struct {
++		name         string
++		allRelays    bool
++		relayHasExt  bool
++		relayHasPex  bool
++		wantEligible bool
++		wantNoRelays bool
++	}{
++		{
++			name:         "upstream rule, pex relay that never saw the target",
++			relayHasExt:  true,
++			relayHasPex:  true,
++			wantEligible: false,
++			wantNoRelays: true,
++		},
++		{
++			name:         "upstream rule, relay without pex",
++			relayHasExt:  true,
++			wantEligible: true,
++		},
++		{
++			name:         "upstream rule, relay without ut_holepunch",
++			relayHasPex:  true,
++			wantEligible: false,
++			wantNoRelays: true,
++		},
++		{
++			name:         "all relays, pex relay that never saw the target",
++			allRelays:    true,
++			relayHasExt:  true,
++			relayHasPex:  true,
++			wantEligible: true,
++		},
++		{
++			name:         "all relays, relay without ut_holepunch",
++			allRelays:    true,
++			relayHasPex:  true,
++			wantEligible: false,
++			wantNoRelays: true,
++		},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			cfg := TestingConfig(t)
++			cfg.HolepunchRendezvousAllRelays = tc.allRelays
++			cfg.DisablePEX = false
++			tt, c := newNetworkBoundsTestConn(t, cfg, false)
++			c.PeerExtensionIDs = map[pp.ExtensionName]pp.ExtensionNumber{}
++			if tc.relayHasExt {
++				c.PeerExtensionIDs[utHolepunch.ExtensionName] = 1
++			}
++			if tc.relayHasPex {
++				c.PeerExtensionIDs[pp.ExtensionNamePex] = 2
++			}
++			// newNetworkBoundsTestConn leaves the client lock held until cleanup, and
++			// trySendHolepunchRendezvous walks this set.
++			tt.conns[c] = struct{}{}
++			qt.Check(t, qt.Equals(tt.holepunchRelayEligible(c, target), tc.wantEligible))
++			err := tt.trySendHolepunchRendezvous(target)
++			if tc.wantNoRelays {
++				qt.Check(t, qt.ErrorMatches(err, "no eligible relays"))
++			} else {
++				qt.Check(t, qt.IsNil(err))
++			}
++		})
++	}
++}
+diff --git a/torrent.go b/torrent.go
+index 778327c..df556ff 100644
+--- a/torrent.go
++++ b/torrent.go
+@@ -3950,17 +3950,34 @@ func addrPortProtocolStr(addrPort netip.AddrPort) string {
+ 	}
+ }
+ 
++// holepunchRelayEligible reports whether pc may carry a Rendezvous for addrPort.
++// A relay must advertise ut_holepunch. Upstream additionally requires that a
++// PEX-speaking relay already knows the target, which excludes swarms whose peer
++// addresses came from a tracker, LSD, a DHT lookup, or an out-of-band hint.
++// ClientConfig.HolepunchRendezvousAllRelays lifts that second requirement while
++// leaving every other guard (extension support, rendezvous budget, half-open
++// limits, address scope) in place. See GOT-PATCHES.md (P1).
++func (t *Torrent) holepunchRelayEligible(pc *PeerConn, addrPort netip.AddrPort) bool {
++	if !pc.supportsExtension(utHolepunch.ExtensionName) {
++		return false
++	}
++	if t.cl.config.HolepunchRendezvousAllRelays {
++		return true
++	}
++	if pc.supportsExtension(pp.ExtensionNamePex) {
++		if _, ok := pc.wireState.PeerPexLiveConn(addrPort); !ok {
++			return false
++		}
++	}
++	return true
++}
++
+ func (t *Torrent) trySendHolepunchRendezvous(addrPort netip.AddrPort) error {
+ 	rzsSent := 0
+ 	for pc := range t.conns {
+-		if !pc.supportsExtension(utHolepunch.ExtensionName) {
++		if !t.holepunchRelayEligible(pc, addrPort) {
+ 			continue
+ 		}
+-		if pc.supportsExtension(pp.ExtensionNamePex) {
+-			if _, ok := pc.wireState.PeerPexLiveConn(addrPort); !ok {
+-				continue
+-			}
+-		}
+ 		if !pc.wireState.SentRendezvous(addrPort) {
+ 			torrent.Add("holepunch rendezvous skipped for relay awaiting too many replies", 1)
+ 			continue

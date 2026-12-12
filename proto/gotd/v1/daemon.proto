@@ -122,6 +122,23 @@ message StatusReply {
   string proxy_endpoint = 13;
   bool proxy_connected = 14;
   int32 proxy_registered_hashes = 15;
+  // local_discovery reports whether BEP 14 multicast announcing is live on the
+  // swarm peer: an operator's answer to "why did LAN peers appear without a
+  // tracker or hint". False is the default and means the one carrier that
+  // broadcasts is off.
+  bool local_discovery = 16;
+  // super_seeding reports whether the daemon's complete torrents are acting as
+  // BEP 16 initial seeders: each peer is offered one piece at a time, so a
+  // single publisher uploads each piece about once. False is the default and
+  // means every piece is offered to every peer as soon as it is available,
+  // which is faster for a small swarm.
+  bool super_seeding = 17;
+  // webseed_listen is the host:port the daemon's opt-in publisher webseed
+  // origin is bound to, or empty when the operator did not enable one. It is
+  // the address the daemon actually bound (an ephemeral port appears as the
+  // port it got), so a status can be used to reach the origin. No artifact is
+  // served while it is empty.
+  string webseed_listen = 18;
 }
 
 // StatisticsRequest asks for cumulative counters and interval gauges.
@@ -175,6 +192,19 @@ message StatisticsReply {
   int64 announces_live = 12;
   repeated ServedRepositoryStatistics served_repositories = 13;
   int32 serving = 14;
+  // UDP holepunching (BEP 55) counters, client-wide: the torrent library keeps
+  // one set per client, not per torrent, so these describe the whole process.
+  // They are counters, not flags: zero is evidence that no punch was needed or
+  // attempted, never that holepunching is off. peers_undialable_without_
+  // holepunch counts peer addresses a plain dial failed on;
+  // peers_dialable_only_after_holepunch counts the ones that connected only
+  // after a holepunch connect message, which is the direct proof a punch
+  // worked.
+  int32 peers_undialable_without_holepunch = 15;
+  int32 peers_undialable_dialed_after_holepunch_connect = 16;
+  int32 peers_dialable_only_after_holepunch = 17;
+  int32 peers_dialed_after_holepunch_connect = 18;
+  int32 peers_connected_due_to_holepunch = 19;
 }
 
 // StopRequest begins a graceful drain: stop accepting new jobs, finish or

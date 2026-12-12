@@ -45,7 +45,7 @@ type stagedPublication struct {
 // before the snapshot is signed: nothing may be signed that does not already
 // reconstruct the ref state being published.
 func stageChunks(ctx context.Context, runner gitops.Ops, repo gitops.Repo, refSet *gitops.RefSet,
-	stateDir string, sequence int64, chunkBytes int64, trackers [][]string, hybrid bool,
+	stateDir string, sequence int64, chunkBytes int64, trackers [][]string, hybrid bool, webseedBase string,
 ) (*stagedPublication, error) {
 	dataDir := DataDir(stateDir)
 	scratch := filepath.Join(stateDir, "scratch", strconv.FormatInt(sequence, 10))
@@ -63,7 +63,7 @@ func stageChunks(ctx context.Context, runner gitops.Ops, repo gitops.Repo, refSe
 	}
 	staged := &stagedPublication{Chunks: make([]artifact.Descriptor, 0, len(packs))}
 	for _, pack := range packs {
-		desc, reused, err := stageChunk(dataDir, pack, trackers, hybrid)
+		desc, reused, err := stageChunk(dataDir, pack, trackers, hybrid, webseedBase)
 		if err != nil {
 			return nil, err
 		}
@@ -78,14 +78,14 @@ func stageChunks(ctx context.Context, runner gitops.Ops, repo gitops.Repo, refSe
 // stageChunk puts one chunk into the data directory unless it is already there.
 // The name is the content address, so an existing file with its metainfo is the
 // same artifact this build would have written.
-func stageChunk(dataDir string, pack chunk.Pack, trackers [][]string, hybrid bool) (artifact.Descriptor, bool, error) {
+func stageChunk(dataDir string, pack chunk.Pack, trackers [][]string, hybrid bool, webseedBase string) (artifact.Descriptor, bool, error) {
 	target := filepath.Join(dataDir, pack.Name)
 	if desc, ok := loadStagedChunk(target, pack, hybrid); ok {
-		upgraded, err := reannounce(desc, trackers)
+		sourced, err := restageCarriers(desc, trackers, webseedBase)
 		if err != nil {
 			return artifact.Descriptor{}, false, err
 		}
-		return upgraded, true, nil
+		return sourced, true, nil
 	}
 	dir, err := artifact.NewDir(dataDir)
 	if err != nil {
@@ -104,10 +104,35 @@ func stageChunk(dataDir string, pack chunk.Pack, trackers [][]string, hybrid boo
 		return artifact.Descriptor{}, false, fmt.Errorf("staged chunk %s hashes to %s, Git produced %s",
 			pack.Name, desc.SHA256, pack.SHA256)
 	}
-	if err := writeMetainfo(desc); err != nil {
+	sourced, err := withWebseeds(desc, webseedBase)
+	if err != nil {
 		return artifact.Descriptor{}, false, err
 	}
-	return desc, false, nil
+	if err := writeMetainfo(sourced); err != nil {
+		return artifact.Descriptor{}, false, err
+	}
+	return sourced, false, nil
+}
+
+// restageCarriers reconciles a re-used chunk's carriers with this publication:
+// the announce tiers, then the webseed origin. A re-used chunk is normally left
+// untouched, so a byte-identical rewrite is skipped and the sidecar is written
+// only when a carrier actually changed.
+func restageCarriers(desc artifact.Descriptor, trackers [][]string, webseedBase string) (artifact.Descriptor, error) {
+	upgraded, err := reannounce(desc, trackers)
+	if err != nil {
+		return artifact.Descriptor{}, err
+	}
+	sourced, err := withWebseeds(upgraded, webseedBase)
+	if err != nil {
+		return artifact.Descriptor{}, err
+	}
+	if !bytes.Equal(sourced.Metainfo, desc.Metainfo) {
+		if err := writeMetainfo(sourced); err != nil {
+			return artifact.Descriptor{}, err
+		}
+	}
+	return sourced, nil
 }
 
 // loadStagedChunk rebuilds a descriptor for an already staged chunk, reusing its
@@ -120,7 +145,7 @@ func loadStagedChunk(target string, pack chunk.Pack, hybrid bool) (artifact.Desc
 	if err != nil {
 		return artifact.Descriptor{}, false
 	}
-	info, err := artifact.Parse(miBytes)
+	info, err := artifact.ParseAuthored(miBytes)
 	if err != nil || info.InfoHash == "" || info.Length != pack.Size {
 		return artifact.Descriptor{}, false
 	}
@@ -171,7 +196,7 @@ func reannounce(desc artifact.Descriptor, trackers [][]string) (artifact.Descrip
 
 // stageSnapshot doc publishes the signed snapshot document as its own single-file
 // torrent, whose info-hash is the magnet's locator.
-func stageSnapshotDoc(stateDir, repository string, sequence int64, snapshotBytes []byte, trackers [][]string, hybrid bool) (artifact.Descriptor, error) {
+func stageSnapshotDoc(stateDir, repository string, sequence int64, snapshotBytes []byte, trackers [][]string, hybrid bool, webseedBase string) (artifact.Descriptor, error) {
 	name := magnet.SnapshotName(repository, sequence)
 	dir, err := artifact.NewDir(DataDir(stateDir))
 	if err != nil {
@@ -190,7 +215,87 @@ func stageSnapshotDoc(stateDir, repository string, sequence int64, snapshotBytes
 	if err != nil {
 		return artifact.Descriptor{}, err
 	}
-	return desc, writeMetainfo(desc)
+	sourced, err := withWebseeds(desc, webseedBase)
+	if err != nil {
+		return artifact.Descriptor{}, err
+	}
+	return sourced, writeMetainfo(sourced)
+}
+
+// withWebseeds rewrites one descriptor's stored metainfo so its url-list names
+// this publisher's own origin for that artifact, or so it names nothing at all.
+// The base is the operator's opt-in and the URL is the route that origin
+// serves, so the document never advertises an address nothing listens on. The
+// list sits outside the info dict, so the artifact's info-hash — and with it
+// every chunk name and signed digest — is unchanged.
+func withWebseeds(desc artifact.Descriptor, base string) (artifact.Descriptor, error) {
+	var origins []string
+	if base != "" {
+		origins = []string{artifact.WebseedURLFor(base, desc.InfoHash)}
+	}
+	miBytes, err := artifact.WithWebseeds(desc.Metainfo, origins)
+	if err != nil {
+		return artifact.Descriptor{}, fmt.Errorf("set url-list for %s: %w", desc.Name, err)
+	}
+	desc.Metainfo = miBytes
+	return desc, nil
+}
+
+// SetWebseeds points every given staged artifact's metainfo at base — the
+// publisher's own webseed origin — and returns the updated documents in order.
+// An empty base removes the list, so turning the origin off cannot leave a stale
+// promise behind. It exists because the origin is a property of the serving
+// daemon, not of whichever process staged the bytes: a publication staged by
+// `got publish` and served by a daemon with the origin on must still advertise
+// it, and the same publication must stop advertising it when the origin goes
+// away. Only the top-level url-list changes, so no info-hash, size or signed
+// digest moves and neither the registry nor the pointer needs rewriting.
+func SetWebseeds(metainfos [][]byte, base string) ([][]byte, error) {
+	updated := make([][]byte, 0, len(metainfos))
+	for _, miBytes := range metainfos {
+		info, err := artifact.ParseAuthored(miBytes)
+		if err != nil {
+			return nil, err
+		}
+		desc := artifact.Descriptor{
+			Name:       info.Name,
+			InfoHash:   info.InfoHash,
+			InfoHashV2: info.InfoHashV2,
+			Metainfo:   miBytes,
+		}
+		sourced, err := withWebseeds(desc, base)
+		if err != nil {
+			return nil, err
+		}
+		updated = append(updated, sourced.Metainfo)
+	}
+	return updated, nil
+}
+
+// ReconcileWebseeds is SetWebseeds with the stored sidecars updated to match, so
+// a .torrent handed out from the staging directory names the origin the daemon
+// actually serves and a restart keeps the same answer. A document whose bytes do
+// not change is not rewritten.
+func ReconcileWebseeds(stateDir string, metainfos [][]byte, base string) ([][]byte, error) {
+	updated, err := SetWebseeds(metainfos, base)
+	if err != nil {
+		return nil, err
+	}
+	dataDir := DataDir(stateDir)
+	for i, miBytes := range updated {
+		if bytes.Equal(miBytes, metainfos[i]) {
+			continue
+		}
+		info, err := artifact.ParseAuthored(miBytes)
+		if err != nil {
+			return nil, err
+		}
+		path := stagedTorrentPath(filepath.Join(dataDir, info.Name), info.InfoHashV2 != "")
+		if err := fsx.WriteFileAtomic(path, miBytes, 0o600); err != nil {
+			return nil, fmt.Errorf("write metainfo for %s: %w", info.Name, err)
+		}
+	}
+	return updated, nil
 }
 
 // flattenTiers collapses announce tiers for a magnet's tr parameters, whose

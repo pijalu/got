@@ -48,7 +48,7 @@ func PrepareCandidate(ctx context.Context, opts Options, key *identity.Key, refS
 		return nil, err
 	}
 	opts.TorrentVersion = version
-	staged, err := stageChunks(ctx, runner, repo, refSet, stateDir, sequence, opts.ChunkBytes, opts.Trackers, hybridMode(opts.TorrentVersion))
+	staged, err := stageChunks(ctx, runner, repo, refSet, stateDir, sequence, opts.ChunkBytes, opts.Trackers, hybridMode(opts.TorrentVersion), opts.WebseedBase)
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +68,7 @@ func PrepareCandidate(ctx context.Context, opts Options, key *identity.Key, refS
 	if err != nil {
 		return nil, err
 	}
-	snapDesc, err := stageSnapshotDoc(stateDir, key.ID(), sequence, snapshotBytes, opts.Trackers, hybridMode(opts.TorrentVersion))
+	snapDesc, err := stageSnapshotDoc(stateDir, key.ID(), sequence, snapshotBytes, opts.Trackers, hybridMode(opts.TorrentVersion), opts.WebseedBase)
 	if err != nil {
 		return nil, err
 	}

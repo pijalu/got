@@ -234,7 +234,7 @@ func (s *Source) resolveDiscovered(ctx context.Context) (pointer.Snapshot, error
 // torrent is still checked against the link it was read into, its bytes are still
 // checked against the torrent, and the snapshot is still checked against its name.
 func (s *Source) resolveExact(ctx context.Context, dir string) (pointer.Snapshot, error) {
-	info, err := artifact.Parse(s.Metainfo)
+	info, err := artifact.ParsePeerMetainfo(s.Metainfo)
 	if err != nil {
 		return pointer.Snapshot{}, err
 	}
@@ -486,7 +486,7 @@ func (s *Source) cachedEntry(dir, name string) (pointer.Snapshot, bool) {
 // provenInfo accepts cached bytes only when the metainfo beside them names the
 // torrent the link pins and the bytes hash to that torrent's pieces.
 func (s *Source) provenInfo(name string, data, miBytes []byte) (artifact.Info, bool) {
-	parsed, err := artifact.Parse(miBytes)
+	parsed, err := artifact.ParsePeerMetainfo(miBytes)
 	if err != nil {
 		return artifact.Info{}, false
 	}

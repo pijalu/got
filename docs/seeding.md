@@ -512,6 +512,36 @@ publishing, never a prerequisite for it.
 
 ---
 
+## Advanced: super-seeding (one publisher, many consumers)
+
+A seeder normally uploads every piece once per consumer: five consumers means five copies
+of the same bytes leaving your uplink. `--super-seed` (`GOT_SUPER_SEED=1`) makes the
+daemon a BEP 16 *initial seeder* instead. Each peer is offered one piece at a time, and the
+next only after another peer is seen holding the offered one, so each piece leaves your
+machine about once and the swarm does the copying.
+
+```console
+$ got daemon start --super-seed
+$ got daemon status | grep super-seed
+super-seed: on (BEP 16 initial seeder; each piece uploaded about once, slower in a small swarm)
+```
+
+The status line reports what the seeded torrents actually do, not the flag you passed: it
+reads `off` while the policy is on but nothing is seeded yet, and it is the honest answer
+to "why is my publisher uploading every piece to every peer".
+
+It is off by default because it is only worth it in one direction: **one seeder, many
+consumers**. With two or three peers it costs throughput — each consumer waits its turn
+for a single offered piece — and a consumer that never uploads (a `--no-seed` download)
+receives one piece and then waits, because BEP 16 wants pieces redistributed through a
+swarm rather than handed out repeatedly. Turn it on for a release everyone pulls at once,
+and leave it off for a small or short-lived swarm.
+
+Dropping a torrent or stopping the daemon clears the mode, so a later registration never
+inherits it by accident.
+
+---
+
 ## Advanced: trackers
 
 A tracker is BitTorrent's original way for swarm members to find each other. It is an

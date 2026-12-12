@@ -60,7 +60,7 @@ func Read(path string) (*File, error) {
 	if err != nil {
 		return nil, err
 	}
-	info, err := artifact.Parse(data)
+	info, err := artifact.ParsePeerMetainfo(data)
 	if err != nil {
 		return nil, fmt.Errorf("torrent %s: %w", path, err)
 	}

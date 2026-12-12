@@ -251,7 +251,9 @@ func ValidateName(name string) error {
 	return nil
 }
 
-// Info is the validated view of a metainfo file.
+// Info is the validated view of a metainfo file. It stays comparable (no slice
+// fields): callers compare it against the identity they expect, and a url-list is
+// never part of what this build accepts from a document it did not author.
 type Info struct {
 	Name       string
 	Length     int64
@@ -261,8 +263,17 @@ type Info struct {
 
 // Parse strictly validates untrusted metainfo bytes and returns a printable
 // view of them. Only single-file, v1 torrents within the published bounds are
-// accepted.
+// accepted, and a url-list is refused: the info-hash binds the info dict, not the
+// list, so a document of unknown provenance could otherwise choose where this
+// process connects. ParseAuthored is the provenance-aware entry point.
 func Parse(data []byte) (Info, error) {
+	return parse(data, ProvenanceUntrusted)
+}
+
+// parse is Parse with an explicit provenance. Everything except the url-list rule
+// is provenance-independent, so one body keeps the two entry points from drifting
+// apart into a weaker authored shape.
+func parse(data []byte, provenance Provenance) (Info, error) {
 	mi, err := loadMetainfo(data)
 	if err != nil {
 		return Info{}, err
@@ -274,7 +285,7 @@ func Parse(data []byte) (Info, error) {
 	if err := validateSingleFileInfo(info); err != nil {
 		return Info{}, err
 	}
-	v2, err := validateVersionedShape(mi, info)
+	v2, err := validateVersionedShape(mi, info, provenance)
 	if err != nil {
 		return Info{}, err
 	}
@@ -360,7 +371,11 @@ func VerifyData(data []byte, miBytes []byte) error {
 	if err := validateSingleFileInfo(info); err != nil {
 		return err
 	}
-	v2, err := validateVersionedShape(mi, info)
+	// VerifyData re-hashes bytes; it never dials anything, so a url-list is
+	// tolerated here even for a document of unknown provenance. Refusing it would
+	// make a cache unable to answer for bytes it downloaded and verified exactly
+	// because the publisher also named an HTTP origin for them.
+	v2, err := validateVersionedShape(mi, info, ProvenanceAuthored)
 	if err != nil {
 		return err
 	}

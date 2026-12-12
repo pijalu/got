@@ -59,6 +59,19 @@ type Options struct {
 	// set every artifact dials, so a node that knows one address never needs
 	// discovery at all (plan.md §9.6).
 	Peers []string
+	// Webseeds are operator-chosen BEP 19 origins (--webseed, GOT_WEBSEED). They
+	// are an addition to the swarm, never a substitute for it: every piece they
+	// deliver is hashed against the signed artifact like a peer's. Empty falls
+	// back to GOT_WEBSEED, so the remote helper and the daemon read the same
+	// variable without a flag ever crossing a process boundary. A url-list
+	// carried by a metainfo is never dialled — provenance decides that, not this
+	// field (plan/reachability-implementation.md §5).
+	Webseeds []string
+	// Limits bound what the fetch peer consumes. A zero value reads GOT_MAX_*,
+	// so an operator's cap governs the consumer path as it governs a seeder, and
+	// a webseed body is bounded by the same download limiter as the swarm instead
+	// of adding a second allowance.
+	Limits torrentx.Limits
 	// Announce, when set, advertises every chunk this run verifies, so a clone
 	// is a contribution rather than a pure download (plan.md §9.6). A nil
 	// announcer still fetches and still seeds: it just cannot say where.
@@ -160,14 +173,9 @@ func Fetch(ctx context.Context, opts Options) (*Result, error) {
 	if opts.CacheDir == "" {
 		return nil, fmt.Errorf("fetch: no cache directory configured")
 	}
-	// Explicit hints win; when the caller passed none, the environment's
-	// GOT_PEERS applies. The remote-helper route reads it that way already, so
-	// an in-process fetch (`got clone` with no git on PATH, whose --peer only
-	// exists as an env var by then) would otherwise drop the hint on the floor
-	// and starve with the pointer's own addresses dead.
-	if len(opts.Peers) == 0 {
-		opts.Peers = swarm.FromEnv()
-	}
+	// Explicit hints win; when the caller passed none, the environment's GOT_PEERS
+	// applies, and the same rule covers webseeded origins.
+	opts.applyEnvDefaults()
 	ctx, cancel := context.WithTimeout(ctx, timeoutOr(opts.Timeout))
 	defer cancel()
 	logx.Infof("fetch started; cache=%s peer-hints=%d", opts.CacheDir, len(opts.Peers))
@@ -455,11 +463,13 @@ func downloadArtifact(ctx context.Context, opts Options, serving *Serving, want 
 		Metainfo:   miBytes,
 		Peers:      artifactPeers(ctx, opts, identity, peers),
 		Discover:   peerDiscovery(opts, identity),
+		Webseeds:   opts.Webseeds,
 		WantSHA256: want.SHA256,
 		OnDone:     func(artifact.Info) { serving.hold(ctx, miBytes) },
 		Warn:       opts.Warn,
 		Timeout:    opts.Timeout,
 	})
+	reportWebseed(ctx, opts, serving, identity, err)
 	if err != nil {
 		return "", err
 	}
@@ -478,9 +488,12 @@ func matchesSigned(path string, want snapshot.Artifact) bool {
 }
 
 // checkArtifactMetainfo proves the unsigned metainfo describes the signed
-// artifact before any bytes are transferred.
+// artifact before any bytes are transferred. The metainfo itself is a peer's
+// document, so it is parsed with peer provenance: a url-list it carries is
+// dropped, never dialled, while the verified infohash and length still bind it to
+// the signed descriptor.
 func checkArtifactMetainfo(miBytes []byte, want snapshot.Artifact) (artifact.Info, error) {
-	info, err := artifact.Parse(miBytes)
+	info, err := artifact.ParsePeerMetainfo(miBytes)
 	if err != nil {
 		return artifact.Info{}, err
 	}
@@ -530,4 +543,21 @@ func persistSnapshot(dir string, snap *snapshot.Snapshot, digest string) error {
 		return fmt.Errorf("store snapshot %d (digest %s): %w", snap.Sequence, digest, err)
 	}
 	return nil
+}
+
+// applyEnvDefaults fills peer hints and webseed origins from the environment when
+// the caller named none. Explicit hints always win: the remote-helper route reads
+// the environment that way already, so an in-process fetch (`got clone` with no git
+// on PATH, whose --peer only exists as an env var by then) would otherwise drop the
+// hint on the floor and starve with the pointer's own addresses dead. Webseeded
+// origins travel the same way: a flag when there is a CLI, the environment when the
+// fetch runs inside the Git remote helper.
+func (opts *Options) applyEnvDefaults() {
+	if len(opts.Peers) == 0 {
+		opts.Peers = swarm.FromEnv()
+	}
+	if len(opts.Webseeds) == 0 {
+		opts.Webseeds = WebseedsFromEnv()
+	}
+	opts.Webseeds = usableWebseeds(opts.Webseeds, opts.Warn)
 }

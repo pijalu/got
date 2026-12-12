@@ -85,6 +85,14 @@ type Config struct {
 	// outbound got-proxy listener. Both must be set together.
 	ProxyEndpoint string
 	ProxyKeyFile  string
+	// LocalDiscovery turns on BEP 14 LAN discovery (multicast) for the engine's
+	// peer. It is the daemon's --local-discovery switch, off by default and
+	// only honoured on a public listener.
+	LocalDiscovery bool
+	// SuperSeed makes the engine's peer a BEP 16 initial seeder: every torrent
+	// it holds complete meters its uploads, one piece offered per peer at a
+	// time. It is the daemon's --super-seed switch, off by default.
+	SuperSeed bool
 	// Warn receives discovery complaints; nil discards them.
 	Warn func(string)
 }
@@ -130,18 +138,20 @@ func New(cfg Config) (*Engine, error) {
 	}
 	routing := newRootStorage()
 	peer, err := torrentx.OpenPeer(torrentx.PeerConfig{
-		DataDir:       cfg.DataDir,
-		ListenAddr:    cfg.ListenAddr,
-		Public:        cfg.Public,
-		Limits:        cfg.Limits,
-		Trackers:      cfg.Trackers,
-		NoTrackers:    cfg.NoTrackers,
-		NoAnnounce:    cfg.NoAnnounce,
-		Storage:       routing,
-		NATMapper:     cfg.NATMapper,
-		Advertise:     cfg.Advertise,
-		ProxyEndpoint: cfg.ProxyEndpoint,
-		ProxyKeyFile:  cfg.ProxyKeyFile,
+		DataDir:        cfg.DataDir,
+		ListenAddr:     cfg.ListenAddr,
+		Public:         cfg.Public,
+		Limits:         cfg.Limits,
+		Trackers:       cfg.Trackers,
+		NoTrackers:     cfg.NoTrackers,
+		NoAnnounce:     cfg.NoAnnounce,
+		Storage:        routing,
+		NATMapper:      cfg.NATMapper,
+		Advertise:      cfg.Advertise,
+		ProxyEndpoint:  cfg.ProxyEndpoint,
+		ProxyKeyFile:   cfg.ProxyKeyFile,
+		LocalDiscovery: cfg.LocalDiscovery,
+		SuperSeed:      cfg.SuperSeed,
 	})
 	if err != nil {
 		return nil, err
@@ -383,6 +393,16 @@ func (e *Engine) AnnouncesLive() int64 {
 // the tracker-announcing gauge behind the daemon's statistics.
 func (e *Engine) TrackerAnnouncing() int64 { return e.peer.TrackerAnnouncing() }
 
+// LocalDiscovery reports whether BEP 14 multicast discovery is live on the
+// engine's peer: what the client actually got, not what was requested (an
+// offline or loopback posture refuses it, see NetworkPolicy.Validate).
+func (e *Engine) LocalDiscovery() bool { return e.peer.LocalDiscovery() }
+
+// SuperSeeding reports whether any torrent the engine holds is super-seeding,
+// read back from the library: the policy is a request, and this answers what the
+// seeded torrents actually do with it (P3 of the reachability plan).
+func (e *Engine) SuperSeeding() bool { return e.peer.SuperSeeding() }
+
 // ListenAddrs are the raw addresses the engine's sockets are bound to —
 // diagnostics, possibly wildcard. AdvertiseAddrs is what locators and status
 // serialize.
@@ -429,6 +449,11 @@ func (e *Engine) Downloaded(infoHash string) int64 { return e.peer.Downloaded(in
 
 // ActivePeers reports the peers currently exchanging this info-hash.
 func (e *Engine) ActivePeers(infoHash string) int { return e.peer.ActivePeers(infoHash) }
+
+// PunchStats reports the library's holepunch counters. They are client-wide:
+// the library keeps one set per client, so the daemon prints one set for the
+// whole process rather than one per torrent.
+func (e *Engine) PunchStats() torrentx.PunchCounters { return e.peer.PunchStats() }
 
 // Close stops announcing, drops every registration and closes the shared
 // peer. It is safe to call any number of times; every caller sees the same

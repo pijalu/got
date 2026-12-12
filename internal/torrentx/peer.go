@@ -20,6 +20,7 @@ import (
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
 	"github.com/anacrolix/torrent/types/infohash"
+	"golang.org/x/time/rate"
 
 	"github.com/pijalu/got/internal/artifact"
 	"github.com/pijalu/got/internal/fsx"
@@ -92,6 +93,32 @@ type PeerConfig struct {
 	// cannot be combined with an Advertise override.
 	ProxyEndpoint string
 	ProxyKeyFile  string
+	// LocalDiscovery enables BEP 14 local service discovery: multicast
+	// announces on the LAN, so two machines on one network find each other
+	// with no tracker, DHT entry, or hand-supplied hint. Off by default
+	// because it is the one discovery carrier that broadcasts to a network got
+	// does not otherwise touch, and it only applies to a public listener — the
+	// loopback config never gets it, since a hermetic peer must not multicast.
+	// got's torrents are non-private, so the library's private-torrent guard
+	// does not suppress announces here.
+	LocalDiscovery bool
+	// SuperSeed serves as a BEP 16 initial seeder: each peer is offered one
+	// piece at a time and gets the next only after another peer is seen with
+	// the offered one, so a single publisher uploads each piece about once
+	// instead of once per consumer. Off by default, and it is a one-seeder-swarm
+	// optimization: with few peers it costs throughput, because every consumer
+	// waits its turn for a single offered piece. It applies to complete
+	// (seeding) torrents and is cleared on Drop and Close, so a torrent object
+	// reused by the client is never left in a mode nobody asked for.
+	SuperSeed bool
+	// Webseeds lets this peer fetch pieces over HTTP (BEP 19) from origins a
+	// caller names per transfer (FetchSpec.Webseeds). Off by default: a peer
+	// that dials HTTP origins is a consumer-side capability, so only the fetch
+	// client turns it on, and it never turns itself on from a metainfo alone —
+	// the url-list of a document that arrives with a torrent is dropped in
+	// register, so the only origins this peer ever dials are the ones an
+	// operator passed in (plan/reachability-implementation.md §5).
+	Webseeds bool
 }
 
 // Peer is one torrent client on one data directory. Unlike a throwaway download
@@ -109,6 +136,29 @@ type Peer struct {
 	// it is stored for TrackersEnabled to report, the way the peer cap is
 	// observed through ActivePeers.
 	announceEnabled bool
+
+	// localDiscovery mirrors whether BEP 14 multicast announcing is live. It
+	// is stored because the library keeps it inside the client config, which
+	// the peer cannot read back, and status has to say why LAN peers appeared.
+	localDiscovery bool
+
+	// superSeed is the requested BEP 16 initial-seeder policy. It is applied
+	// to every torrent as it enters the seeding path, and the live answer for
+	// status is read back from those torrents (SuperSeeding), because the
+	// library holds the switch per torrent.
+	superSeed bool
+
+	// webseeds mirrors whether this peer may dial BEP 19 origins. It is what
+	// makes register drop a document's url-list: only FetchSpec.Webseeds, which
+	// an operator chose, are ever added.
+	webseeds bool
+	// webseedLimiter is the client's download limiter, shared with the swarm
+	// path, so a webseed body is bounded by the same GOT_MAX_DOWNLOAD budget
+	// instead of an invisible second allowance.
+	webseedLimiter *rate.Limiter
+	// webseedLog captures the library's webseed warnings, which it reports
+	// through slog and nowhere else (webseed.go).
+	webseedLog webseedLog
 
 	mu             sync.Mutex
 	hashes         []string
@@ -151,34 +201,16 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 	if err != nil {
 		return nil, err
 	}
-	clientCfg := LoopbackConfig(cfg.DataDir, cfg.ListenAddr)
-	if cfg.Public {
-		clientCfg = PublicConfig(cfg.DataDir, cfg.ListenAddr)
-	}
-	clientCfg.Seed = !cfg.NoSeed
-	cfg.Limits.Apply(clientCfg)
-	if cfg.Storage != nil {
-		clientCfg.DefaultStorage = cfg.Storage
-	}
-	if len(cfg.Trackers) > 0 {
-		// A configured tracker turns announcing on even for a loopback peer,
-		// where a test pins a tracker on 127.0.0.1.
-		clientCfg.DisableTrackers = false
-	}
-	if cfg.NoTrackers {
-		clientCfg.DisableTrackers = true
-		cfg.Trackers = nil
-	}
-	if cfg.NoAnnounce {
-		// The --no-announce switch outranks every carrier: seed silently means
-		// no tracker announce either, whatever the metainfo names.
-		clientCfg.DisableTrackers = true
-	}
+	clientCfg := clientConfigFor(cfg)
 	peer := &Peer{
 		dataDir:           cfg.DataDir,
 		listenHost:        listenHostOf(cfg.ListenAddr),
 		trackers:          cfg.Trackers,
 		announceEnabled:   !clientCfg.DisableTrackers,
+		localDiscovery:    clientCfg.LocalServiceDiscovery != nil,
+		superSeed:         cfg.SuperSeed,
+		webseeds:          cfg.Webseeds,
+		webseedLimiter:    clientCfg.DownloadRateLimiter,
 		byHash:            make(map[string]*torrent.Torrent),
 		connected:         make(map[string]map[string]struct{}),
 		proxyRoutes:       make(map[[20]byte]Identity),
@@ -195,6 +227,9 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		}
 		peer.recordConnected(hash.String(), conn.RemoteAddr)
 	}
+	if cfg.Webseeds {
+		peer.captureWebseedWarnings(clientCfg)
+	}
 	client, err := torrent.NewClient(clientCfg)
 	if err != nil {
 		return nil, fmt.Errorf("start torrent peer: %w", err)
@@ -206,6 +241,57 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		return nil, fmt.Errorf("torrent peer is not listening on any address: %v", partErr)
 	}
 	return peer, nil
+}
+
+// clientConfigFor assembles the library config this peer runs on: the hermetic
+// loopback base unless a public listener was asked for, then the operator's
+// switches in precedence order. It is separate from OpenPeer because deciding
+// what the client may do and then starting it are two different questions, and
+// the switch ladder alone is deep enough to obscure the lifecycle.
+func clientConfigFor(cfg PeerConfig) *torrent.ClientConfig {
+	clientCfg := LoopbackConfig(cfg.DataDir, cfg.ListenAddr)
+	if cfg.Public {
+		// BEP 14 is opt-in and only for a public listener: the loopback config
+		// is the hermetic one, and a peer that must not leave the host must not
+		// multicast either.
+		if cfg.LocalDiscovery {
+			clientCfg = PublicConfigWithLocalDiscovery(cfg.DataDir, cfg.ListenAddr)
+		} else {
+			clientCfg = PublicConfig(cfg.DataDir, cfg.ListenAddr)
+		}
+	}
+	clientCfg.Seed = !cfg.NoSeed
+	cfg.Limits.Apply(clientCfg)
+	if cfg.Webseeds {
+		// The only place webseeds are enabled: the library defaults them off, and
+		// got's publisher and loopback configs keep them off.
+		clientCfg.DisableWebseeds = false
+	}
+	if cfg.Storage != nil {
+		clientCfg.DefaultStorage = cfg.Storage
+	}
+	applyTrackerSwitches(clientCfg, cfg)
+	return clientCfg
+}
+
+// applyTrackerSwitches sets the announce policy in precedence order: configure
+// trackers, then --no-trackers, then --no-announce, which outranks every
+// carrier.
+func applyTrackerSwitches(clientCfg *torrent.ClientConfig, cfg PeerConfig) {
+	if len(cfg.Trackers) > 0 {
+		// A configured tracker turns announcing on even for a loopback peer,
+		// where a test pins a tracker on 127.0.0.1.
+		clientCfg.DisableTrackers = false
+	}
+	if cfg.NoTrackers {
+		clientCfg.DisableTrackers = true
+		cfg.Trackers = nil
+	}
+	if cfg.NoAnnounce {
+		// The --no-announce switch outranks every carrier: seed silently means
+		// no tracker announce either, whatever the metainfo names.
+		clientCfg.DisableTrackers = true
+	}
 }
 
 // ListenAddrs returns the raw addresses the peer's sockets are bound to. With
@@ -379,6 +465,13 @@ func (p *Peer) TrackerAnnouncing() int64 {
 // switch has no other externally visible effect, so it is observed directly.
 func (p *Peer) TrackersEnabled() bool { return p.announceEnabled }
 
+// LocalDiscovery reports whether BEP 14 multicast announcing is live: a
+// requested switch is only honoured on a public listener, so this answers what
+// the client actually got rather than what the caller asked for.
+func (p *Peer) LocalDiscovery() bool { return p.localDiscovery }
+
+// SuperSeeding lives in superseed.go, beside the policy it reports.
+
 // Uploaded reports the payload bytes this peer has sent for one info-hash. It is
 // the only honest way to say a peer contributed to a transfer.
 func (p *Peer) Uploaded(infoHash string) int64 {
@@ -429,7 +522,12 @@ func (p *Peer) Hold(ctx context.Context, miBytes []byte) (artifact.Info, error) 
 // which is how the transfer engine seeds a repository in place from the
 // directory that owns it (plan/daemon.md §4).
 func (p *Peer) HoldIn(ctx context.Context, dir string, miBytes []byte) (artifact.Info, error) {
-	info, err := artifact.Parse(miBytes)
+	// Holding is a serving decision, not a fetching one: the bytes are validated
+	// here and dialled by nobody. A url-list is therefore tolerated so a
+	// publisher's own authored artifact can be seeded at all, and the returned
+	// origins are deliberately ignored — the seeding client runs with webseeds
+	// disabled (torrentx.publicConfig).
+	info, err := artifact.ParseAuthored(miBytes)
 	if err != nil {
 		return artifact.Info{}, err
 	}
@@ -450,6 +548,9 @@ func (p *Peer) HoldIn(ctx context.Context, dir string, miBytes []byte) (artifact
 	if err := p.registerProxy(ctx, identity); err != nil {
 		return artifact.Info{}, err
 	}
+	// The bytes are verified and complete: this is the seeding path super-seeding
+	// applies to, next to the Hold that put them there.
+	p.applySuperSeeding(t)
 	return info, nil
 }
 
@@ -486,6 +587,9 @@ func (p *Peer) Drop(infoHash string) bool {
 	if identityErr == nil {
 		p.dropProxy(identity)
 	}
+	// Leave no torrent in a mode nobody asked for: a dropped torrent that the
+	// client hands back on a later registration must start clean.
+	p.clearSuperSeeding(t)
 	t.Drop()
 	return true
 }
@@ -515,6 +619,14 @@ func (p *Peer) register(miBytes []byte, info artifact.Info, extraTiers [][]strin
 	if err != nil {
 		return nil, fmt.Errorf("%w: decode metainfo: %v", artifact.ErrUnsafeMetainfo, err)
 	}
+	if p.webseeds {
+		// A fetch-capable peer dials HTTP origins, so it must not inherit them from
+		// the document: whoever served the metainfo would choose where this process
+		// connects. The url-list lives outside the info dict, so dropping it here
+		// changes no info-hash and no piece hash. FetchSpec.Webseeds is added after
+		// this, and only those URLs are ever dialled.
+		mi.UrlList = nil
+	}
 	t, err := p.client.AddTorrent(mi)
 	if err != nil {
 		return nil, fmt.Errorf("add torrent %s: %w", info.Name, err)
@@ -528,43 +640,6 @@ func (p *Peer) register(miBytes []byte, info artifact.Info, extraTiers [][]strin
 		return nil, err
 	}
 	return t, nil
-}
-
-// FetchSpec describes one transfer on a peer.
-type FetchSpec struct {
-	// Identity is the opaque content identity requested by the caller. Its zero
-	// value means exact Metainfo supplies the identity.
-	Identity Identity
-	// Metainfo registers the torrent exactly; empty means the info dict must be
-	// exchanged with a peer first (BEP-9), which is the magnet/DHT case.
-	Metainfo []byte
-	// Peers are explicit addresses. They are dialled immediately and stay in the
-	// set; a pointer or magnet that carries peers therefore works with no
-	// discovery at all (§9.6).
-	Peers []string
-	// Discover is polled while the transfer runs, so "no peers yet" waits for
-	// discovery instead of failing. Its errors are reported and retried: a
-	// lookup that finds nobody is a reason to ask again, not a fatal one.
-	Discover func(ctx context.Context) ([]string, error)
-	// WantSHA256 is the digest the downloaded file must match.
-	WantSHA256 string
-	// Trackers are announce tiers this one transfer adds to the peer's own
-	// (the magnet tr= case). The library announces per torrent, so a second
-	// magnet on the same peer never inherits another link's trackers.
-	Trackers [][]string
-	// OnDone observes a torrent that is complete and verified, which is when a
-	// node may honestly announce it.
-	OnDone func(info artifact.Info)
-	// Warn receives discovery complaints; nil discards them.
-	Warn func(string)
-	// Timeout bounds the transfer when ctx has no deadline.
-	Timeout time.Duration
-	// DataDir is where this torrent's bytes live when that is not the peer's
-	// own data directory. The daemon transfer engine routes storage per
-	// info-hash and sets it so verification hashes the bytes the peer actually
-	// serves; direct-mode callers leave it empty.
-	DataDir string
-	peer    *Peer
 }
 
 // Fetch downloads one torrent on this peer, keeping it seeded afterwards. The
@@ -586,6 +661,7 @@ func (p *Peer) Fetch(ctx context.Context, spec FetchSpec) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	p.addWebseeds(t, spec, labelFor(spec, target.info))
 	t.AddPeers(p.dropSelf(peers))
 	watch := startDiscovery(ctx, t, spec, p.dropSelf(peers))
 	defer watch.stop()
@@ -728,7 +804,13 @@ func (p *Peer) track(ctx context.Context, info artifact.Info, t *torrent.Torrent
 	if err != nil {
 		return err
 	}
-	return p.registerProxy(ctx, identity)
+	if err := p.registerProxy(ctx, identity); err != nil {
+		return err
+	}
+	// track() is the other seeding path: the torrent's metadata arrived
+	// mid-transfer and its bytes are verified, so it is served from here.
+	p.applySuperSeeding(t)
+	return nil
 }
 
 // rememberLocked keeps the existing legacy enumeration stable while adding
@@ -775,6 +857,12 @@ func (p *Peer) Close() error {
 	var err error
 	p.closeOnce.Do(func() {
 		p.closeProxy()
+		// Clear super-seeding before the client goes: the switch belongs to the
+		// torrent object, and Close is the last place the peer can say it holds
+		// no torrent in that mode.
+		for _, t := range p.heldTorrents() {
+			p.clearSuperSeeding(t)
+		}
 		// The direct client next: no inbound peer should land on a port whose
 		// forwarding is about to disappear.
 		errs := p.client.Close()
@@ -786,123 +874,6 @@ func (p *Peer) Close() error {
 		}
 	})
 	return err
-}
-
-// prepareFetch validates a spec before any network work.
-func (p *Peer) prepareFetch(spec FetchSpec) (fetchTarget, []torrent.PeerInfo, error) {
-	target, err := parseSpecMetainfo(spec)
-	if err != nil {
-		return fetchTarget{}, nil, err
-	}
-	peers, err := p.validatePeers(spec)
-	if err != nil {
-		return fetchTarget{}, nil, err
-	}
-	return target, peers, nil
-}
-
-// parseSpecMetainfo validates the identity part of a spec: exact metainfo when
-// the caller has it, an opaque identity otherwise.
-func parseSpecMetainfo(spec FetchSpec) (fetchTarget, error) {
-	if len(spec.Metainfo) == 0 {
-		if !spec.Identity.Known() {
-			return fetchTarget{}, fmt.Errorf("no torrent identity supplied")
-		}
-		return fetchTarget{identity: spec.Identity}, nil
-	}
-	info, err := artifact.Parse(spec.Metainfo)
-	if err != nil {
-		return fetchTarget{}, err
-	}
-	identity := spec.Identity
-	if !identity.Known() {
-		identity, err = IdentityFromInfo(info)
-	} else {
-		err = identity.Matches(info)
-	}
-	if err != nil {
-		return fetchTarget{}, err
-	}
-	return fetchTarget{identity: identity, info: info}, nil
-}
-
-// validatePeers turns a spec into a dialable peer list. An empty list is only
-// acceptable when a peer source exists, because that is the "nobody yet, keep
-// asking" mode (G10 item 2); without one it is a caller error and says so with
-// the remedy instead of waiting for a peer that cannot arrive. A tracker is
-// such a source: announcing on and announce URLs on this torrent mean the
-// library's announce schedule can introduce peers on its own (plan/tracker.md
-// gate 3). Under --no-announce the refusal stands, because the process has
-// silenced every announce and no peer can arrive.
-func (p *Peer) validatePeers(spec FetchSpec) ([]torrent.PeerInfo, error) {
-	// Drop addresses that are this node: a hint, a DHT answer or a PEX message can all carry
-	// our own address back, and dialling it only produces sockets that never connect.
-	peers, err := peerInfos(spec.Peers)
-	if err != nil {
-		return nil, err
-	}
-	if len(peers) == 0 && spec.Discover == nil && !p.trackerDiscovery(spec) {
-		return nil, fmt.Errorf("%w: no peers supplied for %s and no discovery source; "+
-			"pass an explicit peer address, a magnet with x.pe, or enable discovery",
-			ErrNoPeers, labelFor(spec, artifact.Info{}))
-	}
-	return peers, nil
-}
-
-// trackerDiscovery reports whether this transfer can find peers through
-// trackers: announcing on, and announce URLs on this torrent after the merge
-// of the peer's configured tiers and the spec's own (the magnet tr= case).
-func (p *Peer) trackerDiscovery(spec FetchSpec) bool {
-	if !p.TrackersEnabled() {
-		return false
-	}
-	if len(p.trackerTiers(spec.Trackers)) > 0 {
-		return true
-	}
-	if len(spec.Metainfo) == 0 {
-		return false
-	}
-	// Exact metainfo is itself a tracker carrier. Looking only at configured
-	// and locator tiers made a tracker-only .torrent fetch fail before mount.
-	mi, err := metainfo.Load(bytes.NewReader(spec.Metainfo))
-	return err == nil && len(mi.UpvertedAnnounceList()) > 0
-}
-
-// dropSelf removes candidates that name this node. A peer hint, a DHT answer or a PEX
-// message can all carry our own address back, and dialling it only produces sockets that
-// never connect: a home router rarely routes a host to its own external address.
-func (p *Peer) dropSelf(peers []torrent.PeerInfo) []torrent.PeerInfo {
-	if len(peers) == 0 || len(p.addrs) == 0 {
-		return peers
-	}
-	own := make(map[string]struct{}, len(p.addrs))
-	for _, addr := range p.addrs {
-		if normalized, err := PeerAddr(addr); err == nil {
-			own[normalized] = struct{}{}
-		}
-	}
-	if len(own) == 0 {
-		return peers
-	}
-	kept := make([]torrent.PeerInfo, 0, len(peers))
-	for _, info := range peers {
-		if _, isSelf := own[info.Addr.String()]; isSelf {
-			continue
-		}
-		kept = append(kept, info)
-	}
-	return kept
-}
-
-// labelFor names a transfer in errors before its metadata is known.
-func labelFor(spec FetchSpec, info artifact.Info) string {
-	if info.Name != "" {
-		return info.Name
-	}
-	if spec.Identity.Known() {
-		return spec.Identity.Primary()
-	}
-	return "torrent"
 }
 
 // verifyArtifact checks downloaded bytes against the metainfo and the digest the
@@ -930,5 +901,5 @@ func infoFromTorrent(t *torrent.Torrent) (artifact.Info, error) {
 	if err != nil {
 		return artifact.Info{}, err
 	}
-	return artifact.Parse(miBytes)
+	return artifact.ParsePeerMetainfo(miBytes)
 }

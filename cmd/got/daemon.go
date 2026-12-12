@@ -381,12 +381,26 @@ type daemonStatusJSON struct {
 	ProxyEndpoint     string   `json:"proxyEndpoint,omitempty"`
 	ProxyConnected    bool     `json:"proxyConnected,omitempty"`
 	ProxyRegistered   int      `json:"proxyRegisteredHashes,omitempty"`
-	Trackers          []string `json:"trackers,omitempty"`
-	NoTrackers        bool     `json:"noTrackers,omitempty"`
-	StateDir          string   `json:"stateDir,omitempty"`
-	LastKnownPID      int      `json:"lastKnownPid,omitempty"`
-	LastError         string   `json:"lastError,omitempty"`
+	// LocalDiscovery is reported without omitempty: "off" is the answer to
+	// "why did no LAN peer appear", so the document always carries it.
+	LocalDiscovery bool `json:"localDiscovery"`
+	// SuperSeeding is reported without omitempty for the same reason: "off" is
+	// the answer to "why is the publisher uploading every piece to every peer".
+	SuperSeeding bool `json:"superSeeding"`
+	// WebseedListen is the opt-in publisher webseed origin, reported without
+	// omitempty so "off" is visible: it answers "can a consumer read this
+	// publication over HTTP" (P5 of the reachability plan).
+	WebseedListen string   `json:"webseedListen"`
+	Trackers      []string `json:"trackers,omitempty"`
+	NoTrackers    bool     `json:"noTrackers,omitempty"`
+	StateDir      string   `json:"stateDir,omitempty"`
+	LastKnownPID  int      `json:"lastKnownPid,omitempty"`
+	LastError     string   `json:"lastError,omitempty"`
 }
+
+// webseedPathPrefix is the route the publisher's webseed origin serves, printed
+// by status so an operator can hand the URL to a consumer without guessing.
+const webseedPathPrefix = "/webseed/"
 
 // runDaemonStatus reports liveness without requiring a decision about it.
 // With a remote endpoint it asks that daemon; otherwise it probes the local
@@ -451,6 +465,9 @@ func localDaemonStatus(stateDir string) daemonStatusJSON {
 	st.ProxyEndpoint = health.ProxyEndpoint
 	st.ProxyConnected = health.ProxyConnected
 	st.ProxyRegistered = health.ProxyRegistered
+	st.LocalDiscovery = health.LocalDiscovery
+	st.SuperSeeding = health.SuperSeeding
+	st.WebseedListen = health.WebseedListen
 	return st
 }
 
@@ -482,6 +499,22 @@ func printDaemonSwarmText(st daemonStatusJSON) {
 		fmt.Printf("swarm: announced at %s\n", describeAdvertised(st.SwarmAddrs))
 	} else if len(st.SwarmBinds) > 0 {
 		fmt.Printf("swarm: bound at %s with no dialable address; discovery-only\n", strings.Join(st.SwarmBinds, ", "))
+	}
+	if st.LocalDiscovery {
+		fmt.Println("lsd: on (BEP 14 multicast; LAN peers only, not private torrents)")
+	} else {
+		fmt.Println("lsd: off")
+	}
+	if st.SuperSeeding {
+		fmt.Println("super-seed: on (BEP 16 initial seeder; each piece uploaded about once, slower in a small swarm)")
+	} else {
+		fmt.Println("super-seed: off")
+	}
+	if st.WebseedListen != "" {
+		fmt.Printf("webseed: serving staged artifacts at http://%s%s (range requests; opt-in)\n",
+			st.WebseedListen, webseedPathPrefix)
+	} else {
+		fmt.Println("webseed: off")
 	}
 	if st.SwarmDiagnostic != "" {
 		fmt.Printf("swarm reachability: %s; %s\n", st.SwarmReachability, st.SwarmDiagnostic)
@@ -592,6 +625,9 @@ func remoteDaemonStatus(ctx context.Context, settings daemon.Settings, remote re
 		ProxyEndpoint:   st.GetProxyEndpoint(),
 		ProxyConnected:  st.GetProxyConnected(),
 		ProxyRegistered: int(st.GetProxyRegisteredHashes()),
+		LocalDiscovery:  st.GetLocalDiscovery(),
+		SuperSeeding:    st.GetSuperSeeding(),
+		WebseedListen:   st.GetWebseedListen(),
 	}
 	doc = withSwarmDiagnostics(doc)
 	if asJSON {
