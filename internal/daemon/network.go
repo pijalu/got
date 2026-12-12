@@ -205,14 +205,25 @@ type PolicyOverrides struct {
 }
 
 // Empty reports whether the operator named nothing at all, in which case a
-// start or handoff accepts whatever policy is saved.
+// start or handoff accepts whatever policy is saved. The two halves are split by
+// kind (addresses vs switches) so a new field has an obvious home and this
+// predicate stays readable.
 func (ov PolicyOverrides) Empty() bool {
+	return ov.emptyAddresses() && ov.emptySwitches()
+}
+
+// emptyAddresses reports that no address, profile, or key file was named.
+func (ov PolicyOverrides) emptyAddresses() bool {
 	return ov.Profile == "" && ov.Listen == "" && len(ov.Bootstrap) == 0 &&
-		ov.Offline == nil && ov.NoAnnounce == nil && ov.Advertise == "" &&
-		ov.LocalDiscovery == nil &&
-		ov.SuperSeed == nil &&
-		ov.ProxyEndpoint == "" && ov.ProxyKeyFile == "" && !ov.ClearProxy &&
-		ov.WebseedListen == "" && !ov.ClearWebseed
+		ov.Advertise == "" && ov.WebseedListen == "" &&
+		ov.ProxyEndpoint == "" && ov.ProxyKeyFile == ""
+}
+
+// emptySwitches reports that no switch was named, whether it set a value or
+// explicitly cleared a saved one.
+func (ov PolicyOverrides) emptySwitches() bool {
+	return ov.Offline == nil && ov.NoAnnounce == nil && ov.LocalDiscovery == nil &&
+		ov.SuperSeed == nil && !ov.ClearProxy && !ov.ClearWebseed
 }
 
 // OverridesFromEnv reads the network policy the environment names explicitly.
@@ -431,6 +442,31 @@ func applyWebseedOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPol
 	return policy, nil
 }
 
+// validateLocalDiscovery refuses BEP 14 in a posture that promises no discovery:
+// a LAN broadcast from a daemon told to stay offline (or bound to loopback) would
+// contradict what the operator asked for.
+func (p NetworkPolicy) validateLocalDiscovery() error {
+	if !p.LocalDiscovery {
+		return nil
+	}
+	if p.Offline() || p.Profile == ProfileLoopback {
+		return fmt.Errorf("%w: local discovery needs discovery, and the %s profile with dht %s has none",
+			ErrBadNetworkPolicy, p.Profile, p.DHT)
+	}
+	return nil
+}
+
+// validateBootstrap refuses a bootstrap list entry that is not host:port, which is
+// the only shape the DHT dialer can use.
+func (p NetworkPolicy) validateBootstrap() error {
+	for _, addr := range p.Bootstrap {
+		if _, _, err := net.SplitHostPort(addr); err != nil {
+			return fmt.Errorf("%w: bootstrap node %q is not host:port", ErrBadNetworkPolicy, addr)
+		}
+	}
+	return nil
+}
+
 // Validate refuses combinations that name no coherent network: an unknown
 // profile, an unusable listen address, bootstrap nodes with the DHT off, or
 // discovery with no way to run it in the loopback posture.
@@ -449,19 +485,11 @@ func (p NetworkPolicy) Validate() error {
 	if err := p.validateDiscovery(); err != nil {
 		return err
 	}
-	if p.LocalDiscovery {
-		// Local discovery is a discovery carrier, so a posture that promises
-		// none refuses it: a LAN broadcast from a daemon told to stay offline
-		// (or bound to loopback) would contradict what the operator asked for.
-		if p.Offline() || p.Profile == ProfileLoopback {
-			return fmt.Errorf("%w: local discovery needs discovery, and the %s profile with dht %s has none",
-				ErrBadNetworkPolicy, p.Profile, p.DHT)
-		}
+	if err := p.validateLocalDiscovery(); err != nil {
+		return err
 	}
-	for _, addr := range p.Bootstrap {
-		if _, _, err := net.SplitHostPort(addr); err != nil {
-			return fmt.Errorf("%w: bootstrap node %q is not host:port", ErrBadNetworkPolicy, addr)
-		}
+	if err := p.validateBootstrap(); err != nil {
+		return err
 	}
 	if err := validateAdvertise(p); err != nil {
 		return err
@@ -528,6 +556,13 @@ func (ov PolicyOverrides) ChildArgs() []string {
 	if ov.Empty() {
 		return nil
 	}
+	args := ov.addressArgs()
+	args = append(args, ov.switchArgs()...)
+	return append(args, ov.carrierArgs()...)
+}
+
+// addressArgs renders the named address, profile, and boot-strap fields.
+func (ov PolicyOverrides) addressArgs() []string {
 	var args []string
 	if ov.Profile != "" {
 		args = append(args, "--profile", ov.Profile)
@@ -538,21 +573,36 @@ func (ov PolicyOverrides) ChildArgs() []string {
 	if len(ov.Bootstrap) > 0 {
 		args = append(args, "--bootstrap", strings.Join(ov.Bootstrap, ","))
 	}
-	if ov.Offline != nil {
-		args = append(args, "--offline="+strconv.FormatBool(*ov.Offline))
-	}
-	if ov.NoAnnounce != nil {
-		args = append(args, "--no-announce="+strconv.FormatBool(*ov.NoAnnounce))
-	}
 	if ov.Advertise != "" {
 		args = append(args, "--advertise="+ov.Advertise)
 	}
-	if ov.LocalDiscovery != nil {
-		args = append(args, "--local-discovery="+strconv.FormatBool(*ov.LocalDiscovery))
+	return args
+}
+
+// switchArgs renders the boolean switches that were named explicitly, including
+// an explicit false, which must not read as "unset" in the child.
+func (ov PolicyOverrides) switchArgs() []string {
+	var args []string
+	for _, sw := range []struct {
+		name  string
+		value *bool
+	}{
+		{"--offline", ov.Offline},
+		{"--no-announce", ov.NoAnnounce},
+		{"--local-discovery", ov.LocalDiscovery},
+		{"--super-seed", ov.SuperSeed},
+	} {
+		if sw.value != nil {
+			args = append(args, sw.name+"="+strconv.FormatBool(*sw.value))
+		}
 	}
-	if ov.SuperSeed != nil {
-		args = append(args, "--super-seed="+strconv.FormatBool(*ov.SuperSeed))
-	}
+	return args
+}
+
+// carrierArgs renders the proxy and webseed origin fields, where an explicit
+// empty value clears a saved one instead of leaving it alone.
+func (ov PolicyOverrides) carrierArgs() []string {
+	var args []string
 	if ov.ClearProxy {
 		args = append(args, "--proxy=")
 	} else if ov.ProxyEndpoint != "" {

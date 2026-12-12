@@ -739,52 +739,6 @@ func (s *server) Health(ctx context.Context, req *gotdv1.HealthRequest) (*gotdv1
 	}, nil
 }
 
-func (s *server) Statistics(ctx context.Context, req *gotdv1.StatisticsRequest) (*gotdv1.StatisticsReply, error) {
-	reply := &gotdv1.StatisticsReply{}
-	if s.reg != nil {
-		details, registered, serving := s.repositoryStatistics(callerIsRemote(ctx))
-		reply.Repositories = int32(registered)
-		reply.Serving = int32(serving)
-		reply.ServedRepositories = details
-	}
-	// Torrent and peer gauges come from the engine; byte counters are
-	// cumulative across restarts: the counters.json base plus the engine's
-	// live deltas since this process started (M24).
-	up, down := s.engineTotals()
-	s.mu.Lock()
-	up += s.countersUp
-	down += s.countersDown
-	s.mu.Unlock()
-	for _, hash := range s.engine.Hashes() {
-		reply.Torrents++
-		reply.ActivePeers += int32(s.engine.ActivePeers(hash))
-	}
-	reply.VerifiedBytesUploaded = up
-	reply.VerifiedBytesDownloaded = down
-	// The announce gauges are the engine's desired set and its live subset
-	// (item 8): a torrent mid-retry is wanted, and the gap between the two
-	// is the retry backlog. len(Hashes()) would have counted mounted
-	// torrents the engine never tries to advertise.
-	reply.Announces = s.engine.Announces()
-	reply.AnnouncesLive = s.engine.AnnouncesLive()
-	// The tracker gauge answers "is tracker announcing live here": mounted
-	// torrents that carry announce URLs. The announce schedule itself is the
-	// client library's (plan/tracker.md §6).
-	reply.TrackerAnnouncing = s.engine.TrackerAnnouncing()
-	// The holepunch counters are the library's own, read live from the client:
-	// they are client-wide gauges, so one set answers for the whole process.
-	// Printing them (rather than a boolean "holepunching: yes") is deliberate:
-	// a nonzero peers_dialable_only_after_holepunch is the only honest proof a
-	// punch reached a peer, and zero is evidence nobody needed one.
-	punch := s.engine.PunchStats()
-	reply.PeersUndialableWithoutHolepunch = int32(punch.UndialableWithoutHolepunch)
-	reply.PeersUndialableDialedAfterHolepunchConnect = int32(punch.UndialableDialedAfterHolepunchConnect)
-	reply.PeersDialableOnlyAfterHolepunch = int32(punch.DialableOnlyAfterHolepunch)
-	reply.PeersDialedAfterHolepunchConnect = int32(punch.DialedAfterHolepunchConnect)
-	reply.PeersConnectedDueToHolepunch = int32(punch.ConnectedDueToHolepunch)
-	return reply, nil
-}
-
 // flatTrackers is the configured announce tiers collapsed into one flat URL
 // list, the shape a magnet link's tr hints carry. Order-preserving, deduped.
 func (s *server) flatTrackers() []string {

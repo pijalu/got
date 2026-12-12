@@ -78,6 +78,15 @@ func (f *networkFlags) overrides(fs *flag.FlagSet) daemon.PolicyOverrides {
 	}
 	set := make(map[string]struct{})
 	fs.Visit(func(fl *flag.Flag) { set[fl.Name] = struct{}{} })
+	f.applyBoolOverrides(&ov, set)
+	f.applyAddressOverrides(&ov, set)
+	return ov
+}
+
+// applyBoolOverrides records the boolean switches that were given explicitly:
+// fs.Visit is the only thing that separates --local-discovery=false from the
+// switch never having been named.
+func (f *networkFlags) applyBoolOverrides(ov *daemon.PolicyOverrides, set map[string]struct{}) {
 	if _, ok := set["offline"]; ok {
 		offline := f.offline
 		ov.Offline = &offline
@@ -94,6 +103,12 @@ func (f *networkFlags) overrides(fs *flag.FlagSet) daemon.PolicyOverrides {
 		superSeed := f.superSeed
 		ov.SuperSeed = &superSeed
 	}
+}
+
+// applyAddressOverrides records the string switches, including the explicit-empty
+// forms (--proxy=, --webseed-listen=) that clear a saved value rather than leave
+// it alone.
+func (f *networkFlags) applyAddressOverrides(ov *daemon.PolicyOverrides, set map[string]struct{}) {
 	if f.advertise != "" {
 		ov.Advertise = f.advertise
 	}
@@ -112,7 +127,6 @@ func (f *networkFlags) overrides(fs *flag.FlagSet) daemon.PolicyOverrides {
 	if f.webseedListen != "" {
 		ov.WebseedListen = f.webseedListen
 	}
-	return ov
 }
 
 // advertiseFromDHTFlags applies the same flag-over-environment rule to the

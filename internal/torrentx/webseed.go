@@ -19,6 +19,8 @@ import (
 	"context"
 	"log/slog"
 	"sync"
+
+	"github.com/anacrolix/torrent"
 )
 
 // WebseedStats is what one torrent's HTTP origins delivered, and the last thing
@@ -57,6 +59,18 @@ func (s WebseedStats) Source() string {
 type webseedLog struct {
 	mu   sync.Mutex
 	last string
+}
+
+// captureWebseedWarnings routes the library's client logger through this peer's
+// webseed capture. The library reports every webseed failure through that logger
+// and exposes no accessor for it, so reading the warnings as they happen is the
+// only way status can say why an origin contributed nothing. Everything else
+// still goes to the usual handler; a nil logger stays nil.
+func (p *Peer) captureWebseedWarnings(clientCfg *torrent.ClientConfig) {
+	if clientCfg.Slogger == nil {
+		return
+	}
+	clientCfg.Slogger = slog.New(p.webseedLog.wrap(clientCfg.Slogger.Handler()))
 }
 
 // wrap returns a handler that passes records to next and remembers the webseed

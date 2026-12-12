@@ -122,47 +122,60 @@ func TestReconcileWebseedsFollowsTheOrigin(t *testing.T) {
 	dataDir := publish.DataDir(stateDir)
 	sidecar := filepath.Join(dataDir, snapshot.Name+".torrent")
 
-	stored, err := os.ReadFile(sidecar)
-	if err != nil {
-		t.Fatalf("read staged sidecar: %v", err)
-	}
-	if origins := urlListOf(t, stored); len(origins) != 0 {
-		t.Fatalf("url-list = %v with no origin, want none", origins)
-	}
+	stored := readFile(t, sidecar, "staged sidecar")
+	assertURLList(t, stored, "with no origin")
 
 	base := "http://203.0.113.5:8080"
-	added, err := publish.ReconcileWebseeds(stateDir, [][]byte{stored}, base)
-	if err != nil {
-		t.Fatalf("ReconcileWebseeds(on): %v", err)
-	}
-	onDisk, err := os.ReadFile(sidecar)
-	if err != nil {
-		t.Fatalf("read sidecar after enabling the origin: %v", err)
-	}
+	added := reconcile(t, stateDir, [][]byte{stored}, base, "on")
+	onDisk := readFile(t, sidecar, "sidecar after enabling the origin")
 	if !bytes.Equal(onDisk, added[0]) {
 		t.Fatalf("reconciled document was not written to the sidecar")
 	}
-	want := artifact.WebseedURLFor(base, snapshot.InfoHash)
-	if origins := urlListOf(t, onDisk); len(origins) != 1 || origins[0] != want {
-		t.Fatalf("url-list = %v, want [%s]", origins, want)
-	}
+	assertURLList(t, onDisk, "with the origin on", artifact.WebseedURLFor(base, snapshot.InfoHash))
 
-	removed, err := publish.ReconcileWebseeds(stateDir, [][]byte{onDisk}, "")
-	if err != nil {
-		t.Fatalf("ReconcileWebseeds(off): %v", err)
-	}
-	if origins := urlListOf(t, removed[0]); len(origins) != 0 {
-		t.Fatalf("url-list = %v after turning the origin off, want none", origins)
-	}
+	removed := reconcile(t, stateDir, [][]byte{onDisk}, "", "off")
+	assertURLList(t, removed[0], "after turning the origin off")
 	if info, err := artifact.ParseAuthored(removed[0]); err != nil || info.InfoHash != snapshot.InfoHash {
 		t.Fatalf("off rewrite changed the artifact: %v", err)
 	}
 	// Reconciling an already-correct document writes nothing and needs no disk.
-	again, err := publish.ReconcileWebseeds(stateDir, removed, "")
-	if err != nil {
-		t.Fatalf("ReconcileWebseeds(idempotent): %v", err)
-	}
-	if !bytes.Equal(again[0], removed[0]) {
+	if again := reconcile(t, stateDir, removed, "", "idempotent"); !bytes.Equal(again[0], removed[0]) {
 		t.Fatalf("idempotent reconcile changed the document")
+	}
+}
+
+// reconcile publishes the documents through the origin switch, failing the test
+// with the caller's label when the reconcile itself errors.
+func reconcile(t *testing.T, stateDir string, docs [][]byte, base, label string) [][]byte {
+	t.Helper()
+	out, err := publish.ReconcileWebseeds(stateDir, docs, base)
+	if err != nil {
+		t.Fatalf("ReconcileWebseeds(%s): %v", label, err)
+	}
+	return out
+}
+
+// readFile reads a sidecar the test just wrote, failing with the caller's label.
+func readFile(t *testing.T, path, label string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", label, err)
+	}
+	return data
+}
+
+// assertURLList pins the url-list of one document: empty when want is empty, else
+// exactly that single origin.
+func assertURLList(t *testing.T, doc []byte, when string, want ...string) {
+	t.Helper()
+	origins := urlListOf(t, doc)
+	if len(origins) != len(want) {
+		t.Fatalf("url-list = %v %s, want %v", origins, when, want)
+	}
+	for i, origin := range want {
+		if origins[i] != origin {
+			t.Fatalf("url-list = %v %s, want %v", origins, when, want)
+		}
 	}
 }

@@ -376,38 +376,52 @@ func readStagedSidecar(root *os.Root, name string) ([]byte, error) {
 // nothing else. It is resolved per request because the registry changes while
 // the origin runs, and a record that was just added is servable immediately.
 func (s *server) webseedRoots() []string {
-	var roots []string
-	seen := make(map[string]struct{})
-	add := func(root string) {
-		if root == "" {
-			return
-		}
-		if _, duplicate := seen[root]; duplicate {
-			return
-		}
-		seen[root] = struct{}{}
-		roots = append(roots, root)
-	}
 	if s.reg == nil {
-		return roots
+		return nil
 	}
+	roots := &rootList{seen: make(map[string]struct{})}
 	for _, rec := range s.reg.List() {
-		if !rec.Enabled {
-			continue
-		}
-		switch rec.Kind {
-		case KindPublisher:
-			add(publish.DataDir(state.PublisherDir(rec.Source)))
-		case KindCache:
-			add(fetch.ChunkDir(rec.Source))
-			if snapshotRoots, err := snapshotCacheRoots(rec.Source); err == nil {
-				for _, root := range snapshotRoots {
-					add(root)
-				}
-			}
+		if rec.Enabled {
+			roots.addRecord(rec)
 		}
 	}
-	return roots
+	return roots.roots
+}
+
+// rootList accumulates the distinct directories an origin may read. It is a type
+// rather than a closure so the per-record policy below stays readable.
+type rootList struct {
+	roots []string
+	seen  map[string]struct{}
+}
+
+func (r *rootList) add(root string) {
+	if root == "" {
+		return
+	}
+	if _, duplicate := r.seen[root]; duplicate {
+		return
+	}
+	r.seen[root] = struct{}{}
+	r.roots = append(r.roots, root)
+}
+
+// addRecord adds the directories one enabled record seeds from: the publisher
+// staging directory, or a cache's chunk directory plus any retained snapshots.
+func (r *rootList) addRecord(rec Repository) {
+	switch rec.Kind {
+	case KindPublisher:
+		r.add(publish.DataDir(state.PublisherDir(rec.Source)))
+	case KindCache:
+		r.add(fetch.ChunkDir(rec.Source))
+		snapshotRoots, err := snapshotCacheRoots(rec.Source)
+		if err != nil {
+			return
+		}
+		for _, root := range snapshotRoots {
+			r.add(root)
+		}
+	}
 }
 
 // limited wraps the payload reader with the upload budget. ServeContent needs a

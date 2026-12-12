@@ -173,20 +173,9 @@ func Fetch(ctx context.Context, opts Options) (*Result, error) {
 	if opts.CacheDir == "" {
 		return nil, fmt.Errorf("fetch: no cache directory configured")
 	}
-	// Explicit hints win; when the caller passed none, the environment's
-	// GOT_PEERS applies. The remote-helper route reads it that way already, so
-	// an in-process fetch (`got clone` with no git on PATH, whose --peer only
-	// exists as an env var by then) would otherwise drop the hint on the floor
-	// and starve with the pointer's own addresses dead.
-	if len(opts.Peers) == 0 {
-		opts.Peers = swarm.FromEnv()
-	}
-	// Webseeded origins travel the same way: a flag when there is a CLI, the
-	// environment when the fetch runs inside the Git remote helper.
-	if len(opts.Webseeds) == 0 {
-		opts.Webseeds = WebseedsFromEnv()
-	}
-	opts.Webseeds = usableWebseeds(opts.Webseeds, opts.Warn)
+	// Explicit hints win; when the caller passed none, the environment's GOT_PEERS
+	// applies, and the same rule covers webseeded origins.
+	opts.applyEnvDefaults()
 	ctx, cancel := context.WithTimeout(ctx, timeoutOr(opts.Timeout))
 	defer cancel()
 	logx.Infof("fetch started; cache=%s peer-hints=%d", opts.CacheDir, len(opts.Peers))
@@ -554,4 +543,21 @@ func persistSnapshot(dir string, snap *snapshot.Snapshot, digest string) error {
 		return fmt.Errorf("store snapshot %d (digest %s): %w", snap.Sequence, digest, err)
 	}
 	return nil
+}
+
+// applyEnvDefaults fills peer hints and webseed origins from the environment when
+// the caller named none. Explicit hints always win: the remote-helper route reads
+// the environment that way already, so an in-process fetch (`got clone` with no git
+// on PATH, whose --peer only exists as an env var by then) would otherwise drop the
+// hint on the floor and starve with the pointer's own addresses dead. Webseeded
+// origins travel the same way: a flag when there is a CLI, the environment when the
+// fetch runs inside the Git remote helper.
+func (opts *Options) applyEnvDefaults() {
+	if len(opts.Peers) == 0 {
+		opts.Peers = swarm.FromEnv()
+	}
+	if len(opts.Webseeds) == 0 {
+		opts.Webseeds = WebseedsFromEnv()
+	}
+	opts.Webseeds = usableWebseeds(opts.Webseeds, opts.Warn)
 }

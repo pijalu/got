@@ -81,21 +81,9 @@ func stageChunks(ctx context.Context, runner gitops.Ops, repo gitops.Repo, refSe
 func stageChunk(dataDir string, pack chunk.Pack, trackers [][]string, hybrid bool, webseedBase string) (artifact.Descriptor, bool, error) {
 	target := filepath.Join(dataDir, pack.Name)
 	if desc, ok := loadStagedChunk(target, pack, hybrid); ok {
-		upgraded, err := reannounce(desc, trackers)
+		sourced, err := restageCarriers(desc, trackers, webseedBase)
 		if err != nil {
 			return artifact.Descriptor{}, false, err
-		}
-		sourced, err := withWebseeds(upgraded, webseedBase)
-		if err != nil {
-			return artifact.Descriptor{}, false, err
-		}
-		// A re-used chunk is normally left untouched, so a byte-identical
-		// rewrite is skipped: the sidecar is rewritten only when its carriers
-		// actually changed.
-		if !bytes.Equal(sourced.Metainfo, desc.Metainfo) {
-			if err := writeMetainfo(sourced); err != nil {
-				return artifact.Descriptor{}, false, err
-			}
 		}
 		return sourced, true, nil
 	}
@@ -124,6 +112,27 @@ func stageChunk(dataDir string, pack chunk.Pack, trackers [][]string, hybrid boo
 		return artifact.Descriptor{}, false, err
 	}
 	return sourced, false, nil
+}
+
+// restageCarriers reconciles a re-used chunk's carriers with this publication:
+// the announce tiers, then the webseed origin. A re-used chunk is normally left
+// untouched, so a byte-identical rewrite is skipped and the sidecar is written
+// only when a carrier actually changed.
+func restageCarriers(desc artifact.Descriptor, trackers [][]string, webseedBase string) (artifact.Descriptor, error) {
+	upgraded, err := reannounce(desc, trackers)
+	if err != nil {
+		return artifact.Descriptor{}, err
+	}
+	sourced, err := withWebseeds(upgraded, webseedBase)
+	if err != nil {
+		return artifact.Descriptor{}, err
+	}
+	if !bytes.Equal(sourced.Metainfo, desc.Metainfo) {
+		if err := writeMetainfo(sourced); err != nil {
+			return artifact.Descriptor{}, err
+		}
+	}
+	return sourced, nil
 }
 
 // loadStagedChunk rebuilds a descriptor for an already staged chunk, reusing its

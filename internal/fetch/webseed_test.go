@@ -198,25 +198,43 @@ func TestWebseedCorruptArtifactRejected(t *testing.T) {
 	}
 	// The artifact was never accepted: no file in the chunk cache matches a signed
 	// artifact's digest, so nothing corrupt was promoted to verified cache content.
+	assertNoVerifiedCorruptBytes(t, f)
+}
+
+// assertNoVerifiedCorruptBytes scans the chunk cache for any file whose digest
+// and size match a signed artifact. A webseed serving wrong bytes must leave none:
+// that is the difference between a rejected origin and a promoted corruption.
+func assertNoVerifiedCorruptBytes(t *testing.T, f *fixture) {
+	t.Helper()
 	chunkDir := fetch.ChunkDir(f.cacheRoot)
-	entries, rerr := os.ReadDir(chunkDir)
-	if rerr != nil && !os.IsNotExist(rerr) {
-		t.Fatalf("read chunk cache: %v", rerr)
+	entries, err := os.ReadDir(chunkDir)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatalf("read chunk cache: %v", err)
 	}
 	for _, entry := range entries {
 		if entry.IsDir() || strings.HasSuffix(entry.Name(), ".torrent") {
 			continue
 		}
-		digest, size, herr := fsx.HashFile(filepath.Join(chunkDir, entry.Name()))
-		if herr != nil {
-			continue
-		}
-		for _, artifact := range f.seeder.Snapshot.Artifacts {
-			if digest == artifact.SHA256 && size == artifact.Size {
-				t.Fatalf("corrupt webseed left verified artifact bytes at %s", entry.Name())
-			}
+		if verifiedArtifactDigest(t, chunkDir, entry.Name(), f) {
+			t.Fatalf("corrupt webseed left verified artifact bytes at %s", entry.Name())
 		}
 	}
+}
+
+// verifiedArtifactDigest reports whether one cached file matches a signed
+// artifact. An unreadable file is not evidence of corruption, so it answers false.
+func verifiedArtifactDigest(t *testing.T, dir, name string, f *fixture) bool {
+	t.Helper()
+	digest, size, err := fsx.HashFile(filepath.Join(dir, name))
+	if err != nil {
+		return false
+	}
+	for _, artifact := range f.seeder.Snapshot.Artifacts {
+		if digest == artifact.SHA256 && size == artifact.Size {
+			return true
+		}
+	}
+	return false
 }
 
 // failureIsIntegrityOrTimeout accepts the two honest outcomes of a webseed serving
