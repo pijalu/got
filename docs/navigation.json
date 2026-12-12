@@ -100,6 +100,7 @@
             {"label": "Library pin policy", "source": "docs/plan/anacrolix-pin.md", "description": "Fix how the BitTorrent library version is pinned, upgraded, and rolled back, and the bar for a local patch."},
             {"label": "UDP seeding and hole punching", "source": "docs/plan/udp-seeding.md", "description": "Plan uTP seeding, BEP 55 relay eligibility, UDP port honesty, and punch gates."},
             {"label": "Webseed design", "source": "docs/plan/webseeds.md", "description": "Plan HTTPS webseeds as a swarm-independent fallback with verified pieces."},
+            {"label": "Reachability implementation", "source": "docs/plan/reachability-implementation.md", "description": "Sequence the punch, LSD, super-seed, and webseed phases with their gates and rollbacks."},
             {"label": "Documentation workstream", "source": "docs/plan/documentation.md", "description": "Track the documentation implementation and acceptance plan."},
             {"label": "Documentation defects", "source": "bugs.md", "description": "Review the source requirements behind the documentation fixes."},
             {"label": "Resolved bug archive", "source": "docs/bugs-archive.md", "description": "Find resolved defect records and the immutable original bug log."},

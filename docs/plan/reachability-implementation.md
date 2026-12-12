@@ -1,0 +1,204 @@
+# Reachability implementation plan
+
+Status: proposed, not started. Executes the decisions recorded in
+[anacrolix-pin.md](anacrolix-pin.md), [udp-seeding.md](udp-seeding.md), and
+[webseeds.md](webseeds.md). **MUST**, **MUST NOT**, **SHOULD**, **MAY** keep their
+RFC 2119 meanings. Each phase below is one goal; phases run in the listed order, and a
+phase starts only when the previous phase's gate passes.
+
+## 0. What this plan changes, in one table
+
+| Phase | Goal | Value | Risk if wrong | Rollback |
+| --- | --- | --- | --- | --- |
+| P1 | punch counters in status | makes any punch claim checkable | none (read-only) | revert commit |
+| P2 | LSD (BEP 14) opt-in | LAN peers with no tracker, DHT, or hint | announces to the LAN if defaulted on | flag off |
+| P3 | super-seeding opt-in | publisher uploads each piece once | worse throughput for a 2-peer swarm | flag off |
+| P4 | webseed consumer | swarm-independent fetch path | fetching operator URLs | flag off |
+| P5 | webseed publisher | HTTPS origin for the staged artifact | new listener | listener off |
+| P6 | punch retry after first PEX | closes the timing window found in P1 | extra rendezvous messages | revert commit |
+
+Dependency: P4 depends on P2's flag plumbing shape (config → `PeerConfig` → status);
+P5 depends on P4's provenance rule; P6 MUST NOT start unless P1 data shows timing
+misses.
+
+## 1. Ground rules
+
+1. Every phase lands as its own commit set with tests, and each names its gate in the
+   commit message.
+2. No phase MAY change the verification order ([`../plan.md`](../plan.md) §3.1). Punch
+   availability, LSD discovery, webseed reachability, and super-seed policy are
+   *availability* inputs; a piece still passes or fails on its hash.
+3. Every new capability is default-off except P1, which changes only what is printed.
+4. Loopback/test configs stay hermetic: `LoopbackConfig`
+   (`internal/torrentx/torrentx.go:71`) MUST NOT gain LSD, webseeds, or punch knobs.
+5. A phase that cannot pass its gate is abandoned, not weakened. The gate table in the
+   phase is the definition of done.
+
+## 2. P1 — punch counters in status
+
+**Goal.** Print what the library already measures, so punch claims stop being guesses.
+
+**Files.** `internal/torrentx/peer.go` (beside `ActivePeers`, `peer.go:403`),
+`internal/daemon/counters.go` or the status path, `proto/gotd/v1/daemon.proto`
+(`StatusReply` / `StatisticsReply`, fields near `active_peers = 16` / `= 5`).
+
+**Steps.**
+1. Add `Peer.PunchStats(infoHash string)` returning the three library counters from
+   `t.Stats()`: `NumPeersUndialableWithoutHolepunch`,
+   `NumPeersDialableOnlyAfterHolepunch`, `NumPeersSuccessfullyHolepunched`
+   (`client-stats.go:23` in the pinned lib). Name them as counters in Go, never as
+   booleans.
+2. Surface them on the status reply (new fields, no renames), and in the human status
+   table only when a value is non-zero, so ordinary output is unchanged.
+3. Unit test with a fabricated `torrent.Torrent` state where possible; otherwise a
+   two-peer loopback test asserting zero counters and no panic, plus a table test for
+   the formatting function.
+
+**Gate H1.** `go test ./internal/torrentx/... -run 'Punch|Status'` passes, and a
+loopback run shows the counters as `0` rather than absent.
+
+**Rollback.** Revert; nothing was enabled.
+
+## 3. P2 — LSD / BEP 14 opt-in
+
+**Goal.** Discover same-LAN peers without a tracker, DHT entry, or hint.
+
+**Files.** `internal/torrentx/torrentx.go` (`PublicConfig`, `torrentx.go:107`),
+`internal/torrentx/peer.go` (`PeerConfig`), `cmd/got` flag registration,
+`docs/router-port-mapping.md` if the announce ladder is mentioned.
+
+**Steps.**
+1. `PeerConfig.LocalDiscovery bool`; `PublicConfig` sets
+   `cfg.LocalServiceDiscovery = &torrent.LocalServiceDiscoveryConfig{}` only when the
+   caller asks (library field: `config.go:305`; empty `Ifi` means every interface,
+   `Ip6` false by default).
+2. Flags: `--local-discovery` (`GOT_LSD=1`), default **off**, documented as LAN-only and
+   non-private-torrents-only. got's torrents are non-private, so LSD applies.
+3. Status: report `lsd: on|off` where the announce ladder is reported, so an operator
+   can tell why LAN peers appeared.
+4. Test: two clients, no trackers, no DHT, no hints, same explicit interface (or skip
+   when multicast is unavailable, matching how the repo skips gateway tests).
+   Assert `ActivePeers > 0` on both.
+
+**Gate H2a.** `go test ./internal/torrentx/... -run LSD` passes with multicast
+available, or skips with a printed reason; a manual two-process run on one host shows
+the peer discovered with `--local-discovery` and not without it.
+
+**Rollback.** Flag defaults off; revert removes the surface.
+
+## 4. P3 — super-seeding opt-in
+
+**Goal.** A single publisher serving N consumers uploads each piece about once.
+
+**Files.** `internal/torrentx/peer.go` (seeding path, next to `Hold`/`track`),
+`internal/torrentx/torrentx.go` (`Seeder`), `cmd/got`.
+
+**Steps.**
+1. `PeerConfig.SuperSeed bool` → after a torrent starts seeding, call
+   `t.SetSuperSeeding(true)` (`superseed.go:21` in the pinned lib). Idempotent; ALSO
+   call `SetSuperSeeding(false)` on `Drop`/`Close` so a reused torrent is not left in a
+   mode nobody asked for.
+2. Flag `--super-seed` (`GOT_SUPER_SEED`), default off, documented as an optimization
+   for one-seeder swarms with a warning for small ones.
+3. Status: expose `t.SuperSeeding()` where seeding state is reported.
+4. Test: publisher with `SuperSeed` + two consumers; assert both complete and verify,
+   and assert the flag is visible in status. Do not assert upload counts (timing).
+
+**Gate H3.** `go test ./internal/torrentx/... -run SuperSeed` passes; `./internal/e2e`
+seeding flow still green.
+
+**Rollback.** Flag off; `SetSuperSeeding(false)` on close is already the revert path.
+
+## 5. P4 — webseed consumer (provenance-gated)
+
+**Goal.** Fetch verified pieces from an HTTPS origin when the swarm cannot be reached,
+without letting a third-party metainfo point got at arbitrary URLs.
+
+**Files.** `internal/artifact/hybrid.go:149` (the `url-list` rejection),
+`internal/torrentx/torrentx.go:115` (`DisableWebseeds`), `internal/torrentx/peer.go`
+(`Fetch`, `attach`), `internal/fetch`, status plumbing.
+
+**Steps.**
+1. Split the rejection by provenance: a `url-list` inside a *signed* artifact MAY be
+   used; an unverified metainfo keeps `ErrUnsafeMetainfo` with its current text. Add
+   `--webseed URL` (repeatable, `GOT_WEBSEED`) to inject an origin for any fetch.
+2. Consumer path: `DisableWebseeds = false` for the fetch client only; call
+   `t.AddWebSeeds(urls)` (`torrent.go:3339` in the pinned lib) with
+   `WebSeedResponseBodyRateLimiter` bound to the existing download limit
+   (`internal/torrentx/limits.go`).
+3. Status: distinguish `source = webseed` from peer sources; report last webseed error.
+4. Tests: (a) signed metainfo with `url-list` accepted, unsigned rejected, flag override
+   works; (b) swarm disabled + local HTTP webseed fetches and verifies; (c) corrupted
+   webseed bytes are rejected at piece verification and the artifact is untouched.
+
+**Gate H4.** `go test ./internal/artifact/... ./internal/fetch/... -run 'Webseed|UrlList'`
+passes, including the corruption case.
+
+**Rollback.** `DisableWebseeds = true` again; the provenance split stays (it is a
+tightening, not a loosening).
+
+## 6. P5 — webseed publisher (HTTPS origin)
+
+**Goal.** Serve the staged artifact so a consumer needs only the origin, never the
+swarm.
+
+**Files.** `internal/daemon` (new HTTP listener, opt-in), `internal/artifact`
+(staging dir layout, `artifact.Dir`), `internal/chunk` (path rules), flags in `cmd/got`.
+
+**Steps.**
+1. Opt-in listener `--webseed-listen host:port` (`GOT_WEBSEED_LISTEN`), off by default,
+   bound to an explicit host, no wildcard without an explicit flag.
+2. Routes: `GET /webseed/<infohash>/<path>` with `Accept-Ranges: bytes`, `200`/`206`/`416`.
+   Path resolution MUST reuse the artifact staging sanitizer and MUST NOT follow
+   symlinks out of the staging root.
+3. Rate limit responses with the same limiter as swarm upload (`GOT_MAX_UPLOAD`).
+4. Publication: include the URL in `url-list` only when the operator opted in,
+   reachable from outside the host, and the artifact is signed. Otherwise leave it empty.
+5. Tests: byte-range equality against the file; traversal 404 without filesystem
+   escape; `416` on unsatisfiable range; `url-list` appears only when opted in.
+
+**Gate H5.** `go test ./internal/daemon/... -run Webseed` passes; a manual `curl`
+range read matches the file; `got status` shows the listener state.
+
+**Rollback.** Listener off; no metainfo written with `url-list` while off.
+
+## 7. P6 — punch retry after the relay's first PEX (conditional)
+
+**Goal.** Close the timing window P1 measured, with no dependency patch.
+
+**Precondition.** P1 counters MUST show `no eligible relays`-class misses while a relay
+is connected to the target. Without that evidence this phase does not start.
+
+**Files.** `internal/torrentx/discovery.go` (peer re-offer loop,
+`discovery.go:113` `reofferWhileStarved`), `internal/torrentx/peer.go`.
+
+**Steps.**
+1. Re-offer the undialable address once after the first PEX interval rather than on the
+   existing starved-refresh cadence, so a rendezvous is attempted after the relay has
+   advertised the target.
+2. Bound it: at most N re-offers per address, no new goroutine per peer, and stop when
+   the address connects or the fetch ends.
+3. Test: three-peer loopback with the target introduced only via the relay; assert a
+   punch attempt happens after the first PEX message and not before.
+
+**Gate H6.** `go test ./internal/torrentx/... -run 'Reoffer|Punch'` passes; P1's counters
+show the retry path firing.
+
+**Rollback.** Revert; the library still retries on its own cadence.
+
+## 8. Deferred, explicitly
+
+- TCP simultaneous open (`TestTcpSimultaneousOpen` exists upstream): no knob, no plan.
+- IP filter / blocklists, per-peer-class limits, MSE policy: not on the reachability
+  critical path; revisit only with an operator request.
+- Any dependency fork: see [anacrolix-pin.md](anacrolix-pin.md) §2.4 — patch file, gate,
+  then talk.
+
+## 9. Cross-phase acceptance
+
+| Gate | Meaning |
+| --- | --- |
+| A1 | `go build ./...` and `go test ./internal/...` green at every phase boundary |
+| A2 | every new flag appears in `got --help` and in the cheat-sheet |
+| A3 | no phase changes what a piece hash decides |
+| A4 | `research/patches/` still contains no consumed patch |
