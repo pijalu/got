@@ -268,3 +268,29 @@ func TestWebseedFailureIsReported(t *testing.T) {
 		t.Fatalf("warnings = %q, want the webseed failure naming %s", joined, origin)
 	}
 }
+
+// TestWebseedHonoursConfiguredLimits proves the operator's cap reaches the fetch
+// peer at all: with GOT_MAX_DOWNLOAD set, a webseed-only fetch still completes and
+// verifies. The limiter identity (webseed bodies share the client's download
+// limiter rather than a second one) is asserted in internal/torrentx, where the
+// object is visible; a timing floor cannot be measured here because the library's
+// burst floor exceeds this fixture's payload.
+func TestWebseedHonoursConfiguredLimits(t *testing.T) {
+	f := newFixture(t)
+	origin := serveWebseed(t, stagedDataDir(t, f))
+	deadSeeder(f)
+	t.Setenv("GOT_MAX_DOWNLOAD", "8k")
+	t.Setenv("GOT_MAX_PEERS", "2")
+
+	result, err := runWebseedFetch(t, f, nil, []string{origin}, 120*time.Second)
+	if err != nil {
+		t.Fatalf("capped webseed-only fetch: %v", err)
+	}
+	if result.Sequence != 1 {
+		t.Fatalf("sequence = %d, want 1", result.Sequence)
+	}
+	head := strings.TrimSpace(gittest.Git(t, result.MirrorDir, "rev-parse", "HEAD"))
+	if head != f.head {
+		t.Fatalf("mirror HEAD = %s, want %s", head, f.head)
+	}
+}

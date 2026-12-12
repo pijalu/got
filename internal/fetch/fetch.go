@@ -67,6 +67,11 @@ type Options struct {
 	// carried by a metainfo is never dialled — provenance decides that, not this
 	// field (plan/reachability-implementation.md §5).
 	Webseeds []string
+	// Limits bound what the fetch peer consumes. A zero value reads GOT_MAX_*,
+	// so an operator's cap governs the consumer path as it governs a seeder, and
+	// a webseed body is bounded by the same download limiter as the swarm instead
+	// of adding a second allowance.
+	Limits torrentx.Limits
 	// Announce, when set, advertises every chunk this run verifies, so a clone
 	// is a contribution rather than a pure download (plan.md §9.6). A nil
 	// announcer still fetches and still seeds: it just cannot say where.

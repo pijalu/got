@@ -59,8 +59,20 @@ func openServing(ctx context.Context, opts Options) (*Serving, error) {
 	if selection.Disabled {
 		tiers = nil
 	}
+	limits := opts.Limits
+	if limits.Unlimited() {
+		// The environment is the only limit surface a helper or a daemon job can
+		// read, and the fetch peer is the process that actually receives bytes.
+		fromEnv, err := torrentx.LimitsFromEnv()
+		if err != nil {
+			warnf(opts.Warn, "%v", err)
+		} else {
+			limits = fromEnv
+		}
+	}
 	peer, err := torrentx.OpenPeer(torrentx.PeerConfig{DataDir: dir, Public: true,
 		Trackers: tiers, NoTrackers: selection.Disabled, NoAnnounce: opts.NoAnnounce,
+		Limits: limits,
 		// The fetch client is the one client that may dial BEP 19 origins;
 		// publishers and loopback peers never do (P4 of the reachability plan).
 		Webseeds: true,

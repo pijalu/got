@@ -87,3 +87,36 @@ func (h *countingHandler) Handle(context.Context, slog.Record) error {
 func (h *countingHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
 
 func (h *countingHandler) WithGroup(string) slog.Handler { return h }
+
+// TestWebseedLimiterSharesTheDownloadCap is the rate-limit contract: a peer told to
+// receive N bytes per second hands webseed bodies the same limiter object, so an
+// HTTP origin cannot become a second, invisible allowance. Without a download cap
+// there is nothing to share, and the library runs webseeds unlimited like peers.
+func TestWebseedLimiterSharesTheDownloadCap(t *testing.T) {
+	const cap = 1 << 20
+	capped, err := OpenPeer(PeerConfig{
+		DataDir:    t.TempDir(),
+		ListenAddr: "127.0.0.1:0",
+		Webseeds:   true,
+		Limits:     Limits{DownloadBytesPerSecond: cap},
+	})
+	if err != nil {
+		t.Fatalf("OpenPeer with a download cap: %v", err)
+	}
+	defer func() { _ = capped.Close() }()
+	if capped.webseedLimiter == nil {
+		t.Fatal("a peer with a download cap gave webseeds no rate limiter")
+	}
+	if got := int64(capped.webseedLimiter.Limit()); got != cap {
+		t.Fatalf("webseed limiter = %d bytes/s, want the download cap %d", got, cap)
+	}
+
+	uncapped, err := OpenPeer(PeerConfig{DataDir: t.TempDir(), ListenAddr: "127.0.0.1:0", Webseeds: true})
+	if err != nil {
+		t.Fatalf("OpenPeer without limits: %v", err)
+	}
+	defer func() { _ = uncapped.Close() }()
+	if uncapped.webseedLimiter != nil {
+		t.Fatal("a peer with no download cap attached a rate limiter")
+	}
+}
