@@ -65,25 +65,24 @@ booleans: `holepunched`, `undialable-without-punch`, `dialable-only-after-punch`
 Gate: a three-peer loopback test shows non-zero `undialable-without-punch` for a
 deliberately unreachable address, proving the counters reach got.
 
-### U2 — widen relay eligibility (fork P1) — conditional on U1
+### U2 — widen relay eligibility — archived patch, conditional on U1
 
-Carry `ClientConfig.HolepunchRendezvousAllRelays` in the fork
-([anacrolix-fork.md](anacrolix-fork.md) §3) and set it in `PublicConfig`. Every other
-guard stays: extension support, `MaxSentRendezvous`, half-open limits, address-scope
-check on `Connect`. got enables the knob only for public peers; loopback peers keep
-upstream defaults.
+The patch exists as `research/patches/anacrolix-holepunch-relay-eligibility.patch`
+(upstream `v1.66.1`): it adds `ClientConfig.HolepunchRendezvousAllRelays` and one
+eligibility helper, leaving extension support, `MaxSentRendezvous`, half-open limits,
+and the `Connect`-side address-scope check untouched. **got does not carry it**: no
+fork, no `replace` — see [anacrolix-pin.md](anacrolix-pin.md) §3.
 
-This step is **conditional, not planned work**: P1 was written on the assumption that
-hint-fed swarms leave the PEX set empty, and inspection contradicted that (§2). U1
-MUST first show `no eligible relays` (or a P2 counter) while a relay is connected to
-the target; otherwise the knob buys a timing window and nothing else, and the fork
-stays dormant. Milestone expectation: U1 shows the misses are timing, so the honest
-fix is retrying a rendezvous after the relay's first PEX message rather than widening
-eligibility.
+Why it stays archived: P1 was written on the assumption that hint-fed swarms leave the
+PEX set empty, and inspection contradicted that (§2). A relay that can carry a
+rendezvous has already advertised the target. U1 MUST first show `no eligible relays`
+while a relay is connected to the target; otherwise the patch buys a timing window and
+nothing else. Milestone expectation: the misses are timing, so the honest fix is
+retrying a rendezvous after the relay's first PEX message, which needs no patch at all.
 
-Gate: a paired test — knob off reproduces `no eligible relays`, knob on delivers a
-`Connect` to both ends — plus a got e2e with one relay and two NAT'd-ish peers, only
-after U1 justifies it.
+Gate (only if U1 justifies it): apply the archived patch to a scratch checkout, then a
+paired test — knob off reproduces `no eligible relays`, knob on delivers a `Connect` to
+both ends.
 
 ### U3 — make the advertised port the punchable port (got only)
 
@@ -112,8 +111,8 @@ Gate: consumer with `DisableUTP` set and a uTP-only publisher MUST fail with
 ### U5 — do not patch the rendezvous budget yet
 
 `SentRendezvous` entries never expire and cap at 64 per relay for the connection's
-lifetime. A churny swarm could exhaust it; U1 tells us whether it does. No fork patch
-until a measurement shows exhaustion (fork P3, deferred).
+lifetime. A churny swarm could exhaust it; U1 tells us whether it does. No patch until
+a measurement shows exhaustion.
 
 ## 4. Non-goals
 
@@ -130,7 +129,7 @@ until a measurement shows exhaustion (fork P3, deferred).
 | Gate | Check | Pass condition |
 | --- | --- | --- |
 | H1 counters | three-peer loopback status | counters non-zero and named |
-| H2 relay eligibility | fork test, knob off/on | off: `no eligible relays`; on: `Connect` both ends |
+| H2 relay eligibility | archived patch only, knob off/on, after U1 justifies it | off: `no eligible relays`; on: `Connect` both ends |
 | H3 real punch | relay + two peers, one behind a refusing gateway | either a punched connection with `NumPeersSuccessfullyHolepunched > 0`, or an honest `no eligible relays`/`NoSupport` reason |
 | H4 no punch in a two-peer swarm | publisher + consumer, no third peer | fails fast via proxy fallback, never blocks on a punch |
 | H5 UDP port honesty | fake mapper test | advertised TCP and UDP ports agree when mapped, unknown when refused |
