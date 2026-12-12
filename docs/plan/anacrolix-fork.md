@@ -17,7 +17,9 @@ The reason is measured, not stylistic: on 2026-12-12 the v1.63.0 → v1.66.1 upg
 compiled `got` unchanged and passed `internal/torrentx`, `internal/fetch`, and
 `internal/artifact` test suites with no source edit, while gaining super-seeding,
 holepunch counter access, and four webseed correctness fixes. A fork that had
-carried those patches itself would have had to delete them all.
+carried those patches itself would have had to delete them all. The upgrade commit
+lives on `dep/torrent-1661` (`16e5350`, `go.mod`+`go.sum` only); merging it is a
+separate review.
 
 Non-goals:
 
@@ -35,7 +37,11 @@ Non-goals:
 2. The fork is consumed through a `replace` directive pinned to a fork commit:
    `replace github.com/anacrolix/torrent => github.com/pijalu/anacrolix-torrent <sha>`.
    The pin MUST be a commit, never a branch, and `go.sum` MUST be regenerated in the
-   same commit that moves it.
+   same commit that moves it. While the fork exists only on this machine (no pushed
+   remote yet), the temporary form is a local path replace —
+   `replace github.com/anacrolix/torrent => ../anacrolix-torrent` — which MUST NOT
+   reach a released tag or a CI build that lacks that directory; both forms carry the
+   same commit subject so the intent stays legible.
 3. An upgrade is its own commit, and its message MUST carry the evidence: build
    result plus the package list whose tests ran. Upgrade order: upstream tag first,
    fork pin only when a carrier patch is required by a shipped gate.
@@ -45,11 +51,11 @@ Non-goals:
 
 ## 3. Patch inventory
 
-| Patch | Purpose | Consumer in got | Fallback if the fork is dropped |
-| --- | --- | --- | --- |
-| P1 rendezvous eligibility | let a hint/tracker/DHT-fed swarm use a connected relay that never saw the target through PEX | [udp-seeding.md](udp-seeding.md) §3 | holepunches only when PEX already carried the address |
-| P2 holepunch reason counters | say *why* a punch was skipped | `got status` diagnostics | address-level `ClientStats` counters only |
-| P3 rendezvous retry budget | only if P2 proves exhaustion | — | absent |
+| Patch | Purpose | State | Consumer in got | Fallback if the fork is dropped |
+| --- | --- | --- | --- | --- |
+| P1 rendezvous eligibility | let a hint/tracker/DHT-fed swarm use a connected relay that never saw the target through PEX | **landed** on `got/v1.66.1-patches` (`d977251`): `config.go` knob + `torrent.go holepunchRelayEligible`, test `got-holepunch-relay-policy_test.go` | [udp-seeding.md](udp-seeding.md) §3 U2 | holepunches only when PEX already carried the address |
+| P2 holepunch reason counters | say *why* a punch was skipped | open | `got status` diagnostics | address-level `ClientStats` counters only |
+| P3 rendezvous retry budget | only if P2 proves exhaustion | deferred | — | absent |
 
 ## 4. Rollback
 
