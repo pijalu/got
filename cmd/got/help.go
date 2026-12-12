@@ -297,7 +297,7 @@ var helpTopics = map[string]helpEntry{
 	"daemon": {
 		summary: "control the local seeding daemon",
 		usage: []string{
-			"got daemon start [--foreground] [--tracker URL] [--local-discovery]",
+			"got daemon start [--foreground] [--tracker URL] [--local-discovery] [--super-seed]",
 			"got daemon start [--proxy HOST:PORT --proxy-key-file PATH]",
 			"got daemon start --remote-listen ADDR --remote-tls-cert FILE --remote-tls-key FILE",
 			"                 --remote-basic-file FILE [--remote-source-roots DIRS] [--remote-public]",
@@ -332,10 +332,19 @@ var helpTopics = map[string]helpEntry{
 			"DHT entry, or hint. Off by default because it is the one carrier that broadcasts where got",
 			"otherwise does not, and it only applies to got's non-private torrents. The loopback and",
 			"offline postures refuse it. `got daemon status` reports it as `lsd: on|off`.",
+			"",
+			"--super-seed ($GOT_SUPER_SEED=1) makes the daemon a BEP 16 initial seeder: each peer is",
+			"offered one piece at a time and the next only once another peer is seen with the offered",
+			"one, so a single publisher uploads each piece about once instead of once per consumer.",
+			"Off by default, and worth it only when one seeder feeds many: with a handful of peers it",
+			"costs throughput, because every consumer waits its turn for one offered piece. It applies",
+			"to complete seeds, is cleared when a torrent is dropped or the daemon stops, and stops by",
+			"itself once every piece has spread. `got daemon status` reports it as `super-seed: on|off`.",
 		},
 		flags: []string{
 			`--foreground         run in this terminal instead of detaching (service managers use this)`,
 			`--local-discovery    BEP 14 multicast LAN discovery, off by default (default $GOT_LSD; loopback and offline refuse it)`,
+			`--super-seed         BEP 16 initial seeding: upload each piece about once, off by default (default $GOT_SUPER_SEED; slower in a small swarm)`,
 			proxyFlagsHelp,
 			trackerFlagsHelp,
 			`--json               machine-readable output (status, statistics, repo list/show, jobs list/show)`,

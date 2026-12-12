@@ -402,6 +402,12 @@ adds BEP 14 local service discovery on `daemon start`: multicast announcements o
 It is LAN-only, applies to got's non-private torrents, and is refused by the loopback and offline
 postures; `got daemon status` reports `lsd: on` or `lsd: off`. A peer-less magnet or bare
 repository ID cannot work offline unless all necessary routing information is already available.
+`--super-seed` / `GOT_SUPER_SEED=1` makes `daemon start` a BEP 16 initial seeder: each peer is
+offered one piece at a time and gets the next only after another peer is seen with the offered one,
+so a single publisher uploads each piece about once instead of once per consumer. Off by default,
+and it is a one-seeder-swarm optimization — with two or three peers it costs throughput, because
+consumers wait their turn for a single offered piece. It applies to complete seeds and `got daemon
+status` reports `super-seed: on` or `super-seed: off`.
 
 Trackers are availability hints, never trust inputs. Announces use the refreshed/cached/embedded
 `ngosang/trackerslist` default unless overridden on resolve, clone, pull, publish, serve, seed, or
@@ -433,6 +439,7 @@ configuration through the environment because canonical Git cannot pass CLI flag
 | `GOT_DHT_BOOTSTRAP` | Comma-separated DHT bootstrap nodes; public routers. |
 | `GOT_DHT_LISTEN` | DHT UDP bind address; empty/all interfaces. |
 | `GOT_LSD` | `1` enables BEP 14 multicast local discovery for `daemon start` (`--local-discovery`); unset/off. LAN-only, non-private torrents only. |
+| `GOT_SUPER_SEED` | `1` makes `daemon start` a BEP 16 initial seeder (`--super-seed`): each peer is offered one piece at a time, so one publisher uploads each piece about once. Unset/off; it is a one-seeder-swarm optimization and costs throughput with few peers. |
 | `GOT_PEERS` | Comma-separated direct peer hints merged with discovered peers for both snapshot and chunk transfers; `--peer` sets it. No version-specific consumer setting exists; default none. |
 | `GOT_PROXY` | Publisher-only authenticated got-proxy endpoint `HOST:PORT`; unset/direct. |
 | `GOT_PROXY_KEY_FILE` | Owner-only 32-byte publisher key path paired with `GOT_PROXY`; never a consumer setting or logged value. |

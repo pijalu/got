@@ -127,6 +127,12 @@ message StatusReply {
   // tracker or hint". False is the default and means the one carrier that
   // broadcasts is off.
   bool local_discovery = 16;
+  // super_seeding reports whether the daemon's complete torrents are acting as
+  // BEP 16 initial seeders: each peer is offered one piece at a time, so a
+  // single publisher uploads each piece about once. False is the default and
+  // means every piece is offered to every peer as soon as it is available,
+  // which is faster for a small swarm.
+  bool super_seeding = 17;
 }
 
 // StatisticsRequest asks for cumulative counters and interval gauges.

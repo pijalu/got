@@ -101,6 +101,15 @@ type PeerConfig struct {
 	// got's torrents are non-private, so the library's private-torrent guard
 	// does not suppress announces here.
 	LocalDiscovery bool
+	// SuperSeed serves as a BEP 16 initial seeder: each peer is offered one
+	// piece at a time and gets the next only after another peer is seen with
+	// the offered one, so a single publisher uploads each piece about once
+	// instead of once per consumer. Off by default, and it is a one-seeder-swarm
+	// optimization: with few peers it costs throughput, because every consumer
+	// waits its turn for a single offered piece. It applies to complete
+	// (seeding) torrents and is cleared on Drop and Close, so a torrent object
+	// reused by the client is never left in a mode nobody asked for.
+	SuperSeed bool
 }
 
 // Peer is one torrent client on one data directory. Unlike a throwaway download
@@ -123,6 +132,12 @@ type Peer struct {
 	// is stored because the library keeps it inside the client config, which
 	// the peer cannot read back, and status has to say why LAN peers appeared.
 	localDiscovery bool
+
+	// superSeed is the requested BEP 16 initial-seeder policy. It is applied
+	// to every torrent as it enters the seeding path, and the live answer for
+	// status is read back from those torrents (SuperSeeding), because the
+	// library holds the switch per torrent.
+	superSeed bool
 
 	mu             sync.Mutex
 	hashes         []string
@@ -201,6 +216,7 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		trackers:          cfg.Trackers,
 		announceEnabled:   !clientCfg.DisableTrackers,
 		localDiscovery:    clientCfg.LocalServiceDiscovery != nil,
+		superSeed:         cfg.SuperSeed,
 		byHash:            make(map[string]*torrent.Torrent),
 		connected:         make(map[string]map[string]struct{}),
 		proxyRoutes:       make(map[[20]byte]Identity),
@@ -406,6 +422,8 @@ func (p *Peer) TrackersEnabled() bool { return p.announceEnabled }
 // the client actually got rather than what the caller asked for.
 func (p *Peer) LocalDiscovery() bool { return p.localDiscovery }
 
+// SuperSeeding lives in superseed.go, beside the policy it reports.
+
 // Uploaded reports the payload bytes this peer has sent for one info-hash. It is
 // the only honest way to say a peer contributed to a transfer.
 func (p *Peer) Uploaded(infoHash string) int64 {
@@ -436,54 +454,6 @@ func (p *Peer) ActivePeers(infoHash string) int {
 		return 0
 	}
 	return t.Stats().ActivePeers
-}
-
-// PunchCounters is what the torrent library measures about UDP holepunching
-// (BEP 55). The counters are client-wide: the library keeps one set per client,
-// not per torrent, so they answer "did holepunching do anything here" rather
-// than "for which info-hash". Undialable counts peer addresses a plain dial
-// failed on — the pool holepunching exists for; the Dialable/Connected pairs
-// count the addresses that reached a connection after a holepunch connect
-// message. They are counters on purpose: zero means nothing happened, never
-// that the feature is off.
-type PunchCounters struct {
-	// UndialableWithoutHolepunch counts peer addresses that failed to dial
-	// without any holepunching attempt.
-	UndialableWithoutHolepunch int
-	// UndialableDialedAfterHolepunchConnect counts those addresses dialed
-	// again after a holepunch connect message arrived.
-	UndialableDialedAfterHolepunchConnect int
-	// DialableOnlyAfterHolepunch counts addresses whose dial succeeded only
-	// after such a message: the direct evidence a punch worked.
-	DialableOnlyAfterHolepunch int
-	// DialedAfterHolepunchConnect counts successful dials that a holepunch
-	// connect message preceded.
-	DialedAfterHolepunchConnect int
-	// ConnectedDueToHolepunch counts the connections the library attributes
-	// to holepunching.
-	ConnectedDueToHolepunch int
-}
-
-// IsZero reports whether the library has counted nothing yet. Callers use it to
-// keep ordinary status output unchanged for a swarm that never needed a punch.
-func (c PunchCounters) IsZero() bool { return c == PunchCounters{} }
-
-// PunchStats reports the library's holepunch counters for this peer. Every
-// counter is a client-wide gauge read from the live client, so a peer that
-// holds several torrents reports one shared set. A peer without a client
-// reports zeroes.
-func (p *Peer) PunchStats() PunchCounters {
-	if p.client == nil {
-		return PunchCounters{}
-	}
-	stats := p.client.Stats()
-	return PunchCounters{
-		UndialableWithoutHolepunch:            stats.NumPeersUndialableWithoutHolepunch,
-		UndialableDialedAfterHolepunchConnect: stats.NumPeersUndialableWithoutHolepunchDialedAfterHolepunchConnect,
-		DialableOnlyAfterHolepunch:            stats.NumPeersDialableOnlyAfterHolepunch,
-		DialedAfterHolepunchConnect:           stats.NumPeersDialedSuccessfullyAfterHolepunchConnect,
-		ConnectedDueToHolepunch:               stats.NumPeersProbablyOnlyConnectedDueToHolepunch,
-	}
 }
 
 // torrentFor looks up a registered torrent by info-hash.
@@ -525,6 +495,9 @@ func (p *Peer) HoldIn(ctx context.Context, dir string, miBytes []byte) (artifact
 	if err := p.registerProxy(ctx, identity); err != nil {
 		return artifact.Info{}, err
 	}
+	// The bytes are verified and complete: this is the seeding path super-seeding
+	// applies to, next to the Hold that put them there.
+	p.applySuperSeeding(t)
 	return info, nil
 }
 
@@ -561,6 +534,9 @@ func (p *Peer) Drop(infoHash string) bool {
 	if identityErr == nil {
 		p.dropProxy(identity)
 	}
+	// Leave no torrent in a mode nobody asked for: a dropped torrent that the
+	// client hands back on a later registration must start clean.
+	p.clearSuperSeeding(t)
 	t.Drop()
 	return true
 }
@@ -803,7 +779,13 @@ func (p *Peer) track(ctx context.Context, info artifact.Info, t *torrent.Torrent
 	if err != nil {
 		return err
 	}
-	return p.registerProxy(ctx, identity)
+	if err := p.registerProxy(ctx, identity); err != nil {
+		return err
+	}
+	// track() is the other seeding path: the torrent's metadata arrived
+	// mid-transfer and its bytes are verified, so it is served from here.
+	p.applySuperSeeding(t)
+	return nil
 }
 
 // rememberLocked keeps the existing legacy enumeration stable while adding
@@ -850,6 +832,12 @@ func (p *Peer) Close() error {
 	var err error
 	p.closeOnce.Do(func() {
 		p.closeProxy()
+		// Clear super-seeding before the client goes: the switch belongs to the
+		// torrent object, and Close is the last place the peer can say it holds
+		// no torrent in that mode.
+		for _, t := range p.heldTorrents() {
+			p.clearSuperSeeding(t)
+		}
 		// The direct client next: no inbound peer should land on a port whose
 		// forwarding is about to disappear.
 		errs := p.client.Close()

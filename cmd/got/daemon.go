@@ -383,12 +383,15 @@ type daemonStatusJSON struct {
 	ProxyRegistered   int      `json:"proxyRegisteredHashes,omitempty"`
 	// LocalDiscovery is reported without omitempty: "off" is the answer to
 	// "why did no LAN peer appear", so the document always carries it.
-	LocalDiscovery bool     `json:"localDiscovery"`
-	Trackers       []string `json:"trackers,omitempty"`
-	NoTrackers     bool     `json:"noTrackers,omitempty"`
-	StateDir       string   `json:"stateDir,omitempty"`
-	LastKnownPID   int      `json:"lastKnownPid,omitempty"`
-	LastError      string   `json:"lastError,omitempty"`
+	LocalDiscovery bool `json:"localDiscovery"`
+	// SuperSeeding is reported without omitempty for the same reason: "off" is
+	// the answer to "why is the publisher uploading every piece to every peer".
+	SuperSeeding bool     `json:"superSeeding"`
+	Trackers     []string `json:"trackers,omitempty"`
+	NoTrackers   bool     `json:"noTrackers,omitempty"`
+	StateDir     string   `json:"stateDir,omitempty"`
+	LastKnownPID int      `json:"lastKnownPid,omitempty"`
+	LastError    string   `json:"lastError,omitempty"`
 }
 
 // runDaemonStatus reports liveness without requiring a decision about it.
@@ -455,6 +458,7 @@ func localDaemonStatus(stateDir string) daemonStatusJSON {
 	st.ProxyConnected = health.ProxyConnected
 	st.ProxyRegistered = health.ProxyRegistered
 	st.LocalDiscovery = health.LocalDiscovery
+	st.SuperSeeding = health.SuperSeeding
 	return st
 }
 
@@ -491,6 +495,11 @@ func printDaemonSwarmText(st daemonStatusJSON) {
 		fmt.Println("lsd: on (BEP 14 multicast; LAN peers only, not private torrents)")
 	} else {
 		fmt.Println("lsd: off")
+	}
+	if st.SuperSeeding {
+		fmt.Println("super-seed: on (BEP 16 initial seeder; each piece uploaded about once, slower in a small swarm)")
+	} else {
+		fmt.Println("super-seed: off")
 	}
 	if st.SwarmDiagnostic != "" {
 		fmt.Printf("swarm reachability: %s; %s\n", st.SwarmReachability, st.SwarmDiagnostic)
@@ -602,6 +611,7 @@ func remoteDaemonStatus(ctx context.Context, settings daemon.Settings, remote re
 		ProxyConnected:  st.GetProxyConnected(),
 		ProxyRegistered: int(st.GetProxyRegisteredHashes()),
 		LocalDiscovery:  st.GetLocalDiscovery(),
+		SuperSeeding:    st.GetSuperSeeding(),
 	}
 	doc = withSwarmDiagnostics(doc)
 	if asJSON {

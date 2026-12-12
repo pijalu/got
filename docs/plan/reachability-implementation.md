@@ -145,6 +145,36 @@ seeding flow still green.
 
 **Rollback.** Flag off; `SetSuperSeeding(false)` on close is already the revert path.
 
+**Status: landed, with one swarm-topology caveat.** `PeerConfig.SuperSeed` calls
+`t.SetSuperSeeding(true)` on both seeding paths — `HoldIn` once the bytes verify, and
+`track` when a torrent's metadata arrives mid-transfer — and `SetSuperSeeding(false)` on
+`Drop` and `Close`, so a torrent object the client reuses is never left in a mode nobody
+asked for. `--super-seed` (`GOT_SUPER_SEED=1`) is off by default on `daemon start`,
+refused nowhere (it is an upload policy, not a discovery carrier), persisted like every
+other explicit field, carried into a detached child, and compared field-wise against a
+running daemon's policy. `got daemon status` prints `super-seed: on|off` and the JSON
+document always carries `superSeeding`, read from `t.SuperSeeding()` rather than from the
+request: it is false while the policy is on but nothing is seeded, which is the honest
+answer to "is this publisher metering its uploads right now".
+
+The automated half of the gate passes: `go test ./internal/torrentx/... -run SuperSeed`
+covers opt-in only, the Drop/Close clear with re-application on a re-registration, and
+one super-seed publisher whose two consumers both complete and verify (no upload-count
+assertions). The e2e seeding flows stay green (`TestE2ESeedHandsTheCacheToTheDaemon`,
+`TestE2EDaemonKeepsSeedingAfterCommandExits`). A real daemon was also checked: started
+with `--super-seed` and seeding a published repository, status printed `super-seed: on`;
+a restart without the flag reloaded the saved policy (`on`); `--super-seed=false`
+replaced it and printed `super-seed: off` with `"superSeeding": false` in JSON.
+
+Caveat worth knowing before turning it on (BEP 16 as implemented in the pinned library):
+`superSeedPieceSeenElsewhere` only scans the seeder's own connections, so a peer is
+offered the next piece once another *connected* peer holds the offered one. A star-shaped
+swarm whose consumers only ever dial the publisher therefore stalls after one piece each,
+and a purely seedless consumer (got's `NoSeed`/`Download`) can never receive more than a
+first piece. The gate test hands the two consumers each other's address because
+`LoopbackConfig` disables PEX; in production DHT and PEX supply those addresses, which is
+why super-seeding is documented as a one-seeder-swarm optimization and not a default.
+
 ## 5. P4 — webseed consumer (provenance-gated)
 
 **Goal.** Fetch verified pieces from an HTTPS origin when the swarm cannot be reached,

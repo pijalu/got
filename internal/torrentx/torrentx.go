@@ -315,6 +315,11 @@ func (s *Seeder) PunchStats() PunchCounters { return s.peer.PunchStats() }
 // LocalDiscovery is the peer's BEP 14 state under the seeder's name.
 func (s *Seeder) LocalDiscovery() bool { return s.peer.LocalDiscovery() }
 
+// SuperSeeding is the peer's BEP 16 initial-seeder state under the seeder's
+// name: true while a complete seed is metering its uploads, which is what a
+// publication reports rather than the flag it was started with.
+func (s *Seeder) SuperSeeding() bool { return s.peer.SuperSeeding() }
+
 // Name returns the first seeded artifact's file name.
 func (s *Seeder) Name() string {
 	if len(s.names) == 0 {

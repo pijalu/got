@@ -296,6 +296,7 @@ func Probe(stateDir string) (*HealthSnapshot, error) {
 		ProxyConnected:  st.ProxyConnected,
 		ProxyRegistered: int(st.ProxyRegisteredHashes),
 		LocalDiscovery:  st.LocalDiscovery,
+		SuperSeeding:    st.SuperSeeding,
 		Listen:          st.Listen,
 	}, nil
 }
@@ -317,6 +318,10 @@ type HealthSnapshot struct {
 	// say why LAN peers appeared without a tracker or a hint (P2 of the
 	// reachability plan).
 	LocalDiscovery bool
+	// SuperSeeding is whether the daemon's seeded torrents are metering their
+	// uploads as BEP 16 initial seeders, so a status can say why the publisher
+	// is uploading each piece once (P3 of the reachability plan).
+	SuperSeeding bool
 }
 
 // EnsureLocal returns a healthy local daemon, starting one when none is

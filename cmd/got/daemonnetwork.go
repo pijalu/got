@@ -23,6 +23,7 @@ type networkFlags struct {
 	offline        bool
 	noAnnounce     bool
 	localDiscovery bool
+	superSeed      bool
 	advertise      string
 	proxy          string
 	proxyKey       string
@@ -50,6 +51,8 @@ func (f *networkFlags) register(fs *flag.FlagSet) {
 		"seed without announcing peers or trackers; the signed name item is unaffected")
 	fs.BoolVar(&f.localDiscovery, "local-discovery", false,
 		"discover peers on the local network only (BEP 14 multicast, default off; or GOT_LSD=1): announces got's non-private torrents to every machine on the LAN, so it broadcasts where nothing else does")
+	fs.BoolVar(&f.superSeed, "super-seed", false,
+		"seed as a BEP 16 initial seeder (default off; or GOT_SUPER_SEED=1): each peer is offered one piece at a time, so one publisher uploads each piece about once; slower in a small swarm, where consumers wait their turn")
 	fs.StringVar(&f.advertise, "advertise", "",
 		"announce this address instead of the automatic one (default GOT_ADVERTISE): your static public IP when the router forward is configured by hand")
 	fs.StringVar(&f.proxy, "proxy", "", "authenticated got-proxy endpoint for outbound publisher reachability (default GOT_PROXY; explicit --proxy= disables saved proxy configuration)")
@@ -83,6 +86,10 @@ func (f *networkFlags) overrides(fs *flag.FlagSet) daemon.PolicyOverrides {
 	if _, ok := set["local-discovery"]; ok {
 		localDiscovery := f.localDiscovery
 		ov.LocalDiscovery = &localDiscovery
+	}
+	if _, ok := set["super-seed"]; ok {
+		superSeed := f.superSeed
+		ov.SuperSeed = &superSeed
 	}
 	if f.advertise != "" {
 		ov.Advertise = f.advertise
@@ -169,6 +176,9 @@ func mergeOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrides {
 	}
 	if flags.LocalDiscovery == nil {
 		flags.LocalDiscovery = env.LocalDiscovery
+	}
+	if flags.SuperSeed == nil {
+		flags.SuperSeed = env.SuperSeed
 	}
 	if flags.Advertise == "" {
 		flags.Advertise = env.Advertise

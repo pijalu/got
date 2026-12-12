@@ -89,6 +89,10 @@ type Config struct {
 	// peer. It is the daemon's --local-discovery switch, off by default and
 	// only honoured on a public listener.
 	LocalDiscovery bool
+	// SuperSeed makes the engine's peer a BEP 16 initial seeder: every torrent
+	// it holds complete meters its uploads, one piece offered per peer at a
+	// time. It is the daemon's --super-seed switch, off by default.
+	SuperSeed bool
 	// Warn receives discovery complaints; nil discards them.
 	Warn func(string)
 }
@@ -147,6 +151,7 @@ func New(cfg Config) (*Engine, error) {
 		ProxyEndpoint:  cfg.ProxyEndpoint,
 		ProxyKeyFile:   cfg.ProxyKeyFile,
 		LocalDiscovery: cfg.LocalDiscovery,
+		SuperSeed:      cfg.SuperSeed,
 	})
 	if err != nil {
 		return nil, err
@@ -392,6 +397,11 @@ func (e *Engine) TrackerAnnouncing() int64 { return e.peer.TrackerAnnouncing() }
 // engine's peer: what the client actually got, not what was requested (an
 // offline or loopback posture refuses it, see NetworkPolicy.Validate).
 func (e *Engine) LocalDiscovery() bool { return e.peer.LocalDiscovery() }
+
+// SuperSeeding reports whether any torrent the engine holds is super-seeding,
+// read back from the library: the policy is a request, and this answers what the
+// seeded torrents actually do with it (P3 of the reachability plan).
+func (e *Engine) SuperSeeding() bool { return e.peer.SuperSeeding() }
 
 // ListenAddrs are the raw addresses the engine's sockets are bound to —
 // diagnostics, possibly wildcard. AdvertiseAddrs is what locators and status

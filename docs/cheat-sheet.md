@@ -73,6 +73,7 @@ Keep `<git-dir>/got/keys/` private and backed up. Losing it makes the project a 
 | `got daemon stop` | Stop it. |
 | `got serve --pointer .git/got/pointer.json` | Re-seed every recorded publication in the foreground. |
 | `got seed --cache ~/.cache/got` | Serve and announce everything a client cache holds. |
+| `got daemon start --super-seed` | Upload each piece about once instead of once per consumer (BEP 16; off by default, slower in a small swarm). |
 
 Closing the terminal does not stop daemon seeding; `got publish` returns after the verified daemon handoff.
 
@@ -111,6 +112,7 @@ Needs Git ≥ 2.40 on both ends and the daemon holding the signing key. Refusals
 | `GOT_CHUNK_BYTES` | Chunk target size (default 512k) — smaller updates vs. more torrents. |
 | `GOT_MAX_UPLOAD` / `GOT_MAX_PEERS` | Cap a seeder's bandwidth and peer slots. |
 | `GOT_PEERS` | Default peer hints for fetches. |
+| `GOT_SUPER_SEED=1` | Make `daemon start` a BEP 16 initial seeder: each piece uploaded about once; a one-seeder-swarm optimization, slower with few peers. |
 | `GOT_DEBUG=1` | Verbose output, including the torrent libraries. |
 
 ## If something fails

@@ -77,6 +77,11 @@ const EnvAdvertise = "GOT_ADVERTISE"
 // explicitly. Off unset.
 const EnvLocalDiscovery = "GOT_LSD"
 
+// EnvSuperSeed is GOT_SUPER_SEED: the opt-in for BEP 16 initial seeding. It is
+// an upload policy, not a discovery one, and it is off unset because it trades
+// throughput for upload volume and only pays off in a one-seeder swarm.
+const EnvSuperSeed = "GOT_SUPER_SEED"
+
 // EnvProxy and EnvProxyKeyFile opt the publisher daemon into an
 // authenticated outbound route relay. Only the key path is configuration;
 // key contents never enter policy, status, logs, or detached arguments.
@@ -120,6 +125,14 @@ type NetworkPolicy struct {
 	// only carrier that broadcasts, and it is refused in the loopback and
 	// offline postures, which promise no discovery at all.
 	LocalDiscovery bool `json:"localDiscovery,omitempty"`
+	// SuperSeed makes the daemon an initial seeder (BEP 16): each peer is
+	// offered one piece at a time, so a single publisher uploads each piece
+	// about once instead of once per consumer. Off by default, and it is an
+	// optimization for a one-seeder swarm: with two or three peers it costs
+	// throughput, because consumers wait their turn for one offered piece.
+	// Persisted like every other explicit field, so a restart does not silently
+	// change how the daemon uploads.
+	SuperSeed bool `json:"superSeed,omitempty"`
 	// ProxyEndpoint is the public got-proxy host:port. ProxyKeyFile is the
 	// non-secret path to the 32-byte publisher authentication key.
 	ProxyEndpoint string `json:"proxyEndpoint,omitempty"`
@@ -170,8 +183,11 @@ type PolicyOverrides struct {
 	// LocalDiscovery is an explicit --local-discovery / GOT_LSD request.
 	// Explicit false is meaningful: it disables a saved local discovery.
 	LocalDiscovery *bool
-	ProxyEndpoint  string
-	ProxyKeyFile   string
+	// SuperSeed is an explicit --super-seed / GOT_SUPER_SEED request. Explicit
+	// false is meaningful: it turns off a saved super-seeding policy.
+	SuperSeed     *bool
+	ProxyEndpoint string
+	ProxyKeyFile  string
 	// ClearProxy records an explicitly empty --proxy= / GOT_PROXY value.
 	// Unlike an unset value, it removes both saved proxy fields.
 	ClearProxy bool
@@ -183,6 +199,7 @@ func (ov PolicyOverrides) Empty() bool {
 	return ov.Profile == "" && ov.Listen == "" && len(ov.Bootstrap) == 0 &&
 		ov.Offline == nil && ov.NoAnnounce == nil && ov.Advertise == "" &&
 		ov.LocalDiscovery == nil &&
+		ov.SuperSeed == nil &&
 		ov.ProxyEndpoint == "" && ov.ProxyKeyFile == "" && !ov.ClearProxy
 }
 
@@ -208,6 +225,10 @@ func OverridesFromEnv() PolicyOverrides {
 	if lsd, present := os.LookupEnv(EnvLocalDiscovery); present {
 		local := envTruthy(lsd)
 		ov.LocalDiscovery = &local
+	}
+	if superSeed, present := os.LookupEnv(EnvSuperSeed); present {
+		super := envTruthy(superSeed)
+		ov.SuperSeed = &super
 	}
 	if endpoint, present := os.LookupEnv(EnvProxy); present {
 		ov.ProxyEndpoint = strings.TrimSpace(endpoint)
@@ -246,6 +267,9 @@ func ResolveNetworkPolicy(root string, ov PolicyOverrides) (NetworkPolicy, error
 		}
 		if lsd, present := os.LookupEnv(EnvLocalDiscovery); present {
 			policy.LocalDiscovery = envTruthy(lsd)
+		}
+		if superSeed, present := os.LookupEnv(EnvSuperSeed); present {
+			policy.SuperSeed = envTruthy(superSeed)
 		}
 		policy.ProxyEndpoint = strings.TrimSpace(os.Getenv(EnvProxy))
 		policy.ProxyKeyFile = strings.TrimSpace(os.Getenv(EnvProxyKeyFile))
@@ -331,6 +355,9 @@ func applyDiscoveryOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkP
 	}
 	if ov.LocalDiscovery != nil {
 		policy.LocalDiscovery = *ov.LocalDiscovery
+	}
+	if ov.SuperSeed != nil {
+		policy.SuperSeed = *ov.SuperSeed
 	}
 	return policy, nil
 }
@@ -481,6 +508,9 @@ func (ov PolicyOverrides) ChildArgs() []string {
 	if ov.LocalDiscovery != nil {
 		args = append(args, "--local-discovery="+strconv.FormatBool(*ov.LocalDiscovery))
 	}
+	if ov.SuperSeed != nil {
+		args = append(args, "--super-seed="+strconv.FormatBool(*ov.SuperSeed))
+	}
 	if ov.ClearProxy {
 		args = append(args, "--proxy=")
 	} else if ov.ProxyEndpoint != "" {
@@ -544,6 +574,9 @@ func policyConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	if c := localDiscoveryConflict(ov, saved); c != "" {
 		conflicts = append(conflicts, c)
 	}
+	if c := superSeedConflict(ov, saved); c != "" {
+		conflicts = append(conflicts, c)
+	}
 	if ov.ClearProxy && (saved.ProxyEndpoint != "" || saved.ProxyKeyFile != "") {
 		conflicts = append(conflicts, "proxy is configured but this request names --proxy=")
 	}
@@ -605,6 +638,16 @@ func localDiscoveryConflict(ov PolicyOverrides, saved NetworkPolicy) string {
 	return "local discovery is on but this request disables it"
 }
 
+func superSeedConflict(ov PolicyOverrides, saved NetworkPolicy) string {
+	if ov.SuperSeed == nil || *ov.SuperSeed == saved.SuperSeed {
+		return ""
+	}
+	if *ov.SuperSeed {
+		return "super-seeding is off but this request enables it"
+	}
+	return "super-seeding is on but this request disables it"
+}
+
 func advertiseConflict(ov PolicyOverrides, saved NetworkPolicy) string {
 	if ov.Advertise == "" || ov.Advertise == saved.Advertise {
 		return ""
@@ -626,6 +669,9 @@ func (p NetworkPolicy) Describe() string {
 	}
 	if p.LocalDiscovery {
 		parts = append(parts, "local discovery")
+	}
+	if p.SuperSeed {
+		parts = append(parts, "super-seed")
 	}
 	if p.ProxyEndpoint != "" {
 		parts = append(parts, "proxy "+p.ProxyEndpoint, "proxy key file "+p.ProxyKeyFile)

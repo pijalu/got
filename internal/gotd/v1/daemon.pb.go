@@ -559,8 +559,14 @@ type StatusReply struct {
 	// tracker or hint". False is the default and means the one carrier that
 	// broadcasts is off.
 	LocalDiscovery bool `protobuf:"varint,16,opt,name=local_discovery,json=localDiscovery,proto3" json:"local_discovery,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// super_seeding reports whether the daemon's complete torrents are acting as
+	// BEP 16 initial seeders: each peer is offered one piece at a time, so a
+	// single publisher uploads each piece about once. False is the default and
+	// means every piece is offered to every peer as soon as it is available,
+	// which is faster for a small swarm.
+	SuperSeeding  bool `protobuf:"varint,17,opt,name=super_seeding,json=superSeeding,proto3" json:"super_seeding,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StatusReply) Reset() {
@@ -701,6 +707,13 @@ func (x *StatusReply) GetProxyRegisteredHashes() int32 {
 func (x *StatusReply) GetLocalDiscovery() bool {
 	if x != nil {
 		return x.LocalDiscovery
+	}
+	return false
+}
+
+func (x *StatusReply) GetSuperSeeding() bool {
+	if x != nil {
+		return x.SuperSeeding
 	}
 	return false
 }
@@ -2826,7 +2839,7 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\aseeding\x18\x03 \x01(\x05R\aseeding\"=\n" +
 	"\vJobsSummary\x12\x16\n" +
 	"\x06active\x18\x01 \x01(\x05R\x06active\x12\x16\n" +
-	"\x06queued\x18\x02 \x01(\x05R\x06queued\"\xc8\x04\n" +
+	"\x06queued\x18\x02 \x01(\x05R\x06queued\"\xed\x04\n" +
 	"\vStatusReply\x12\x18\n" +
 	"\arunning\x18\x01 \x01(\bR\arunning\x12\x10\n" +
 	"\x03pid\x18\x02 \x01(\x05R\x03pid\x12\x18\n" +
@@ -2847,7 +2860,8 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\x0eproxy_endpoint\x18\r \x01(\tR\rproxyEndpoint\x12'\n" +
 	"\x0fproxy_connected\x18\x0e \x01(\bR\x0eproxyConnected\x126\n" +
 	"\x17proxy_registered_hashes\x18\x0f \x01(\x05R\x15proxyRegisteredHashes\x12'\n" +
-	"\x0flocal_discovery\x18\x10 \x01(\bR\x0elocalDiscovery\"C\n" +
+	"\x0flocal_discovery\x18\x10 \x01(\bR\x0elocalDiscovery\x12#\n" +
+	"\rsuper_seeding\x18\x11 \x01(\bR\fsuperSeeding\"C\n" +
 	"\x11StatisticsRequest\x12.\n" +
 	"\x06header\x18\x01 \x01(\v2\x16.gotd.v1.RequestHeaderR\x06header\"\xdc\x04\n" +
 	"\x1aServedRepositoryStatistics\x12#\n" +
