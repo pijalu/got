@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"path/filepath"
 	"slices"
@@ -20,6 +21,7 @@ import (
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
 	"github.com/anacrolix/torrent/types/infohash"
+	"golang.org/x/time/rate"
 
 	"github.com/pijalu/got/internal/artifact"
 	"github.com/pijalu/got/internal/fsx"
@@ -110,6 +112,14 @@ type PeerConfig struct {
 	// (seeding) torrents and is cleared on Drop and Close, so a torrent object
 	// reused by the client is never left in a mode nobody asked for.
 	SuperSeed bool
+	// Webseeds lets this peer fetch pieces over HTTP (BEP 19) from origins a
+	// caller names per transfer (FetchSpec.Webseeds). Off by default: a peer
+	// that dials HTTP origins is a consumer-side capability, so only the fetch
+	// client turns it on, and it never turns itself on from a metainfo alone —
+	// the url-list of a document that arrives with a torrent is dropped in
+	// register, so the only origins this peer ever dials are the ones an
+	// operator passed in (plan/reachability-implementation.md §5).
+	Webseeds bool
 }
 
 // Peer is one torrent client on one data directory. Unlike a throwaway download
@@ -138,6 +148,18 @@ type Peer struct {
 	// status is read back from those torrents (SuperSeeding), because the
 	// library holds the switch per torrent.
 	superSeed bool
+
+	// webseeds mirrors whether this peer may dial BEP 19 origins. It is what
+	// makes register drop a document's url-list: only FetchSpec.Webseeds, which
+	// an operator chose, are ever added.
+	webseeds bool
+	// webseedLimiter is the client's download limiter, shared with the swarm
+	// path, so a webseed body is bounded by the same GOT_MAX_DOWNLOAD budget
+	// instead of an invisible second allowance.
+	webseedLimiter *rate.Limiter
+	// webseedLog captures the library's webseed warnings, which it reports
+	// through slog and nowhere else (webseed.go).
+	webseedLog webseedLog
 
 	mu             sync.Mutex
 	hashes         []string
@@ -193,6 +215,11 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 	}
 	clientCfg.Seed = !cfg.NoSeed
 	cfg.Limits.Apply(clientCfg)
+	if cfg.Webseeds {
+		// The only place webseeds are enabled: the library defaults them off, and
+		// got's publisher and loopback configs keep them off.
+		clientCfg.DisableWebseeds = false
+	}
 	if cfg.Storage != nil {
 		clientCfg.DefaultStorage = cfg.Storage
 	}
@@ -217,6 +244,8 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		announceEnabled:   !clientCfg.DisableTrackers,
 		localDiscovery:    clientCfg.LocalServiceDiscovery != nil,
 		superSeed:         cfg.SuperSeed,
+		webseeds:          cfg.Webseeds,
+		webseedLimiter:    clientCfg.DownloadRateLimiter,
 		byHash:            make(map[string]*torrent.Torrent),
 		connected:         make(map[string]map[string]struct{}),
 		proxyRoutes:       make(map[[20]byte]Identity),
@@ -232,6 +261,15 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 			previousHandshake(conn, hash)
 		}
 		peer.recordConnected(hash.String(), conn.RemoteAddr)
+	}
+	if cfg.Webseeds {
+		// The library reports every webseed failure through its client logger and
+		// exposes no accessor for it, so the only way status can say why an origin
+		// contributed nothing is to read those warnings as they happen
+		// (webseed.go). Everything else still goes to the usual handler.
+		if clientCfg.Slogger != nil {
+			clientCfg.Slogger = slog.New(peer.webseedLog.wrap(clientCfg.Slogger.Handler()))
+		}
 	}
 	client, err := torrent.NewClient(clientCfg)
 	if err != nil {
@@ -474,7 +512,12 @@ func (p *Peer) Hold(ctx context.Context, miBytes []byte) (artifact.Info, error) 
 // which is how the transfer engine seeds a repository in place from the
 // directory that owns it (plan/daemon.md §4).
 func (p *Peer) HoldIn(ctx context.Context, dir string, miBytes []byte) (artifact.Info, error) {
-	info, err := artifact.Parse(miBytes)
+	// Holding is a serving decision, not a fetching one: the bytes are validated
+	// here and dialled by nobody. A url-list is therefore tolerated so a
+	// publisher's own authored artifact can be seeded at all, and the returned
+	// origins are deliberately ignored — the seeding client runs with webseeds
+	// disabled (torrentx.publicConfig).
+	info, err := artifact.ParseAuthored(miBytes)
 	if err != nil {
 		return artifact.Info{}, err
 	}
@@ -566,6 +609,14 @@ func (p *Peer) register(miBytes []byte, info artifact.Info, extraTiers [][]strin
 	if err != nil {
 		return nil, fmt.Errorf("%w: decode metainfo: %v", artifact.ErrUnsafeMetainfo, err)
 	}
+	if p.webseeds {
+		// A fetch-capable peer dials HTTP origins, so it must not inherit them from
+		// the document: whoever served the metainfo would choose where this process
+		// connects. The url-list lives outside the info dict, so dropping it here
+		// changes no info-hash and no piece hash. FetchSpec.Webseeds is added after
+		// this, and only those URLs are ever dialled.
+		mi.UrlList = nil
+	}
 	t, err := p.client.AddTorrent(mi)
 	if err != nil {
 		return nil, fmt.Errorf("add torrent %s: %w", info.Name, err)
@@ -610,6 +661,13 @@ type FetchSpec struct {
 	Warn func(string)
 	// Timeout bounds the transfer when ctx has no deadline.
 	Timeout time.Duration
+	// Webseeds are operator-chosen BEP 19 origins to fetch this transfer from.
+	// They are the only webseeds this peer ever dials: a url-list carried by
+	// Metainfo is dropped, so these URLs must already be validated by the
+	// caller (artifact.ValidateWebseedURL) and they are re-checked here. A URL
+	// ending in "/" is a base directory the library appends the file name to;
+	// any other URL names the file itself.
+	Webseeds []string
 	// DataDir is where this torrent's bytes live when that is not the peer's
 	// own data directory. The daemon transfer engine routes storage per
 	// info-hash and sets it so verification hashes the bytes the peer actually
@@ -637,6 +695,7 @@ func (p *Peer) Fetch(ctx context.Context, spec FetchSpec) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	p.addWebseeds(t, spec, labelFor(spec, target.info))
 	t.AddPeers(p.dropSelf(peers))
 	watch := startDiscovery(ctx, t, spec, p.dropSelf(peers))
 	defer watch.stop()
@@ -851,6 +910,49 @@ func (p *Peer) Close() error {
 	return err
 }
 
+// addWebseeds mounts the operator's BEP 19 origins on a transfer. Webseeds are an
+// addition to the swarm, never a substitute for verification: every piece these
+// origins deliver is hashed against the metainfo like a peer's, so a bad origin
+// costs a wasted request, not a bad artifact.
+//
+// A URL this build cannot dial is reported and skipped rather than failing the
+// transfer: the swarm path is still there, and one typo in a list of origins must
+// not make a clone impossible.
+func (p *Peer) addWebseeds(t *torrent.Torrent, spec FetchSpec, label string) {
+	if len(spec.Webseeds) == 0 {
+		return
+	}
+	if !p.webseeds {
+		warnFetch(spec, "ignoring %d webseed(s) for %s: this client does not fetch over HTTP", len(spec.Webseeds), label)
+		return
+	}
+	urls := make([]string, 0, len(spec.Webseeds))
+	for _, raw := range spec.Webseeds {
+		checked, err := artifact.ValidateWebseedURL(raw)
+		if err != nil {
+			warnFetch(spec, "%v", err)
+			continue
+		}
+		urls = append(urls, checked)
+	}
+	if len(urls) == 0 {
+		return
+	}
+	// The body rate limiter is the client's own download limiter, so an HTTP
+	// origin is bounded by the same GOT_MAX_DOWNLOAD budget as the swarm instead
+	// of adding an invisible second allowance. A nil limiter means unlimited,
+	// which is the library's default and got's when --max-download is unset.
+	t.AddWebSeeds(urls, torrent.WebSeedResponseBodyRateLimiter(p.webseedLimiter))
+}
+
+// warnFetch reports a degraded webseed setup when the caller asked to hear it.
+func warnFetch(spec FetchSpec, format string, args ...any) {
+	if spec.Warn == nil {
+		return
+	}
+	spec.Warn(fmt.Sprintf(format, args...))
+}
+
 // prepareFetch validates a spec before any network work.
 func (p *Peer) prepareFetch(spec FetchSpec) (fetchTarget, []torrent.PeerInfo, error) {
 	target, err := parseSpecMetainfo(spec)
@@ -873,7 +975,7 @@ func parseSpecMetainfo(spec FetchSpec) (fetchTarget, error) {
 		}
 		return fetchTarget{identity: spec.Identity}, nil
 	}
-	info, err := artifact.Parse(spec.Metainfo)
+	info, err := artifact.ParsePeerMetainfo(spec.Metainfo)
 	if err != nil {
 		return fetchTarget{}, err
 	}
@@ -904,7 +1006,7 @@ func (p *Peer) validatePeers(spec FetchSpec) ([]torrent.PeerInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(peers) == 0 && spec.Discover == nil && !p.trackerDiscovery(spec) {
+	if len(peers) == 0 && spec.Discover == nil && !p.trackerDiscovery(spec) && len(spec.Webseeds) == 0 {
 		return nil, fmt.Errorf("%w: no peers supplied for %s and no discovery source; "+
 			"pass an explicit peer address, a magnet with x.pe, or enable discovery",
 			ErrNoPeers, labelFor(spec, artifact.Info{}))

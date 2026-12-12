@@ -34,6 +34,7 @@ type pullFlags struct {
 	timeout   time.Duration
 	discovery dhtFlags
 	trackers  trackerFlags
+	webseeds  webseedFlags
 	daemon    daemonFlags
 }
 
@@ -55,6 +56,7 @@ func runPull(args []string) error {
 	fs.DurationVar(&opts.timeout, "timeout", 0, "bound on discovery and transfer (default 5m)")
 	opts.discovery.register(fs, false)
 	opts.trackers.register(fs)
+	opts.webseeds.register(fs)
 	opts.daemon.register(fs)
 	if err := parsePullFlags(fs, args, &opts); err != nil {
 		return err
@@ -71,6 +73,9 @@ func runPull(args []string) error {
 	}
 	if err := opts.trackers.applyEnv(); err != nil {
 		return fmt.Errorf("apply tracker flags: %w", err)
+	}
+	if err := opts.webseeds.validate(); err != nil {
+		return err
 	}
 	// The flag wins when given; otherwise GOT_FETCH_TIMEOUT names the bound,
 	// so one variable covers both this command and the remote helper.
@@ -114,6 +119,7 @@ func pullFromBeacon(ctx context.Context, repo *gitlocal.Repo, opts *pullFlags, l
 		CacheDir: cacheRoot,
 		Source:   src,
 		Peers:    pullPeers(opts, locator),
+		Webseeds: pullWebseeds(opts),
 		Timeout:  opts.timeout,
 		Warn:     warn,
 	})
@@ -175,6 +181,18 @@ func selectPullRemote(fs *flag.FlagSet, opts *pullFlags) error {
 func pullPeers(opts *pullFlags, locator string) []string {
 	peers := append([]string(nil), opts.discovery.peerHints()...)
 	return append(peers, source.PeersOf(locator)...)
+}
+
+// pullWebseeds returns the origins --webseed named, or nothing so the fetch reads
+// GOT_WEBSEED itself. A bad value is reported here rather than at dial time: a pull
+// with a typo in an origin must say so, not quietly fetch from the swarm.
+func pullWebseeds(opts *pullFlags) []string {
+	urls, err := opts.webseeds.urls()
+	if err != nil {
+		warnf("%v", err)
+		return nil
+	}
+	return urls
 }
 
 // reportPinnedOrigin names the one thing a reader of "Already up to date" can get

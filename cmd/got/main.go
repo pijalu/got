@@ -668,9 +668,17 @@ func runClone(args []string) error {
 	flags.register(fs, false)
 	var trackers trackerFlags
 	trackers.register(fs)
+	var webseeds webseedFlags
+	webseeds.register(fs)
 	var daemonPolicy daemonFlags
 	daemonPolicy.register(fs)
 	if err := fs.Parse(flagsBeforeArgs(fs, args)); err != nil {
+		return err
+	}
+	if err := webseeds.validate(); err != nil {
+		return err
+	}
+	if err := webseeds.apply(); err != nil {
 		return err
 	}
 	if err := trackers.applyEnv(); err != nil {
@@ -721,6 +729,11 @@ func runClone(args []string) error {
 	}
 	if hints := flags.peerHints(); len(hints) > 0 {
 		cmd.Env = append(cmd.Env, swarm.EnvPeers+"="+strings.Join(hints, ","))
+	}
+	// The helper fetches, so the origins an operator named travel in its
+	// environment for the same reason peer hints do.
+	if value, given := webseeds.env(); given {
+		cmd.Env = append(cmd.Env, value)
 	}
 	// git-remote-got is a child process, so its daemon policy travels in its
 	// environment too (plan/daemon.md §8): an explicit flag replaces the

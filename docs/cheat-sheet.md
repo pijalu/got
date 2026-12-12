@@ -112,6 +112,7 @@ Needs Git ≥ 2.40 on both ends and the daemon holding the signing key. Refusals
 | `GOT_CHUNK_BYTES` | Chunk target size (default 512k) — smaller updates vs. more torrents. |
 | `GOT_MAX_UPLOAD` / `GOT_MAX_PEERS` | Cap a seeder's bandwidth and peer slots. |
 | `GOT_PEERS` | Default peer hints for fetches. |
+| `GOT_WEBSEED` | HTTP(S) origins to fetch verified pieces from as well (`--webseed`); the swarm stays the other path, and a metainfo's own `url-list` is never dialled. |
 | `GOT_SUPER_SEED=1` | Make `daemon start` a BEP 16 initial seeder: each piece uploaded about once; a one-seeder-swarm optimization, slower with few peers. |
 | `GOT_DEBUG=1` | Verbose output, including the torrent libraries. |
 

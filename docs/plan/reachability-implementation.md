@@ -203,6 +203,29 @@ passes, including the corruption case.
 **Rollback.** `DisableWebseeds = true` again; the provenance split stays (it is a
 tightening, not a loosening).
 
+**Status (implemented, gate H4 green).** Three provenance states, one per entry point
+in `internal/artifact` (`Parse`, `ParsePeerMetainfo`, `ParseAuthored`): a document
+nobody vouches for still gets `ErrUnsafeMetainfo` with its original wording; a
+document that arrived from a peer for an info-hash already bound to a signed
+descriptor is tolerated but its `url-list` is **dropped**, so a publisher that names
+an origin cannot break a consumer and no peer-chosen URL is ever dialled; a document
+got authored may name origins, which are bounded (`MaxWebseeds`) and must be plain
+`http`/`https` with a host and no credentials or fragment. The consumer therefore
+dials only operator origins (`--webseed`, `GOT_WEBSEED`) — sub-task (b) — and the
+fetch client is the only one constructed with `Webseeds: true`, which is sub-task
+(c); its `WebSeedResponseBodyRateLimiter` is the client's own `DownloadRateLimiter`,
+so an origin shares the `GOT_MAX_DOWNLOAD` budget instead of adding a second one.
+
+Two consequences worth stating, because P5 inherits them. First, the *signed*
+carrier for a publisher's `url-list` does not exist yet: until the signed snapshot
+carries the origins, a consumer ignores them rather than believing a peer's copy, so
+P5 must extend the signed descriptor before its `url-list` can shorten a fetch.
+Second, status reports the source where the bytes were moved: the run prints
+`fetched from webseed` with the origin and byte count, and any failed or empty
+webseed prints the library's own last warning (`internal/torrentx/webseed.go`
+captures it from the client logger, which exposes no accessor), so a broken origin
+never looks like a slow swarm.
+
 ## 6. P5 — webseed publisher (HTTPS origin)
 
 **Goal.** Serve the staged artifact so a consumer needs only the origin, never the
