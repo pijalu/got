@@ -5,6 +5,7 @@ package torrentx_test
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -84,21 +85,65 @@ func TestLSDIsOptInOnly(t *testing.T) {
 	}
 }
 
-// requireMulticast skips the discovery test where the host cannot multicast, and
-// prints why: a silent skip would read as a passing gate on a machine that never
-// proved anything.
+// requireMulticast skips the discovery test where the host cannot actually deliver
+// a multicast datagram, and prints why: a silent skip would read as a passing gate
+// on a machine that never proved anything. An interface flag is not proof — a CI
+// runner can report an up, multicast-capable interface and still drop the packet,
+// which is what made this test hang for its whole timeout instead of skipping.
 func requireMulticast(t *testing.T) {
 	t.Helper()
-	ifaces, err := net.Interfaces()
-	if err != nil {
+	if ifaces, err := net.Interfaces(); err != nil {
 		t.Skipf("local discovery not verified: cannot enumerate interfaces: %v", err)
+	} else if !hasMulticastInterface(ifaces) {
+		t.Skip("local discovery not verified: no up multicast-capable interface on this host")
 	}
+	// The BEP 14 group and port, which is the carrier this test measures: if a
+	// packet cannot reach a listener on it, discovery cannot work here either.
+	if err := probeMulticast("239.192.152.143:6771"); err != nil {
+		t.Skipf("local discovery not verified: %v", err)
+	}
+}
+
+// hasMulticastInterface reports whether any interface is up and multicast-capable.
+func hasMulticastInterface(ifaces []net.Interface) bool {
 	for _, iface := range ifaces {
 		if iface.Flags&net.FlagUp != 0 && iface.Flags&net.FlagMulticast != 0 {
-			return
+			return true
 		}
 	}
-	t.Skip("local discovery not verified: no up multicast-capable interface on this host")
+	return false
+}
+
+// probeMulticast joins the group, sends one datagram to it, and reports whether a
+// listener on the same host received it. Loopback delivery is what BEP 14 needs to
+// introduce two peers on one machine, so this is the capability the test measures
+// rather than a proxy for it.
+func probeMulticast(address string) error {
+	group, err := net.ResolveUDPAddr("udp4", address)
+	if err != nil {
+		return fmt.Errorf("resolve %s: %w", address, err)
+	}
+	listener, err := net.ListenMulticastUDP("udp4", nil, group)
+	if err != nil {
+		return fmt.Errorf("join %s: %w", address, err)
+	}
+	defer listener.Close()
+	if err := listener.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		return fmt.Errorf("set multicast read deadline: %w", err)
+	}
+	sender, err := net.DialUDP("udp4", nil, group)
+	if err != nil {
+		return fmt.Errorf("open multicast sender: %w", err)
+	}
+	defer sender.Close()
+	if _, err := sender.Write([]byte("got-multicast-probe")); err != nil {
+		return fmt.Errorf("send multicast probe: %w", err)
+	}
+	buffer := make([]byte, 64)
+	if _, _, err := listener.ReadFromUDP(buffer); err != nil {
+		return fmt.Errorf("no multicast datagram delivered to this host: %w", err)
+	}
+	return nil
 }
 
 // noDiscovery is the poll every LSD test hands a fetch: it finds nobody, so the

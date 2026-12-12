@@ -750,14 +750,14 @@ func helperEnv(helperDir, cacheRoot string, flags *dhtFlags, webseeds *webseedFl
 }
 
 // env renders the discovery switches as child-process variables: an offline flag
-// silences the DHT, otherwise an explicit bootstrap list is passed, and peer hints
-// travel only when the user named some.
+// toggles the DHT, an explicit bootstrap list is passed when the DHT stays on, and
+// peer hints always travel — a hint is how an offline clone reaches its seeder,
+// which is exactly the NAT case (--offline with --peer and no DHT).
 func (f *dhtFlags) env() []string {
-	if f.offline {
-		return []string{"GOT_DHT=off"}
-	}
 	var env []string
-	if f.bootstrap != "" {
+	if f.offline {
+		env = append(env, "GOT_DHT=off")
+	} else if f.bootstrap != "" {
 		env = append(env, "GOT_DHT_BOOTSTRAP="+f.bootstrap)
 	}
 	if hints := f.peerHints(); len(hints) > 0 {
