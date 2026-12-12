@@ -473,6 +473,7 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 		Advertise:        network.Advertise,
 		ProxyEndpoint:    network.ProxyEndpoint,
 		ProxyKeyFile:     network.ProxyKeyFile,
+		LocalDiscovery:   network.LocalDiscovery,
 	})
 	if err != nil {
 		// A half-built daemon owns nothing it cannot release: the node opened

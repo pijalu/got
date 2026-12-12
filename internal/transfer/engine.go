@@ -85,6 +85,10 @@ type Config struct {
 	// outbound got-proxy listener. Both must be set together.
 	ProxyEndpoint string
 	ProxyKeyFile  string
+	// LocalDiscovery turns on BEP 14 LAN discovery (multicast) for the engine's
+	// peer. It is the daemon's --local-discovery switch, off by default and
+	// only honoured on a public listener.
+	LocalDiscovery bool
 	// Warn receives discovery complaints; nil discards them.
 	Warn func(string)
 }
@@ -130,18 +134,19 @@ func New(cfg Config) (*Engine, error) {
 	}
 	routing := newRootStorage()
 	peer, err := torrentx.OpenPeer(torrentx.PeerConfig{
-		DataDir:       cfg.DataDir,
-		ListenAddr:    cfg.ListenAddr,
-		Public:        cfg.Public,
-		Limits:        cfg.Limits,
-		Trackers:      cfg.Trackers,
-		NoTrackers:    cfg.NoTrackers,
-		NoAnnounce:    cfg.NoAnnounce,
-		Storage:       routing,
-		NATMapper:     cfg.NATMapper,
-		Advertise:     cfg.Advertise,
-		ProxyEndpoint: cfg.ProxyEndpoint,
-		ProxyKeyFile:  cfg.ProxyKeyFile,
+		DataDir:        cfg.DataDir,
+		ListenAddr:     cfg.ListenAddr,
+		Public:         cfg.Public,
+		Limits:         cfg.Limits,
+		Trackers:       cfg.Trackers,
+		NoTrackers:     cfg.NoTrackers,
+		NoAnnounce:     cfg.NoAnnounce,
+		Storage:        routing,
+		NATMapper:      cfg.NATMapper,
+		Advertise:      cfg.Advertise,
+		ProxyEndpoint:  cfg.ProxyEndpoint,
+		ProxyKeyFile:   cfg.ProxyKeyFile,
+		LocalDiscovery: cfg.LocalDiscovery,
 	})
 	if err != nil {
 		return nil, err
@@ -382,6 +387,11 @@ func (e *Engine) AnnouncesLive() int64 {
 // TrackerAnnouncing reports how many mounted torrents carry announce URLs —
 // the tracker-announcing gauge behind the daemon's statistics.
 func (e *Engine) TrackerAnnouncing() int64 { return e.peer.TrackerAnnouncing() }
+
+// LocalDiscovery reports whether BEP 14 multicast discovery is live on the
+// engine's peer: what the client actually got, not what was requested (an
+// offline or loopback posture refuses it, see NetworkPolicy.Validate).
+func (e *Engine) LocalDiscovery() bool { return e.peer.LocalDiscovery() }
 
 // ListenAddrs are the raw addresses the engine's sockets are bound to —
 // diagnostics, possibly wildcard. AdvertiseAddrs is what locators and status

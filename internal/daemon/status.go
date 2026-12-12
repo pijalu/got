@@ -54,5 +54,6 @@ func (s *server) Status(ctx context.Context, req *gotdv1.StatusRequest) (*gotdv1
 		ProxyEndpoint:         proxyEndpoint,
 		ProxyConnected:        proxyConnected,
 		ProxyRegisteredHashes: int32(proxyRegistered),
+		LocalDiscovery:        s.engine.LocalDiscovery(),
 	}, nil
 }

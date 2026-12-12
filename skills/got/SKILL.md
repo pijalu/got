@@ -396,7 +396,11 @@ the submitting client exits; this persistent storage role is not the stateless `
 `--peer HOST:PORT[,HOST:PORT…]` adds direct byte-source hints; it does not replace the snapshot
 locator or supply a missing BEP-44 repository name. `--bootstrap NODES` selects DHT bootstrap nodes.
 `--offline` forbids network discovery and uses only supplied hints/cache. `--no-announce` seeds without
-DHT or tracker announcements while leaving publication carriers intact. A peer-less magnet or bare
+DHT or tracker announcements while leaving publication carriers intact. `--local-discovery` / `GOT_LSD=1`
+adds BEP 14 local service discovery on `daemon start`: multicast announcements over every interface
+(IPv4 only, off by default) let peers on one LAN find each other with no tracker, DHT entry, or hint.
+It is LAN-only, applies to got's non-private torrents, and is refused by the loopback and offline
+postures; `got daemon status` reports `lsd: on` or `lsd: off`. A peer-less magnet or bare
 repository ID cannot work offline unless all necessary routing information is already available.
 
 Trackers are availability hints, never trust inputs. Announces use the refreshed/cached/embedded
@@ -428,6 +432,7 @@ configuration through the environment because canonical Git cannot pass CLI flag
 | `GOT_DHT` | `on`/`off` name and peer discovery; `on`. |
 | `GOT_DHT_BOOTSTRAP` | Comma-separated DHT bootstrap nodes; public routers. |
 | `GOT_DHT_LISTEN` | DHT UDP bind address; empty/all interfaces. |
+| `GOT_LSD` | `1` enables BEP 14 multicast local discovery for `daemon start` (`--local-discovery`); unset/off. LAN-only, non-private torrents only. |
 | `GOT_PEERS` | Comma-separated direct peer hints merged with discovered peers for both snapshot and chunk transfers; `--peer` sets it. No version-specific consumer setting exists; default none. |
 | `GOT_PROXY` | Publisher-only authenticated got-proxy endpoint `HOST:PORT`; unset/direct. |
 | `GOT_PROXY_KEY_FILE` | Owner-only 32-byte publisher key path paired with `GOT_PROXY`; never a consumer setting or logged value. |

@@ -104,7 +104,28 @@ func LoopbackConfig(dataDir, listenAddr string) *torrent.ClientConfig {
 // releases its own router mappings. Peer.AdvertiseAddrs tries UPnP, then bounded
 // NAT-PMP, and prefers a proven public edge or directly bound public address.
 // When neither is available, private addresses remain explicitly labeled hints.
+//
+// Local service discovery (BEP 14) is the one carrier this configuration leaves
+// off: it broadcasts to a network got does not otherwise touch, so only
+// PublicConfigWithLocalDiscovery opts in (P2 of the reachability plan).
 func PublicConfig(dataDir, listenAddr string) *torrent.ClientConfig {
+	return publicConfig(dataDir, listenAddr, false)
+}
+
+// PublicConfigWithLocalDiscovery is PublicConfig with BEP 14 local service
+// discovery turned on: multicast announces over every interface (the empty Ifi
+// the library defaults to, IPv4 only), so two machines on one LAN find each
+// other with no tracker, DHT entry, or hand-supplied hint. It is a separate
+// constructor so no caller enables a broadcasting carrier by forgetting a flag,
+// and got's torrents are non-private, so the library's private-torrent guard
+// does not suppress these announces.
+func PublicConfigWithLocalDiscovery(dataDir, listenAddr string) *torrent.ClientConfig {
+	return publicConfig(dataDir, listenAddr, true)
+}
+
+// publicConfig builds the public client configuration; localDiscovery is the BEP
+// 14 switch, set only through PublicConfigWithLocalDiscovery.
+func publicConfig(dataDir, listenAddr string, localDiscovery bool) *torrent.ClientConfig {
 	cfg := torrent.NewDefaultClientConfig()
 	cfg.DataDir = dataDir
 	cfg.DefaultStorage = DirStorage(dataDir)
@@ -125,6 +146,11 @@ func PublicConfig(dataDir, listenAddr string) *torrent.ClientConfig {
 	// on, because swapping connected peers is how a swarm spreads addresses we did not have
 	// to look up ourselves.
 	cfg.NoDHT = true
+	if localDiscovery {
+		// Empty Ifi means every interface and Ip6 stays false: the library's
+		// default, and the narrowest useful scope for a LAN broadcast.
+		cfg.LocalServiceDiscovery = &torrent.LocalServiceDiscoveryConfig{}
+	}
 	cfg.Slogger = logx.Slogger()
 	if listenAddr != "" {
 		cfg.SetListenAddr(listenAddr)
@@ -285,6 +311,9 @@ func (s *Seeder) TrackerAnnouncing() int64 { return s.peer.TrackerAnnouncing() }
 
 // PunchStats is the peer's holepunch counters under the seeder's name.
 func (s *Seeder) PunchStats() PunchCounters { return s.peer.PunchStats() }
+
+// LocalDiscovery is the peer's BEP 14 state under the seeder's name.
+func (s *Seeder) LocalDiscovery() bool { return s.peer.LocalDiscovery() }
 
 // Name returns the first seeded artifact's file name.
 func (s *Seeder) Name() string {

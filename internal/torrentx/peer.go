@@ -92,6 +92,15 @@ type PeerConfig struct {
 	// cannot be combined with an Advertise override.
 	ProxyEndpoint string
 	ProxyKeyFile  string
+	// LocalDiscovery enables BEP 14 local service discovery: multicast
+	// announces on the LAN, so two machines on one network find each other
+	// with no tracker, DHT entry, or hand-supplied hint. Off by default
+	// because it is the one discovery carrier that broadcasts to a network got
+	// does not otherwise touch, and it only applies to a public listener — the
+	// loopback config never gets it, since a hermetic peer must not multicast.
+	// got's torrents are non-private, so the library's private-torrent guard
+	// does not suppress announces here.
+	LocalDiscovery bool
 }
 
 // Peer is one torrent client on one data directory. Unlike a throwaway download
@@ -109,6 +118,11 @@ type Peer struct {
 	// it is stored for TrackersEnabled to report, the way the peer cap is
 	// observed through ActivePeers.
 	announceEnabled bool
+
+	// localDiscovery mirrors whether BEP 14 multicast announcing is live. It
+	// is stored because the library keeps it inside the client config, which
+	// the peer cannot read back, and status has to say why LAN peers appeared.
+	localDiscovery bool
 
 	mu             sync.Mutex
 	hashes         []string
@@ -153,7 +167,14 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 	}
 	clientCfg := LoopbackConfig(cfg.DataDir, cfg.ListenAddr)
 	if cfg.Public {
-		clientCfg = PublicConfig(cfg.DataDir, cfg.ListenAddr)
+		// BEP 14 is opt-in and only for a public listener: the loopback config
+		// is the hermetic one, and a peer that must not leave the host must not
+		// multicast either.
+		if cfg.LocalDiscovery {
+			clientCfg = PublicConfigWithLocalDiscovery(cfg.DataDir, cfg.ListenAddr)
+		} else {
+			clientCfg = PublicConfig(cfg.DataDir, cfg.ListenAddr)
+		}
 	}
 	clientCfg.Seed = !cfg.NoSeed
 	cfg.Limits.Apply(clientCfg)
@@ -179,6 +200,7 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		listenHost:        listenHostOf(cfg.ListenAddr),
 		trackers:          cfg.Trackers,
 		announceEnabled:   !clientCfg.DisableTrackers,
+		localDiscovery:    clientCfg.LocalServiceDiscovery != nil,
 		byHash:            make(map[string]*torrent.Torrent),
 		connected:         make(map[string]map[string]struct{}),
 		proxyRoutes:       make(map[[20]byte]Identity),
@@ -378,6 +400,11 @@ func (p *Peer) TrackerAnnouncing() int64 {
 // 127.0.0.1), and NoAnnounce outranks every carrier. Like the peer cap, the
 // switch has no other externally visible effect, so it is observed directly.
 func (p *Peer) TrackersEnabled() bool { return p.announceEnabled }
+
+// LocalDiscovery reports whether BEP 14 multicast announcing is live: a
+// requested switch is only honoured on a public listener, so this answers what
+// the client actually got rather than what the caller asked for.
+func (p *Peer) LocalDiscovery() bool { return p.localDiscovery }
 
 // Uploaded reports the payload bytes this peer has sent for one info-hash. It is
 // the only honest way to say a peer contributed to a transfer.

@@ -17,14 +17,15 @@ import (
 // which is what lets a later start reload the saved policy untouched while an
 // explicit replacement wins field by field.
 type networkFlags struct {
-	profile    string
-	listen     string
-	bootstrap  string
-	offline    bool
-	noAnnounce bool
-	advertise  string
-	proxy      string
-	proxyKey   string
+	profile        string
+	listen         string
+	bootstrap      string
+	offline        bool
+	noAnnounce     bool
+	localDiscovery bool
+	advertise      string
+	proxy          string
+	proxyKey       string
 }
 
 // registerNetworkFlags adds the daemon network policy flags to a flag set
@@ -47,6 +48,8 @@ func (f *networkFlags) register(fs *flag.FlagSet) {
 		"run the daemon with no discovery at all: no DHT node, no public routers")
 	fs.BoolVar(&f.noAnnounce, "no-announce", false,
 		"seed without announcing peers or trackers; the signed name item is unaffected")
+	fs.BoolVar(&f.localDiscovery, "local-discovery", false,
+		"discover peers on the local network only (BEP 14 multicast, default off; or GOT_LSD=1): announces got's non-private torrents to every machine on the LAN, so it broadcasts where nothing else does")
 	fs.StringVar(&f.advertise, "advertise", "",
 		"announce this address instead of the automatic one (default GOT_ADVERTISE): your static public IP when the router forward is configured by hand")
 	fs.StringVar(&f.proxy, "proxy", "", "authenticated got-proxy endpoint for outbound publisher reachability (default GOT_PROXY; explicit --proxy= disables saved proxy configuration)")
@@ -76,6 +79,10 @@ func (f *networkFlags) overrides(fs *flag.FlagSet) daemon.PolicyOverrides {
 	if _, ok := set["no-announce"]; ok {
 		noAnnounce := f.noAnnounce
 		ov.NoAnnounce = &noAnnounce
+	}
+	if _, ok := set["local-discovery"]; ok {
+		localDiscovery := f.localDiscovery
+		ov.LocalDiscovery = &localDiscovery
 	}
 	if f.advertise != "" {
 		ov.Advertise = f.advertise
@@ -159,6 +166,9 @@ func mergeOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrides {
 	}
 	if flags.NoAnnounce == nil {
 		flags.NoAnnounce = env.NoAnnounce
+	}
+	if flags.LocalDiscovery == nil {
+		flags.LocalDiscovery = env.LocalDiscovery
 	}
 	if flags.Advertise == "" {
 		flags.Advertise = env.Advertise

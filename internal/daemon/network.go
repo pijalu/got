@@ -71,6 +71,12 @@ const EnvNetworkProfile = "GOT_DAEMON_PROFILE"
 // ladder.
 const EnvAdvertise = "GOT_ADVERTISE"
 
+// EnvLocalDiscovery is GOT_LSD: the opt-in for BEP 14 local service discovery.
+// It exists because multicast is the one discovery carrier that reaches a
+// network got does not otherwise touch, so a LAN broadcast must be asked for
+// explicitly. Off unset.
+const EnvLocalDiscovery = "GOT_LSD"
+
 // EnvProxy and EnvProxyKeyFile opt the publisher daemon into an
 // authenticated outbound route relay. Only the key path is configuration;
 // key contents never enter policy, status, logs, or detached arguments.
@@ -108,6 +114,12 @@ type NetworkPolicy struct {
 	// static public IP behind a router with a manually configured forward.
 	// Empty keeps the automatic ladder (proven UPnP edge, then LAN).
 	Advertise string `json:"advertise,omitempty"`
+	// LocalDiscovery enables BEP 14 local service discovery: multicast
+	// announces on the LAN, so two machines on one network find each other with
+	// no tracker, DHT entry, or hand-supplied hint. Off by default: it is the
+	// only carrier that broadcasts, and it is refused in the loopback and
+	// offline postures, which promise no discovery at all.
+	LocalDiscovery bool `json:"localDiscovery,omitempty"`
 	// ProxyEndpoint is the public got-proxy host:port. ProxyKeyFile is the
 	// non-secret path to the 32-byte publisher authentication key.
 	ProxyEndpoint string `json:"proxyEndpoint,omitempty"`
@@ -154,9 +166,12 @@ type PolicyOverrides struct {
 	// Advertise is an explicit --advertise / GOT_ADVERTISE pin. It is a
 	// knowing override of the automatic public-first ladder and is treated
 	// like every other explicit field: it must match a saved policy exactly.
-	Advertise     string
-	ProxyEndpoint string
-	ProxyKeyFile  string
+	Advertise string
+	// LocalDiscovery is an explicit --local-discovery / GOT_LSD request.
+	// Explicit false is meaningful: it disables a saved local discovery.
+	LocalDiscovery *bool
+	ProxyEndpoint  string
+	ProxyKeyFile   string
 	// ClearProxy records an explicitly empty --proxy= / GOT_PROXY value.
 	// Unlike an unset value, it removes both saved proxy fields.
 	ClearProxy bool
@@ -167,6 +182,7 @@ type PolicyOverrides struct {
 func (ov PolicyOverrides) Empty() bool {
 	return ov.Profile == "" && ov.Listen == "" && len(ov.Bootstrap) == 0 &&
 		ov.Offline == nil && ov.NoAnnounce == nil && ov.Advertise == "" &&
+		ov.LocalDiscovery == nil &&
 		ov.ProxyEndpoint == "" && ov.ProxyKeyFile == "" && !ov.ClearProxy
 }
 
@@ -188,6 +204,10 @@ func OverridesFromEnv() PolicyOverrides {
 	}
 	if advertise := strings.TrimSpace(os.Getenv(EnvAdvertise)); advertise != "" {
 		ov.Advertise = advertise
+	}
+	if lsd, present := os.LookupEnv(EnvLocalDiscovery); present {
+		local := envTruthy(lsd)
+		ov.LocalDiscovery = &local
 	}
 	if endpoint, present := os.LookupEnv(EnvProxy); present {
 		ov.ProxyEndpoint = strings.TrimSpace(endpoint)
@@ -223,6 +243,9 @@ func ResolveNetworkPolicy(root string, ov PolicyOverrides) (NetworkPolicy, error
 		}
 		if advertise := strings.TrimSpace(os.Getenv(EnvAdvertise)); advertise != "" {
 			policy.Advertise = advertise
+		}
+		if lsd, present := os.LookupEnv(EnvLocalDiscovery); present {
+			policy.LocalDiscovery = envTruthy(lsd)
 		}
 		policy.ProxyEndpoint = strings.TrimSpace(os.Getenv(EnvProxy))
 		policy.ProxyKeyFile = strings.TrimSpace(os.Getenv(EnvProxyKeyFile))
@@ -306,7 +329,20 @@ func applyDiscoveryOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkP
 	if ov.NoAnnounce != nil {
 		policy.NoAnnounce = *ov.NoAnnounce
 	}
+	if ov.LocalDiscovery != nil {
+		policy.LocalDiscovery = *ov.LocalDiscovery
+	}
 	return policy, nil
+}
+
+// envTruthy reads an environment switch the way the other GOT_* booleans are
+// read: "1", "true", "yes", "on" mean yes, anything else no.
+func envTruthy(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }
 
 // applyProxyOverrides distinguishes an unset proxy from an explicit return to
@@ -346,6 +382,15 @@ func (p NetworkPolicy) Validate() error {
 	}
 	if err := p.validateDiscovery(); err != nil {
 		return err
+	}
+	if p.LocalDiscovery {
+		// Local discovery is a discovery carrier, so a posture that promises
+		// none refuses it: a LAN broadcast from a daemon told to stay offline
+		// (or bound to loopback) would contradict what the operator asked for.
+		if p.Offline() || p.Profile == ProfileLoopback {
+			return fmt.Errorf("%w: local discovery needs discovery, and the %s profile with dht %s has none",
+				ErrBadNetworkPolicy, p.Profile, p.DHT)
+		}
 	}
 	for _, addr := range p.Bootstrap {
 		if _, _, err := net.SplitHostPort(addr); err != nil {
@@ -433,6 +478,9 @@ func (ov PolicyOverrides) ChildArgs() []string {
 	if ov.Advertise != "" {
 		args = append(args, "--advertise="+ov.Advertise)
 	}
+	if ov.LocalDiscovery != nil {
+		args = append(args, "--local-discovery="+strconv.FormatBool(*ov.LocalDiscovery))
+	}
 	if ov.ClearProxy {
 		args = append(args, "--proxy=")
 	} else if ov.ProxyEndpoint != "" {
@@ -493,6 +541,9 @@ func policyConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	if c := advertiseConflict(ov, saved); c != "" {
 		conflicts = append(conflicts, c)
 	}
+	if c := localDiscoveryConflict(ov, saved); c != "" {
+		conflicts = append(conflicts, c)
+	}
 	if ov.ClearProxy && (saved.ProxyEndpoint != "" || saved.ProxyKeyFile != "") {
 		conflicts = append(conflicts, "proxy is configured but this request names --proxy=")
 	}
@@ -544,6 +595,16 @@ func noAnnounceConflict(ov PolicyOverrides, saved NetworkPolicy) string {
 	return "announcing is off but this request enables it"
 }
 
+func localDiscoveryConflict(ov PolicyOverrides, saved NetworkPolicy) string {
+	if ov.LocalDiscovery == nil || *ov.LocalDiscovery == saved.LocalDiscovery {
+		return ""
+	}
+	if *ov.LocalDiscovery {
+		return "local discovery is off but this request enables it"
+	}
+	return "local discovery is on but this request disables it"
+}
+
 func advertiseConflict(ov PolicyOverrides, saved NetworkPolicy) string {
 	if ov.Advertise == "" || ov.Advertise == saved.Advertise {
 		return ""
@@ -562,6 +623,9 @@ func (p NetworkPolicy) Describe() string {
 	}
 	if p.Advertise != "" {
 		parts = append(parts, "announce "+p.Advertise)
+	}
+	if p.LocalDiscovery {
+		parts = append(parts, "local discovery")
 	}
 	if p.ProxyEndpoint != "" {
 		parts = append(parts, "proxy "+p.ProxyEndpoint, "proxy key file "+p.ProxyKeyFile)

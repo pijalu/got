@@ -381,11 +381,14 @@ type daemonStatusJSON struct {
 	ProxyEndpoint     string   `json:"proxyEndpoint,omitempty"`
 	ProxyConnected    bool     `json:"proxyConnected,omitempty"`
 	ProxyRegistered   int      `json:"proxyRegisteredHashes,omitempty"`
-	Trackers          []string `json:"trackers,omitempty"`
-	NoTrackers        bool     `json:"noTrackers,omitempty"`
-	StateDir          string   `json:"stateDir,omitempty"`
-	LastKnownPID      int      `json:"lastKnownPid,omitempty"`
-	LastError         string   `json:"lastError,omitempty"`
+	// LocalDiscovery is reported without omitempty: "off" is the answer to
+	// "why did no LAN peer appear", so the document always carries it.
+	LocalDiscovery bool     `json:"localDiscovery"`
+	Trackers       []string `json:"trackers,omitempty"`
+	NoTrackers     bool     `json:"noTrackers,omitempty"`
+	StateDir       string   `json:"stateDir,omitempty"`
+	LastKnownPID   int      `json:"lastKnownPid,omitempty"`
+	LastError      string   `json:"lastError,omitempty"`
 }
 
 // runDaemonStatus reports liveness without requiring a decision about it.
@@ -451,6 +454,7 @@ func localDaemonStatus(stateDir string) daemonStatusJSON {
 	st.ProxyEndpoint = health.ProxyEndpoint
 	st.ProxyConnected = health.ProxyConnected
 	st.ProxyRegistered = health.ProxyRegistered
+	st.LocalDiscovery = health.LocalDiscovery
 	return st
 }
 
@@ -482,6 +486,11 @@ func printDaemonSwarmText(st daemonStatusJSON) {
 		fmt.Printf("swarm: announced at %s\n", describeAdvertised(st.SwarmAddrs))
 	} else if len(st.SwarmBinds) > 0 {
 		fmt.Printf("swarm: bound at %s with no dialable address; discovery-only\n", strings.Join(st.SwarmBinds, ", "))
+	}
+	if st.LocalDiscovery {
+		fmt.Println("lsd: on (BEP 14 multicast; LAN peers only, not private torrents)")
+	} else {
+		fmt.Println("lsd: off")
 	}
 	if st.SwarmDiagnostic != "" {
 		fmt.Printf("swarm reachability: %s; %s\n", st.SwarmReachability, st.SwarmDiagnostic)
@@ -592,6 +601,7 @@ func remoteDaemonStatus(ctx context.Context, settings daemon.Settings, remote re
 		ProxyEndpoint:   st.GetProxyEndpoint(),
 		ProxyConnected:  st.GetProxyConnected(),
 		ProxyRegistered: int(st.GetProxyRegisteredHashes()),
+		LocalDiscovery:  st.GetLocalDiscovery(),
 	}
 	doc = withSwarmDiagnostics(doc)
 	if asJSON {

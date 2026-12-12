@@ -122,6 +122,11 @@ message StatusReply {
   string proxy_endpoint = 13;
   bool proxy_connected = 14;
   int32 proxy_registered_hashes = 15;
+  // local_discovery reports whether BEP 14 multicast announcing is live on the
+  // swarm peer: an operator's answer to "why did LAN peers appear without a
+  // tracker or hint". False is the default and means the one carrier that
+  // broadcasts is off.
+  bool local_discovery = 16;
 }
 
 // StatisticsRequest asks for cumulative counters and interval gauges.

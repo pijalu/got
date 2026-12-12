@@ -99,6 +99,27 @@ needs does not exist until a run crosses two NATs.
 available, or skips with a printed reason; a manual two-process run on one host shows
 the peer discovered with `--local-discovery` and not without it.
 
+**Status: landed, one manual step outstanding.** The config seam is a constructor
+choice: `PublicConfigWithLocalDiscovery` sets `cfg.LocalServiceDiscovery` (empty `Ifi`,
+`Ip6` false) and plain `PublicConfig` plus `LoopbackConfig` never carry it, so no caller
+can enable the broadcasting carrier by forgetting a flag. `--local-discovery`
+(`GOT_LSD=1`) is off by default, refused by the loopback and offline postures, carried
+into a detached child, and reported by `got daemon status` as `lsd: on|off` (the JSON
+document always carries `localDiscovery`).
+
+The automated half of the gate passes on a multicast-capable host: two clients sharing
+no tracker, DHT entry, or hint complete one full verified transfer over BEP 14, and the
+same pair with the switch off times out. Two real processes were also checked: a daemon
+started with `--local-discovery` reports `lsd: on`, one started without the flag reports
+`lsd: off`, and `--profile loopback --local-discovery` is refused with "local discovery
+needs discovery, and the loopback profile with dht off has none".
+
+Cross-process **discovery** is still unshown. Two seeder daemons on one host never dial
+each other because neither needs bytes, and got refuses BEP 14 in the offline posture,
+so a daemon-side fetch cannot be limited to LSD alone. Proving it needs two hosts on one
+LAN, or a fetch client allowed to multicast with discovery off — a policy question, not
+a missing code path.
+
 **Rollback.** Flag defaults off; revert removes the surface.
 
 ## 4. P3 — super-seeding opt-in

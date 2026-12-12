@@ -554,8 +554,13 @@ type StatusReply struct {
 	ProxyEndpoint         string `protobuf:"bytes,13,opt,name=proxy_endpoint,json=proxyEndpoint,proto3" json:"proxy_endpoint,omitempty"`
 	ProxyConnected        bool   `protobuf:"varint,14,opt,name=proxy_connected,json=proxyConnected,proto3" json:"proxy_connected,omitempty"`
 	ProxyRegisteredHashes int32  `protobuf:"varint,15,opt,name=proxy_registered_hashes,json=proxyRegisteredHashes,proto3" json:"proxy_registered_hashes,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// local_discovery reports whether BEP 14 multicast announcing is live on the
+	// swarm peer: an operator's answer to "why did LAN peers appear without a
+	// tracker or hint". False is the default and means the one carrier that
+	// broadcasts is off.
+	LocalDiscovery bool `protobuf:"varint,16,opt,name=local_discovery,json=localDiscovery,proto3" json:"local_discovery,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *StatusReply) Reset() {
@@ -691,6 +696,13 @@ func (x *StatusReply) GetProxyRegisteredHashes() int32 {
 		return x.ProxyRegisteredHashes
 	}
 	return 0
+}
+
+func (x *StatusReply) GetLocalDiscovery() bool {
+	if x != nil {
+		return x.LocalDiscovery
+	}
+	return false
 }
 
 // StatisticsRequest asks for cumulative counters and interval gauges.
@@ -2814,7 +2826,7 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\aseeding\x18\x03 \x01(\x05R\aseeding\"=\n" +
 	"\vJobsSummary\x12\x16\n" +
 	"\x06active\x18\x01 \x01(\x05R\x06active\x12\x16\n" +
-	"\x06queued\x18\x02 \x01(\x05R\x06queued\"\x9f\x04\n" +
+	"\x06queued\x18\x02 \x01(\x05R\x06queued\"\xc8\x04\n" +
 	"\vStatusReply\x12\x18\n" +
 	"\arunning\x18\x01 \x01(\bR\arunning\x12\x10\n" +
 	"\x03pid\x18\x02 \x01(\x05R\x03pid\x12\x18\n" +
@@ -2834,7 +2846,8 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\x10swarm_bind_addrs\x18\f \x03(\tR\x0eswarmBindAddrs\x12%\n" +
 	"\x0eproxy_endpoint\x18\r \x01(\tR\rproxyEndpoint\x12'\n" +
 	"\x0fproxy_connected\x18\x0e \x01(\bR\x0eproxyConnected\x126\n" +
-	"\x17proxy_registered_hashes\x18\x0f \x01(\x05R\x15proxyRegisteredHashes\"C\n" +
+	"\x17proxy_registered_hashes\x18\x0f \x01(\x05R\x15proxyRegisteredHashes\x12'\n" +
+	"\x0flocal_discovery\x18\x10 \x01(\bR\x0elocalDiscovery\"C\n" +
 	"\x11StatisticsRequest\x12.\n" +
 	"\x06header\x18\x01 \x01(\v2\x16.gotd.v1.RequestHeaderR\x06header\"\xdc\x04\n" +
 	"\x1aServedRepositoryStatistics\x12#\n" +

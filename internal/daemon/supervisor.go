@@ -295,6 +295,7 @@ func Probe(stateDir string) (*HealthSnapshot, error) {
 		ProxyEndpoint:   st.ProxyEndpoint,
 		ProxyConnected:  st.ProxyConnected,
 		ProxyRegistered: int(st.ProxyRegisteredHashes),
+		LocalDiscovery:  st.LocalDiscovery,
 		Listen:          st.Listen,
 	}, nil
 }
@@ -312,6 +313,10 @@ type HealthSnapshot struct {
 	ProxyEndpoint   string
 	ProxyConnected  bool
 	ProxyRegistered int
+	// LocalDiscovery is the daemon's BEP 14 multicast state, so a status can
+	// say why LAN peers appeared without a tracker or a hint (P2 of the
+	// reachability plan).
+	LocalDiscovery bool
 }
 
 // EnsureLocal returns a healthy local daemon, starting one when none is
