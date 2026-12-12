@@ -57,6 +57,21 @@ Non-goals:
 | P2 holepunch reason counters | say *why* a punch was skipped | open | `got status` diagnostics | address-level `ClientStats` counters only |
 | P3 rendezvous retry budget | only if P2 proves exhaustion | deferred | — | absent |
 
+### Upstream capabilities now reachable but unwired
+
+The v1.66.1 pin makes these available; wiring them is separate work, and none blocks
+a gate today:
+
+- `Torrent.SetSuperSeeding(bool)` (`superseed.go:21`) — gained by the bump; got's
+  `Seeder`/`Peer` never calls it. A publisher flag (`--super-seed`) would be a few
+  lines in `internal/torrentx`, but the win is multiplexing efficiency for a
+  single-seeder swarm, so measure publisher upload from `got status` first.
+- `ClientConfig.LocalServiceDiscovery *LocalServiceDiscoveryConfig` (`config.go:305`)
+  — BEP 14; enables LAN peer discovery without tracker, DHT, or hint. `PublicConfig`
+  leaves it nil, so LSD is off. Non-private torrents only, which got's are.
+- `ClientStats.NumPeersSuccessfullyHolepunched` and friends (`client-stats.go:23`) —
+  the counters U1 in [udp-seeding.md](udp-seeding.md) exposes.
+
 ## 4. Rollback
 
 The fork is one `replace` line, so rollback is mechanical:
