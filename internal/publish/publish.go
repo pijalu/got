@@ -90,6 +90,13 @@ type Options struct {
 	// trackers (in metainfo, pointer and magnet), but this process announces
 	// to nothing — no DHT item announces, no tracker announces.
 	NoAnnounce bool
+	// WebseedBase is the operator origin this publication advertises, as
+	// scheme://host:port, and only when the publisher opted into serving one
+	// (--webseed-listen / GOT_WEBSEED_LISTEN) and that address is reachable
+	// from another machine. Empty writes no url-list at all, which is the
+	// default: a document that names an origin is a promise this process can
+	// only make when it already serves the artifacts at that origin.
+	WebseedBase string
 	// Now supplies the publication timestamp; tests pin it.
 	Now func() time.Time
 	// Seeder reuses one running foreground seeder for an automatic refresh.
@@ -419,7 +426,7 @@ func publish(ctx context.Context, opts Options, onlyChanged bool) (*Result, bool
 		sequence = prev.Sequence + 1
 	}
 	rewritten := rewrittenRefs(ctx, runner, repo, prev, refSet)
-	staged, err := stageChunks(ctx, runner, repo, refSet, stateDir, sequence, opts.ChunkBytes, opts.Trackers, hybridMode(opts.TorrentVersion))
+	staged, err := stageChunks(ctx, runner, repo, refSet, stateDir, sequence, opts.ChunkBytes, opts.Trackers, hybridMode(opts.TorrentVersion), opts.WebseedBase)
 	if err != nil {
 		return nil, false, err
 	}
@@ -450,7 +457,7 @@ func publishSnapshot(ctx context.Context, opts Options, key *identity.Key, refSe
 		return nil, err
 	}
 	progress.Report(ctx, "staging snapshot", "")
-	snapDesc, err := stageSnapshotDoc(stateDir, key.ID(), sequence, snapshotBytes, opts.Trackers, hybridMode(opts.TorrentVersion))
+	snapDesc, err := stageSnapshotDoc(stateDir, key.ID(), sequence, snapshotBytes, opts.Trackers, hybridMode(opts.TorrentVersion), opts.WebseedBase)
 	if err != nil {
 		return nil, err
 	}

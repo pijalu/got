@@ -249,6 +249,68 @@ swarm.
 **Gate H5.** `go test ./internal/daemon/... -run Webseed` passes; a manual `curl`
 range read matches the file; `got status` shows the listener state.
 
+**Status (implemented, gate H5 green).** The origin is one opt-in listener
+(`--webseed-listen` / `GOT_WEBSEED_LISTEN`) resolved as a network-policy field,
+so it travels the same path as every other daemon setting: an explicit value
+persists in `daemon.json`, an explicitly empty one (`--webseed-listen=`) clears a
+saved origin, a later start reloads without reshaping it, and a request that
+disagrees with the running daemon is refused instead of ignored. Off is the
+default in both profiles. The host must be explicit: `Validate` refuses a
+wildcard (`0.0.0.0`, `::`, `:port`) rather than deciding for the operator, while
+port 0 stays legal and status reports the address actually bound.
+
+The route is `GET|HEAD /webseed/<infohash>/<name>`. `http.ServeContent` does the
+status work — 200, 206 with `Content-Range`, 416 for an unsatisfiable range, and
+`Accept-Ranges: bytes` — so the range semantics are the standard library's, not a
+second implementation. The name goes through `artifact.ValidateName` and the open
+goes through `os.OpenRoot` on the seeding directory, so a symlink pointing out of
+the staging tree is refused by the filesystem layer; the staged `.torrent`
+sidecar next to the payload must name the same info-hash, so one artifact's hash
+cannot be paired with another artifact's bytes. Every other method is a 405 and
+every resolution failure a 404.
+
+Reads spend one budget: `torrentx.Limits.UploadLimiter()` builds the same rate and
+burst the swarm peer uses from `GOT_MAX_UPLOAD` (`Limits.Apply` now calls it), and
+the origin waits per read against it. The origin serves the roots the engine
+already seeds from — each publisher's own state directory plus the owned cache —
+resolved per request, because publisher data is staged inside each repository and
+there is no single staging directory to serve.
+
+Publication side (step 4): `publish.Options.WebseedBase` is set from the origin's
+`BaseURL()`, which is empty for a loopback bind because a URL nobody else can open
+is not worth writing. The carrier is reconciled where the publications are
+served, not where they were staged (`publish.ReconcileWebseeds` in `sourceSeeds`):
+an origin is a property of the running daemon, so a publication staged by
+`got publish` advertises the origin while it is on and stops advertising it when
+the operator turns it off, and `--webseed-listen=` strips the list from every
+staged sidecar. Each entry is `artifact.WebseedURLFor` — the route this origin
+actually serves — and only the top-level `url-list` changes, so every info-hash,
+chunk name and signed digest is byte-identical (the artifact is signed before
+staging, so a url-list is only ever written for a signed document).
+
+Verified by hand as well as by tests: a daemon started with
+`--webseed-listen 127.0.0.1:18080` answered `curl` with `200` +
+`Accept-Ranges: bytes`, `206` and a `Content-Range` whose bytes `cmp` matched the
+staged file, `416` for an unsatisfiable range, and `404` for `../` traversal; with
+the origin on a LAN address the staged sidecars carried
+`http://<lan>:18081/webseed/<info-hash>`, and `--webseed-listen=` removed them
+again.
+
+The daemon binds the origin before it reports ready, so a named origin that
+cannot bind fails startup; `got daemon status` reports `webseed: on|off` with the
+bound address.
+
+One consequence reaches beyond the publisher: a staged torrent now carries a
+`url-list`, so every path that reads a document got itself wrote — the stored
+sidecars (publication records, daemon recovery, served-repository statistics), a
+handed-over `.torrent` file, a cache sidecar, a peer's copy of a torrent mounted
+from a signed link — must not refuse it. Those paths now use the provenance they
+actually have: `ParseAuthored` where got wrote the document, `ParsePeerMetainfo`
+where a signed link or a stored record proves the info dict, which tolerates the
+list and drops it. Nothing dials a URL that arrived inside a document, and the
+strict `Parse` (refuses a `url-list` outright) stays the entry point for a
+document nobody vouches for.
+
 **Rollback.** Listener off; no metainfo written with `url-list` while off.
 
 ## 7. P6 — punch retry after the relay's first PEX (conditional)

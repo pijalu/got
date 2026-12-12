@@ -222,3 +222,33 @@ func TestNewSourceRejectsAnUnusableSetup(t *testing.T) {
 		t.Fatal("NewSource accepted a file that is not a torrent")
 	}
 }
+
+// TestReadAcceptsAPublisherUrlList covers the document a publisher now hands out:
+// a staged publication names its own opt-in webseed origin (P5), so a .torrent
+// file carries a top-level url-list. It must still be readable — the list is a
+// transport hint, not a change to what the torrent describes — and the reader
+// must not hand the origins to anybody as peers.
+func TestReadAcceptsAPublisherUrlList(t *testing.T) {
+	name := snapshotName(t, 7)
+	payload := []byte("{\"format\":1}\n")
+	document := torrentDocument(t, name, payload, []string{"192.168.0.7:51413"})
+	withList, err := artifact.WithWebseeds(document, []string{"http://203.0.113.5:8080" + artifact.WebseedRoutePrefix + strings.Repeat("ab", 20)})
+	if err != nil {
+		t.Fatalf("set url-list: %v", err)
+	}
+	path := writeTorrent(t, withList)
+
+	file, err := torrentfile.Read(path)
+	if err != nil {
+		t.Fatalf("Read a publisher document with a url-list: %v", err)
+	}
+	if file.Info.Name != name || file.Info.Length != int64(len(payload)) {
+		t.Fatalf("read %q/%d, want %q/%d", file.Info.Name, file.Info.Length, name, len(payload))
+	}
+	if len(file.Peers) != 1 || file.Peers[0] != "192.168.0.7:51413" {
+		t.Fatalf("peers %v, want only the document's node (no origin)", file.Peers)
+	}
+	if !bytes.Equal(file.Metainfo, withList) {
+		t.Fatalf("Read did not keep the document's bytes")
+	}
+}

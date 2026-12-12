@@ -37,7 +37,7 @@ func (s *server) repositoryStatistics(remote bool) ([]*gotdv1.ServedRepositorySt
 		s.seedMu.Unlock()
 		seen := make(map[string]struct{}, len(metainfos))
 		for _, raw := range metainfos {
-			info, err := artifact.Parse(raw)
+			info, err := artifact.ParseAuthored(raw)
 			if err != nil || s.engine.Seeded(info.InfoHash) == 0 {
 				continue
 			}

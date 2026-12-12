@@ -110,7 +110,7 @@ func loadRecordedDescriptor(stateDir string, rec state.ArtifactRecord) (artifact
 	if err != nil {
 		return artifact.Descriptor{}, fmt.Errorf("read stored metainfo %s: %w", rec.Torrent, err)
 	}
-	info, err := artifact.Parse(miBytes)
+	info, err := artifact.ParseAuthored(miBytes)
 	if err != nil {
 		return artifact.Descriptor{}, err
 	}
@@ -153,7 +153,7 @@ func loadSnapshotDescriptor(stateDir string, record *state.Publisher) (artifact.
 		return artifact.Descriptor{}, fmt.Errorf("stat staged snapshot: %w", err)
 	}
 	desc.Size = size
-	info, err := artifact.Parse(miBytes)
+	info, err := artifact.ParseAuthored(miBytes)
 	if err != nil {
 		return artifact.Descriptor{}, err
 	}
@@ -178,7 +178,7 @@ func loadSnapshotTorrent(stateDir string, record *state.Publisher) ([]byte, erro
 	if err != nil {
 		return nil, fmt.Errorf("read stored snapshot metainfo: %w", err)
 	}
-	info, err := artifact.Parse(miBytes)
+	info, err := artifact.ParseAuthored(miBytes)
 	if err != nil {
 		return nil, err
 	}

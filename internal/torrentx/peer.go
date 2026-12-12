@@ -1095,5 +1095,5 @@ func infoFromTorrent(t *torrent.Torrent) (artifact.Info, error) {
 	if err != nil {
 		return artifact.Info{}, err
 	}
-	return artifact.Parse(miBytes)
+	return artifact.ParsePeerMetainfo(miBytes)
 }

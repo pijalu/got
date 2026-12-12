@@ -236,7 +236,7 @@ func peerDiscovery(opts Options, identity torrentx.Identity) func(context.Contex
 // writeChunkMetainfo stores the torrent next to the chunk it describes. The name
 // is a content address, so the file is exactly the one a re-fetch would derive.
 func writeChunkMetainfo(dataDir string, miBytes []byte, want string) error {
-	info, err := artifact.Parse(miBytes)
+	info, err := artifact.ParsePeerMetainfo(miBytes)
 	if err != nil {
 		return err
 	}

@@ -297,6 +297,7 @@ func Probe(stateDir string) (*HealthSnapshot, error) {
 		ProxyRegistered: int(st.ProxyRegisteredHashes),
 		LocalDiscovery:  st.LocalDiscovery,
 		SuperSeeding:    st.SuperSeeding,
+		WebseedListen:   st.WebseedListen,
 		Listen:          st.Listen,
 	}, nil
 }
@@ -322,6 +323,10 @@ type HealthSnapshot struct {
 	// uploads as BEP 16 initial seeders, so a status can say why the publisher
 	// is uploading each piece once (P3 of the reachability plan).
 	SuperSeeding bool
+	// WebseedListen is the host:port the publisher's opt-in webseed origin is
+	// bound to, or empty when it is off. It is the address actually bound, so
+	// a status reader can reach the origin without guessing (P5).
+	WebseedListen string
 }
 
 // EnsureLocal returns a healthy local daemon, starting one when none is

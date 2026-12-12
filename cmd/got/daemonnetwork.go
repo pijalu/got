@@ -27,6 +27,7 @@ type networkFlags struct {
 	advertise      string
 	proxy          string
 	proxyKey       string
+	webseedListen  string
 }
 
 // registerNetworkFlags adds the daemon network policy flags to a flag set
@@ -57,6 +58,8 @@ func (f *networkFlags) register(fs *flag.FlagSet) {
 		"announce this address instead of the automatic one (default GOT_ADVERTISE): your static public IP when the router forward is configured by hand")
 	fs.StringVar(&f.proxy, "proxy", "", "authenticated got-proxy endpoint for outbound publisher reachability (default GOT_PROXY; explicit --proxy= disables saved proxy configuration)")
 	fs.StringVar(&f.proxyKey, "proxy-key-file", "", "32-byte got-proxy publisher key file (default GOT_PROXY_KEY_FILE; contents are never logged)")
+	fs.StringVar(&f.webseedListen, "webseed-listen", "",
+		"serve the staged artifacts over HTTP at this host:port (default off, or GOT_WEBSEED_LISTEN): an explicit host is required and a wildcard is refused, because a webseed publishes artifacts to whoever can reach the address; explicit --webseed-listen= turns a saved origin off")
 }
 
 // overrides folds the parsed flags into explicit daemon.PolicyOverrides,
@@ -102,6 +105,12 @@ func (f *networkFlags) overrides(fs *flag.FlagSet) daemon.PolicyOverrides {
 	}
 	if f.proxyKey != "" {
 		ov.ProxyKeyFile = f.proxyKey
+	}
+	if _, ok := set["webseed-listen"]; ok && f.webseedListen == "" {
+		ov.ClearWebseed = true
+	}
+	if f.webseedListen != "" {
+		ov.WebseedListen = f.webseedListen
 	}
 	return ov
 }

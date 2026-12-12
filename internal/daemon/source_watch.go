@@ -133,8 +133,9 @@ func (s *server) refreshPublisher(ctx context.Context, rec *Repository) (bool, e
 		return false, nil
 	}
 	candidate, err := publish.PrepareCandidate(ctx, publish.Options{
-		Trackers:   s.trackers,
-		NoTrackers: s.noTrackers,
+		Trackers:    s.trackers,
+		NoTrackers:  s.noTrackers,
+		WebseedBase: s.webseed.BaseURL(),
 	}, source.key, refSet, source.stateDir, source.previous, source.previous.Sequence+1, source.runner, source.repo)
 	if err != nil {
 		return false, err

@@ -95,7 +95,7 @@ func seedCandidatesAtRoot(root string, metainfos [][]byte) []seedCandidate {
 }
 
 func identityKey(metainfo []byte) string {
-	info, err := artifact.Parse(metainfo)
+	info, err := artifact.ParseAuthored(metainfo)
 	if err != nil {
 		return string(metainfo)
 	}
@@ -152,7 +152,7 @@ func dataDirTorrents(dir string) ([][]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		info, err := artifact.Parse(miBytes)
+		info, err := artifact.ParseAuthored(miBytes)
 		if err != nil {
 			// Unparseable candidates are skipped: recovery reports what it
 			// kept rather than failing the whole source.

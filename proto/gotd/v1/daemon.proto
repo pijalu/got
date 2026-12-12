@@ -133,6 +133,12 @@ message StatusReply {
   // means every piece is offered to every peer as soon as it is available,
   // which is faster for a small swarm.
   bool super_seeding = 17;
+  // webseed_listen is the host:port the daemon's opt-in publisher webseed
+  // origin is bound to, or empty when the operator did not enable one. It is
+  // the address the daemon actually bound (an ephemeral port appears as the
+  // port it got), so a status can be used to reach the origin. No artifact is
+  // served while it is empty.
+  string webseed_listen = 18;
 }
 
 // StatisticsRequest asks for cumulative counters and interval gauges.

@@ -564,7 +564,13 @@ type StatusReply struct {
 	// single publisher uploads each piece about once. False is the default and
 	// means every piece is offered to every peer as soon as it is available,
 	// which is faster for a small swarm.
-	SuperSeeding  bool `protobuf:"varint,17,opt,name=super_seeding,json=superSeeding,proto3" json:"super_seeding,omitempty"`
+	SuperSeeding bool `protobuf:"varint,17,opt,name=super_seeding,json=superSeeding,proto3" json:"super_seeding,omitempty"`
+	// webseed_listen is the host:port the daemon's opt-in publisher webseed
+	// origin is bound to, or empty when the operator did not enable one. It is
+	// the address the daemon actually bound (an ephemeral port appears as the
+	// port it got), so a status can be used to reach the origin. No artifact is
+	// served while it is empty.
+	WebseedListen string `protobuf:"bytes,18,opt,name=webseed_listen,json=webseedListen,proto3" json:"webseed_listen,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -716,6 +722,13 @@ func (x *StatusReply) GetSuperSeeding() bool {
 		return x.SuperSeeding
 	}
 	return false
+}
+
+func (x *StatusReply) GetWebseedListen() string {
+	if x != nil {
+		return x.WebseedListen
+	}
+	return ""
 }
 
 // StatisticsRequest asks for cumulative counters and interval gauges.
@@ -2839,7 +2852,7 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\aseeding\x18\x03 \x01(\x05R\aseeding\"=\n" +
 	"\vJobsSummary\x12\x16\n" +
 	"\x06active\x18\x01 \x01(\x05R\x06active\x12\x16\n" +
-	"\x06queued\x18\x02 \x01(\x05R\x06queued\"\xed\x04\n" +
+	"\x06queued\x18\x02 \x01(\x05R\x06queued\"\x94\x05\n" +
 	"\vStatusReply\x12\x18\n" +
 	"\arunning\x18\x01 \x01(\bR\arunning\x12\x10\n" +
 	"\x03pid\x18\x02 \x01(\x05R\x03pid\x12\x18\n" +
@@ -2861,7 +2874,8 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\x0fproxy_connected\x18\x0e \x01(\bR\x0eproxyConnected\x126\n" +
 	"\x17proxy_registered_hashes\x18\x0f \x01(\x05R\x15proxyRegisteredHashes\x12'\n" +
 	"\x0flocal_discovery\x18\x10 \x01(\bR\x0elocalDiscovery\x12#\n" +
-	"\rsuper_seeding\x18\x11 \x01(\bR\fsuperSeeding\"C\n" +
+	"\rsuper_seeding\x18\x11 \x01(\bR\fsuperSeeding\x12%\n" +
+	"\x0ewebseed_listen\x18\x12 \x01(\tR\rwebseedListen\"C\n" +
 	"\x11StatisticsRequest\x12.\n" +
 	"\x06header\x18\x01 \x01(\v2\x16.gotd.v1.RequestHeaderR\x06header\"\xdc\x04\n" +
 	"\x1aServedRepositoryStatistics\x12#\n" +

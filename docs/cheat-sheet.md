@@ -74,6 +74,7 @@ Keep `<git-dir>/got/keys/` private and backed up. Losing it makes the project a 
 | `got serve --pointer .git/got/pointer.json` | Re-seed every recorded publication in the foreground. |
 | `got seed --cache ~/.cache/got` | Serve and announce everything a client cache holds. |
 | `got daemon start --super-seed` | Upload each piece about once instead of once per consumer (BEP 16; off by default, slower in a small swarm). |
+| `got daemon start --webseed-listen 203.0.113.5:8080` | Serve staged artifacts over HTTP so a consumer needs only the origin, not the swarm (off by default; explicit host required, reads obey `GOT_MAX_UPLOAD`). |
 
 Closing the terminal does not stop daemon seeding; `got publish` returns after the verified daemon handoff.
 

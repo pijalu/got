@@ -137,6 +137,12 @@ type NetworkPolicy struct {
 	// non-secret path to the 32-byte publisher authentication key.
 	ProxyEndpoint string `json:"proxyEndpoint,omitempty"`
 	ProxyKeyFile  string `json:"proxyKeyFile,omitempty"`
+	// WebseedListen is the opt-in publisher webseed origin: host:port the
+	// daemon serves staged artifacts on (plan/reachability-implementation.md
+	// §6). Empty is the default and means no listener at all. The host must be
+	// explicit — a wildcard bind would publish every staged artifact on every
+	// interface, so it is refused rather than assumed.
+	WebseedListen string `json:"webseedListen,omitempty"`
 }
 
 // InternetPolicy is the production default: a public-capable swarm listener
@@ -188,6 +194,11 @@ type PolicyOverrides struct {
 	SuperSeed     *bool
 	ProxyEndpoint string
 	ProxyKeyFile  string
+	// WebseedListen is an explicit --webseed-listen / GOT_WEBSEED_LISTEN
+	// value. Explicit false is meaningful: an empty value with ClearWebseed
+	// turns off a saved webseed origin.
+	WebseedListen string
+	ClearWebseed  bool
 	// ClearProxy records an explicitly empty --proxy= / GOT_PROXY value.
 	// Unlike an unset value, it removes both saved proxy fields.
 	ClearProxy bool
@@ -200,7 +211,8 @@ func (ov PolicyOverrides) Empty() bool {
 		ov.Offline == nil && ov.NoAnnounce == nil && ov.Advertise == "" &&
 		ov.LocalDiscovery == nil &&
 		ov.SuperSeed == nil &&
-		ov.ProxyEndpoint == "" && ov.ProxyKeyFile == "" && !ov.ClearProxy
+		ov.ProxyEndpoint == "" && ov.ProxyKeyFile == "" && !ov.ClearProxy &&
+		ov.WebseedListen == "" && !ov.ClearWebseed
 }
 
 // OverridesFromEnv reads the network policy the environment names explicitly.
@@ -235,6 +247,10 @@ func OverridesFromEnv() PolicyOverrides {
 		ov.ClearProxy = ov.ProxyEndpoint == ""
 	}
 	ov.ProxyKeyFile = strings.TrimSpace(os.Getenv(EnvProxyKeyFile))
+	if listen, present := os.LookupEnv(EnvWebseedListen); present {
+		ov.WebseedListen = strings.TrimSpace(listen)
+		ov.ClearWebseed = ov.WebseedListen == ""
+	}
 	return ov
 }
 
@@ -273,6 +289,7 @@ func ResolveNetworkPolicy(root string, ov PolicyOverrides) (NetworkPolicy, error
 		}
 		policy.ProxyEndpoint = strings.TrimSpace(os.Getenv(EnvProxy))
 		policy.ProxyKeyFile = strings.TrimSpace(os.Getenv(EnvProxyKeyFile))
+		policy.WebseedListen = strings.TrimSpace(os.Getenv(EnvWebseedListen))
 	case err != nil:
 		// A corrupt or unsupported state file is not silently replaced.
 		return NetworkPolicy{}, fmt.Errorf("read saved daemon policy: %w", err)
@@ -313,6 +330,10 @@ func applyOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, er
 		policy.Advertise = ov.Advertise
 	}
 	policy, err = applyProxyOverrides(policy, ov)
+	if err != nil {
+		return NetworkPolicy{}, err
+	}
+	policy, err = applyWebseedOverrides(policy, ov)
 	if err != nil {
 		return NetworkPolicy{}, err
 	}
@@ -392,6 +413,24 @@ func applyProxyOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolic
 	return policy, nil
 }
 
+// applyWebseedOverrides folds an explicit webseed origin onto the policy. Two
+// spellings are meaningful: a value names the origin to serve, and an
+// explicitly empty value turns a saved origin off. Naming both is a usage
+// error, the same rule the proxy switch follows.
+func applyWebseedOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, error) {
+	if ov.ClearWebseed && ov.WebseedListen != "" {
+		return NetworkPolicy{}, fmt.Errorf("%w: --webseed-listen cannot be both empty and %q", ErrBadNetworkPolicy, ov.WebseedListen)
+	}
+	if ov.ClearWebseed {
+		policy.WebseedListen = ""
+		return policy, nil
+	}
+	if ov.WebseedListen != "" {
+		policy.WebseedListen = ov.WebseedListen
+	}
+	return policy, nil
+}
+
 // Validate refuses combinations that name no coherent network: an unknown
 // profile, an unusable listen address, bootstrap nodes with the DHT off, or
 // discovery with no way to run it in the loopback posture.
@@ -425,6 +464,9 @@ func (p NetworkPolicy) Validate() error {
 		}
 	}
 	if err := validateAdvertise(p); err != nil {
+		return err
+	}
+	if err := validateWebseedListen(p.WebseedListen); err != nil {
 		return err
 	}
 	return validateProxyPolicy(p)
@@ -519,6 +561,11 @@ func (ov PolicyOverrides) ChildArgs() []string {
 	if ov.ProxyKeyFile != "" {
 		args = append(args, "--proxy-key-file="+ov.ProxyKeyFile)
 	}
+	if ov.ClearWebseed {
+		args = append(args, "--webseed-listen=")
+	} else if ov.WebseedListen != "" {
+		args = append(args, "--webseed-listen="+ov.WebseedListen)
+	}
 	return args
 }
 
@@ -580,6 +627,9 @@ func policyConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	if ov.ClearProxy && (saved.ProxyEndpoint != "" || saved.ProxyKeyFile != "") {
 		conflicts = append(conflicts, "proxy is configured but this request names --proxy=")
 	}
+	if ov.ClearWebseed && saved.WebseedListen != "" {
+		conflicts = append(conflicts, "a webseed origin is configured but this request turns it off")
+	}
 	return conflicts
 }
 
@@ -597,6 +647,7 @@ func scalarConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	pair("swarm listen", saved.Listen, ov.Listen)
 	pair("proxy endpoint", saved.ProxyEndpoint, ov.ProxyEndpoint)
 	pair("proxy key file", saved.ProxyKeyFile, ov.ProxyKeyFile)
+	pair("webseed listen", saved.WebseedListen, ov.WebseedListen)
 	return out
 }
 
@@ -675,6 +726,9 @@ func (p NetworkPolicy) Describe() string {
 	}
 	if p.ProxyEndpoint != "" {
 		parts = append(parts, "proxy "+p.ProxyEndpoint, "proxy key file "+p.ProxyKeyFile)
+	}
+	if p.WebseedListen != "" {
+		parts = append(parts, "webseed listen "+p.WebseedListen)
 	}
 	return strings.Join(parts, ", ")
 }

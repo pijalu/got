@@ -17,6 +17,7 @@ package artifact
 // (plan/reachability-implementation.md §5, plan/webseeds.md §3 W1).
 
 import (
+	"bytes"
 	"fmt"
 	"net/url"
 	"strings"
@@ -140,4 +141,56 @@ func validateWebseeds(urls []string) error {
 		}
 	}
 	return nil
+}
+
+// WebseedRoutePrefix is the route a publisher's own webseed origin serves: a
+// request for <prefix><info-hash>/<name> reads that staged artifact. It lives
+// here because both halves name it — the origin that binds the route and the
+// publisher that writes the url-list pointing at it — and a route only one side
+// knows is a route nobody can reach.
+const WebseedRoutePrefix = "/webseed/"
+
+// WebseedURLFor builds the url-list entry naming one artifact on a publisher
+// origin, given the origin base (scheme://host:port). It is the URL shape the
+// route above serves, so a BEP 19 client appending a single file's name lands
+// exactly on the staged payload.
+func WebseedURLFor(base, infohash string) string {
+	return strings.TrimSuffix(base, "/") + WebseedRoutePrefix + infohash
+}
+
+// WithWebseeds returns the document with its top-level url-list replaced by
+// origins, or with the list removed when origins is empty. The info dict is
+// copied byte for byte, so no info-hash, chunk name, or signed digest changes:
+// BEP 19 says where the same verified pieces also live, never what they are.
+func WithWebseeds(data []byte, origins []string) ([]byte, error) {
+	if len(origins) == 0 {
+		origins = nil
+	}
+	if err := validateWebseeds(origins); err != nil {
+		return nil, err
+	}
+	mi, err := loadMetainfo(data)
+	if err != nil {
+		return nil, err
+	}
+	before := mi.HashInfoBytes()
+	infoBytes := mi.InfoBytes
+	mi.UrlList = origins
+	var buf bytes.Buffer
+	if err := mi.Write(&buf); err != nil {
+		return nil, fmt.Errorf("encode metainfo with webseeds: %w", err)
+	}
+	// MetaInfo.Write re-encodes the info dict; a document carrying only the
+	// top-level list must come back with the same bytes it went in with.
+	reloaded, err := loadMetainfo(buf.Bytes())
+	if err != nil {
+		return nil, err
+	}
+	if reloaded.HashInfoBytes() != before || !bytes.Equal(reloaded.InfoBytes, infoBytes) {
+		return nil, fmt.Errorf("%w: rewriting the url-list changed the info dict", ErrUnsafeMetainfo)
+	}
+	if buf.Len() > MaxMetainfoBytes {
+		return nil, fmt.Errorf("%w: metainfo is %d bytes, limit is %d", ErrUnsafeMetainfo, buf.Len(), MaxMetainfoBytes)
+	}
+	return buf.Bytes(), nil
 }
