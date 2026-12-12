@@ -115,11 +115,15 @@ func pullFromBeacon(ctx context.Context, repo *gitlocal.Repo, opts *pullFlags, l
 		return err
 	}
 	defer fetch.CloseSource(src)
+	webseeds, err := pullWebseeds(opts)
+	if err != nil {
+		return err
+	}
 	result, err := fetch.Fetch(ctx, fetch.Options{
 		CacheDir: cacheRoot,
 		Source:   src,
 		Peers:    pullPeers(opts, locator),
-		Webseeds: pullWebseeds(opts),
+		Webseeds: webseeds,
 		Timeout:  opts.timeout,
 		Warn:     warn,
 	})
@@ -184,15 +188,15 @@ func pullPeers(opts *pullFlags, locator string) []string {
 }
 
 // pullWebseeds returns the origins --webseed named, or nothing so the fetch reads
-// GOT_WEBSEED itself. A bad value is reported here rather than at dial time: a pull
-// with a typo in an origin must say so, not quietly fetch from the swarm.
-func pullWebseeds(opts *pullFlags) []string {
+// GOT_WEBSEED itself. A bad value fails the command rather than being dropped: an
+// operator who typed an origin expects it to be used, and a pull that silently
+// ignored it would look like a slow swarm.
+func pullWebseeds(opts *pullFlags) ([]string, error) {
 	urls, err := opts.webseeds.urls()
 	if err != nil {
-		warnf("%v", err)
-		return nil
+		return nil, err
 	}
-	return urls
+	return urls, nil
 }
 
 // reportPinnedOrigin names the one thing a reader of "Already up to date" can get
