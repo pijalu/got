@@ -33,7 +33,8 @@ Non-goals:
 
 ## 2. Version contract
 
-1. `go.mod` pins a released tag while the grep of fork patches in use is empty.
+1. `go.mod` pins a released tag while the grep of fork patches in use is empty. That
+   is the state today: the fork exists, carries P1, and no `replace` consumes it.
 2. The fork is consumed through a `replace` directive pinned to a fork commit:
    `replace github.com/anacrolix/torrent => github.com/pijalu/anacrolix-torrent <sha>`.
    The pin MUST be a commit, never a branch, and `go.sum` MUST be regenerated in the
@@ -53,7 +54,7 @@ Non-goals:
 
 | Patch | Purpose | State | Consumer in got | Fallback if the fork is dropped |
 | --- | --- | --- | --- | --- |
-| P1 rendezvous eligibility | let a hint/tracker/DHT-fed swarm use a connected relay that never saw the target through PEX | **landed** on `got/v1.66.1-patches` (`d977251`): `config.go` knob + `torrent.go holepunchRelayEligible`, test `got-holepunch-relay-policy_test.go` | [udp-seeding.md](udp-seeding.md) §3 U2 | holepunches only when PEX already carried the address |
+| P1 rendezvous eligibility | let a hint/tracker/DHT-fed swarm use a connected relay that never saw the target through PEX | **landed, necessity unproven** — do not consume until U1 shows `no eligible relays` with a connected relay (`d977251`: `config.go` knob + `torrent.go holepunchRelayEligible`, test `got-holepunch-relay-policy_test.go`) | [udp-seeding.md](udp-seeding.md) §3 U2 | stock upstream: relay must have advertised the target over PEX |
 | P2 holepunch reason counters | say *why* a punch was skipped | open | `got status` diagnostics | address-level `ClientStats` counters only |
 | P3 rendezvous retry budget | only if P2 proves exhaustion | deferred | — | absent |
 

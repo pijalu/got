@@ -16,18 +16,33 @@ Nothing in this plan needs a new transport, and nothing may be re-implemented:
 | Punch statistics | `Client.Stats()` → `NumPeersUndialableWithoutHolepunch`, `NumPeersDialableOnlyAfterHolepunch`, `NumPeersSuccessfullyHolepunched` (`client-stats.go:23`) |
 | Rendezvous budget | `MaxSentRendezvous = 64` per relay (`internal/peer-wire/holepunch.go:12`) |
 
-So the gap is not capability; it is that got never observes, and rarely satisfies,
-the library's relay-selection rule.
+So the gap is not capability; it is that got never observes whether the library's
+punch machinery fires at all, and has never measured which of its preconditions a
+real pair misses.
 
-## 2. Why a got punch currently fails
+## 2. Why a got punch can fail
 
 `trySendHolepunchRendezvous` (`torrent.go:3953`) walks the torrent's connections and
 skips any relay that supports PEX but does not already hold the target in
-`wireState.PeerPexLiveConn(addrPort)`. got feeds addresses to the client through
-`Torrent.AddPeers` (`internal/torrentx/discovery.go:116`, `:145`) from DHT, tracker,
-and locator hints, with the client's own DHT off (`torrentx.go:127`). The relay is
-usually connected to both ends and still has no PEX record of the target, so the
-punch resolves to `no eligible relays` and the dial is reported as failed.
+`wireState.PeerPexLiveConn(addrPort)`. The earlier reading of this plan — that hints
+from DHT, trackers, and locators leave that set empty — does not survive inspection:
+a relay queues a conn into its PEX state when the conn is added
+(`torrent.go:2775`) and again at extended-handshake completion
+(`peerconn.go:1438`), so a relay connected to the target advertises it to us, and a
+relay that is *not* connected to the target cannot relay at all
+(`peerConnsWithDialAddrPort`). What remains, and is worth measuring rather than
+assuming:
+
+1. **Timing.** The first PEX message carries the target, but PEX is rate-limited
+   (`PexSendInterval = 1 minute`, `internal/peer-wire/pex.go:156`) while the first
+   dial of a hint-supplied address fails in milliseconds. A punch attempted in that
+   window reports `no eligible relays` and is not obviously retried later.
+2. **Caps.** `pexMaxDelta = 50` and `MaxPexAddedPerMessage = 100` per family
+   (`pex.go:19-20`, `internal/peer-wire/pex.go:19`) mean large swarms can omit the
+   target from the message we received.
+3. **Suppressed PEX.** A peer that advertises the extension id but never sends PEX
+   (private torrent, or PEX disabled after handshake) looks eligible upstream and is
+   then skipped. got's torrents are not private, so this is not its case today.
 
 Three consequences worth stating plainly:
 
@@ -50,7 +65,7 @@ booleans: `holepunched`, `undialable-without-punch`, `dialable-only-after-punch`
 Gate: a three-peer loopback test shows non-zero `undialable-without-punch` for a
 deliberately unreachable address, proving the counters reach got.
 
-### U2 — widen relay eligibility (fork P1)
+### U2 — widen relay eligibility (fork P1) — conditional on U1
 
 Carry `ClientConfig.HolepunchRendezvousAllRelays` in the fork
 ([anacrolix-fork.md](anacrolix-fork.md) §3) and set it in `PublicConfig`. Every other
@@ -58,8 +73,17 @@ guard stays: extension support, `MaxSentRendezvous`, half-open limits, address-s
 check on `Connect`. got enables the knob only for public peers; loopback peers keep
 upstream defaults.
 
+This step is **conditional, not planned work**: P1 was written on the assumption that
+hint-fed swarms leave the PEX set empty, and inspection contradicted that (§2). U1
+MUST first show `no eligible relays` (or a P2 counter) while a relay is connected to
+the target; otherwise the knob buys a timing window and nothing else, and the fork
+stays dormant. Milestone expectation: U1 shows the misses are timing, so the honest
+fix is retrying a rendezvous after the relay's first PEX message rather than widening
+eligibility.
+
 Gate: a paired test — knob off reproduces `no eligible relays`, knob on delivers a
-`Connect` to both ends — plus a got e2e with one relay and two NAT'd-ish peers.
+`Connect` to both ends — plus a got e2e with one relay and two NAT'd-ish peers, only
+after U1 justifies it.
 
 ### U3 — make the advertised port the punchable port (got only)
 
