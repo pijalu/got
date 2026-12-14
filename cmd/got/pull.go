@@ -53,7 +53,7 @@ func runPull(args []string) error {
 		"follow the newest publication of the selected remote instead of the one it pins")
 	fs.BoolVar(&opts.merge, "merge", false,
 		"merge the snapshot into a diverged branch instead of refusing it (a merge commit the next publish distributes)")
-	fs.DurationVar(&opts.timeout, "timeout", 0, "bound on discovery and transfer (default 5m)")
+	fs.DurationVar(&opts.timeout, "timeout", 0, "inactivity window for discovery and transfer (default 5m)")
 	opts.discovery.register(fs, false)
 	opts.trackers.register(fs)
 	opts.webseeds.register(fs)

@@ -680,6 +680,17 @@ func (p *Peer) register(miBytes []byte, info artifact.Info, extraTiers [][]strin
 	return t, nil
 }
 
+// boundFetch applies the transfer's own lifetime bound, and returns the cancel
+// function for it. NoTimeout is the caller saying it owns the run: fetch bounds a
+// whole publication with an inactivity deadline it resets on progress, and a
+// fixed per-transfer clock would cut a slow chunk that is still delivering bytes.
+func (p *Peer) boundFetch(ctx context.Context, spec FetchSpec) (context.Context, context.CancelFunc) {
+	if spec.NoTimeout {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, timeoutOr(spec.Timeout))
+}
+
 // Fetch downloads one torrent on this peer, keeping it seeded afterwards. The
 // peer stays open, so the next transfer reuses the same connections, the same
 // socket and the same port that was announced.
@@ -693,7 +704,7 @@ func (p *Peer) Fetch(ctx context.Context, spec FetchSpec) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeoutOr(spec.Timeout))
+	ctx, cancel := p.boundFetch(ctx, spec)
 	defer cancel()
 	t, err := p.attach(ctx, spec, target)
 	if err != nil {

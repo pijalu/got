@@ -48,8 +48,15 @@ type FetchSpec struct {
 	OnDone func(info artifact.Info)
 	// Warn receives discovery complaints; nil discards them.
 	Warn func(string)
-	// Timeout bounds the transfer when ctx has no deadline.
+	// Timeout bounds the transfer, whichever is shorter: this bound or the one ctx
+	// already carries. A caller that owns the whole run's lifetime says so with
+	// NoTimeout instead.
 	Timeout time.Duration
+	// NoTimeout leaves the transfer's lifetime to ctx alone. A caller that owns
+	// the run — fetch bounds a whole publication with an inactivity deadline it
+	// resets on progress — must not have a fixed per-transfer clock kill a slow
+	// chunk that is still delivering bytes.
+	NoTimeout bool
 	// Webseeds are operator-chosen BEP 19 origins to fetch this transfer from.
 	// They are the only webseeds this peer ever dials: a url-list carried by
 	// Metainfo is dropped, so these URLs must already be validated by the
