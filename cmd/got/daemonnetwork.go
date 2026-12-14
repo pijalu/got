@@ -28,6 +28,7 @@ type networkFlags struct {
 	proxy          string
 	proxyKey       string
 	webseedListen  string
+	blocklist      string
 }
 
 // registerNetworkFlags adds the daemon network policy flags to a flag set
@@ -60,6 +61,8 @@ func (f *networkFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&f.proxyKey, "proxy-key-file", "", "32-byte got-proxy publisher key file (default GOT_PROXY_KEY_FILE; contents are never logged)")
 	fs.StringVar(&f.webseedListen, "webseed-listen", "",
 		"serve the staged artifacts over HTTP at this host:port (default off, or GOT_WEBSEED_LISTEN): an explicit host is required and a wildcard is refused, because a webseed publishes artifacts to whoever can reach the address; explicit --webseed-listen= turns a saved origin off")
+	fs.StringVar(&f.blocklist, "blocklist", "",
+		"file of IP addresses and ranges the daemon refuses to dial or accept (default off, or GOT_BLOCKLIST): one entry per line, as an address, a CIDR range, or a PeerGuardian label:first-last range; explicit --blocklist= turns a saved blocklist off")
 }
 
 // overrides folds the parsed flags into explicit daemon.PolicyOverrides,
@@ -126,6 +129,12 @@ func (f *networkFlags) applyAddressOverrides(ov *daemon.PolicyOverrides, set map
 	}
 	if f.webseedListen != "" {
 		ov.WebseedListen = f.webseedListen
+	}
+	if _, ok := set["blocklist"]; ok && f.blocklist == "" {
+		ov.ClearBlocklist = true
+	}
+	if f.blocklist != "" {
+		ov.Blocklist = f.blocklist
 	}
 }
 
@@ -205,6 +214,10 @@ func mergeOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrides {
 	}
 	if flags.Advertise == "" {
 		flags.Advertise = env.Advertise
+	}
+	if flags.Blocklist == "" && !flags.ClearBlocklist {
+		flags.Blocklist = env.Blocklist
+		flags.ClearBlocklist = env.ClearBlocklist
 	}
 	return mergeProxyOverrides(env, flags)
 }

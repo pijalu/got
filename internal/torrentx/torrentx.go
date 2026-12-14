@@ -428,7 +428,12 @@ func listenAddrs(client *torrent.Client) []string {
 	return addrs
 }
 
-// peerInfos turns validated addresses into torrent peer infos.
+// peerInfos turns validated addresses into torrent peer infos. They are hints,
+// never trusted: the library reads PeerInfo.Trusted as "this peer is not to be
+// refused", which would exempt an operator- or DHT-supplied address from the
+// IPBlocklist and from the ban a peer earns by serving bytes that fail a piece
+// hash. A hint decides only where to look; the bytes it leads to are still
+// verified, and a peer that lies is still refused.
 func peerInfos(addrs []string) ([]torrent.PeerInfo, error) {
 	infos := make([]torrent.PeerInfo, 0, len(addrs))
 	for _, addr := range addrs {
@@ -436,7 +441,7 @@ func peerInfos(addrs []string) ([]torrent.PeerInfo, error) {
 		if err != nil {
 			return nil, err
 		}
-		infos = append(infos, torrent.PeerInfo{Addr: torrent.StringAddr(resolved), Trusted: true})
+		infos = append(infos, torrent.PeerInfo{Addr: torrent.StringAddr(resolved)})
 	}
 	return infos, nil
 }

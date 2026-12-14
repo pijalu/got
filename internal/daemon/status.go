@@ -57,5 +57,6 @@ func (s *server) Status(ctx context.Context, req *gotdv1.StatusRequest) (*gotdv1
 		LocalDiscovery:        s.engine.LocalDiscovery(),
 		SuperSeeding:          s.engine.SuperSeeding(),
 		WebseedListen:         s.webseed.Addr(),
+		BannedPeerIps:         s.engine.BannedPeerIPs(),
 	}, nil
 }

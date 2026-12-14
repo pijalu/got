@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/anacrolix/torrent"
+	"github.com/anacrolix/torrent/iplist"
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
 	"github.com/anacrolix/torrent/types/infohash"
@@ -119,6 +120,11 @@ type PeerConfig struct {
 	// register, so the only origins this peer ever dials are the ones an
 	// operator passed in (plan/reachability-implementation.md §5).
 	Webseeds bool
+	// IPBlocklist is the operator's refusal list (torrentx.LoadBlocklist): an
+	// address inside a listed range is never dialled or accepted. Nil keeps the
+	// client unlisted, which is the default — a blocklist is a policy the
+	// operator names, never one got invents.
+	IPBlocklist iplist.Ranger
 }
 
 // Peer is one torrent client on one data directory. Unlike a throwaway download
@@ -281,6 +287,9 @@ func clientConfigFor(cfg PeerConfig) *torrent.ClientConfig {
 	}
 	if cfg.Storage != nil {
 		clientCfg.DefaultStorage = cfg.Storage
+	}
+	if cfg.IPBlocklist != nil {
+		clientCfg.IPBlocklist = cfg.IPBlocklist
 	}
 	applyTrackerSwitches(clientCfg, cfg)
 	return clientCfg

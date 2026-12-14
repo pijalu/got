@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/anacrolix/torrent/iplist"
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/pijalu/got/internal/artifact"
 	"github.com/pijalu/got/internal/swarm"
@@ -93,6 +94,11 @@ type Config struct {
 	// it holds complete meters its uploads, one piece offered per peer at a
 	// time. It is the daemon's --super-seed switch, off by default.
 	SuperSeed bool
+	// IPBlocklist is the operator's refusal list for the engine's peer: an
+	// address inside a listed range is never dialled or accepted. It is the
+	// daemon's --blocklist file, parsed into an iplist.Ranger; nil leaves the
+	// engine unlisted.
+	IPBlocklist iplist.Ranger
 	// Warn receives discovery complaints; nil discards them.
 	Warn func(string)
 }
@@ -152,6 +158,7 @@ func New(cfg Config) (*Engine, error) {
 		ProxyKeyFile:   cfg.ProxyKeyFile,
 		LocalDiscovery: cfg.LocalDiscovery,
 		SuperSeed:      cfg.SuperSeed,
+		IPBlocklist:    cfg.IPBlocklist,
 	})
 	if err != nil {
 		return nil, err
@@ -454,6 +461,11 @@ func (e *Engine) ActivePeers(infoHash string) int { return e.peer.ActivePeers(in
 // the library keeps one set per client, so the daemon prints one set for the
 // whole process rather than one per torrent.
 func (e *Engine) PunchStats() torrentx.PunchCounters { return e.peer.PunchStats() }
+
+// BannedPeerIPs reports the peer addresses the library banned for serving
+// bytes that failed a piece hash. Like the holepunch counters it is
+// client-wide and in memory only, so a restart forgets every ban.
+func (e *Engine) BannedPeerIPs() []string { return e.peer.BadPeerIPs() }
 
 // Close stops announcing, drops every registration and closes the shared
 // peer. It is safe to call any number of times; every caller sees the same

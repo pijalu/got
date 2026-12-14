@@ -298,6 +298,7 @@ func Probe(stateDir string) (*HealthSnapshot, error) {
 		LocalDiscovery:  st.LocalDiscovery,
 		SuperSeeding:    st.SuperSeeding,
 		WebseedListen:   st.WebseedListen,
+		BannedPeerIPs:   st.BannedPeerIps,
 		Listen:          st.Listen,
 	}, nil
 }
@@ -327,6 +328,10 @@ type HealthSnapshot struct {
 	// bound to, or empty when it is off. It is the address actually bound, so
 	// a status reader can reach the origin without guessing (P5).
 	WebseedListen string
+	// BannedPeerIPs are the peer addresses the daemon's torrent client banned
+	// for serving bytes that failed a piece hash. Sorted, normalised, and in
+	// memory only: a restart forgets them.
+	BannedPeerIPs []string
 }
 
 // EnsureLocal returns a healthy local daemon, starting one when none is
