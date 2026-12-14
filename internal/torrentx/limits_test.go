@@ -51,13 +51,14 @@ func TestLimitsFromEnvReadsTheServicesVariables(t *testing.T) {
 	t.Setenv(torrentx.EnvMaxUpload, "500k")
 	t.Setenv(torrentx.EnvMaxDownload, "1M")
 	t.Setenv(torrentx.EnvMaxPeers, "8")
+	t.Setenv(torrentx.EnvMaxTotalPeers, "40")
 	limits, err := torrentx.LimitsFromEnv()
 	if err != nil {
 		t.Fatalf("LimitsFromEnv: %v", err)
 	}
 	if limits.UploadBytesPerSecond != 500<<10 || limits.DownloadBytesPerSecond != 1<<20 ||
-		limits.PeersPerTorrent != 8 {
-		t.Fatalf("limits %+v, want 500k up, 1M down, 8 peers", limits)
+		limits.PeersPerTorrent != 8 || limits.TotalPeers != 40 {
+		t.Fatalf("limits %+v, want 500k up, 1M down, 8 peers per torrent, 40 peers in total", limits)
 	}
 	if limits.Unlimited() {
 		t.Fatal("Unlimited reports true for a capped configuration")
@@ -95,6 +96,7 @@ func TestApplyInstallsTheCaps(t *testing.T) {
 func TestApplyLeavesUnsetFieldsAlone(t *testing.T) {
 	base := torrent.NewDefaultClientConfig()
 	beforeUpload, beforePeers := base.UploadRateLimiter.Limit(), base.EstablishedConnsPerTorrent
+	beforeHalfOpen, beforeHighWater := base.TotalHalfOpenConns, base.TorrentPeersHighWater
 	cfg := torrent.NewDefaultClientConfig()
 	torrentx.Limits{}.Apply(cfg)
 	if cfg.UploadRateLimiter.Limit() != beforeUpload {
@@ -102,6 +104,72 @@ func TestApplyLeavesUnsetFieldsAlone(t *testing.T) {
 	}
 	if cfg.EstablishedConnsPerTorrent != beforePeers {
 		t.Fatal("an unset peer cap changed the default")
+	}
+	if cfg.TotalHalfOpenConns != beforeHalfOpen || cfg.TorrentPeersHighWater != beforeHighWater {
+		t.Fatal("an unset total peer budget changed the library's half-open or reserve defaults")
+	}
+}
+
+// TestApplyInstallsTheClientWidePeerBudget proves the global budget reaches the two
+// client-wide counters the library actually reads. The per-torrent caps are derived at
+// mount time (peer.go), so the configuration can only carry the ceiling: a client told
+// to hold 6 connections must not be allowed 100 half-open dials or a 500-address reserve.
+func TestApplyInstallsTheClientWidePeerBudget(t *testing.T) {
+	cfg := torrent.NewDefaultClientConfig()
+	torrentx.Limits{TotalPeers: 6}.Apply(cfg)
+	if cfg.TotalHalfOpenConns != 6 {
+		t.Fatalf("TotalHalfOpenConns = %d, want the budget of 6", cfg.TotalHalfOpenConns)
+	}
+	if cfg.TorrentPeersHighWater != 6 {
+		t.Fatalf("TorrentPeersHighWater = %d, want the budget of 6", cfg.TorrentPeersHighWater)
+	}
+	if cfg.EstablishedConnsPerTorrent > 6 {
+		t.Fatalf("EstablishedConnsPerTorrent = %d, want at most the budget of 6", cfg.EstablishedConnsPerTorrent)
+	}
+}
+
+// TestApplyNeverLoosensTheLibraryDefaults proves the budget only tightens: asking for a
+// budget larger than what the library already allows must not raise the half-open or
+// reserve counters past the defaults a plain client runs with.
+func TestApplyNeverLoosensTheLibraryDefaults(t *testing.T) {
+	base := torrent.NewDefaultClientConfig()
+	cfg := torrent.NewDefaultClientConfig()
+	torrentx.Limits{TotalPeers: 100000}.Apply(cfg)
+	if cfg.TotalHalfOpenConns > base.TotalHalfOpenConns {
+		t.Fatalf("TotalHalfOpenConns = %d, want no more than the default %d",
+			cfg.TotalHalfOpenConns, base.TotalHalfOpenConns)
+	}
+	if cfg.TorrentPeersHighWater > base.TorrentPeersHighWater {
+		t.Fatalf("TorrentPeersHighWater = %d, want no more than the default %d",
+			cfg.TorrentPeersHighWater, base.TorrentPeersHighWater)
+	}
+}
+
+// TestPeerCapSplitsTheBudgetAcrossMountedTorrents is the arithmetic the issue asks for:
+// 100 chunks under --max-peers 20 must not permit 2000 connections. Each mounted torrent
+// gets an equal share, no torrent is starved of a slot, and a per-torrent cap the
+// operator also set still wins when it is the tighter one.
+func TestPeerCapSplitsTheBudgetAcrossMountedTorrents(t *testing.T) {
+	cases := []struct {
+		name    string
+		limits  torrentx.Limits
+		mounted int
+		want    int
+	}{
+		{"one torrent takes the whole budget", torrentx.Limits{TotalPeers: 40}, 1, 40},
+		{"three torrents share it", torrentx.Limits{TotalPeers: 40}, 3, 13},
+		{"a hundred chunks under twenty", torrentx.Limits{TotalPeers: 20}, 100, 1},
+		{"more torrents than peers keeps one slot each", torrentx.Limits{TotalPeers: 2}, 5, 1},
+		{"the tighter per-torrent cap wins", torrentx.Limits{TotalPeers: 40, PeersPerTorrent: 4}, 3, 4},
+		{"per-torrent alone is unchanged", torrentx.Limits{PeersPerTorrent: 4}, 3, 4},
+		{"no cap means the library default", torrentx.Limits{}, 3, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.limits.PeerCap(tc.mounted); got != tc.want {
+				t.Fatalf("PeerCap(%d torrents) = %d, want %d", tc.mounted, got, tc.want)
+			}
+		})
 	}
 }
 
@@ -114,6 +182,8 @@ func TestStringRendersWhatIsCapped(t *testing.T) {
 		{torrentx.Limits{}, "unlimited"},
 		{torrentx.Limits{UploadBytesPerSecond: 500 << 10}, "upload 500k/s"},
 		{torrentx.Limits{DownloadBytesPerSecond: 2 << 20, PeersPerTorrent: 4}, "download 2M/s, peers 4/torrent"},
+		{torrentx.Limits{TotalPeers: 40}, "peers 40 total"},
+		{torrentx.Limits{PeersPerTorrent: 4, TotalPeers: 40}, "peers 4/torrent, 40 total"},
 	}
 	for _, tc := range cases {
 		if got := tc.limits.String(); got != tc.want {

@@ -306,10 +306,14 @@ bypass a rollback refusal.
 | Cache inventory/retention | `got cache info [--cache DIR]`; `got cache prune [--keep 2] [--dry-run] [--cache DIR]`. State, the newest mirror, and the torrent database are retained. |
 | Version/help | `got version`; `got help`; `got help publish`; `got COMMAND --help`. |
 
-Publish, serve, and seed accept `--chunk-bytes SIZE`, `--max-upload RATE`, `--max-download RATE`, and
-`--max-peers N` where shown by `got help COMMAND`. Sizes/rates accept forms such as `256k` and `2M`.
+Publish, serve, and seed accept `--chunk-bytes SIZE`, `--max-upload RATE`, `--max-download RATE`,
+`--max-peers N`, and `--max-total-peers N` where shown by `got help COMMAND`. Sizes/rates accept forms
+such as `256k` and `2M`.
 `--chunk-bytes` defaults to 512 KiB; transfer rates are otherwise unlimited and peer count uses the
-torrent library default. These limits do not weaken content verification. Publish/serve/seed also
+torrent library default. `--max-total-peers` is the client-wide peer budget: a publication holds one
+torrent per chunk, so `--max-peers` alone multiplies by the chunk count, while `--max-total-peers`
+splits one budget across every mounted torrent and re-derives each torrent's share as they are mounted
+and dropped. These limits do not weaken content verification. Publish/serve/seed also
 accept the publisher-only `--proxy HOST:PORT` and `--proxy-key-file PATH` pair; consumers reject
 those flags.
 
@@ -435,6 +439,7 @@ configuration through the environment because canonical Git cannot pass CLI flag
 | `GOT_CHUNK_BYTES` | Target chunk size; 512 KiB. |
 | `GOT_MAX_UPLOAD`, `GOT_MAX_DOWNLOAD` | Send/receive byte-rate caps, e.g. `500k`, `2M`; unlimited. |
 | `GOT_MAX_PEERS` | Established connections per torrent; library default. |
+| `GOT_MAX_TOTAL_PEERS` | Established connections for the whole client, split evenly across the mounted torrents; unlimited. |
 | `GOT_DHT` | `on`/`off` name and peer discovery; `on`. |
 | `GOT_DHT_BOOTSTRAP` | Comma-separated DHT bootstrap nodes; public routers. |
 | `GOT_DHT_LISTEN` | DHT UDP bind address; empty/all interfaces. |

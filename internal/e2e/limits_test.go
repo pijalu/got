@@ -35,6 +35,26 @@ func TestE2ESeederPrintsItsCaps(t *testing.T) {
 	server.kill()
 }
 
+// TestE2ESeederPrintsItsClientWideBudget proves the number an operator set for the whole
+// client is the number the status header reports. A publication is one torrent per chunk,
+// so this is the figure that bounds the process: it must appear as the global number and
+// not be mistaken for a per-torrent cap that would multiply by the chunk count.
+func TestE2ESeederPrintsItsClientWideBudget(t *testing.T) {
+	h := newHarness(t)
+	gittest.Commit(t, h.repoDir, "one.txt", "one\n", "first commit")
+	h.publish()
+	server := startProcess(t, envWith(h.gitEnv(), "GOT_MAX_TOTAL_PEERS=40"),
+		filepath.Join(binaries, "got"), "serve", "--repo", h.repoDir, "--pointer", h.pointer)
+	if err := server.waitForOutput("limits ", 60*time.Second); err != nil {
+		t.Fatalf("seeder did not report its peer budget: %v\n%s", err, server.output())
+	}
+	out := server.output()
+	if !strings.Contains(out, "limits peers 40 total") {
+		t.Fatalf("seeder did not report the client-wide peer budget:\n%s", out)
+	}
+	server.kill()
+}
+
 // TestE2ECloneRespectsATinyUploadCap is the cross-process half: the only seeder is a `got
 // serve` told to send 96k/s, and the clone cannot finish faster than the bytes allow. A lower
 // bound is asserted rather than a rate, because the claim is "the cap is in force", and a

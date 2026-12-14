@@ -287,6 +287,7 @@ down.
 | `GOT_MAX_UPLOAD` | cap on what this node sends, e.g. `500k`, `2M` (plain bytes/s also accepted) | unlimited |
 | `GOT_MAX_DOWNLOAD` | cap on what this node receives | unlimited |
 | `GOT_MAX_PEERS` | established connections per torrent | the library's default |
+| `GOT_MAX_TOTAL_PEERS` | established connections for the whole client, shared by every mounted torrent as an equal per-torrent share (`--max-total-peers`) | unlimited |
 | `GOT_NO_GIT` | `1` forbids canonical Git subprocesses and selects the built-in engine and clone/push paths; Git-only operations refuse | unset |
 | `GOT_NO_DAEMON` | `1` runs the helper without any daemon: fetches stay in-process, pushes refuse with the remedy | unset |
 | `GOT_DAEMON_STATE_DIR` | which local daemon a push talks to (state root; also isolates a profile for every daemon-touching command) | `$XDG_STATE_HOME/got`, else `~/.local/state/got` |

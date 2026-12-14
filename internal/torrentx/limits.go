@@ -21,9 +21,10 @@ import (
 // Environment variables that bound what a seeder consumes. They exist as well as flags
 // because a service unit sets them once, and because the remote helper inherits them.
 const (
-	EnvMaxUpload   = "GOT_MAX_UPLOAD"
-	EnvMaxDownload = "GOT_MAX_DOWNLOAD"
-	EnvMaxPeers    = "GOT_MAX_PEERS"
+	EnvMaxUpload     = "GOT_MAX_UPLOAD"
+	EnvMaxDownload   = "GOT_MAX_DOWNLOAD"
+	EnvMaxPeers      = "GOT_MAX_PEERS"
+	EnvMaxTotalPeers = "GOT_MAX_TOTAL_PEERS"
 )
 
 // Limits are the resource bounds one client runs under. A zero field means "unlimited",
@@ -37,12 +38,19 @@ type Limits struct {
 	// PeersPerTorrent caps established connections for one torrent. Zero means the
 	// library default.
 	PeersPerTorrent int
+	// TotalPeers caps established connections for the whole client: every torrent
+	// the process holds shares this one budget, so a publication with one torrent
+	// per chunk cannot multiply its allowance by its chunk count. Zero means no
+	// client-wide cap. Each mounted torrent gets an equal share (PeerCap), and the
+	// share is re-derived whenever a torrent is mounted or dropped.
+	TotalPeers int
 }
 
 // Unlimited reports whether nothing is capped, so a caller can say so instead of printing
 // a wall of zeroes.
 func (l Limits) Unlimited() bool {
-	return l.UploadBytesPerSecond == 0 && l.DownloadBytesPerSecond == 0 && l.PeersPerTorrent == 0
+	return l.UploadBytesPerSecond == 0 && l.DownloadBytesPerSecond == 0 &&
+		l.PeersPerTorrent == 0 && l.TotalPeers == 0
 }
 
 // String renders the limits the way the headers print them.
@@ -60,6 +68,16 @@ func (l Limits) String() string {
 	if l.PeersPerTorrent > 0 {
 		parts = append(parts, "peers "+strconv.Itoa(l.PeersPerTorrent)+"/torrent")
 	}
+	if l.TotalPeers > 0 {
+		// The client-wide budget sits next to the per-torrent cap it is split
+		// into, so the header says both the number the operator set and the
+		// number it is per torrent.
+		if l.PeersPerTorrent > 0 {
+			parts = append(parts, strconv.Itoa(l.TotalPeers)+" total")
+		} else {
+			parts = append(parts, "peers "+strconv.Itoa(l.TotalPeers)+" total")
+		}
+	}
 	return strings.Join(parts, ", ")
 }
 
@@ -75,6 +93,9 @@ func LimitsFromEnv() (Limits, error) {
 		return Limits{}, err
 	}
 	if limits.PeersPerTorrent, err = envCount(EnvMaxPeers); err != nil {
+		return Limits{}, err
+	}
+	if limits.TotalPeers, err = envCount(EnvMaxTotalPeers); err != nil {
 		return Limits{}, err
 	}
 	return limits, nil
@@ -163,6 +184,47 @@ func (l Limits) Apply(cfg *torrent.ClientConfig) {
 	if l.PeersPerTorrent > 0 {
 		cfg.EstablishedConnsPerTorrent = l.PeersPerTorrent
 	}
+	if l.TotalPeers > 0 {
+		// The per-torrent caps are derived per mount (PeerCap), so the
+		// configuration carries only the two client-wide counters the library
+		// reads directly. Both only tighten: a budget larger than the library's
+		// own defaults must not raise what a plain client runs with.
+		cfg.TotalHalfOpenConns = tighter(cfg.TotalHalfOpenConns, l.TotalPeers)
+		cfg.TorrentPeersHighWater = tighter(cfg.TorrentPeersHighWater, l.TotalPeers)
+		cfg.EstablishedConnsPerTorrent = tighter(cfg.EstablishedConnsPerTorrent, l.TotalPeers)
+	}
+}
+
+// tighter returns the smaller of a library default and an operator budget, treating a
+// zero default as "no bound". It keeps a cap from ever loosening what the library allows.
+func tighter(ceiling, budget int) int {
+	if ceiling <= 0 || budget < ceiling {
+		return budget
+	}
+	return ceiling
+}
+
+// PeerCap derives the established-connection cap for one torrent out of mounted torrents
+// sharing the client-wide budget. The share is an even split rounded down, so the caps
+// always sum to no more than the budget, with a floor of one slot per torrent: a client
+// serving more chunks than its budget holds peers serves them one connection at a time
+// instead of refusing the mount. A per-torrent cap the operator also set is honoured when
+// it is the tighter one, and zero means the library default applies.
+func (l Limits) PeerCap(mounted int) int {
+	cap := l.PeersPerTorrent
+	if l.TotalPeers > 0 {
+		if mounted < 1 {
+			mounted = 1
+		}
+		share := l.TotalPeers / mounted
+		if share < 1 {
+			share = 1
+		}
+		if cap == 0 || share < cap {
+			cap = share
+		}
+	}
+	return cap
 }
 
 // UploadLimiter is the upload budget under the same rate and burst the swarm

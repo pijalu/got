@@ -102,6 +102,7 @@ intentionally include passwords, authorization headers, private keys, or Basic c
 | `seeders` | Advertised seeder addresses. Consumers must be able to dial at least one available address directly or through discovery. |
 | `tracker` | One configured tracker announce URL per line; absent when trackers are disabled. Trackers aid discovery but never authenticate content. |
 | `publications` | On `got serve`, the recorded sequences restored for seeding, oldest first. |
+| `limits` | Present only when something is capped: the bounds this seeder runs under. `peers N total` is the client-wide peer budget, the number of established connections the whole process may hold however many chunk torrents it mounts; `peers N/torrent` is the per-torrent cap, and when a global budget is set each torrent is given an equal share of it and the share is re-derived as torrents are mounted or dropped. |
 
 While a publisher or cache seeder runs, `upload` lines contain `<info-hash> <bytes>` and report growing verified
 upload totals. Their number and timing depend on peer activity. A clone prints `Cloning into …` with either the
