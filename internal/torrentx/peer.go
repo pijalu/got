@@ -531,14 +531,14 @@ func (p *Peer) HoldIn(ctx context.Context, dir string, miBytes []byte) (artifact
 	if err != nil {
 		return artifact.Info{}, err
 	}
-	if _, _, err := fsx.HashFile(filepath.Join(dir, info.Name)); err != nil {
+	if _, _, err := hashFile(filepath.Join(dir, info.Name)); err != nil {
 		return artifact.Info{}, fmt.Errorf("hold data for %s: %w", info.Name, err)
 	}
 	t, err := p.register(miBytes, info, nil)
 	if err != nil {
 		return artifact.Info{}, err
 	}
-	if err := t.VerifyDataContext(ctx); err != nil {
+	if err := verifyHeldPieces(ctx, t); err != nil {
 		return artifact.Info{}, fmt.Errorf("verify held data for %s: %w", info.Name, err)
 	}
 	identity, err := IdentityFromInfo(info)
