@@ -39,19 +39,20 @@ var (
 )
 
 // DirStorage is the storage every got peer uses for one directory: the
-// library's file storage over plain final files, with piece completion kept in
-// process memory. A got artifact is a single-file torrent whose bytes are
-// hashed against the metainfo before they are served, so completion is
-// re-established from the actual bytes every time a torrent is opened — no
-// per-directory state file, and therefore none of the cross-process locking
-// (the library's default sqlite piece-completion database) between a live
-// publisher and the daemon that takes its seed over (plan/daemon.md §4).
+// library's file storage over plain final files, with piece completion held in the
+// directory's own verified index. A got artifact is a single-file torrent whose
+// bytes are hashed against the metainfo, and the index keeps what that hashing
+// established — digest, size, mtime and completed pieces — so a restarted seeder
+// reuses it instead of reading every artifact twice over before serving one byte
+// (verified.go, issue #127). The index is written atomically under a per-directory
+// lock, which is what makes it safe for a live publisher and the daemon that takes
+// its seed over to hold the same directory (plan/daemon.md §4).
 // Part files are off, so the layout stays exactly what publish staged: <name>
 // and its <name>.torrent beside it, both human-editable.
 func DirStorage(dir string) storage.ClientImplCloser {
 	return storage.NewFileOpts(storage.NewFileClientOpts{
 		ClientBaseDir:   dir,
-		PieceCompletion: storage.NewMapPieceCompletion(),
+		PieceCompletion: verifiedFor(dir),
 		UsePartFiles:    g.Some(false),
 		// Classic file IO, not the library's mmap default: got seeds bytes in
 		// directories it does not own exclusively — a publisher can restage,

@@ -531,15 +531,25 @@ func (p *Peer) HoldIn(ctx context.Context, dir string, miBytes []byte) (artifact
 	if err != nil {
 		return artifact.Info{}, err
 	}
-	if _, _, err := fsx.HashFile(filepath.Join(dir, info.Name)); err != nil {
-		return artifact.Info{}, fmt.Errorf("hold data for %s: %w", info.Name, err)
+	// A previous run that read every byte of this artifact left a record in the
+	// directory's verified index, and unchanged bytes reuse it instead of being
+	// read twice over before one byte is served (verified.go).
+	store := verifiedFor(dir)
+	reused := store.verifiedReuse(info)
+	digest := ""
+	if !reused {
+		computed, _, err := hashFile(filepath.Join(dir, info.Name))
+		if err != nil {
+			return artifact.Info{}, fmt.Errorf("hold data for %s: %w", info.Name, err)
+		}
+		digest = computed
 	}
 	t, err := p.register(miBytes, info, nil)
 	if err != nil {
 		return artifact.Info{}, err
 	}
-	if err := t.VerifyDataContext(ctx); err != nil {
-		return artifact.Info{}, fmt.Errorf("verify held data for %s: %w", info.Name, err)
+	if err := verifyHeld(ctx, store, t, info, digest, reused); err != nil {
+		return artifact.Info{}, err
 	}
 	identity, err := IdentityFromInfo(info)
 	if err != nil {
@@ -892,6 +902,9 @@ func verifyArtifact(dataDir string, info artifact.Info, wantSHA256 string) (stri
 		return "", fmt.Errorf("%w: %s has sha256 %s, signed snapshot says %s",
 			ErrArtifactMismatch, info.Name, digest, wantSHA256)
 	}
+	// The bytes are verified in full, so the directory's index can say so: a
+	// seeder that starts on this cache later serves it without reading it again.
+	recordVerifiedState(dataDir, info, digest)
 	return path, nil
 }
 

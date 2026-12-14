@@ -279,6 +279,8 @@ peer hints nor source-beacon relationships become trust anchors.
 <cache>/repos/<repoID>/mirror.git            # verified bare mirror used by upload-pack
 <cache>/chunks/chunk-<sha256>.pack           # content-addressed chunk store, shared by
                                              # every repository in this cache root
+<cache>/chunks/.got-verified.json            # per-directory verified index: digest,
+                                             # size, mtime, piece completion
 <cache>/magnets/<snapshotInfoHash>/          # snapshot torrent data dir (magnet path)
 <git-dir>/config                              # named got:: source beacons remain local remotes
 <git-dir>/got/keys/repository.mldsa87.pem     # 0600 got1 key pair, never exported
@@ -286,11 +288,24 @@ peer hints nor source-beacon relationships become trust anchors.
 <git-dir>/got/data/chunk-<sha256>.pack        # seeding data dir: every chunk plus
 <git-dir>/got/data/<repoID>.<seq>.snapshot.json  # this publication's snapshot document
 <git-dir>/got/data/<name>.torrent            # metainfo next to each seeded file
+<git-dir>/got/data/.got-verified.json        # what was verified in that data dir, so a
+                                             # restarted seeder does not read it twice over
 <git-dir>/got/scratch/<seq>/                 # plan/build/verify workspace, removed after
 <git-dir>/got/snapshots/<seq>.json           # snapshot document kept for audit
 ```
 
 `GOT_CACHE` overrides `<cache>` (`$XDG_CACHE_HOME/got` default).
+
+`.got-verified.json` is normative for the same reason the layouts above are: it is
+the state a restart reads instead of re-hashing. One entry per artifact info-hash
+records the digest, size, mtime and completed-piece set a verification established,
+and a seeder reuses it only while the file's size and mtime still match, so a
+restart serves immediately instead of reading every artifact twice over while a
+rewritten file is still read and hashed in full (`internal/torrentx/verified.go`,
+issue #127). Every write is atomic (temporary file plus rename) under one exclusive
+lock per directory, 0600, so a live publisher and the daemon that takes its seed
+over can hold one directory safely. The file carries no content of its own: losing
+it costs a re-read, never a wrong byte.
 
 The M20+ local daemon reuses these exact locations: publisher torrents are
 seeded in place from `<git-dir>/got/data`, and pulled artifacts from the
