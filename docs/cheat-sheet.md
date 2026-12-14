@@ -75,6 +75,7 @@ Keep `<git-dir>/got/keys/` private and backed up. Losing it makes the project a 
 | `got seed --cache ~/.cache/got` | Serve and announce everything a client cache holds. |
 | `got daemon start --super-seed` | Upload each piece about once instead of once per consumer (BEP 16; off by default, slower in a small swarm). |
 | `got daemon start --webseed-listen 203.0.113.5:8080` | Serve staged artifacts over HTTP so a consumer needs only the origin, not the swarm (off by default; explicit host required, reads obey `GOT_MAX_UPLOAD`). |
+| `got daemon start --blocklist /etc/got/blocklist.txt` | Refuse to dial or accept any address in the file: one per line as an address, a CIDR range, or a PeerGuardian `label:first-last` line (off by default; a malformed file refuses the start). |
 
 Closing the terminal does not stop daemon seeding; `got publish` returns after the verified daemon handoff.
 
@@ -115,6 +116,7 @@ Needs Git ≥ 2.40 on both ends and the daemon holding the signing key. Refusals
 | `GOT_PEERS` | Default peer hints for fetches. |
 | `GOT_WEBSEED` | HTTP(S) origins to fetch verified pieces from as well (`--webseed`); the swarm stays the other path, and a metainfo's own `url-list` is never dialled. |
 | `GOT_SUPER_SEED=1` | Make `daemon start` a BEP 16 initial seeder: each piece uploaded about once; a one-seeder-swarm optimization, slower with few peers. |
+| `GOT_BLOCKLIST` | Address/range file `daemon start` refuses to dial or accept (`--blocklist`); unset, and an empty value clears a saved blocklist. |
 | `GOT_DEBUG=1` | Verbose output, including the torrent libraries. |
 
 ## If something fails

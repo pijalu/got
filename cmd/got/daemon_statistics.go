@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 
 	gotdv1 "github.com/pijalu/got/internal/gotd/v1"
 )
@@ -30,6 +31,7 @@ func daemonStatisticsJSON(stats *gotdv1.StatisticsReply, local bool) map[string]
 			"serving":                 stats.Serving,
 			"served_repositories":     stats.ServedRepositories,
 			"punch":                   punchCountersJSON(stats),
+			"banned_peer_ips":         stats.GetBannedPeerIps(),
 		}
 	}
 	return map[string]any{
@@ -48,6 +50,7 @@ func daemonStatisticsJSON(stats *gotdv1.StatisticsReply, local bool) map[string]
 		"restart_recovery_failures": stats.RestartRecoveryFailures,
 		"served_repositories":       stats.ServedRepositories,
 		"punch":                     punchCountersJSON(stats),
+		"banned_peer_ips":           stats.GetBannedPeerIps(),
 	}
 }
 
@@ -104,6 +107,10 @@ func printDaemonStatistics(stats *gotdv1.StatisticsReply) {
 		stats.Announces, stats.AnnouncesLive, stats.TrackerAnnouncing)
 	if line, ok := punchCountersLine(stats); ok {
 		fmt.Print(line)
+	}
+	if banned := stats.GetBannedPeerIps(); len(banned) > 0 {
+		fmt.Printf("banned peers %d: %s (served bytes that failed a piece hash; in memory, cleared on restart)\n",
+			len(banned), strings.Join(banned, ", "))
 	}
 	for _, repo := range stats.ServedRepositories {
 		printServedRepository(repo)

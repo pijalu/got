@@ -626,8 +626,8 @@ seeder serves nothing; and no takedown or revocation mechanism exists, by constr
 | Item promises an info-hash whose snapshot has another sequence | mandatory cross-check (§9.3) | fatal | shipped |
 | Publisher offline, cache intact | resolve fails, cache hit | succeed offline, report `cached true`, make no freshness claim | shipped |
 | Publisher offline, cache empty | resolve fails, nothing cached | non-zero with remedy text | shipped |
-| Peer disconnects mid-chunk | connection closed / piece timeout | re-fetch remaining pieces from other peers; drop a peer only after 3 distinct corrupt chunks | shipped for the re-fetch (`TestFetchSurvivesAPeerDyingMidTransfer`); the 3-corrupt-chunk drop rule stays M13 |
-| Peer serves corrupted or forged chunks | `sha256` mismatch | discard the bytes, drop that peer, retry elsewhere; all peers exhausted ⇒ non-zero naming the peers | shipped (loopback) / M13 (swarm) |
+| Peer disconnects mid-chunk | connection closed / piece timeout | re-fetch remaining pieces from other peers; the dropped peer is not trusted again until it answers | shipped for the re-fetch (`TestFetchSurvivesAPeerDyingMidTransfer`) |
+| Peer serves corrupted or forged chunks | `sha256` mismatch on the chunk or the piece hash | the library's smart ban: the peer that alone supplied a piece that fails its hash is banned at once; when several peers contributed, the piece is re-fetched and once it hashes correctly the peers whose blocks differ from the correct content are banned; all peers exhausted ⇒ non-zero naming the peers | shipped (loopback: `TestCorruptSeederIsBannedAndNamed`, `TestDaemonReportsBannedPeerIPs`); bans are per address, client-wide, in memory, and reported by `got daemon status` / `got daemon statistics` |
 | A peer disappears mid-transfer | connection closed / no progress | the remaining peers keep serving; discovery is still polled, so a replacement is dialled without restarting the transfer | shipped |
 | Announcement reaches no DHT node | `put`/`announce` error | log one line naming `GOT_DHT_BOOTSTRAP`, keep publishing/serving; retried on the next cadence | shipped |
 | No peers for one chunk while others are available | `get_peers` empty for that info-hash | non-zero naming the chunk and its info-hash, or serve from cache; never reported as an integrity failure | shipped |
@@ -641,6 +641,20 @@ seeder serves nothing; and no takedown or revocation mechanism exists, by constr
 | All seeders gone for one chunk | chunk-store miss | non-zero naming the missing chunk and its info-hash | shipped |
 
 Two rules bind every row: **fail closed** (cache, client state and mirror unchanged) and **never confuse classes** — an availability failure must not be reported as an integrity failure, and vice versa.
+
+#### 9.7.1 Hostile peers: the smart ban, and the operator blocklist
+
+`got` does not invent its own peer-drop heuristic. The torrent library it pins (`anacrolix/torrent` v1.66.1) ships a *smart ban*, and `got` surfaces that behaviour instead of guessing at it — so no three-strikes counter exists, and none is planned.
+
+- **A single contributor is banned at once.** When a piece fails its hash and exactly one peer supplied its blocks, that peer is banned on the spot (the library logs `piece failed hash. banning peer`).
+- **A shared piece is adjudicated later.** When several peers contributed blocks to a piece that failed, nobody is banned from that failure alone. The library keeps per-block provenance, and once the piece hashes correctly it bans the peers whose blocks differ from the correct content (logged as a smart ban).
+- **A ban is an address, for one process.** Bans are keyed on the peer's IP, are client-wide (one torrent client serves every torrent the daemon holds), and live in memory only: a daemon restart forgets every ban, which is also why a ban is never presented as durable policy.
+- **Banned means refused.** A banned address is dropped from every torrent and refused on the next dial. A peer that reports no IP address is dropped instead of banned, because there is no address to refuse.
+- **A hint is a hint, not trust.** Peer hints are passed without the library's trusted flag: a trusted peer is exempt from both the ban and the blocklist, which would leave a hostile seeder permanently unrefusable.
+- **Reported, not hidden.** `got daemon status` and `got daemon statistics` list the banned addresses (`bannedPeerIps` / `banned_peer_ips`), sorted and normalised so an IPv4 peer reads as its own address. An ordinary daemon has none and says nothing about bans.
+- **The blocklist is the operator's own refusal list.** `--blocklist FILE` (`GOT_BLOCKLIST`) names a file of addresses, CIDR ranges, or PeerGuardian `label:first-last` lines; the daemon parses it into an `iplist.Ranger` at start, refuses to start if the file is missing or malformed (a filter that silently does nothing is worse than one that refuses), and then never dials or accepts a listed address. Unlike a ban it survives a restart, because it is configuration rather than a verdict.
+
+A ban and a blocklist are therefore different things and are reported separately: one is what the library concluded about bytes it hashed, the other what the operator decided before any byte arrived.
 
 ### 9.8 Offline behaviour
 
@@ -673,7 +687,7 @@ Two rules bind every row: **fail closed** (cache, client state and mirror unchan
 3. **Rollback via DHT**: an honest item for sequence 1 shown to a client that verified sequence 3 changes nothing; the stale item is reported.
 4. **Eclipse**: the victim's only DHT neighbours are hostile and hide the item; failure is bounded, explicit, and leaves the cache untouched.
 5. **Churn**: two seeders, one killed mid-transfer; the clone completes from the survivor without re-downloading verified chunks.
-6. **Hostile peer**: one seeder serves corrupted chunks; it is dropped after 3 failures, the clone completes from the honest seeder, and the bad peer is named.
+6. **Hostile peer**: one seeder serves corrupted chunks; it is refused for the life of the client (the library's smart ban, §9.7), the clone completes from the honest seeder, and the bad peer is named.
 7. **Offline**: network blocked, warm cache — clone, resolve and fetch succeed and say `cached true`.
 8. **Bounded failure**: `got::<repoID>` on a cold cache with no network fails inside the timeout with a remedy.
 9. **No server**: the suite runs with trackers, webseeds and HTTP feeds unreachable, and fails if the discovery path ever dials one (asserted on config, not on comments). The tracker gates ([`plan/tracker.md`](plan/tracker.md)) dial only the in-process test tracker they spin up themselves.
@@ -681,4 +695,4 @@ Two rules bind every row: **fail closed** (cache, client state and mirror unchan
 10. **Multi-seeder swarm (G10)**: a client with only `got1…` clones a publication whose chunks no single seeder holds — one seeder has the chunks a fork reused, another only the chunks the fork added — and both contribute, asserted on each seeder's per-torrent upload counters rather than on success alone.
 11. **Every holder announces (G10)**: `got publish`, `got serve` and `got seed` announce every torrent they hold, re-announce on the 30-minute cadence, deregister on shutdown, and log-and-continue when no DHT node answers.
 
-Until 1–11 are green, README, site and `docs/seeding.md` must describe `got` as *local distribution with the full verification chain*, not as a serverless network. Status today: 1, 2, 3 and 4 are green in `internal/dhtx`, 1, 7, 8, 10 and 11 in the `e2e` suite, all on loopback. 5 is green (`TestFetchSurvivesAPeerDyingMidTransfer` kills a seeder off the byte counter, mid-transfer, and the survivor carries the rest), 6 stays open (dropping a corrupt peer after three distinct failures), and 9 is asserted on configuration rather than on a live probe. None of that blocks the G10 claim, and none of it is claimed as done.
+Until 1–11 are green, README, site and `docs/seeding.md` must describe `got` as *local distribution with the full verification chain*, not as a serverless network. Status today: 1, 2, 3 and 4 are green in `internal/dhtx`, 1, 7, 8, 10 and 11 in the `e2e` suite, all on loopback. 5 is green (`TestFetchSurvivesAPeerDyingMidTransfer` kills a seeder off the byte counter, mid-transfer, and the survivor carries the rest), 6 is green on loopback (`TestCorruptSeederIsBannedAndNamed` proves a corrupt seeder is banned and named, `TestDaemonReportsBannedPeerIPs` proves the address reaches daemon status and statistics; the refusal is the library's smart ban rather than a three-strikes counter, §9.7.1), and 9 is asserted on configuration rather than on a live probe. None of that blocks the G10 claim, and none of it is claimed as done beyond loopback.

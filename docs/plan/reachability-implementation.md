@@ -372,8 +372,10 @@ around the discarded error — observed non-zero while a relay holds the target.
 ## 8. Deferred, explicitly
 
 - TCP simultaneous open (`TestTcpSimultaneousOpen` exists upstream): no knob, no plan.
-- IP filter / blocklists, per-peer-class limits, MSE policy: not on the reachability
-  critical path; revisit only with an operator request.
+- IP filter / blocklists shipped as `--blocklist FILE` / `GOT_BLOCKLIST`, an
+  `iplist.Ranger` on the daemon's torrent client ([plan.md](../plan.md) §9.7.1);
+  per-peer-class limits and MSE policy stay deferred: not on the reachability
+  critical path, revisit only with an operator request.
 - Any dependency fork: see [anacrolix-pin.md](anacrolix-pin.md) §2.4 — patch file, gate,
   then talk.
 

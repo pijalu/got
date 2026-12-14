@@ -390,7 +390,11 @@ type daemonStatusJSON struct {
 	// WebseedListen is the opt-in publisher webseed origin, reported without
 	// omitempty so "off" is visible: it answers "can a consumer read this
 	// publication over HTTP" (P5 of the reachability plan).
-	WebseedListen string   `json:"webseedListen"`
+	WebseedListen string `json:"webseedListen"`
+	// BannedPeerIPs are the peer addresses the torrent client banned for
+	// serving bytes that failed a piece hash. Omitted when empty, which is the
+	// ordinary state: only a peer that served bad bytes produces one.
+	BannedPeerIPs []string `json:"bannedPeerIps,omitempty"`
 	Trackers      []string `json:"trackers,omitempty"`
 	NoTrackers    bool     `json:"noTrackers,omitempty"`
 	StateDir      string   `json:"stateDir,omitempty"`
@@ -468,6 +472,7 @@ func localDaemonStatus(stateDir string) daemonStatusJSON {
 	st.LocalDiscovery = health.LocalDiscovery
 	st.SuperSeeding = health.SuperSeeding
 	st.WebseedListen = health.WebseedListen
+	st.BannedPeerIPs = health.BannedPeerIPs
 	return st
 }
 
@@ -515,6 +520,10 @@ func printDaemonSwarmText(st daemonStatusJSON) {
 			st.WebseedListen, webseedPathPrefix)
 	} else {
 		fmt.Println("webseed: off")
+	}
+	if len(st.BannedPeerIPs) > 0 {
+		fmt.Printf("banned peer IPs: %s (served bytes that failed a piece hash; in memory, cleared on restart)\n",
+			strings.Join(st.BannedPeerIPs, ", "))
 	}
 	if st.SwarmDiagnostic != "" {
 		fmt.Printf("swarm reachability: %s; %s\n", st.SwarmReachability, st.SwarmDiagnostic)
@@ -628,6 +637,7 @@ func remoteDaemonStatus(ctx context.Context, settings daemon.Settings, remote re
 		LocalDiscovery:  st.GetLocalDiscovery(),
 		SuperSeeding:    st.GetSuperSeeding(),
 		WebseedListen:   st.GetWebseedListen(),
+		BannedPeerIPs:   st.GetBannedPeerIps(),
 	}
 	doc = withSwarmDiagnostics(doc)
 	if asJSON {

@@ -542,6 +542,68 @@ inherits it by accident.
 
 ---
 
+## Advanced: hostile peers and blocking an address range
+
+A swarm peer that serves wrong bytes cannot corrupt anything — every chunk is checked
+against the signed snapshot, and at the piece level the bytes must hash to the value in
+the metainfo — but it can waste your bandwidth. `got` does not run its own strike counter:
+the torrent library ships a **smart ban**, and `got` surfaces it.
+
+- A piece that fails its hash with exactly one peer contributing bans that peer at once.
+- When several peers contributed to a failed piece, nobody is banned from that failure
+  alone. The library keeps track of which blocks came from whom, and once the piece hashes
+  correctly it bans the peers whose blocks differ from the correct content.
+- A ban is an IP address, client-wide, and in memory: `got daemon stop` forgets every ban.
+  A peer that reports no IP address is dropped instead of banned.
+- The banned addresses are visible:
+
+```console
+$ got daemon status | grep banned
+banned peer IPs: 203.0.113.9 (served bytes that failed a piece hash; in memory, cleared on restart)
+$ got daemon statistics --json | jq .banned_peer_ips
+[
+  "203.0.113.9"
+]
+```
+
+A ban is what the library concluded about bytes it hashed. A **blocklist** is what you
+decided before any byte arrived — the durable form:
+
+```console
+$ got daemon start --blocklist /etc/got/blocklist.txt
+```
+
+`--blocklist FILE` (`GOT_BLOCKLIST`) names a file of addresses the daemon never dials and
+never accepts. One entry per line, in any of the three forms you already have:
+
+```text
+# plain address
+203.0.113.9
+
+# CIDR range
+198.51.100.0/24
+
+# PeerGuardian "plaintext" range line
+bad-actor:192.0.2.10-192.0.2.20
+```
+
+Blank lines and `#` comments are ignored. Anything else refuses the start with the file
+name and line number: a blocklist that silently drops a line you believed was in force
+would be worse than one that refuses to load, so the daemon does not start unlisted by
+accident. The file is read when the daemon starts, so an edit takes effect on the next
+`got daemon stop && got daemon start`. `--blocklist=` clears a saved blocklist; omitting
+the flag keeps it.
+
+The two are separate on purpose: a blocklist survives restarts and is part of the daemon's
+saved network policy, so a second `got daemon start` that names a different one is refused
+with both spellings ("running daemon uses … blocklist /etc/got/blocklist.txt; …"), while a
+ban is a per-process verdict listed in status and statistics as `banned peer IPs`.
+
+A `got` peer passes every peer address it was given as a *hint*, never as a trusted peer:
+marking a peer trusted would exempt it from both the ban and the blocklist.
+
+---
+
 ## Advanced: trackers
 
 A tracker is BitTorrent's original way for swarm members to find each other. It is an

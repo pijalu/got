@@ -571,6 +571,13 @@ type StatusReply struct {
 	// port it got), so a status can be used to reach the origin. No artifact is
 	// served while it is empty.
 	WebseedListen string `protobuf:"bytes,18,opt,name=webseed_listen,json=webseedListen,proto3" json:"webseed_listen,omitempty"`
+	// banned_peer_ips are the peer addresses the daemon's torrent client banned
+	// for serving bytes that failed a piece hash (the library's smart ban).
+	// Sorted and normalised (an IPv4 peer reads as the address the operator
+	// recognises, not its v4-mapped form). The list is client-wide and in memory
+	// only: a restart forgets every ban. It is a verdict on bad bytes, not the
+	// operator's --blocklist file, which never appears in status.
+	BannedPeerIps []string `protobuf:"bytes,19,rep,name=banned_peer_ips,json=bannedPeerIps,proto3" json:"banned_peer_ips,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -729,6 +736,13 @@ func (x *StatusReply) GetWebseedListen() string {
 		return x.WebseedListen
 	}
 	return ""
+}
+
+func (x *StatusReply) GetBannedPeerIps() []string {
+	if x != nil {
+		return x.BannedPeerIps
+	}
+	return nil
 }
 
 // StatisticsRequest asks for cumulative counters and interval gauges.
@@ -981,8 +995,12 @@ type StatisticsReply struct {
 	PeersDialableOnlyAfterHolepunch            int32 `protobuf:"varint,17,opt,name=peers_dialable_only_after_holepunch,json=peersDialableOnlyAfterHolepunch,proto3" json:"peers_dialable_only_after_holepunch,omitempty"`
 	PeersDialedAfterHolepunchConnect           int32 `protobuf:"varint,18,opt,name=peers_dialed_after_holepunch_connect,json=peersDialedAfterHolepunchConnect,proto3" json:"peers_dialed_after_holepunch_connect,omitempty"`
 	PeersConnectedDueToHolepunch               int32 `protobuf:"varint,19,opt,name=peers_connected_due_to_holepunch,json=peersConnectedDueToHolepunch,proto3" json:"peers_connected_due_to_holepunch,omitempty"`
-	unknownFields                              protoimpl.UnknownFields
-	sizeCache                                  protoimpl.SizeCache
+	// banned_peer_ips are the same client-wide banned addresses status reports:
+	// one torrent client serves every torrent, so one list answers for the whole
+	// process. Empty is the ordinary state (no peer has served bad bytes).
+	BannedPeerIps []string `protobuf:"bytes,20,rep,name=banned_peer_ips,json=bannedPeerIps,proto3" json:"banned_peer_ips,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StatisticsReply) Reset() {
@@ -1146,6 +1164,13 @@ func (x *StatisticsReply) GetPeersConnectedDueToHolepunch() int32 {
 		return x.PeersConnectedDueToHolepunch
 	}
 	return 0
+}
+
+func (x *StatisticsReply) GetBannedPeerIps() []string {
+	if x != nil {
+		return x.BannedPeerIps
+	}
+	return nil
 }
 
 // StopRequest begins a graceful drain: stop accepting new jobs, finish or
@@ -2852,7 +2877,7 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\aseeding\x18\x03 \x01(\x05R\aseeding\"=\n" +
 	"\vJobsSummary\x12\x16\n" +
 	"\x06active\x18\x01 \x01(\x05R\x06active\x12\x16\n" +
-	"\x06queued\x18\x02 \x01(\x05R\x06queued\"\x94\x05\n" +
+	"\x06queued\x18\x02 \x01(\x05R\x06queued\"\xbc\x05\n" +
 	"\vStatusReply\x12\x18\n" +
 	"\arunning\x18\x01 \x01(\bR\arunning\x12\x10\n" +
 	"\x03pid\x18\x02 \x01(\x05R\x03pid\x12\x18\n" +
@@ -2875,7 +2900,8 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\x17proxy_registered_hashes\x18\x0f \x01(\x05R\x15proxyRegisteredHashes\x12'\n" +
 	"\x0flocal_discovery\x18\x10 \x01(\bR\x0elocalDiscovery\x12#\n" +
 	"\rsuper_seeding\x18\x11 \x01(\bR\fsuperSeeding\x12%\n" +
-	"\x0ewebseed_listen\x18\x12 \x01(\tR\rwebseedListen\"C\n" +
+	"\x0ewebseed_listen\x18\x12 \x01(\tR\rwebseedListen\x12&\n" +
+	"\x0fbanned_peer_ips\x18\x13 \x03(\tR\rbannedPeerIps\"C\n" +
 	"\x11StatisticsRequest\x12.\n" +
 	"\x06header\x18\x01 \x01(\v2\x16.gotd.v1.RequestHeaderR\x06header\"\xdc\x04\n" +
 	"\x1aServedRepositoryStatistics\x12#\n" +
@@ -2898,7 +2924,7 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\x0eother_torrents\x18\r \x01(\x05R\rotherTorrents\x12:\n" +
 	"\x19verified_bytes_downloaded\x18\x0e \x01(\x03R\x17verifiedBytesDownloaded\x126\n" +
 	"\x17verified_bytes_uploaded\x18\x0f \x01(\x03R\x15verifiedBytesUploaded\x12!\n" +
-	"\factive_peers\x18\x10 \x01(\x05R\vactivePeers\"\x89\b\n" +
+	"\factive_peers\x18\x10 \x01(\x05R\vactivePeers\"\xb1\b\n" +
 	"\x0fStatisticsReply\x12:\n" +
 	"\x19verified_bytes_downloaded\x18\x01 \x01(\x03R\x17verifiedBytesDownloaded\x126\n" +
 	"\x17verified_bytes_uploaded\x18\x02 \x01(\x03R\x15verifiedBytesUploaded\x12\"\n" +
@@ -2921,7 +2947,8 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"/peers_undialable_dialed_after_holepunch_connect\x18\x10 \x01(\x05R*peersUndialableDialedAfterHolepunchConnect\x12L\n" +
 	"#peers_dialable_only_after_holepunch\x18\x11 \x01(\x05R\x1fpeersDialableOnlyAfterHolepunch\x12N\n" +
 	"$peers_dialed_after_holepunch_connect\x18\x12 \x01(\x05R peersDialedAfterHolepunchConnect\x12F\n" +
-	" peers_connected_due_to_holepunch\x18\x13 \x01(\x05R\x1cpeersConnectedDueToHolepunch\"b\n" +
+	" peers_connected_due_to_holepunch\x18\x13 \x01(\x05R\x1cpeersConnectedDueToHolepunch\x12&\n" +
+	"\x0fbanned_peer_ips\x18\x14 \x03(\tR\rbannedPeerIps\"b\n" +
 	"\vStopRequest\x12.\n" +
 	"\x06header\x18\x01 \x01(\v2\x16.gotd.v1.RequestHeaderR\x06header\x12#\n" +
 	"\rgrace_seconds\x18\x02 \x01(\x05R\fgraceSeconds\"M\n" +

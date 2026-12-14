@@ -412,6 +412,15 @@ so a single publisher uploads each piece about once instead of once per consumer
 and it is a one-seeder-swarm optimization — with two or three peers it costs throughput, because
 consumers wait their turn for a single offered piece. It applies to complete seeds and `got daemon
 status` reports `super-seed: on` or `super-seed: off`.
+`--blocklist FILE` / `GOT_BLOCKLIST` names a file of addresses the daemon refuses: one entry
+per line as an address, a CIDR range, or a PeerGuardian `label:first-last` line (`#`
+comments and blank lines ignored). The daemon reads it at start, refuses to start if the
+file is missing or malformed (naming the file and line), never dials or accepts a listed
+address, and `--blocklist=` clears a saved file. It is separate from the library's own
+smart ban: a peer that serves bytes failing a piece hash is banned by address for the life
+of the process (client-wide, in memory, cleared on restart), and `got daemon status`
+reports those as `banned peer IPs` while `got daemon statistics --json` carries
+`banned_peer_ips`.
 
 Trackers are availability hints, never trust inputs. Announces use the refreshed/cached/embedded
 `ngosang/trackerslist` default unless overridden on resolve, clone, pull, publish, serve, seed, or
@@ -445,6 +454,7 @@ configuration through the environment because canonical Git cannot pass CLI flag
 | `GOT_DHT_LISTEN` | DHT UDP bind address; empty/all interfaces. |
 | `GOT_LSD` | `1` enables BEP 14 multicast local discovery for `daemon start` (`--local-discovery`); unset/off. LAN-only, non-private torrents only. |
 | `GOT_SUPER_SEED` | `1` makes `daemon start` a BEP 16 initial seeder (`--super-seed`): each peer is offered one piece at a time, so one publisher uploads each piece about once. Unset/off; it is a one-seeder-swarm optimization and costs throughput with few peers. |
+| `GOT_BLOCKLIST` | File of addresses and ranges `daemon start` refuses to dial or accept (`--blocklist`): an address, a CIDR range, or a PeerGuardian `label:first-last` line per line. Unset; an empty value clears a saved blocklist, and a malformed file refuses the start. |
 | `GOT_PEERS` | Comma-separated direct peer hints merged with discovered peers for both snapshot and chunk transfers; `--peer` sets it. No version-specific consumer setting exists; default none. |
 | `GOT_PROXY` | Publisher-only authenticated got-proxy endpoint `HOST:PORT`; unset/direct. |
 | `GOT_PROXY_KEY_FILE` | Owner-only 32-byte publisher key path paired with `GOT_PROXY`; never a consumer setting or logged value. |

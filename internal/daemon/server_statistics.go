@@ -57,5 +57,6 @@ func (s *server) Statistics(ctx context.Context, req *gotdv1.StatisticsRequest) 
 	reply.PeersDialableOnlyAfterHolepunch = int32(punch.DialableOnlyAfterHolepunch)
 	reply.PeersDialedAfterHolepunchConnect = int32(punch.DialedAfterHolepunchConnect)
 	reply.PeersConnectedDueToHolepunch = int32(punch.ConnectedDueToHolepunch)
+	reply.BannedPeerIps = s.engine.BannedPeerIPs()
 	return reply, nil
 }

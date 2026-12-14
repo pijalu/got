@@ -27,6 +27,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/anacrolix/torrent/iplist"
 	"github.com/pijalu/got/internal/fetch"
 	gotdv1 "github.com/pijalu/got/internal/gotd/v1"
 	"github.com/pijalu/got/internal/pointer"
@@ -438,6 +439,43 @@ func WithNetworkPolicy(policy NetworkPolicy) ServeOption {
 	return func(o *serveOpts) { o.network = &policy }
 }
 
+// startDiscovery opens the discovery node the network policy asks for and
+// returns it with the announcer the engine should use. An announcer the caller
+// injected wins over opening one: tests and callers that brought their own node
+// keep it.
+func startDiscovery(network NetworkPolicy, o serveOpts) (*discovery, swarm.Announcer, error) {
+	openDiscoveryNode := o.discoveryOpener
+	if openDiscoveryNode == nil {
+		openDiscoveryNode = openDiscovery
+	}
+	announcer := o.announcer
+	if announcer != nil || network.DHT != DHTOn {
+		return nil, announcer, nil
+	}
+	disc, err := openDiscoveryNode(network)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %v", errDiscoveryUnavailable, err)
+	}
+	if disc != nil {
+		announcer = disc.announcer
+	}
+	return disc, announcer, nil
+}
+
+// loadBlocklist reads the daemon's --blocklist file into a ranger. An empty
+// path is no blocklist at all; a named path that cannot be read or parsed is a
+// start-up error rather than an unlisted daemon.
+func loadBlocklist(path string) (iplist.Ranger, error) {
+	if path == "" {
+		return nil, nil
+	}
+	list, err := torrentx.LoadBlocklist(path)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrBadNetworkPolicy, err)
+	}
+	return list, nil
+}
+
 // newServer builds the server with its transfer engine. The engine's socket
 // is open before recoverState runs, so recovery can seed immediately.
 func newServer(root string, opts ...ServeOption) (*server, error) {
@@ -463,21 +501,16 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 	// The daemon owns discovery around the engine: the node opens first so a
 	// seed can announce from birth, and an injected announcer (tests, or a
 	// caller that brought its own node) takes precedence over opening one.
-	openDiscoveryNode := o.discoveryOpener
-	if openDiscoveryNode == nil {
-		openDiscoveryNode = openDiscovery
+	disc, announcer, err := startDiscovery(network, o)
+	if err != nil {
+		return nil, err
 	}
-	disc := (*discovery)(nil)
-	announcer := o.announcer
-	if announcer == nil && network.DHT == DHTOn {
-		var err error
-		disc, err = openDiscoveryNode(network)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %v", errDiscoveryUnavailable, err)
-		}
-		if disc != nil {
-			announcer = disc.announcer
-		}
+	// The operator's blocklist is read before the engine opens its socket: a
+	// refusal list that failed to load must not become a daemon that silently
+	// accepts everyone it was told to refuse.
+	blocklist, err := loadBlocklist(network.Blocklist)
+	if err != nil {
+		return nil, err
 	}
 	engine, err := transfer.New(transfer.Config{
 		DataDir:          fetch.ChunkDir(cacheRoot),
@@ -494,6 +527,7 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 		ProxyKeyFile:     network.ProxyKeyFile,
 		LocalDiscovery:   network.LocalDiscovery,
 		SuperSeed:        network.SuperSeed,
+		IPBlocklist:      blocklist,
 	})
 	if err != nil {
 		// A half-built daemon owns nothing it cannot release: the node opened

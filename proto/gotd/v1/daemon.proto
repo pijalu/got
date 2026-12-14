@@ -139,6 +139,13 @@ message StatusReply {
   // port it got), so a status can be used to reach the origin. No artifact is
   // served while it is empty.
   string webseed_listen = 18;
+  // banned_peer_ips are the peer addresses the daemon's torrent client banned
+  // for serving bytes that failed a piece hash (the library's smart ban).
+  // Sorted and normalised (an IPv4 peer reads as the address the operator
+  // recognises, not its v4-mapped form). The list is client-wide and in memory
+  // only: a restart forgets every ban. It is a verdict on bad bytes, not the
+  // operator's --blocklist file, which never appears in status.
+  repeated string banned_peer_ips = 19;
 }
 
 // StatisticsRequest asks for cumulative counters and interval gauges.
@@ -205,6 +212,10 @@ message StatisticsReply {
   int32 peers_dialable_only_after_holepunch = 17;
   int32 peers_dialed_after_holepunch_connect = 18;
   int32 peers_connected_due_to_holepunch = 19;
+  // banned_peer_ips are the same client-wide banned addresses status reports:
+  // one torrent client serves every torrent, so one list answers for the whole
+  // process. Empty is the ordinary state (no peer has served bad bytes).
+  repeated string banned_peer_ips = 20;
 }
 
 // StopRequest begins a graceful drain: stop accepting new jobs, finish or
