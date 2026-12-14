@@ -313,6 +313,13 @@ func (s *Seeder) TrackerAnnouncing() int64 { return s.peer.TrackerAnnouncing() }
 // PunchStats is the peer's holepunch counters under the seeder's name.
 func (s *Seeder) PunchStats() PunchCounters { return s.peer.PunchStats() }
 
+// PeerCap is the established-connection cap the seeder holds for one torrent under
+// the seeder's name: the per-torrent share of the client-wide peer budget.
+func (s *Seeder) PeerCap(infoHash string) int { return s.peer.PeerCap(infoHash) }
+
+// PeerBudget is the client-wide peer budget in force under the seeder's name.
+func (s *Seeder) PeerBudget() PeerBudget { return s.peer.PeerBudget() }
+
 // LocalDiscovery is the peer's BEP 14 state under the seeder's name.
 func (s *Seeder) LocalDiscovery() bool { return s.peer.LocalDiscovery() }
 

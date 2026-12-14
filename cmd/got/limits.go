@@ -17,6 +17,7 @@ type limitFlags struct {
 	upload   string
 	download string
 	peers    string
+	total    string
 }
 
 // register adds the flags to a command's set.
@@ -27,6 +28,8 @@ func (f *limitFlags) register(fs *flag.FlagSet) {
 		"cap what this node receives, e.g. 500k or 2M (default unlimited, or GOT_MAX_DOWNLOAD)")
 	fs.StringVar(&f.peers, "max-peers", "",
 		"cap established connections per torrent (default: the library's, or GOT_MAX_PEERS)")
+	fs.StringVar(&f.total, "max-total-peers", "",
+		"cap established connections for the whole client, shared by every torrent (default unlimited, or GOT_MAX_TOTAL_PEERS)")
 }
 
 // resolve turns the flags, the environment and the defaults into one Limits value. A flag
@@ -49,6 +52,11 @@ func (f *limitFlags) resolve() (torrentx.Limits, error) {
 	}
 	if f.peers != "" {
 		if limits.PeersPerTorrent, err = torrentx.ParseCount(f.peers); err != nil {
+			return torrentx.Limits{}, err
+		}
+	}
+	if f.total != "" {
+		if limits.TotalPeers, err = torrentx.ParseCount(f.total); err != nil {
 			return torrentx.Limits{}, err
 		}
 	}

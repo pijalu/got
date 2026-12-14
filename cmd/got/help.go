@@ -125,6 +125,8 @@ var helpTopics = map[string]helpEntry{
 			`--max-upload RATE    cap what this seeder sends, e.g. 500k (default unlimited, or GOT_MAX_UPLOAD)`,
 			`--max-download RATE  cap what this node receives (default unlimited, or GOT_MAX_DOWNLOAD)`,
 			`--max-peers N        cap established connections per torrent (default the library's, or GOT_MAX_PEERS)`,
+			`--max-total-peers N  cap established connections for the whole client, split across the torrents it holds`,
+			`                     (default unlimited, or GOT_MAX_TOTAL_PEERS)`,
 		},
 	},
 	"serve": {
@@ -158,6 +160,8 @@ var helpTopics = map[string]helpEntry{
 			`--max-upload RATE    cap what this seeder sends, e.g. 500k (default unlimited, or GOT_MAX_UPLOAD)`,
 			`--max-download RATE  cap what this node receives (default unlimited, or GOT_MAX_DOWNLOAD)`,
 			`--max-peers N        cap established connections per torrent (default the library's, or GOT_MAX_PEERS)`,
+			`--max-total-peers N  cap established connections for the whole client, split across the torrents it holds`,
+			`                     (default unlimited, or GOT_MAX_TOTAL_PEERS)`,
 		},
 	},
 	"seed": {
@@ -183,6 +187,8 @@ var helpTopics = map[string]helpEntry{
 			`--max-upload RATE    cap what this seeder sends, e.g. 500k (default unlimited, or GOT_MAX_UPLOAD)`,
 			`--max-download RATE  cap what this node receives (default unlimited, or GOT_MAX_DOWNLOAD)`,
 			`--max-peers N        cap established connections per torrent (default the library's, or GOT_MAX_PEERS)`,
+			`--max-total-peers N  cap established connections for the whole client, split across the torrents it holds`,
+			`                     (default unlimited, or GOT_MAX_TOTAL_PEERS)`,
 		},
 	},
 	"resolve": {

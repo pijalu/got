@@ -81,7 +81,7 @@ func TestAgentSkillCoversOperationalFeatureSurface(t *testing.T) {
 		"got cache info", "got cache prune", "got resolve", "got serve", "got seed", "got push",
 		"--remote-listen", "--remote-tls-cert", "--remote-tls-key", "--remote-basic-file",
 		"--remote-source-roots", "--remote-public", "--remote-ca-file", "--remote-basic-user",
-		"--max-upload", "--max-download", "--max-peers", "--chunk-bytes",
+		"--max-upload", "--max-download", "--max-peers", "--max-total-peers", "--chunk-bytes",
 		"--tracker", "--tracker-list", "--no-tracker", "--bootstrap", "--no-announce", "--offline",
 		"gotp1:", "magnet:", "follow:", "--pointer", "--torrent", "--id",
 		"ML-DSA-87", "Ed25519", "BEP-44",
@@ -94,7 +94,7 @@ func TestAgentSkillCoversOperationalFeatureSurface(t *testing.T) {
 		"GOT_CACHE", "GOT_CHUNK_BYTES", "GOT_DAEMON", "GOT_DAEMON_ENDPOINT",
 		"GOT_DAEMON_PASSWORD", "GOT_DAEMON_STATE_DIR", "GOT_DEBUG", "GOT_DHT",
 		"GOT_DHT_BOOTSTRAP", "GOT_DHT_LISTEN", "GOT_FETCH_TIMEOUT", "GOT_MAX_DOWNLOAD",
-		"GOT_MAX_PEERS", "GOT_MAX_UPLOAD", "GOT_NO_DAEMON", "GOT_NO_GIT", "GOT_NO_TRACKER", "GOT_PEERS",
+		"GOT_MAX_PEERS", "GOT_MAX_TOTAL_PEERS", "GOT_MAX_UPLOAD", "GOT_NO_DAEMON", "GOT_NO_GIT", "GOT_NO_TRACKER", "GOT_PEERS",
 		"GOT_REMOTE_CA", "GOT_REMOTE_LISTEN", "GOT_REMOTE_USER", "GOT_TRACKERS", "GOT_TRACKER_LIST",
 	} {
 		if !strings.Contains(skill, env) {

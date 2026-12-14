@@ -650,7 +650,10 @@ not an end-to-end service guarantee. Loopback remains loopback-only and receives
 - Peer hints are validated, never refused for being non-loopback: any address another
   machine can dial is accepted, including DNS names.
 - Cap a seeder that saturates the link: `got serve --max-upload 500k --max-peers 20`, or
-  `GOT_MAX_UPLOAD`/`GOT_MAX_DOWNLOAD`/`GOT_MAX_PEERS` once in the service unit. Capped
+  `GOT_MAX_UPLOAD`/`GOT_MAX_DOWNLOAD`/`GOT_MAX_PEERS` once in the service unit. A publication
+  holds one torrent per chunk, so a per-torrent cap multiplies by the chunk count; bound the
+  whole process instead with `--max-total-peers` (`GOT_MAX_TOTAL_PEERS`), which splits one
+  budget across every mounted torrent. Capped
   consumers queue and retry until a slot frees — a cap slows a crowd instead of locking
   it out.
 
@@ -711,7 +714,7 @@ Consequences for you as a publisher:
 | `magnet could not be resolved and nothing is cached` | The publisher is gone and this cache never verified that info-hash: restart it (`got serve`) and use the `packed` line it prints. |
 | `got resolve --magnet` prints `cached true` | The publisher was unreachable; the descriptor came from the local cache. It is a cache hit, not proof the publication is still being served. |
 | Publishing a small change re-sends too much | Chunks are the unit of transfer, so `--chunk-bytes 256k` (or `GOT_CHUNK_BYTES`) splits the history further and bounds what an update costs. The default is 512k; the trade is more torrents for a smaller update, measured in [`concepts.md`](concepts.md#what-an-update-costs-and-the-knob-that-decides-it). |
-| The seeder saturates the link | Cap it: `got serve --max-upload 500k --max-peers 20`, or set `GOT_MAX_UPLOAD`/`GOT_MAX_DOWNLOAD`/`GOT_MAX_PEERS` once in the service unit. The header then reports `limits upload 500k/s, peers 20/torrent`; an absent flag means unlimited. A capped seeder queues the consumers it cannot admit: they keep retrying until a slot frees, so a cap slows a crowd instead of locking it out. |
+| The seeder saturates the link | Cap it: `got serve --max-upload 500k --max-total-peers 40`, or set `GOT_MAX_UPLOAD`/`GOT_MAX_DOWNLOAD`/`GOT_MAX_TOTAL_PEERS` once in the service unit. The header then reports `limits upload 500k/s, peers 40 total`; an absent flag means unlimited. `--max-peers N` caps one torrent, and since one chunk is one torrent here, `--max-total-peers` is the flag that bounds the process. A capped seeder queues the consumers it cannot admit: they keep retrying until a slot frees, so a cap slows a crowd instead of locking it out. |
 | The cache keeps growing | It does, by design: every verified snapshot stays. Bound it with `got cache prune --keep 2` (see [`concepts.md`](concepts.md#the-consumer-cache)); `got cache info` shows what is there first, `--dry-run` shows what would go. |
 | Output is noisier than expected, or you want the libraries' own detail in a bug report | Run the same command with `GOT_DEBUG=1`. The torrent libraries are silent by default, so anything they print then is theirs, not `got`'s. |
 | `parameter "ws" is not supported in magnet v1` | This build honours `tr=` (trackers, [Advanced: trackers](#advanced-trackers)) but has no webseed or discovery service; remove `ws`/`as`/`xs` rather than expecting them to be ignored. |

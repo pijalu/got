@@ -111,7 +111,7 @@ Needs Git ≥ 2.40 on both ends and the daemon holding the signing key. Refusals
 | `GOT_DHT_BOOTSTRAP` | Use a private DHT bootstrap node. |
 | `GOT_TRACKERS` / `GOT_TRACKER_LIST` / `GOT_NO_TRACKER` | Replace or disable the default public tracker list. |
 | `GOT_CHUNK_BYTES` | Chunk target size (default 512k) — smaller updates vs. more torrents. |
-| `GOT_MAX_UPLOAD` / `GOT_MAX_PEERS` | Cap a seeder's bandwidth and peer slots. |
+| `GOT_MAX_UPLOAD` / `GOT_MAX_PEERS` / `GOT_MAX_TOTAL_PEERS` | Cap a seeder's bandwidth, its per-torrent peer slots, and the peer slots of the whole process. |
 | `GOT_PEERS` | Default peer hints for fetches. |
 | `GOT_WEBSEED` | HTTP(S) origins to fetch verified pieces from as well (`--webseed`); the swarm stays the other path, and a metainfo's own `url-list` is never dialled. |
 | `GOT_SUPER_SEED=1` | Make `daemon start` a BEP 16 initial seeder: each piece uploaded about once; a one-seeder-swarm optimization, slower with few peers. |

@@ -160,6 +160,17 @@ type Peer struct {
 	// through slog and nowhere else (webseed.go).
 	webseedLog webseedLog
 
+	// limits is the operator's resource budget, kept because the per-torrent
+	// peer caps are derived from it as torrents are mounted and dropped: the
+	// client configuration carries only the client-wide counters (limits.go),
+	// never a per-torrent share that changes with the mounted count.
+	limits Limits
+	// budgetMu guards what the last derivation produced, which is the effective
+	// number status reports (budget.go).
+	budgetMu       sync.Mutex
+	budgetTorrents int
+	budgetCap      int
+
 	mu             sync.Mutex
 	hashes         []string
 	announceHashes []string
@@ -210,6 +221,7 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		localDiscovery:    clientCfg.LocalServiceDiscovery != nil,
 		superSeed:         cfg.SuperSeed,
 		webseeds:          cfg.Webseeds,
+		limits:            cfg.Limits,
 		webseedLimiter:    clientCfg.DownloadRateLimiter,
 		byHash:            make(map[string]*torrent.Torrent),
 		connected:         make(map[string]map[string]struct{}),
@@ -601,6 +613,9 @@ func (p *Peer) Drop(infoHash string) bool {
 	// client hands back on a later registration must start clean.
 	p.clearSuperSeeding(t)
 	t.Drop()
+	// The retired torrent's share of the client-wide peer budget is now free, so
+	// the torrents that remain are re-derived and may hold more (budget.go).
+	p.rebalancePeers()
 	return true
 }
 
@@ -645,10 +660,14 @@ func (p *Peer) register(miBytes []byte, info artifact.Info, extraTiers [][]strin
 		return nil, err
 	}
 	p.mu.Lock()
-	defer p.mu.Unlock()
-	if err := p.rememberLocked(info, t); err != nil {
+	err = p.rememberLocked(info, t)
+	p.mu.Unlock()
+	if err != nil {
 		return nil, err
 	}
+	// Mounting a torrent changes every torrent's share of the client-wide peer
+	// budget, so the caps are derived again here rather than at start-up.
+	p.rebalancePeers()
 	return t, nil
 }
 
@@ -810,6 +829,9 @@ func (p *Peer) track(ctx context.Context, info artifact.Info, t *torrent.Torrent
 	if err != nil {
 		return err
 	}
+	// A torrent whose metadata arrived mid-transfer joins the budget here: it is
+	// mounted now, so the shares of the torrents already held shrink with it.
+	p.rebalancePeers()
 	identity, err := IdentityFromInfo(info)
 	if err != nil {
 		return err
