@@ -34,6 +34,24 @@ func WithFunc(ctx context.Context, fn Func) context.Context {
 	return context.WithValue(ctx, contextKey{}, fn)
 }
 
+// AddFunc returns a context whose events reach fn *and* whatever observer the
+// parent already carries. A wrapper that watches progress this way never
+// silences the caller's own reporter: a UI or a daemon job keeps its events
+// while the fetch watches the same stream for real transfer progress.
+func AddFunc(ctx context.Context, fn Func) context.Context {
+	if fn == nil {
+		return ctx
+	}
+	existing, _ := ctx.Value(contextKey{}).(Func)
+	if existing == nil {
+		return WithFunc(ctx, fn)
+	}
+	return WithFunc(ctx, func(event Event) {
+		existing(event)
+		fn(event)
+	})
+}
+
 // Report announces the actual phase being entered.
 func Report(ctx context.Context, phase, detail string) {
 	emit(ctx, Event{Phase: phase, Detail: detail, Total: -1, Peers: -1})

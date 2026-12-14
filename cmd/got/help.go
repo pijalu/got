@@ -431,7 +431,7 @@ var helpTopics = map[string]helpEntry{
 			`--id got1…           update from this repository beacon, resolved through the DHT`,
 			`--follow             follow the newest publication of the selected remote`,
 			`--merge              merge the snapshot into a diverged branch instead of refusing it`,
-			`--timeout DURATION   bound on discovery and transfer (default 5m)`,
+			`--timeout DURATION   inactivity window for discovery and transfer (default 5m)`,
 			`--bootstrap NODES    comma-separated DHT nodes to start from`,
 			`--peer ADDRS         comma-separated peer addresses to dial directly`,
 			`--offline            forbid network discovery; use only hints and the cache`,

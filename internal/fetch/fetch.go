@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/pijalu/got/internal/artifact"
@@ -32,8 +33,14 @@ import (
 	"github.com/pijalu/got/internal/torrentx"
 )
 
-// DefaultTimeout bounds one fetch run.
-const DefaultTimeout = 5 * time.Minute
+// DefaultIdleTimeout is how long a fetch may make no progress before it fails.
+//
+// It bounds inactivity, not the run: every chunk that verifies, every transfer
+// whose byte count moves and every phase the run reaches resets it, so a slow
+// swarm still finishes while a dead one fails promptly. A fixed wall clock could
+// not tell those apart, and five minutes of it was enough to lose a repository
+// with many chunks behind one slow seeder (issue #130).
+const DefaultIdleTimeout = 5 * time.Minute
 
 var (
 	// ErrRepositoryMismatch reports a snapshot that is not for the requested ID.
@@ -88,7 +95,9 @@ type Options struct {
 	// Warn receives degraded-discovery and serving complaints. Git protocol
 	// traffic owns stdout, so a caller passes something that writes to stderr.
 	Warn func(string)
-	// Timeout bounds the whole run.
+	// Timeout is the inactivity window: how long the run may make no progress
+	// before it fails. It is not a deadline on the total work, so a slow but
+	// progressing transfer finishes however long it needs.
 	Timeout time.Duration
 }
 
@@ -176,8 +185,20 @@ func Fetch(ctx context.Context, opts Options) (*Result, error) {
 	// Explicit hints win; when the caller passed none, the environment's GOT_PEERS
 	// applies, and the same rule covers webseeded origins.
 	opts.applyEnvDefaults()
-	ctx, cancel := context.WithTimeout(ctx, timeoutOr(opts.Timeout))
-	defer cancel()
+	// The run is bounded by inactivity, not by a wall clock: every real progress
+	// event resets the window, so a slow transfer survives it and a stalled one
+	// fails promptly (issue #130).
+	guard := watchIdle(ctx, timeoutOr(opts.Timeout))
+	defer guard.stop()
+	result, err := fetchRun(guard.observe(guard.ctx), opts)
+	if err != nil {
+		return nil, guard.explain(err)
+	}
+	return result, nil
+}
+
+// fetchRun is one fetch under a context the caller has already bounded.
+func fetchRun(ctx context.Context, opts Options) (*Result, error) {
 	logx.Infof("fetch started; cache=%s peer-hints=%d", opts.CacheDir, len(opts.Peers))
 	logx.Tracef("resolving snapshot source=%T", opts.Source)
 	progress.Report(ctx, "resolving repository", "")
@@ -326,7 +347,7 @@ func checkLocatorDigest(resolved pointer.Snapshot, digest string) error {
 
 func timeoutOr(d time.Duration) time.Duration {
 	if d <= 0 {
-		return DefaultTimeout
+		return DefaultIdleTimeout
 	}
 	return d
 }
@@ -398,28 +419,175 @@ func verifySnapshot(data []byte, wantRepository string) (*snapshot.Snapshot, err
 // a fork after its upstream transfers only the chunks the fork added.
 func ChunkDir(cacheRoot string) string { return filepath.Join(cacheRoot, "chunks") }
 
+// chunkWorkers bounds how many chunk artifacts one fetch transfers at once.
+//
+// Every chunk is its own torrent — its own swarm, discovery round, handshake and
+// BEP-9 exchange — so the transfers are independent and wall time stops being
+// their sum. The bound is what keeps a publication with a hundred chunks from
+// opening a hundred swarms at once: a few workers already saturate one link, and
+// an unbounded fan-out would spend the run fighting itself for the same peers.
+const chunkWorkers = 4
+
 // downloadArtifacts fetches and verifies every artifact the snapshot names,
 // returning the local path of each one keyed by info-hash.
+//
+// Chunks are transferred by a bounded pool of workers, each fetching one chunk at
+// a time, so a repository's wall time is its slowest chunk rather than the sum of
+// all of them (issue #130). Each worker keeps its own peer set and its own
+// discovery — the per-chunk swarm of §9.6 — so two seeders with disjoint chunk
+// sets still both contribute.
+//
+// Failures are reported in snapshot order, never in completion order: the error a
+// caller sees names the first artifact the signed descriptor lists that could not
+// be fetched, whichever worker happened to be scheduled first. The first failure
+// cancels the transfers still running, a chunk whose only complaint is that
+// cancellation is not a failure of its own, and the pool returns only after every
+// worker stopped, so no transfer outlives the call.
 func downloadArtifacts(ctx context.Context, opts Options, serving *Serving, snap *snapshot.Snapshot,
 	peers []string,
 ) (map[string]string, error) {
-	paths := make(map[string]string, len(snap.Artifacts))
+	identities, err := chunkIdentities(snap)
+	if err != nil {
+		return nil, err
+	}
+	if len(snap.Artifacts) == 0 {
+		return map[string]string{}, nil
+	}
+	pool := newChunkPool(opts, serving, snap, peers, identities)
+	pool.run(ctx)
+	if err := firstChunkFailure(pool.errs, pool.stopIdx, pool.stopErr); err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(snap.Artifacts))
+	for i, want := range snap.Artifacts {
+		out[want.InfoHash] = pool.paths[i]
+	}
+	return out, nil
+}
+
+// chunkIdentities resolves the content identity of every artifact in the
+// snapshot's plan order, so a malformed descriptor is refused before any
+// transfer starts.
+func chunkIdentities(snap *snapshot.Snapshot) ([]torrentx.Identity, error) {
 	pairs, _, err := snap.V2InfoHashes()
 	if err != nil {
 		return nil, err
 	}
-	for _, want := range snap.Artifacts {
+	identities := make([]torrentx.Identity, len(snap.Artifacts))
+	for i, want := range snap.Artifacts {
 		identity, err := torrentx.NewIdentity(want.InfoHash, pairs[want.InfoHash])
 		if err != nil {
 			return nil, err
 		}
-		path, err := downloadArtifact(ctx, opts, serving, want, peers, identity)
-		if err != nil {
-			return nil, err
-		}
-		paths[want.InfoHash] = path
+		identities[i] = identity
 	}
-	return paths, nil
+	return identities, nil
+}
+
+// chunkPool transfers one publication's chunks through a bounded set of workers.
+// Every chunk keeps its own swarm, discovery round and handshake, so the workers
+// share nothing but the pool's own cancellation: the first failure stops the rest
+// and is recorded, and the pool returns only after every worker left.
+type chunkPool struct {
+	opts    Options
+	serving *Serving
+	snap    *snapshot.Snapshot
+	peers   []string
+	ids     []torrentx.Identity
+	paths   []string
+	errs    []error
+	// cancel stops the transfers still running; the run's own context is left
+	// alone so the reason of the failure survives it.
+	cancel   context.CancelFunc
+	stopOnce sync.Once
+	stopIdx  int
+	stopErr  error
+}
+
+func newChunkPool(opts Options, serving *Serving, snap *snapshot.Snapshot,
+	peers []string, ids []torrentx.Identity,
+) *chunkPool {
+	return &chunkPool{
+		opts: opts, serving: serving, snap: snap, peers: peers, ids: ids,
+		paths:   make([]string, len(snap.Artifacts)),
+		errs:    make([]error, len(snap.Artifacts)),
+		stopIdx: -1,
+	}
+}
+
+// run feeds the pool and returns once every worker stopped, so no transfer
+// outlives the call and no goroutine is left behind.
+func (p *chunkPool) run(ctx context.Context) {
+	runCtx, cancel := context.WithCancel(ctx)
+	p.cancel = cancel
+	defer cancel()
+	jobs := make(chan int)
+	var workers sync.WaitGroup
+	for w := 0; w < min(chunkWorkers, len(p.snap.Artifacts)); w++ {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			p.work(runCtx, jobs)
+		}()
+	}
+	p.feed(runCtx, jobs)
+	close(jobs)
+	workers.Wait()
+}
+
+// work fetches chunk indices until the queue is drained or one fails, in which
+// case the worker records its failure, stops the pool and leaves.
+func (p *chunkPool) work(ctx context.Context, jobs <-chan int) {
+	for i := range jobs {
+		path, err := downloadArtifact(ctx, p.opts, p.serving, p.snap.Artifacts[i], p.peers, p.ids[i])
+		if err != nil {
+			p.errs[i] = err
+			p.fail(i, err)
+			return
+		}
+		p.paths[i] = path
+	}
+}
+
+// feed hands chunk indices to the workers until the pool stopped.
+func (p *chunkPool) feed(ctx context.Context, jobs chan<- int) {
+	for i := range p.snap.Artifacts {
+		select {
+		case jobs <- i:
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+// fail records the failure that stopped the pool and cancels the rest.
+func (p *chunkPool) fail(i int, cause error) {
+	p.stopOnce.Do(func() {
+		p.stopIdx, p.stopErr = i, cause
+		p.cancel()
+	})
+}
+
+// firstChunkFailure picks the failure to report: the lowest artifact index that
+// failed on its own. A chunk that only records the cancellation this pool issued
+// after another chunk failed is not one of them, which is what keeps the answer
+// the same however the scheduler interleaved the workers.
+func firstChunkFailure(errs []error, stopIdx int, stopErr error) error {
+	for i, err := range errs {
+		if err == nil {
+			continue
+		}
+		if i != stopIdx && errors.Is(err, context.Canceled) {
+			// The pool cancelled this transfer; its own chunk did not fail.
+			continue
+		}
+		if i == stopIdx {
+			// The failure that stopped the pool is reported as it was recorded.
+			return stopErr
+		}
+		return err
+	}
+	return stopErr
 }
 
 // downloadArtifact fetches one signed chunk after checking its metainfo against
@@ -467,7 +635,10 @@ func downloadArtifact(ctx context.Context, opts Options, serving *Serving, want 
 		WantSHA256: want.SHA256,
 		OnDone:     func(artifact.Info) { serving.hold(ctx, miBytes) },
 		Warn:       opts.Warn,
-		Timeout:    opts.Timeout,
+		// The run's inactivity deadline is the only bound: a fixed clock per
+		// chunk would cut a slow chunk that is still delivering bytes, and a pool
+		// of workers multiplies that mistake by its width.
+		NoTimeout: true,
 	})
 	reportWebseed(ctx, opts, serving, identity, err)
 	if err != nil {

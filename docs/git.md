@@ -283,7 +283,7 @@ down.
 | `GOT_WEBSEED` | comma-separated HTTP(S) origins (`--webseed`) a fetch may also read verified pieces from; every piece is hash-checked, and a metainfo's own `url-list` is never dialled | none |
 | `GOT_VERBOSE` | Numeric 0–3 helper verbosity (error/warn, info, debug, trace); `got` sets this automatically from `-v` flags | 0 |
 | `GOT_DEBUG` | `1` restores torrent libraries' debug logging when no explicit verbosity is selected | unset |
-| `GOT_FETCH_TIMEOUT` | bound on one fetch run (`90s`, `10m`, `1h30m`); raises the helper's 10-minute default and `got pull --timeout` when no flag is given | 10m for `git fetch` via the helper |
+| `GOT_FETCH_TIMEOUT` | inactivity window for a fetch (`90s`, `10m`, `1h30m`): the run fails when no byte and no phase moves for that long, so a slow transfer survives it; raises the helper's 10-minute default and `got pull --timeout` when no flag is given | 10m for `git fetch` via the helper |
 | `GOT_MAX_UPLOAD` | cap on what this node sends, e.g. `500k`, `2M` (plain bytes/s also accepted) | unlimited |
 | `GOT_MAX_DOWNLOAD` | cap on what this node receives | unlimited |
 | `GOT_MAX_PEERS` | established connections per torrent | the library's default |
