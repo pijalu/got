@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -84,10 +85,13 @@ func verifiedPeer(t *testing.T, dir string) *Peer {
 	return peer
 }
 
-// holdOnce restarts the seeder over dir: a fresh peer holds the artifact, then
+// holdOnce restarts the seeder over dir: no process state survives — the store
+// the hold installs is dropped first, so everything the second Hold knows has to
+// come back from the directory's index — a fresh peer holds the artifact, then
 // stops. It is the restart the issue is about.
 func holdOnce(t *testing.T, dir string, desc artifact.Descriptor) {
 	t.Helper()
+	verifiedStores.Delete(cleanVerifiedDir(dir))
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	peer := verifiedPeer(t, dir)
@@ -104,6 +108,8 @@ func holdOnce(t *testing.T, dir string, desc artifact.Descriptor) {
 	if err := peer.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
+	// The seeder's index is the only thing left for the next start.
+	verifiedStores.Delete(cleanVerifiedDir(dir))
 }
 
 // TestSecondHoldOfUnchangedArtifactReadsNothing is the issue's own test: a
@@ -129,6 +135,65 @@ func TestSecondHoldOfUnchangedArtifactReadsNothing(t *testing.T) {
 	}
 	if got := reads.pieceChecks.Load(); got != 0 {
 		t.Errorf("the second Hold re-checked %d pieces of an unchanged artifact, want 0", got)
+	}
+}
+
+// TestVerifiedIndexRecordsWhatWasVerified pins the persisted record itself: the
+// digest, size, mtime and piece completion a verification establishes, in the
+// data directory, with no temporary file left behind. The reuse the restart test
+// proves is only sound if the record says what it claims.
+func TestVerifiedIndexRecordsWhatWasVerified(t *testing.T) {
+	desc, dir := verifiedFixture(t, artifact.PieceLength+512)
+	holdOnce(t, dir, desc)
+
+	state := readVerifiedState(filepath.Join(dir, verifiedFile))
+	entry, ok := state.Artifacts[desc.InfoHash]
+	if !ok {
+		t.Fatalf("no verified entry for %s in %v", desc.InfoHash, state.Artifacts)
+	}
+	if entry.Name != desc.Name {
+		t.Errorf("name is %q, want %q", entry.Name, desc.Name)
+	}
+	if entry.SHA256 != desc.SHA256 {
+		t.Errorf("digest is %q, want %q", entry.SHA256, desc.SHA256)
+	}
+	if entry.Size != desc.Size {
+		t.Errorf("size is %d, want %d", entry.Size, desc.Size)
+	}
+	st, err := os.Stat(filepath.Join(dir, desc.Name))
+	if err != nil {
+		t.Fatalf("stat artifact: %v", err)
+	}
+	if entry.MtimeUnixNano != st.ModTime().UnixNano() {
+		t.Errorf("mtime is %d, want %d", entry.MtimeUnixNano, st.ModTime().UnixNano())
+	}
+	pieces := int((desc.Size + artifact.PieceLength - 1) / artifact.PieceLength)
+	if pieces < 2 {
+		t.Fatalf("the fixture holds %d piece(s): one piece proves nothing about a set", pieces)
+	}
+	for index := 0; index < pieces; index++ {
+		if !pieceComplete(entry.Pieces, index) {
+			t.Errorf("piece %d is not recorded complete in %q", index, entry.Pieces)
+		}
+	}
+	if pieceComplete(entry.Pieces, pieces) {
+		t.Errorf("piece %d is recorded complete but the artifact has %d pieces", pieces, pieces)
+	}
+	assertNoAtomicLeftovers(t, dir)
+}
+
+// assertNoAtomicLeftovers fails when an atomic write left its temporary file in
+// dir: an index that a reader can see half-written is not an atomic write.
+func assertNoAtomicLeftovers(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read %s: %v", dir, err)
+	}
+	for _, entry := range entries {
+		if strings.Contains(entry.Name(), ".tmp-") {
+			t.Errorf("atomic write left %s behind in %s", entry.Name(), dir)
+		}
 	}
 }
 
@@ -159,6 +224,7 @@ func TestHoldReverifiesChangedBytes(t *testing.T) {
 	}
 
 	reads.reset()
+	verifiedStores.Delete(cleanVerifiedDir(dir))
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	peer := verifiedPeer(t, dir)

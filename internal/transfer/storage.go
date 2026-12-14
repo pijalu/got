@@ -26,12 +26,13 @@ import (
 //
 // Per-root storage is got's own file storage (torrentx.DirStorage), so layout,
 // files and piece completion are byte-for-byte what a direct-mode peer would
-// write into that directory: plain final files, completion held in process
-// memory and re-verified from the bytes on every open. Root storage instances
-// are shared by every torrent bound to that root, which is the one directory
-// per server the file storage assumes — and because completion lives in
-// memory, seeding never contends with a live publisher over a state file in
-// the data directory (plan/daemon.md §4).
+// write into that directory: plain final files, with completion held in that
+// directory's verified index (torrentx's .got-verified.json) and reused for the
+// bytes it already describes. Root storage instances are shared by every torrent
+// bound to that root, which is the one directory per server the file storage
+// assumes — and the index is written atomically under a per-directory lock, so a
+// seed that takes over a directory from a live publisher contends for that lock
+// rather than for the artifacts' bytes (plan/daemon.md §4).
 type rootStorage struct {
 	mu sync.Mutex
 	// byHash maps an info-hash to the cleaned root that owns its bytes.
@@ -116,7 +117,9 @@ func (s *rootStorage) Unbind(hash metainfo.Hash) {
 // ReleaseRoot closes and forgets the root's file storage once nothing is bound
 // to it: a coordinated prune is about to delete or rewrite the directory's
 // files (Windows refuses to remove open files), and a re-seed must verify
-// against the new bytes rather than stale piece completion.
+// against the new bytes rather than stale piece completion. The verified index
+// needs no help here: it describes each artifact's size and mtime, so rewritten
+// bytes are read again whatever the index still says.
 func (s *rootStorage) ReleaseRoot(root string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
