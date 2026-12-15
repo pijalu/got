@@ -33,19 +33,55 @@ func TestConcurrentInfohashRoutingAndReplenishment(t *testing.T) {
 			t.Fatalf("register %x: %v", hash, err)
 		}
 	}
+	started := time.Now()
 	const consumersPerHash = 4
 	consumers, errorsCh := startTestConsumers(server.Addr().String(), hashes, consumersPerHash)
 	for range len(hashes) * consumersPerHash {
-		accepted, err := publisher.Accept()
-		if err != nil {
-			t.Fatal(err)
-		}
+		accepted := acceptWithin(t, publisher, errorsCh, time.Until(started.Add(acceptBound)))
 		serveTestConsumer(t, accepted)
 	}
 	consumers.Wait()
 	close(errorsCh)
 	for err := range errorsCh {
 		t.Error(err)
+	}
+}
+
+// acceptBound bounds the whole accept loop, not one accept: a consumer that
+// dies before it is routed leaves Publisher.Accept blocked for ever, and the
+// package then burns its full ten-minute test timeout without ever printing the
+// consumer error that explains it. Every consumer has its own ten-second
+// handshake deadline, so a bound above that is enough for the error to land
+// first and be quoted.
+const acceptBound = 30 * time.Second
+
+// acceptWithin waits for the publisher to route one consumer, failing with the
+// consumer's own error when one has already died instead of blocking.
+func acceptWithin(t *testing.T, publisher *Publisher, consumerErrs <-chan error, bound time.Duration) net.Conn {
+	t.Helper()
+	type routed struct {
+		conn net.Conn
+		err  error
+	}
+	accepted := make(chan routed, 1)
+	go func() {
+		conn, err := publisher.Accept()
+		accepted <- routed{conn: conn, err: err}
+	}()
+	select {
+	case got := <-accepted:
+		if got.err != nil {
+			t.Fatal(got.err)
+		}
+		return got.conn
+	case <-time.After(bound):
+		select {
+		case err := <-consumerErrs:
+			t.Fatalf("no consumer reached the publisher within %s; one consumer failed first: %v", bound, err)
+		default:
+		}
+		t.Fatalf("no consumer reached the publisher within %s", bound)
+		return nil
 	}
 }
 
