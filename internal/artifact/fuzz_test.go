@@ -17,7 +17,7 @@ import (
 
 func FuzzParseMetainfoDoesNotPanic(f *testing.F) {
 	v1Piece := sha1.Sum([]byte{0})
-	legacy := metainfo.Info{Name: "got-1.bundle", Length: 1, PieceLength: artifact.PieceLength, Pieces: v1Piece[:]}
+	legacy := metainfo.Info{Name: "got-1.bundle", Length: 1, PieceLength: artifact.PieceLengthFloor, Pieces: v1Piece[:]}
 	root, err := hex.DecodeString(hybridVectors[0].root)
 	if err != nil {
 		f.Fatal(err)

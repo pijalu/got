@@ -18,7 +18,7 @@ func identitySeedFixture(t *testing.T, hybrid bool) (artifact.Descriptor, *Seede
 	t.Helper()
 	dir := t.TempDir()
 	source := filepath.Join(dir, "got-identity.bin")
-	data := make([]byte, 2*artifact.PieceLength+123)
+	data := make([]byte, 2*artifact.PieceLengthFloor+123)
 	for i := range data {
 		data[i] = byte(i*11 + 7)
 	}

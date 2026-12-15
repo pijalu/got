@@ -45,7 +45,7 @@ func stageFixture(t *testing.T, size int) (*artifact.Dir, string) {
 }
 
 func TestIngestProducesParseableMetainfo(t *testing.T) {
-	dir, src := stageFixture(t, artifact.PieceLength*2+1234)
+	dir, src := stageFixture(t, artifact.PieceLengthFloor*2+1234)
 	desc, err := dir.Ingest(src, "got-1.bundle")
 	if err != nil {
 		t.Fatalf("Ingest: %v", err)
@@ -101,7 +101,7 @@ func TestIngestIsDeterministic(t *testing.T) {
 // download left behind re-hash to the metainfo's pieces, a flipped byte is
 // refused, and so is data of the wrong length.
 func TestVerifyDataProvesCachedBytes(t *testing.T) {
-	dir, src := stageFixture(t, artifact.PieceLength*2+1234)
+	dir, src := stageFixture(t, artifact.PieceLengthFloor*2+1234)
 	desc, err := dir.Ingest(src, "got-1.bundle")
 	if err != nil {
 		t.Fatalf("Ingest: %v", err)

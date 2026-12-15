@@ -34,7 +34,7 @@ func TestDaemonReportsBannedPeerIPs(t *testing.T) {
 
 	// Two identical payloads: the honest copy is only here so the hostile one
 	// can be corrupted without changing the metainfo's info-hash.
-	const size = artifact.PieceLength*2 + 1234
+	const size = artifact.PieceLengthFloor*2 + 1234
 	goodDir := filepath.Join(root, "good")
 	desc := ingestArtifact(t, goodDir, "got-1.bundle", size)
 	badDir := filepath.Join(root, "bad")

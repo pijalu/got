@@ -41,7 +41,7 @@ func TestPeerServesWhatItFetched(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	// Several pieces so the transfer is a real piece exchange, not one blob.
-	desc, seeder := stageAndSeed(t, ctx, root, artifact.PieceLength*2+1013)
+	desc, seeder := stageAndSeed(t, ctx, root, artifact.PieceLengthFloor*2+1013)
 
 	publisher := openPeer(t, root, "publisher")
 	if _, err := publisher.Fetch(ctx, torrentx.FetchSpec{
@@ -79,7 +79,7 @@ func TestPeerWaitsForPeersInsteadOfFailing(t *testing.T) {
 	root := t.TempDir()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	desc, seeder := stageAndSeed(t, ctx, root, artifact.PieceLength+512)
+	desc, seeder := stageAndSeed(t, ctx, root, artifact.PieceLengthFloor+512)
 
 	peer := openPeer(t, root, "waiter")
 	var rounds atomic.Int32
@@ -126,7 +126,7 @@ func TestFetchSurvivesAVanishedPeer(t *testing.T) {
 	root := t.TempDir()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	desc, seeder := stageAndSeed(t, ctx, root, artifact.PieceLength+777)
+	desc, seeder := stageAndSeed(t, ctx, root, artifact.PieceLengthFloor+777)
 
 	// A dead peer: an address that has just stopped listening.
 	dead, err := torrentx.Seed(ctx, filepath.Join(root, "stage"), "127.0.0.1:0", desc.Metainfo)
@@ -157,7 +157,7 @@ func TestPeerServesWhileItDownloads(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	// Many pieces, so "still downloading" is a real interval and not one blob.
-	desc, seeder := stageAndSeed(t, ctx, root, artifact.PieceLength*24+17)
+	desc, seeder := stageAndSeed(t, ctx, root, artifact.PieceLengthFloor*24+17)
 
 	hybrid := openPeer(t, root, "hybrid")
 	started := make(chan struct{})
@@ -235,7 +235,7 @@ func TestFetchSurvivesAPeerDyingMidTransfer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 	// Big enough that a mid-transfer kill is a real window, not a coin flip.
-	desc, survivor := stageAndSeed(t, ctx, root, artifact.PieceLength*48+4093)
+	desc, survivor := stageAndSeed(t, ctx, root, artifact.PieceLengthFloor*48+4093)
 
 	going, err := torrentx.Seed(ctx, filepath.Join(root, "stage"), "127.0.0.1:0", desc.Metainfo)
 	if err != nil {

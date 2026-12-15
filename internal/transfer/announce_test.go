@@ -63,7 +63,7 @@ func TestEngineAnnounceLifecycle(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
-	desc, seedPath := stageArtifact(t, root, artifact.PieceLength+256, "got-1.bundle")
+	desc, seedPath := stageArtifact(t, root, artifact.PieceLengthFloor+256, "got-1.bundle")
 	announcer := newFakeAnnouncer()
 	engine, err := transfer.New(transfer.Config{
 		DataDir:    filepath.Join(root, "engine"),
@@ -164,7 +164,7 @@ func TestEngineKeepsBorrowedDHTNode(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
-	desc, seedPath := stageArtifact(t, root, artifact.PieceLength+128, "got-1.bundle")
+	desc, seedPath := stageArtifact(t, root, artifact.PieceLengthFloor+128, "got-1.bundle")
 	// Two loopback DHT nodes: the second bootstraps from the first, so its
 	// traversals have an initial node and a real announce is possible.
 	bootstrap, err := dhtx.New(dhtx.Config{ListenAddr: "127.0.0.1:0"})
@@ -242,7 +242,7 @@ func TestEngineAnnounceFollowsTheProvenEdge(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
-	desc, seedPath := stageArtifact(t, root, artifact.PieceLength+256, "got-1.bundle")
+	desc, seedPath := stageArtifact(t, root, artifact.PieceLengthFloor+256, "got-1.bundle")
 	announcer := newFakeAnnouncer()
 	nat := &fakeNAT{edge: "81.164.148.85", port: 47001}
 	engine, err := transfer.New(transfer.Config{

@@ -89,7 +89,7 @@ func TestCorruptSeederIsBannedAndNamed(t *testing.T) {
 
 	// Several pieces, so the corrupted middle byte lands in a piece that fails
 	// its hash while the rest of the artifact is intact.
-	const size = artifact.PieceLength*2 + 1234
+	const size = artifact.PieceLengthFloor*2 + 1234
 	honestDir := filepath.Join(root, "honest")
 	desc := stageNamed(t, honestDir, size)
 	badDir := filepath.Join(root, "bad")
@@ -154,7 +154,7 @@ func TestBlocklistRefusesABlockedPeer(t *testing.T) {
 	defer cancel()
 
 	seededDir := filepath.Join(root, "seeded")
-	desc := stageNamed(t, seededDir, artifact.PieceLength+2048)
+	desc := stageNamed(t, seededDir, artifact.PieceLengthFloor+2048)
 	seeder, err := torrentx.SeedWithPeerConfig(ctx, torrentx.PeerConfig{DataDir: seededDir}, desc.Metainfo)
 	if err != nil {
 		t.Fatalf("seed artifact: %v", err)

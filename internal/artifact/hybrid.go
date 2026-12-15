@@ -30,7 +30,11 @@ func (d *Dir) IngestHybridWithTrackerTiers(bundlePath, name string, trackers [][
 // buildHybridMetainfo adds the exact single-file BEP-52 tree to the ordinary v1
 // fields. Both infohashes cover the same resulting InfoBytes.
 func buildHybridMetainfo(path string, trackers [][]string) (miBytes []byte, v1, v2 string, err error) {
-	info := metainfo.Info{PieceLength: PieceLength}
+	pieceLength, err := pieceLengthForFile(path)
+	if err != nil {
+		return nil, "", "", err
+	}
+	info := metainfo.Info{PieceLength: pieceLength}
 	if err := info.BuildFromFilePath(path); err != nil {
 		return nil, "", "", fmt.Errorf("build torrent info for %s: %w", path, err)
 	}

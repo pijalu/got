@@ -25,7 +25,7 @@ func hybridSeedFixture(t *testing.T) (artifact.Descriptor, *Seeder) {
 	t.Helper()
 	dir := t.TempDir()
 	source := filepath.Join(dir, "got-hybrid.bin")
-	data := make([]byte, 2*artifact.PieceLength+123)
+	data := make([]byte, 2*artifact.PieceLengthFloor+123)
 	for i := range data {
 		data[i] = byte(i*11 + 7)
 	}

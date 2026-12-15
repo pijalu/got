@@ -290,7 +290,7 @@ func requireProxyRouteClosed(t *testing.T, endpoint, fullHash string) {
 
 func stageHybridProxyPayload(t *testing.T, artifacts *artifact.Dir, root, name string, seed byte) artifact.Descriptor {
 	t.Helper()
-	data := make([]byte, 2*artifact.PieceLength+int(seed)*101)
+	data := make([]byte, 2*artifact.PieceLengthFloor+int(seed)*101)
 	for i := range data {
 		data[i] = byte(i*31 + int(seed))
 	}

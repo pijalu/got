@@ -32,9 +32,9 @@ var hybridVectors = []struct {
 	{1, "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d", "697f01ca0f4305dc6a5861414d0ef8ff199caced", "5976a4ec5a416e7218a8587de144289330a764b8a153ecd6e67c2d7c136877bf"},
 	{16 * 1024, "582bf46c154f087f3ba98b298fbe978c18f8b60cae2d67d7cb5c233396744125", "86c04cf14d6f2c00d9fc37ede63e7aeaa4e6daf8", "0bbbcac8e9850f26e94410f371b34dde561548c06b4098884b784e7c684e628a"},
 	{16*1024 + 1, "7ed9de8522475cafc28b051eb5526b88b8d90b2dbc5e1a3fd5970e6cb3b25c68", "f2f0d9f87bdb629f7e637b69133796eef4bc9f91", "017f068822440e75404c028159d50880d7a6cc16594ac9a9669dedf3a0567e70"},
-	{artifact.PieceLength, "83fcc51c069a60c8c2f1c9545e9c5733b9f68fa1924802cc1d096975c189a5e6", "8e300546059c1d0a0e0c0c1699ec37681120e68d", "75d5d5784f79cc8d7bfccec9eefba359da1a28252c5223ccafb096e8f249e3e0"},
-	{artifact.PieceLength + 1, "e413d8c0eb0717eeae4a7f1f3e5a5da6a3429be56426b4cab1221c671f3539f9", "0473a3655be3fdcc955572dbd471b65b356160cd", "bf797c1554a1a827142ae465d350955825e1d7cf01ad1919ff034dc846c63aaf"},
-	{3*artifact.PieceLength + 123, "8757ee9f33de22256a07ced091f50c35033aa2e4009392412ce08d0e031a102c", "e34adee0474f0284568e5db37930172ccf891fde", "69d1e73dbb99e69bacfd76d82b887fa8fad269b006a9c236d3225e0ee340f071"},
+	{artifact.PieceLengthFloor, "83fcc51c069a60c8c2f1c9545e9c5733b9f68fa1924802cc1d096975c189a5e6", "8e300546059c1d0a0e0c0c1699ec37681120e68d", "75d5d5784f79cc8d7bfccec9eefba359da1a28252c5223ccafb096e8f249e3e0"},
+	{artifact.PieceLengthFloor + 1, "e413d8c0eb0717eeae4a7f1f3e5a5da6a3429be56426b4cab1221c671f3539f9", "0473a3655be3fdcc955572dbd471b65b356160cd", "bf797c1554a1a827142ae465d350955825e1d7cf01ad1919ff034dc846c63aaf"},
+	{3*artifact.PieceLengthFloor + 123, "8757ee9f33de22256a07ced091f50c35033aa2e4009392412ce08d0e031a102c", "e34adee0474f0284568e5db37930172ccf891fde", "69d1e73dbb99e69bacfd76d82b887fa8fad269b006a9c236d3225e0ee340f071"},
 }
 
 func TestIngestHybridKnownAnswerVectors(t *testing.T) {
@@ -95,7 +95,7 @@ func assertHybridTree(t *testing.T, info metainfo.Info, root []byte, size int) {
 func assertHybridLayer(t *testing.T, mi metainfo.MetaInfo, root []byte, size int) {
 	t.Helper()
 	wantLayers := 0
-	if size > artifact.PieceLength {
+	if size > artifact.PieceLengthFloor {
 		wantLayers = 1
 	}
 	if len(mi.PieceLayers) != wantLayers {
@@ -103,7 +103,7 @@ func assertHybridLayer(t *testing.T, mi metainfo.MetaInfo, root []byte, size int
 	}
 	if wantLayers == 1 {
 		layer := mi.PieceLayers[string(root)]
-		pieces := (size + artifact.PieceLength - 1) / artifact.PieceLength
+		pieces := (size + artifact.PieceLengthFloor - 1) / artifact.PieceLengthFloor
 		if len(layer) != pieces*sha256.Size {
 			t.Fatalf("compact layer is %d bytes, want %d", len(layer), pieces*sha256.Size)
 		}
@@ -129,7 +129,7 @@ func TestLegacyV1FixtureRemainsExact(t *testing.T) {
 }
 
 func TestHybridReAnnouncePreservesExactInfoAndBothHashes(t *testing.T) {
-	dir, src := stageFixture(t, 3*artifact.PieceLength+123)
+	dir, src := stageFixture(t, 3*artifact.PieceLengthFloor+123)
 	desc, err := dir.IngestHybrid(src, "got-1.bundle")
 	if err != nil {
 		t.Fatal(err)
@@ -156,7 +156,7 @@ func TestHybridReAnnouncePreservesExactInfoAndBothHashes(t *testing.T) {
 }
 
 func TestVerifyHybridDataChecksV1AndV2Independently(t *testing.T) {
-	dir, src := stageFixture(t, 2*artifact.PieceLength+123)
+	dir, src := stageFixture(t, 2*artifact.PieceLengthFloor+123)
 	desc, err := dir.IngestHybrid(src, "got-1.bundle")
 	if err != nil {
 		t.Fatal(err)
@@ -179,8 +179,8 @@ func TestVerifyHybridDataChecksV1AndV2Independently(t *testing.T) {
 	corrupt := append([]byte(nil), data...)
 	corrupt[len(corrupt)-1] ^= 0xff
 	v1OnlyForCorrupt := rewriteMetainfo(t, desc.Metainfo, func(_ *metainfo.MetaInfo, info *metainfo.Info) {
-		for start, index := 0, 0; start < len(corrupt); start, index = start+artifact.PieceLength, index+1 {
-			end := min(start+artifact.PieceLength, len(corrupt))
+		for start, index := 0, 0; start < len(corrupt); start, index = start+artifact.PieceLengthFloor, index+1 {
+			end := min(start+artifact.PieceLengthFloor, len(corrupt))
 			sum := sha1.Sum(corrupt[start:end])
 			copy(info.Pieces[index*sha1.Size:(index+1)*sha1.Size], sum[:])
 		}
@@ -205,7 +205,7 @@ func TestVerifyHybridDataChecksV1AndV2Independently(t *testing.T) {
 }
 
 func TestParseRejectsHostileHybridShapes(t *testing.T) {
-	dir, src := stageFixture(t, artifact.PieceLength+1)
+	dir, src := stageFixture(t, artifact.PieceLengthFloor+1)
 	valid, err := dir.IngestHybrid(src, "got-1.bundle")
 	if err != nil {
 		t.Fatal(err)
