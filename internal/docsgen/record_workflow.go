@@ -39,9 +39,12 @@ func RecordTerminals(workDir, binDir string) (TerminalRecording, error) {
 	if err := r.recordExistingGitWorkflow(); err != nil {
 		return TerminalRecording{}, err
 	}
+	if err := r.recordRelayWorkflow(); err != nil {
+		return TerminalRecording{}, err
+	}
 	recording := TerminalRecording{
 		Schema: 1, Name: "cross-network-private-dht-v1",
-		Description: "Real executions with isolated global identity, caches, and daemon state. The general workflow runs the public-capable default argv — no loopback, offline, or no-tracker flags — while discovery and announces resolve through a private in-process DHT bootstrap node and a private HTTP tracker. Those are test-only substitutions for the public DHT routers and public tracker lists, disclosed here; a private-DHT capture is not a public-Internet capture. The swarm addresses in the excerpts show public addressing with RFC 3849/5737 documentation values and retain the recording host's LAN address. The loopback/offline local variants run in a separate offline configuration and are labeled loopback (local test). The temporary root is normalized to /work.",
+		Description: "Real executions with isolated global identity, caches, and daemon state. The general workflow runs the public-capable default argv — no loopback, offline, or no-tracker flags — while discovery and announces resolve through a private in-process DHT bootstrap node and a private HTTP tracker. Those are test-only substitutions for the public DHT routers and public tracker lists, disclosed here; a private-DHT capture is not a public-Internet capture. The swarm addresses in the excerpts show public addressing with RFC 3849/5737 documentation values and retain the recording host's LAN address. The loopback/offline local variants run in a separate offline configuration and are labeled loopback (local test). The relay workflow runs got-relay on the recording host's loopback interface, so the relay endpoint its publish line carries is a loopback address rather than a public one; discovery and announces in that workflow still use the disclosed private substitutions. The temporary root is normalized to /work.",
 		Environment: r.disclosedEnvironment(),
 		Normalizations: []string{
 			"The recorder replaces the temporary filesystem root with /work and substitutes RFC 3849/5737 documentation addresses for public interface addresses, including URL-encoded magnet hints.",
@@ -412,6 +415,115 @@ func (r *terminalRecorder) recordExistingGitWorkflow() error {
 		return err
 	}
 	return outside.stop(backgroundExitStatus())
+}
+
+// recordRelayWorkflow executes what a publisher that cannot accept inbound
+// connections does: the optional got-relay addon runs on a reachable host,
+// and the publisher names it with --relay so peer sessions arrive over the
+// publisher's own outbound connection. The consumer command is the same one
+// the direct publication uses, because a relay is a route rather than another
+// kind of publication. The relay listens on loopback during the recording:
+// a checked-in run must not depend on a third-party host, and the loopback
+// endpoint it prints is what the publish line carries.
+func (r *terminalRecorder) recordRelayWorkflow() error {
+	server, endpoint, err := r.startRelayService()
+	if err != nil {
+		return err
+	}
+	// A daemon started before the relay was configured keeps its old settings,
+	// and got refuses to change the relay under a running daemon. The publisher
+	// behind a relay therefore has its own cache and daemon state: the daemon
+	// that seeds it starts with the relay already named.
+	publisherEnv := r.recordingEnvironment("relay-cache", "relay-state")
+	keyFile := relayKeyFile(r.root)
+	publish, err := r.servePublish(publisherEnv, CapturePrivateDHT, "relay-publish",
+		"Publish through the relay", "publisher behind a relay", r.publisher,
+		"--relay", endpoint, "--relay-key-file", keyFile)
+	if err != nil {
+		return err
+	}
+	if err := settlePublisher(publish); err != nil {
+		return err
+	}
+	if err := r.recordRelayRegistration(publisherEnv); err != nil {
+		return err
+	}
+	beacon := capturedLine(publish.output.String(), "beacon ")
+	if beacon != r.beacon {
+		return fmt.Errorf("relay publication printed beacon %q, want the recorded %q", beacon, r.beacon)
+	}
+	if err := r.cloneRelayPublication(beacon); err != nil {
+		return err
+	}
+	return server.stop(backgroundExitStatus())
+}
+
+func relayKeyFile(root string) string { return filepath.Join(root, "relay", "publisher.key") }
+
+// startRelayService creates the publisher key and runs the relay the publisher
+// dials out to, returning the running service and the endpoint it printed.
+func (r *terminalRecorder) startRelayService() (*recordedProcess, string, error) {
+	relay := filepath.Join(r.root, "relay")
+	if err := os.MkdirAll(relay, 0o755); err != nil {
+		return nil, "", err
+	}
+	keyFile := relayKeyFile(r.root)
+	if err := r.run(r.pubEnv, CapturePrivateDHT, "relay-keygen",
+		"Create the key that authorises one publisher", "relay host", relay, 0, r.relay(), "-keygen", keyFile); err != nil {
+		return nil, "", err
+	}
+	server, err := r.start(r.pubEnv, CapturePrivateDHT, "relay-serve",
+		"Run the relay service the publisher dials out to", "relay host", relay, r.relay(), "-listen", "127.0.0.1:0", "-key-file", keyFile)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := server.waitFor("listening on "); err != nil {
+		return nil, "", err
+	}
+	endpoint := capturedLine(server.output.String(), "listening on ")
+	if endpoint == "" {
+		return nil, "", fmt.Errorf("relay service printed no listen address:\n%s", server.output.String())
+	}
+	return server, endpoint, nil
+}
+
+// recordRelayRegistration records what the daemon reports about the relay, and
+// fails the recording if the publication never registered with it.
+func (r *terminalRecorder) recordRelayRegistration(env []string) error {
+	if err := r.run(env, CapturePrivateDHT, "relay-daemon-status",
+		"Show the relay the daemon reports it registered with", "publisher behind a relay", r.publisher, 0, r.got(), "daemon", "status"); err != nil {
+		return err
+	}
+	status, _ := TerminalRecording{Events: r.events}.Event("relay-daemon-status")
+	if !strings.Contains(status.Stdout, "connected true") {
+		return fmt.Errorf("the publication did not register with the relay:\n%s", status.Stdout)
+	}
+	return nil
+}
+
+// cloneRelayPublication clones the relay publication with the ordinary consumer
+// command, from a consumer that has never cloned this beacon.
+func (r *terminalRecorder) cloneRelayPublication(beacon string) error {
+	cloneDir := filepath.Join(r.root, "relay-consumer-root")
+	if err := os.MkdirAll(cloneDir, 0o755); err != nil {
+		return err
+	}
+	cloneEnv := r.recordingEnvironment("relay-consumer-cache", "relay-consumer-state")
+	return r.run(cloneEnv, CapturePrivateDHT, "relay-consumer-clone",
+		"Clone the relay publication with the same beacon", "relay consumer root", cloneDir, 0, r.got(), "clone", beacon)
+}
+
+// settlePublisher lets a foreground publisher finish its upload reports and
+// stops it. A publication that already handed off to the daemon has nothing to
+// settle.
+func settlePublisher(publish *recordedProcess) error {
+	if publish.finished {
+		return nil
+	}
+	if err := publish.waitForUploadReports(3*time.Second, 90*time.Second); err != nil {
+		return err
+	}
+	return publish.stop(backgroundExitStatus())
 }
 
 func runTerminalSteps(steps ...func() error) error {

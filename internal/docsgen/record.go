@@ -249,6 +249,11 @@ func primaryRoutableHost() string {
 }
 
 func (r *terminalRecorder) got() string { return filepath.Join(r.bin, executableName("got")) }
+
+// relay is the optional got-relay addon binary the relay workflow runs. It is
+// built beside got, and only that workflow needs it.
+func (r *terminalRecorder) relay() string { return filepath.Join(r.bin, executableName("got-relay")) }
+
 func executableName(name string) string {
 	if runtime.GOOS == "windows" {
 		return name + ".exe"

@@ -16,7 +16,7 @@ import (
 )
 
 var terminalSourceDocuments = []string{
-	"README.md", "docs/index.html", "docs/quickstart/new-repository.md",
+	"README.md", "docs/index.html", "docs/quickstart.md", "docs/quickstart/new-repository.md",
 	"docs/quickstart/existing-git.md", "docs/quickstart/consumer.md",
 	"docs/quickstart/push.md", "docs/quickstart-transcript.md",
 }
@@ -41,6 +41,7 @@ var requiredTerminalExamples = map[string][]string{
 // their basic command comes first and their outside-checkout form follows in
 // an explicitly labelled advanced section.
 var requiredTabsExamples = map[string]string{
+	"docs/quickstart.md":      "publish-route",
 	"docs/quickstart/push.md": "push-context",
 }
 
