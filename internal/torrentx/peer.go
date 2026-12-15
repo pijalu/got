@@ -125,6 +125,10 @@ type PeerConfig struct {
 	// client unlisted, which is the default — a blocklist is a policy the
 	// operator names, never one got invents.
 	IPBlocklist iplist.Ranger
+	// QoSInterval is how often the peer re-reads the alt-speed window; zero
+	// means DefaultQoSInterval. It exists so a test can pin a window boundary
+	// without waiting half a minute.
+	QoSInterval time.Duration
 }
 
 // Peer is one torrent client on one data directory. Unlike a throwaway download
@@ -171,6 +175,13 @@ type Peer struct {
 	// client configuration carries only the client-wide counters (limits.go),
 	// never a per-torrent share that changes with the mounted count.
 	limits Limits
+	// qos is the runtime bandwidth policy: the caps the client's limiters hold
+	// right now, the alt-speed window, and the per-repository caps (qos.go).
+	qos *qosState
+	// qosStop ends the tick that re-reads the alt-speed window.
+	qosStop chan struct{}
+	// qosInterval is the alt-speed re-read period; zero means the default.
+	qosInterval time.Duration
 	// budgetMu guards what the last derivation produced, which is the effective
 	// number status reports (budget.go).
 	budgetMu       sync.Mutex
@@ -228,6 +239,9 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		superSeed:         cfg.SuperSeed,
 		webseeds:          cfg.Webseeds,
 		limits:            cfg.Limits,
+		qos:               newQoS(cfg.Limits, clientCfg.UploadRateLimiter, clientCfg.DownloadRateLimiter),
+		qosStop:           make(chan struct{}),
+		qosInterval:       cfg.QoSInterval,
 		webseedLimiter:    clientCfg.DownloadRateLimiter,
 		byHash:            make(map[string]*torrent.Torrent),
 		connected:         make(map[string]map[string]struct{}),
@@ -258,7 +272,30 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		partErr := peer.Close()
 		return nil, fmt.Errorf("torrent peer is not listening on any address: %v", partErr)
 	}
+	peer.startQoSTick()
 	return peer, nil
+}
+
+// startQoSTick begins the coarse tick that re-reads the alt-speed window. The
+// window only opens and closes twice a day, so the tick is cheap; a peer that
+// never configures one re-reads nothing.
+func (p *Peer) startQoSTick() {
+	interval := p.qosInterval
+	if interval <= 0 {
+		interval = DefaultQoSInterval
+	}
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				p.refreshQoS()
+			case <-p.qosStop:
+				return
+			}
+		}
+	}()
 }
 
 // clientConfigFor assembles the library config this peer runs on: the hermetic
@@ -621,6 +658,15 @@ func (p *Peer) Drop(infoHash string) bool {
 	// Leave no torrent in a mode nobody asked for: a dropped torrent that the
 	// client hands back on a later registration must start clean.
 	p.clearSuperSeeding(t)
+	// The repository assignment and its cap go with the torrent for the same
+	// reason: the retirements are the repository's, and the next mount of this
+	// info-hash is not yet known to belong to any repository.
+	p.qos.mu.Lock()
+	for hash := range removed {
+		p.qos.unlinkLocked(hash)
+	}
+	p.qos.mu.Unlock()
+	t.SetRateLimiters(nil, nil)
 	t.Drop()
 	// The retired torrent's share of the client-wide peer budget is now free, so
 	// the torrents that remain are re-derived and may hold more (budget.go).
@@ -909,6 +955,9 @@ func (p *Peer) Close() error {
 	var err error
 	p.closeOnce.Do(func() {
 		p.closeProxy()
+		// The alt-speed tick stops with the peer: a goroutine that outlived the
+		// client it re-reads for would be a leak every test would notice.
+		close(p.qosStop)
 		// Clear super-seeding before the client goes: the switch belongs to the
 		// torrent object, and Close is the last place the peer can say it holds
 		// no torrent in that mode.

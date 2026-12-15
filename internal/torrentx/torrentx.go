@@ -320,6 +320,20 @@ func (s *Seeder) PeerCap(infoHash string) int { return s.peer.PeerCap(infoHash) 
 // PeerBudget is the client-wide peer budget in force under the seeder's name.
 func (s *Seeder) PeerBudget() PeerBudget { return s.peer.PeerBudget() }
 
+// SetLimits changes the seeder's caps while it runs, under the seeder's name: the
+// publication keeps its address and its connections, and only the budget changes.
+func (s *Seeder) SetLimits(limits Limits) error { return s.peer.SetLimits(limits) }
+
+// SetAltSpeed installs or removes the reduced-cap window under the seeder's name.
+func (s *Seeder) SetAltSpeed(window AltSpeedWindow) error { return s.peer.SetAltSpeed(window) }
+
+// EffectiveLimits is what the seeder is running with right now: the configured caps
+// reduced by the alt-speed window when it is open.
+func (s *Seeder) EffectiveLimits() Limits { return s.peer.EffectiveLimits() }
+
+// AltSpeedActive reports whether the seeder's reduced-cap window is open.
+func (s *Seeder) AltSpeedActive() bool { return s.peer.AltSpeedActive() }
+
 // LocalDiscovery is the peer's BEP 14 state under the seeder's name.
 func (s *Seeder) LocalDiscovery() bool { return s.peer.LocalDiscovery() }
 
