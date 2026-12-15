@@ -132,6 +132,35 @@ an RPC. An ambiguous combination of a client remote endpoint and local start
 configuration is an error rather than a reason to launch an unintended local
 daemon.
 
+### 2.1 Bandwidth policy (issue #131)
+
+The daemon MAY be started with process-wide caps (`--max-upload`,
+`--max-download`, `--max-peers`, `--max-total-peers`, and `GOT_MAX_*`) and an
+alt-speed window (`--alt-speed-upload`, `--alt-speed-download`,
+`--alt-speed-start`, `--alt-speed-end`, and `GOT_ALT_SPEED_*`). The policy is
+stored in `daemon.json` and MUST be changeable while the daemon runs over the
+control API (`GetLimits`/`SetLimits`), because a cap that requires a restart is
+a cap an operator stops setting.
+
+A runtime change MUST reach the same limiter objects the torrent client is
+already consulting, so connections that are open follow the new cap. The
+library's default upload limiter is a single shared value, so the client MUST
+use limiters this implementation owns, even when nothing is capped; the burst
+MUST NOT shrink at runtime, because the library reserves tokens for a whole
+requested block and panics when that exceeds the burst.
+
+A repository record MAY carry its own caps (`got daemon limits --repository
+BEACON`). The torrents a record owns share one limiter pair, so the cap bounds
+the repository as a whole instead of each torrent separately — a publication
+holds one torrent per chunk, and a per-torrent allowance would multiply by the
+chunk count. The caps live on the registry record so they survive a restart.
+
+The alt-speed window is half-open (`[start, end)` on the local clock), wraps
+over midnight when the end is at or before the start, and only ever tightens a
+cap. A window that cannot be read is refused rather than ignored. The daemon
+re-reads the clock on its own, so the reduced caps take effect without a
+command, and status reports both the configured caps and the ones in force.
+
 ## 3. Registry and durable seed sources
 
 A registry record contains a stable repository ID, canonical repository URI,

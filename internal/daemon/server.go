@@ -299,6 +299,12 @@ type server struct {
 	// it is persisted in daemon.json so later starts and handoffs can
 	// compare against what is actually in force (§8.2).
 	network NetworkPolicy
+	// qosMu guards qos, the bandwidth policy in force: the caps the peer's
+	// limiters hold and the alt-speed window (qos.go). It is persisted in
+	// daemon.json, so a daemon re-limited over the control API comes back
+	// re-limited after a restart.
+	qosMu sync.Mutex
+	qos   torrentx.Limits
 	// cacheRoot is the owned local cache root: the engine's own download
 	// directory is its chunk directory.
 	cacheRoot string
@@ -369,6 +375,10 @@ type serveOpts struct {
 	// itemRefreshInterval pins the signed name-item cadence. Zero keeps the
 	// default, or GOT_DHT_ITEM_REFRESH when the caller resolved one.
 	itemRefreshInterval time.Duration
+	// qos is the bandwidth policy the daemon seeds under (issue #131). The zero
+	// value caps nothing, which is the unlimited engine a daemon with no QoS
+	// configuration runs.
+	qos torrentx.Limits
 }
 
 // ServeOption adjusts one daemon startup.
@@ -516,6 +526,7 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 		DataDir:          fetch.ChunkDir(cacheRoot),
 		ListenAddr:       network.Listen,
 		Public:           network.Public(),
+		Limits:           o.qos,
 		Trackers:         o.trackers,
 		NoTrackers:       o.noTrackers,
 		NoAnnounce:       network.NoAnnounce,
@@ -535,6 +546,14 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 		_ = disc.Close()
 		return nil, fmt.Errorf("start transfer engine: %w", err)
 	}
+	// The alt-speed window is armed with the engine, so a daemon started inside
+	// the reduced window serves reduced from its first byte instead of at the
+	// full cap until the first tick.
+	if err := engine.SetAltSpeed(o.qos.AltSpeed); err != nil {
+		_ = engine.Close()
+		_ = disc.Close()
+		return nil, fmt.Errorf("%w: %v", ErrBadQoSPolicy, err)
+	}
 	countersPath := NewLayout(root).Counters
 	baseUp, baseDown, _ := loadCounters(countersPath)
 	return &server{
@@ -550,6 +569,7 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 		countersUp:   baseUp,
 		countersDown: baseDown,
 		network:      network,
+		qos:          o.qos,
 		discovery:    disc,
 		names:        newNamePublisherFor(disc, o.itemRefreshInterval, engine.AdvertiseAddrs),
 		pushSems:     newPushSessions(),
@@ -647,13 +667,22 @@ func (s *server) seedRecord(rec *Repository) error {
 	var firstErr error
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
+	// A record's own cap is installed before its torrents are mounted and each one
+	// is assigned to it as it lands: the cap belongs to the repository, so a
+	// restart must come back serving under it rather than at the daemon's
+	// process-wide cap (issue #131).
+	if rec.MaxUploadBytesPerSecond > 0 || rec.MaxDownloadBytesPerSecond > 0 {
+		_ = s.engine.SetRepositoryCap(rec.ID, rec.MaxUploadBytesPerSecond, rec.MaxDownloadBytesPerSecond)
+	}
 	for _, candidate := range candidates {
-		if _, err := s.engine.Seed(ctx, candidate.root, candidate.metainfo); err != nil {
+		info, err := s.engine.Seed(ctx, candidate.root, candidate.metainfo)
+		if err != nil {
 			if firstErr == nil {
 				firstErr = fmt.Errorf("seed from %s: %w", candidate.root, err)
 			}
 			continue
 		}
+		s.engine.AssignRepository(info.InfoHash, rec.ID)
 		seeded = append(seeded, candidate.metainfo)
 	}
 	s.seedMu.Lock()
@@ -710,6 +739,9 @@ func (s *server) persist() error {
 	if s.remoteListen != "" {
 		listen = s.remoteListen
 	}
+	// The bandwidth policy is read under its lock before it is written: a cap
+	// changed by a SetLimits call must not be persisted half-applied.
+	qos := s.QoS()
 	cfg := Config{
 		Format:       FormatVersion,
 		Protocol:     ProtocolVersion,
@@ -723,6 +755,7 @@ func (s *server) persist() error {
 		Trackers:     pointer.TrackerTiers(s.trackers),
 		NoTrackers:   s.noTrackers,
 		Network:      &s.network,
+		QoS:          &qos,
 	}
 	if err := SaveConfig(s.root, &cfg); err != nil {
 		return fmt.Errorf("write daemon.json: %w", err)
@@ -843,6 +876,11 @@ func protoRepository(rec Repository) *gotdv1.Repository {
 		Kind:         rec.Kind,
 		Repository:   rec.Repository,
 		Repositories: rec.Repositories,
+		// A repository's own caps travel with its record: an operator asking
+		// which repository is limited has to be able to see the number the
+		// daemon is enforcing, not just the daemon's process-wide cap.
+		MaxUploadBytesPerSecond:   rec.MaxUploadBytesPerSecond,
+		MaxDownloadBytesPerSecond: rec.MaxDownloadBytesPerSecond,
 	}
 }
 

@@ -307,13 +307,17 @@ bypass a rollback refusal.
 | Version/help | `got version`; `got help`; `got help publish`; `got COMMAND --help`. |
 
 Publish, serve, and seed accept `--chunk-bytes SIZE`, `--max-upload RATE`, `--max-download RATE`,
-`--max-peers N`, and `--max-total-peers N` where shown by `got help COMMAND`. Sizes/rates accept forms
-such as `256k` and `2M`.
+`--max-peers N`, `--max-total-peers N`, and the alt-speed flags `--alt-speed-upload RATE`,
+`--alt-speed-download RATE`, `--alt-speed-start HH:MM`, `--alt-speed-end HH:MM` where shown by
+`got help COMMAND`. Sizes/rates accept forms such as `256k` and `2M`.
 `--chunk-bytes` defaults to 512 KiB; transfer rates are otherwise unlimited and peer count uses the
 torrent library default. `--max-total-peers` is the client-wide peer budget: a publication holds one
 torrent per chunk, so `--max-peers` alone multiplies by the chunk count, while `--max-total-peers`
 splits one budget across every mounted torrent and re-derives each torrent's share as they are mounted
-and dropped. These limits do not weaken content verification. Publish/serve/seed also
+and dropped. The alt-speed window (`GOT_ALT_SPEED_UPLOAD`, `GOT_ALT_SPEED_DOWNLOAD`,
+`GOT_ALT_SPEED_START`, `GOT_ALT_SPEED_END`) reduces both caps between two local times and wraps over
+midnight when the end is at or before the start; it is refused unless a reduced cap and both times are
+given. These limits do not weaken content verification. Publish/serve/seed also
 accept the publisher-only `--proxy HOST:PORT` and `--proxy-key-file PATH` pair; consumers reject
 those flags.
 
@@ -339,9 +343,14 @@ idle shutdown.
 
 ```text
 got daemon start [--foreground] [--proxy HOST:PORT --proxy-key-file PATH]
+got daemon start [--max-upload RATE --max-download RATE --alt-speed-start HH:MM ...]
 got daemon status [--json]
 got daemon statistics [--json]
 got daemon stop
+
+got daemon limits [--json]
+got daemon limits --max-upload RATE [--alt-speed-start HH:MM ...]
+got daemon limits --repository REPOSITORY [--max-upload RATE] [--max-download RATE]
 
 got daemon repo add PATH
 got daemon repo list [--json]
@@ -354,6 +363,14 @@ got daemon jobs show JOB_ID [--json]
 got daemon jobs cancel JOB_ID
 got daemon jobs watch JOB_ID
 ```
+
+`got daemon limits` re-limits a running daemon: the new cap reaches the limiters the torrent client is
+already reading, so transfers in flight follow it and no restart is needed. Without flags it prints
+the policy in force (configured, plus what is actually in force while an alt-speed window is open).
+`--repository REPOSITORY` scopes the change to one repository's own caps, shared by every torrent the
+record owns; the caps are stored on the registry record, so they survive a restart. A daemon start
+that names no cap reloads the policy saved in `daemon.json`, and one that contradicts the daemon
+already running is refused.
 
 Use `repo add` only for a Git repository with `got` records or a cache source, not an arbitrary
 directory. `repo remove` unregisters it; it is not a request to delete the checkout. `rescan` refreshes

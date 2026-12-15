@@ -256,6 +256,21 @@ func (c *Client) PruneCacheRoot(ctx context.Context, cacheRoot string, keep int,
 	})
 }
 
+// GetLimits reports the bandwidth policy the daemon is running under right now:
+// the configured caps, the ones actually in force (they differ while the
+// alt-speed window is open), and each repository's own caps.
+func (c *Client) GetLimits(ctx context.Context) (*gotdv1.LimitsReply, error) {
+	return c.raw.GetLimits(ctx, &gotdv1.GetLimitsRequest{Header: header("")})
+}
+
+// SetLimits replaces the daemon's bandwidth policy without restarting it. The
+// request is authoritative for every field it carries, so a caller that wants to
+// change one cap reads the policy first and sends the whole of it back.
+func (c *Client) SetLimits(ctx context.Context, req *gotdv1.SetLimitsRequest) (*gotdv1.LimitsReply, error) {
+	req.Header = header(idempotencyKey())
+	return c.raw.SetLimits(ctx, req)
+}
+
 // ReceivePack opens one push session (§12): the caller streams receive-pack
 // protocol frames after its header, and the daemon streams the advertisement
 // and status bytes back. The header frame's idempotency key is the retry

@@ -1297,9 +1297,15 @@ type Repository struct {
 	// repository is the snapshot repository name of a publisher record.
 	Repository string `protobuf:"bytes,8,opt,name=repository,proto3" json:"repository,omitempty"`
 	// repositories lists the repository names observed under a cache root.
-	Repositories  []string `protobuf:"bytes,9,rep,name=repositories,proto3" json:"repositories,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Repositories []string `protobuf:"bytes,9,rep,name=repositories,proto3" json:"repositories,omitempty"`
+	// max_upload_bytes_per_second and max_download_bytes_per_second are this
+	// repository's own caps: what the torrents it owns may send and receive,
+	// shared by every one of them. Zero means the repository keeps the daemon's
+	// process-wide caps.
+	MaxUploadBytesPerSecond   int64 `protobuf:"varint,10,opt,name=max_upload_bytes_per_second,json=maxUploadBytesPerSecond,proto3" json:"max_upload_bytes_per_second,omitempty"`
+	MaxDownloadBytesPerSecond int64 `protobuf:"varint,11,opt,name=max_download_bytes_per_second,json=maxDownloadBytesPerSecond,proto3" json:"max_download_bytes_per_second,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *Repository) Reset() {
@@ -1393,6 +1399,20 @@ func (x *Repository) GetRepositories() []string {
 		return x.Repositories
 	}
 	return nil
+}
+
+func (x *Repository) GetMaxUploadBytesPerSecond() int64 {
+	if x != nil {
+		return x.MaxUploadBytesPerSecond
+	}
+	return 0
+}
+
+func (x *Repository) GetMaxDownloadBytesPerSecond() int64 {
+	if x != nil {
+		return x.MaxDownloadBytesPerSecond
+	}
+	return 0
 }
 
 // ListRepositoriesRequest lists registered repositories.
@@ -2853,6 +2873,419 @@ func (*ReceiveEvent_Data) isReceiveEvent_Payload() {}
 
 func (*ReceiveEvent_Status) isReceiveEvent_Payload() {}
 
+// BandwidthLimits is one set of caps: what a node may send and receive per
+// second, and how many peers it may hold. Zero in a field means unlimited (or
+// the library default for the peer caps), which is the default for the daemon.
+type BandwidthLimits struct {
+	state                     protoimpl.MessageState `protogen:"open.v1"`
+	MaxUploadBytesPerSecond   int64                  `protobuf:"varint,1,opt,name=max_upload_bytes_per_second,json=maxUploadBytesPerSecond,proto3" json:"max_upload_bytes_per_second,omitempty"`
+	MaxDownloadBytesPerSecond int64                  `protobuf:"varint,2,opt,name=max_download_bytes_per_second,json=maxDownloadBytesPerSecond,proto3" json:"max_download_bytes_per_second,omitempty"`
+	MaxPeersPerTorrent        int32                  `protobuf:"varint,3,opt,name=max_peers_per_torrent,json=maxPeersPerTorrent,proto3" json:"max_peers_per_torrent,omitempty"`
+	MaxTotalPeers             int32                  `protobuf:"varint,4,opt,name=max_total_peers,json=maxTotalPeers,proto3" json:"max_total_peers,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
+}
+
+func (x *BandwidthLimits) Reset() {
+	*x = BandwidthLimits{}
+	mi := &file_gotd_v1_daemon_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BandwidthLimits) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BandwidthLimits) ProtoMessage() {}
+
+func (x *BandwidthLimits) ProtoReflect() protoreflect.Message {
+	mi := &file_gotd_v1_daemon_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BandwidthLimits.ProtoReflect.Descriptor instead.
+func (*BandwidthLimits) Descriptor() ([]byte, []int) {
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *BandwidthLimits) GetMaxUploadBytesPerSecond() int64 {
+	if x != nil {
+		return x.MaxUploadBytesPerSecond
+	}
+	return 0
+}
+
+func (x *BandwidthLimits) GetMaxDownloadBytesPerSecond() int64 {
+	if x != nil {
+		return x.MaxDownloadBytesPerSecond
+	}
+	return 0
+}
+
+func (x *BandwidthLimits) GetMaxPeersPerTorrent() int32 {
+	if x != nil {
+		return x.MaxPeersPerTorrent
+	}
+	return 0
+}
+
+func (x *BandwidthLimits) GetMaxTotalPeers() int32 {
+	if x != nil {
+		return x.MaxTotalPeers
+	}
+	return 0
+}
+
+// AltSpeedWindow is the reduced-cap window: between two local times of day the
+// caps drop to the alt-speed values. Both times are "HH:MM" on the daemon
+// host's clock, and an end at or before the start wraps over midnight (22:00 to
+// 06:00). It is transmission's "turtle mode": a machine that seeds all night
+// without taking the daytime link.
+type AltSpeedWindow struct {
+	state                     protoimpl.MessageState `protogen:"open.v1"`
+	Start                     string                 `protobuf:"bytes,1,opt,name=start,proto3" json:"start,omitempty"`
+	End                       string                 `protobuf:"bytes,2,opt,name=end,proto3" json:"end,omitempty"`
+	MaxUploadBytesPerSecond   int64                  `protobuf:"varint,3,opt,name=max_upload_bytes_per_second,json=maxUploadBytesPerSecond,proto3" json:"max_upload_bytes_per_second,omitempty"`
+	MaxDownloadBytesPerSecond int64                  `protobuf:"varint,4,opt,name=max_download_bytes_per_second,json=maxDownloadBytesPerSecond,proto3" json:"max_download_bytes_per_second,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
+}
+
+func (x *AltSpeedWindow) Reset() {
+	*x = AltSpeedWindow{}
+	mi := &file_gotd_v1_daemon_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AltSpeedWindow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AltSpeedWindow) ProtoMessage() {}
+
+func (x *AltSpeedWindow) ProtoReflect() protoreflect.Message {
+	mi := &file_gotd_v1_daemon_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AltSpeedWindow.ProtoReflect.Descriptor instead.
+func (*AltSpeedWindow) Descriptor() ([]byte, []int) {
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *AltSpeedWindow) GetStart() string {
+	if x != nil {
+		return x.Start
+	}
+	return ""
+}
+
+func (x *AltSpeedWindow) GetEnd() string {
+	if x != nil {
+		return x.End
+	}
+	return ""
+}
+
+func (x *AltSpeedWindow) GetMaxUploadBytesPerSecond() int64 {
+	if x != nil {
+		return x.MaxUploadBytesPerSecond
+	}
+	return 0
+}
+
+func (x *AltSpeedWindow) GetMaxDownloadBytesPerSecond() int64 {
+	if x != nil {
+		return x.MaxDownloadBytesPerSecond
+	}
+	return 0
+}
+
+// RepositoryLimits is one repository's own caps. Zero in a direction keeps the
+// daemon's process-wide cap for it.
+type RepositoryLimits struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RepositoryId  string                 `protobuf:"bytes,1,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
+	Limits        *BandwidthLimits       `protobuf:"bytes,2,opt,name=limits,proto3" json:"limits,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RepositoryLimits) Reset() {
+	*x = RepositoryLimits{}
+	mi := &file_gotd_v1_daemon_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RepositoryLimits) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RepositoryLimits) ProtoMessage() {}
+
+func (x *RepositoryLimits) ProtoReflect() protoreflect.Message {
+	mi := &file_gotd_v1_daemon_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RepositoryLimits.ProtoReflect.Descriptor instead.
+func (*RepositoryLimits) Descriptor() ([]byte, []int) {
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *RepositoryLimits) GetRepositoryId() string {
+	if x != nil {
+		return x.RepositoryId
+	}
+	return ""
+}
+
+func (x *RepositoryLimits) GetLimits() *BandwidthLimits {
+	if x != nil {
+		return x.Limits
+	}
+	return nil
+}
+
+// LimitsReply reports the bandwidth policy in force. limits is what the daemon
+// was configured with; effective_limits is what it is running under at this
+// instant, which differs while the alt-speed window is open. Both are reported
+// because "slow" and "capped" are different answers.
+type LimitsReply struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Code             ErrorCode              `protobuf:"varint,1,opt,name=code,proto3,enum=gotd.v1.ErrorCode" json:"code,omitempty"`
+	Message          string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	Limits           *BandwidthLimits       `protobuf:"bytes,3,opt,name=limits,proto3" json:"limits,omitempty"`
+	EffectiveLimits  *BandwidthLimits       `protobuf:"bytes,4,opt,name=effective_limits,json=effectiveLimits,proto3" json:"effective_limits,omitempty"`
+	AltSpeed         *AltSpeedWindow        `protobuf:"bytes,5,opt,name=alt_speed,json=altSpeed,proto3" json:"alt_speed,omitempty"`
+	AltSpeedActive   bool                   `protobuf:"varint,6,opt,name=alt_speed_active,json=altSpeedActive,proto3" json:"alt_speed_active,omitempty"`
+	RepositoryLimits []*RepositoryLimits    `protobuf:"bytes,7,rep,name=repository_limits,json=repositoryLimits,proto3" json:"repository_limits,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *LimitsReply) Reset() {
+	*x = LimitsReply{}
+	mi := &file_gotd_v1_daemon_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LimitsReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LimitsReply) ProtoMessage() {}
+
+func (x *LimitsReply) ProtoReflect() protoreflect.Message {
+	mi := &file_gotd_v1_daemon_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LimitsReply.ProtoReflect.Descriptor instead.
+func (*LimitsReply) Descriptor() ([]byte, []int) {
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *LimitsReply) GetCode() ErrorCode {
+	if x != nil {
+		return x.Code
+	}
+	return ErrorCode_ERROR_CODE_UNSPECIFIED
+}
+
+func (x *LimitsReply) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *LimitsReply) GetLimits() *BandwidthLimits {
+	if x != nil {
+		return x.Limits
+	}
+	return nil
+}
+
+func (x *LimitsReply) GetEffectiveLimits() *BandwidthLimits {
+	if x != nil {
+		return x.EffectiveLimits
+	}
+	return nil
+}
+
+func (x *LimitsReply) GetAltSpeed() *AltSpeedWindow {
+	if x != nil {
+		return x.AltSpeed
+	}
+	return nil
+}
+
+func (x *LimitsReply) GetAltSpeedActive() bool {
+	if x != nil {
+		return x.AltSpeedActive
+	}
+	return false
+}
+
+func (x *LimitsReply) GetRepositoryLimits() []*RepositoryLimits {
+	if x != nil {
+		return x.RepositoryLimits
+	}
+	return nil
+}
+
+// GetLimitsRequest asks for the bandwidth policy in force.
+type GetLimitsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Header        *RequestHeader         `protobuf:"bytes,1,opt,name=header,proto3" json:"header,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetLimitsRequest) Reset() {
+	*x = GetLimitsRequest{}
+	mi := &file_gotd_v1_daemon_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetLimitsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetLimitsRequest) ProtoMessage() {}
+
+func (x *GetLimitsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gotd_v1_daemon_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetLimitsRequest.ProtoReflect.Descriptor instead.
+func (*GetLimitsRequest) Descriptor() ([]byte, []int) {
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *GetLimitsRequest) GetHeader() *RequestHeader {
+	if x != nil {
+		return x.Header
+	}
+	return nil
+}
+
+// SetLimitsRequest replaces the daemon's bandwidth policy without restarting
+// it. Every named value is authoritative: the process-wide caps and the
+// alt-speed window become exactly what the request carries, and each listed
+// repository's caps become exactly what its entry carries (an empty limits
+// clears that repository's own cap). It is the one call that re-limits a
+// seeder, so it never changes a cap the request did not name.
+type SetLimitsRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Header           *RequestHeader         `protobuf:"bytes,1,opt,name=header,proto3" json:"header,omitempty"`
+	Limits           *BandwidthLimits       `protobuf:"bytes,2,opt,name=limits,proto3" json:"limits,omitempty"`
+	AltSpeed         *AltSpeedWindow        `protobuf:"bytes,3,opt,name=alt_speed,json=altSpeed,proto3" json:"alt_speed,omitempty"`
+	RepositoryLimits []*RepositoryLimits    `protobuf:"bytes,4,rep,name=repository_limits,json=repositoryLimits,proto3" json:"repository_limits,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *SetLimitsRequest) Reset() {
+	*x = SetLimitsRequest{}
+	mi := &file_gotd_v1_daemon_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetLimitsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetLimitsRequest) ProtoMessage() {}
+
+func (x *SetLimitsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_gotd_v1_daemon_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetLimitsRequest.ProtoReflect.Descriptor instead.
+func (*SetLimitsRequest) Descriptor() ([]byte, []int) {
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *SetLimitsRequest) GetHeader() *RequestHeader {
+	if x != nil {
+		return x.Header
+	}
+	return nil
+}
+
+func (x *SetLimitsRequest) GetLimits() *BandwidthLimits {
+	if x != nil {
+		return x.Limits
+	}
+	return nil
+}
+
+func (x *SetLimitsRequest) GetAltSpeed() *AltSpeedWindow {
+	if x != nil {
+		return x.AltSpeed
+	}
+	return nil
+}
+
+func (x *SetLimitsRequest) GetRepositoryLimits() []*RepositoryLimits {
+	if x != nil {
+		return x.RepositoryLimits
+	}
+	return nil
+}
+
 var File_gotd_v1_daemon_proto protoreflect.FileDescriptor
 
 const file_gotd_v1_daemon_proto_rawDesc = "" +
@@ -2954,7 +3387,7 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\rgrace_seconds\x18\x02 \x01(\x05R\fgraceSeconds\"M\n" +
 	"\tStopReply\x12&\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x12.gotd.v1.ErrorCodeR\x04code\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"\x88\x02\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\x88\x03\n" +
 	"\n" +
 	"Repository\x12#\n" +
 	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x12\x10\n" +
@@ -2968,7 +3401,10 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\n" +
 	"repository\x18\b \x01(\tR\n" +
 	"repository\x12\"\n" +
-	"\frepositories\x18\t \x03(\tR\frepositories\"I\n" +
+	"\frepositories\x18\t \x03(\tR\frepositories\x12<\n" +
+	"\x1bmax_upload_bytes_per_second\x18\n" +
+	" \x01(\x03R\x17maxUploadBytesPerSecond\x12@\n" +
+	"\x1dmax_download_bytes_per_second\x18\v \x01(\x03R\x19maxDownloadBytesPerSecond\"I\n" +
 	"\x17ListRepositoriesRequest\x12.\n" +
 	"\x06header\x18\x01 \x01(\v2\x16.gotd.v1.RequestHeaderR\x06header\"P\n" +
 	"\x15ListRepositoriesReply\x127\n" +
@@ -3068,7 +3504,35 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\fReceiveEvent\x12\x14\n" +
 	"\x04data\x18\x01 \x01(\fH\x00R\x04data\x120\n" +
 	"\x06status\x18\x02 \x01(\v2\x16.gotd.v1.ReceiveStatusH\x00R\x06statusB\t\n" +
-	"\apayload*\xe6\x02\n" +
+	"\apayload\"\xec\x01\n" +
+	"\x0fBandwidthLimits\x12<\n" +
+	"\x1bmax_upload_bytes_per_second\x18\x01 \x01(\x03R\x17maxUploadBytesPerSecond\x12@\n" +
+	"\x1dmax_download_bytes_per_second\x18\x02 \x01(\x03R\x19maxDownloadBytesPerSecond\x121\n" +
+	"\x15max_peers_per_torrent\x18\x03 \x01(\x05R\x12maxPeersPerTorrent\x12&\n" +
+	"\x0fmax_total_peers\x18\x04 \x01(\x05R\rmaxTotalPeers\"\xb8\x01\n" +
+	"\x0eAltSpeedWindow\x12\x14\n" +
+	"\x05start\x18\x01 \x01(\tR\x05start\x12\x10\n" +
+	"\x03end\x18\x02 \x01(\tR\x03end\x12<\n" +
+	"\x1bmax_upload_bytes_per_second\x18\x03 \x01(\x03R\x17maxUploadBytesPerSecond\x12@\n" +
+	"\x1dmax_download_bytes_per_second\x18\x04 \x01(\x03R\x19maxDownloadBytesPerSecond\"i\n" +
+	"\x10RepositoryLimits\x12#\n" +
+	"\rrepository_id\x18\x01 \x01(\tR\frepositoryId\x120\n" +
+	"\x06limits\x18\x02 \x01(\v2\x18.gotd.v1.BandwidthLimitsR\x06limits\"\xee\x02\n" +
+	"\vLimitsReply\x12&\n" +
+	"\x04code\x18\x01 \x01(\x0e2\x12.gotd.v1.ErrorCodeR\x04code\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x120\n" +
+	"\x06limits\x18\x03 \x01(\v2\x18.gotd.v1.BandwidthLimitsR\x06limits\x12C\n" +
+	"\x10effective_limits\x18\x04 \x01(\v2\x18.gotd.v1.BandwidthLimitsR\x0feffectiveLimits\x124\n" +
+	"\talt_speed\x18\x05 \x01(\v2\x17.gotd.v1.AltSpeedWindowR\baltSpeed\x12(\n" +
+	"\x10alt_speed_active\x18\x06 \x01(\bR\x0ealtSpeedActive\x12F\n" +
+	"\x11repository_limits\x18\a \x03(\v2\x19.gotd.v1.RepositoryLimitsR\x10repositoryLimits\"B\n" +
+	"\x10GetLimitsRequest\x12.\n" +
+	"\x06header\x18\x01 \x01(\v2\x16.gotd.v1.RequestHeaderR\x06header\"\xf2\x01\n" +
+	"\x10SetLimitsRequest\x12.\n" +
+	"\x06header\x18\x01 \x01(\v2\x16.gotd.v1.RequestHeaderR\x06header\x120\n" +
+	"\x06limits\x18\x02 \x01(\v2\x18.gotd.v1.BandwidthLimitsR\x06limits\x124\n" +
+	"\talt_speed\x18\x03 \x01(\v2\x17.gotd.v1.AltSpeedWindowR\baltSpeed\x12F\n" +
+	"\x11repository_limits\x18\x04 \x03(\v2\x19.gotd.v1.RepositoryLimitsR\x10repositoryLimits*\xe6\x02\n" +
 	"\tErrorCode\x12\x1a\n" +
 	"\x16ERROR_CODE_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rERROR_CODE_OK\x10\x01\x12\x18\n" +
@@ -3094,12 +3558,14 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\x10JOB_STATE_FAILED\x10\a\x12\x17\n" +
 	"\x13JOB_STATE_CANCELLED\x10\b2L\n" +
 	"\tPublisher\x12?\n" +
-	"\vReceivePack\x12\x15.gotd.v1.ReceiveFrame\x1a\x15.gotd.v1.ReceiveEvent(\x010\x012\xe6\a\n" +
+	"\vReceivePack\x12\x15.gotd.v1.ReceiveFrame\x1a\x15.gotd.v1.ReceiveEvent(\x010\x012\xe2\b\n" +
 	"\x06Daemon\x126\n" +
 	"\x06Health\x12\x16.gotd.v1.HealthRequest\x1a\x14.gotd.v1.HealthReply\x126\n" +
 	"\x06Status\x12\x16.gotd.v1.StatusRequest\x1a\x14.gotd.v1.StatusReply\x12B\n" +
 	"\n" +
-	"Statistics\x12\x1a.gotd.v1.StatisticsRequest\x1a\x18.gotd.v1.StatisticsReply\x120\n" +
+	"Statistics\x12\x1a.gotd.v1.StatisticsRequest\x1a\x18.gotd.v1.StatisticsReply\x12<\n" +
+	"\tGetLimits\x12\x19.gotd.v1.GetLimitsRequest\x1a\x14.gotd.v1.LimitsReply\x12<\n" +
+	"\tSetLimits\x12\x19.gotd.v1.SetLimitsRequest\x1a\x14.gotd.v1.LimitsReply\x120\n" +
 	"\x04Stop\x12\x14.gotd.v1.StopRequest\x1a\x12.gotd.v1.StopReply\x12T\n" +
 	"\x10ListRepositories\x12 .gotd.v1.ListRepositoriesRequest\x1a\x1e.gotd.v1.ListRepositoriesReply\x12H\n" +
 	"\rAddRepository\x12\x1d.gotd.v1.AddRepositoryRequest\x1a\x18.gotd.v1.RepositoryReply\x12N\n" +
@@ -3127,7 +3593,7 @@ func file_gotd_v1_daemon_proto_rawDescGZIP() []byte {
 }
 
 var file_gotd_v1_daemon_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_gotd_v1_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
+var file_gotd_v1_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 42)
 var file_gotd_v1_daemon_proto_goTypes = []any{
 	(ErrorCode)(0),                     // 0: gotd.v1.ErrorCode
 	(JobState)(0),                      // 1: gotd.v1.JobState
@@ -3167,6 +3633,12 @@ var file_gotd_v1_daemon_proto_goTypes = []any{
 	(*ReceiveFrame)(nil),               // 35: gotd.v1.ReceiveFrame
 	(*ReceiveStatus)(nil),              // 36: gotd.v1.ReceiveStatus
 	(*ReceiveEvent)(nil),               // 37: gotd.v1.ReceiveEvent
+	(*BandwidthLimits)(nil),            // 38: gotd.v1.BandwidthLimits
+	(*AltSpeedWindow)(nil),             // 39: gotd.v1.AltSpeedWindow
+	(*RepositoryLimits)(nil),           // 40: gotd.v1.RepositoryLimits
+	(*LimitsReply)(nil),                // 41: gotd.v1.LimitsReply
+	(*GetLimitsRequest)(nil),           // 42: gotd.v1.GetLimitsRequest
+	(*SetLimitsRequest)(nil),           // 43: gotd.v1.SetLimitsRequest
 }
 var file_gotd_v1_daemon_proto_depIdxs = []int32{
 	2,  // 0: gotd.v1.HealthRequest.header:type_name -> gotd.v1.RequestHeader
@@ -3203,45 +3675,60 @@ var file_gotd_v1_daemon_proto_depIdxs = []int32{
 	34, // 31: gotd.v1.ReceiveFrame.header:type_name -> gotd.v1.ReceiveHeader
 	0,  // 32: gotd.v1.ReceiveStatus.code:type_name -> gotd.v1.ErrorCode
 	36, // 33: gotd.v1.ReceiveEvent.status:type_name -> gotd.v1.ReceiveStatus
-	35, // 34: gotd.v1.Publisher.ReceivePack:input_type -> gotd.v1.ReceiveFrame
-	3,  // 35: gotd.v1.Daemon.Health:input_type -> gotd.v1.HealthRequest
-	5,  // 36: gotd.v1.Daemon.Status:input_type -> gotd.v1.StatusRequest
-	9,  // 37: gotd.v1.Daemon.Statistics:input_type -> gotd.v1.StatisticsRequest
-	12, // 38: gotd.v1.Daemon.Stop:input_type -> gotd.v1.StopRequest
-	15, // 39: gotd.v1.Daemon.ListRepositories:input_type -> gotd.v1.ListRepositoriesRequest
-	17, // 40: gotd.v1.Daemon.AddRepository:input_type -> gotd.v1.AddRepositoryRequest
-	19, // 41: gotd.v1.Daemon.RemoveRepository:input_type -> gotd.v1.RemoveRepositoryRequest
-	20, // 42: gotd.v1.Daemon.RescanRepository:input_type -> gotd.v1.RescanRepositoryRequest
-	22, // 43: gotd.v1.Daemon.Pull:input_type -> gotd.v1.PullRequest
-	23, // 44: gotd.v1.Daemon.Publish:input_type -> gotd.v1.PublishRequest
-	24, // 45: gotd.v1.Daemon.GetJob:input_type -> gotd.v1.GetJobRequest
-	25, // 46: gotd.v1.Daemon.ListJobs:input_type -> gotd.v1.ListJobsRequest
-	27, // 47: gotd.v1.Daemon.CancelJob:input_type -> gotd.v1.CancelJobRequest
-	33, // 48: gotd.v1.Daemon.WatchJob:input_type -> gotd.v1.WatchJobRequest
-	29, // 49: gotd.v1.Daemon.Prune:input_type -> gotd.v1.PruneRequest
-	29, // 50: gotd.v1.Daemon.PruneRoot:input_type -> gotd.v1.PruneRequest
-	37, // 51: gotd.v1.Publisher.ReceivePack:output_type -> gotd.v1.ReceiveEvent
-	4,  // 52: gotd.v1.Daemon.Health:output_type -> gotd.v1.HealthReply
-	8,  // 53: gotd.v1.Daemon.Status:output_type -> gotd.v1.StatusReply
-	11, // 54: gotd.v1.Daemon.Statistics:output_type -> gotd.v1.StatisticsReply
-	13, // 55: gotd.v1.Daemon.Stop:output_type -> gotd.v1.StopReply
-	16, // 56: gotd.v1.Daemon.ListRepositories:output_type -> gotd.v1.ListRepositoriesReply
-	18, // 57: gotd.v1.Daemon.AddRepository:output_type -> gotd.v1.RepositoryReply
-	18, // 58: gotd.v1.Daemon.RemoveRepository:output_type -> gotd.v1.RepositoryReply
-	21, // 59: gotd.v1.Daemon.RescanRepository:output_type -> gotd.v1.JobReply
-	21, // 60: gotd.v1.Daemon.Pull:output_type -> gotd.v1.JobReply
-	21, // 61: gotd.v1.Daemon.Publish:output_type -> gotd.v1.JobReply
-	21, // 62: gotd.v1.Daemon.GetJob:output_type -> gotd.v1.JobReply
-	26, // 63: gotd.v1.Daemon.ListJobs:output_type -> gotd.v1.ListJobsReply
-	21, // 64: gotd.v1.Daemon.CancelJob:output_type -> gotd.v1.JobReply
-	28, // 65: gotd.v1.Daemon.WatchJob:output_type -> gotd.v1.JobEvent
-	32, // 66: gotd.v1.Daemon.Prune:output_type -> gotd.v1.PruneReply
-	32, // 67: gotd.v1.Daemon.PruneRoot:output_type -> gotd.v1.PruneReply
-	51, // [51:68] is the sub-list for method output_type
-	34, // [34:51] is the sub-list for method input_type
-	34, // [34:34] is the sub-list for extension type_name
-	34, // [34:34] is the sub-list for extension extendee
-	0,  // [0:34] is the sub-list for field type_name
+	38, // 34: gotd.v1.RepositoryLimits.limits:type_name -> gotd.v1.BandwidthLimits
+	0,  // 35: gotd.v1.LimitsReply.code:type_name -> gotd.v1.ErrorCode
+	38, // 36: gotd.v1.LimitsReply.limits:type_name -> gotd.v1.BandwidthLimits
+	38, // 37: gotd.v1.LimitsReply.effective_limits:type_name -> gotd.v1.BandwidthLimits
+	39, // 38: gotd.v1.LimitsReply.alt_speed:type_name -> gotd.v1.AltSpeedWindow
+	40, // 39: gotd.v1.LimitsReply.repository_limits:type_name -> gotd.v1.RepositoryLimits
+	2,  // 40: gotd.v1.GetLimitsRequest.header:type_name -> gotd.v1.RequestHeader
+	2,  // 41: gotd.v1.SetLimitsRequest.header:type_name -> gotd.v1.RequestHeader
+	38, // 42: gotd.v1.SetLimitsRequest.limits:type_name -> gotd.v1.BandwidthLimits
+	39, // 43: gotd.v1.SetLimitsRequest.alt_speed:type_name -> gotd.v1.AltSpeedWindow
+	40, // 44: gotd.v1.SetLimitsRequest.repository_limits:type_name -> gotd.v1.RepositoryLimits
+	35, // 45: gotd.v1.Publisher.ReceivePack:input_type -> gotd.v1.ReceiveFrame
+	3,  // 46: gotd.v1.Daemon.Health:input_type -> gotd.v1.HealthRequest
+	5,  // 47: gotd.v1.Daemon.Status:input_type -> gotd.v1.StatusRequest
+	9,  // 48: gotd.v1.Daemon.Statistics:input_type -> gotd.v1.StatisticsRequest
+	42, // 49: gotd.v1.Daemon.GetLimits:input_type -> gotd.v1.GetLimitsRequest
+	43, // 50: gotd.v1.Daemon.SetLimits:input_type -> gotd.v1.SetLimitsRequest
+	12, // 51: gotd.v1.Daemon.Stop:input_type -> gotd.v1.StopRequest
+	15, // 52: gotd.v1.Daemon.ListRepositories:input_type -> gotd.v1.ListRepositoriesRequest
+	17, // 53: gotd.v1.Daemon.AddRepository:input_type -> gotd.v1.AddRepositoryRequest
+	19, // 54: gotd.v1.Daemon.RemoveRepository:input_type -> gotd.v1.RemoveRepositoryRequest
+	20, // 55: gotd.v1.Daemon.RescanRepository:input_type -> gotd.v1.RescanRepositoryRequest
+	22, // 56: gotd.v1.Daemon.Pull:input_type -> gotd.v1.PullRequest
+	23, // 57: gotd.v1.Daemon.Publish:input_type -> gotd.v1.PublishRequest
+	24, // 58: gotd.v1.Daemon.GetJob:input_type -> gotd.v1.GetJobRequest
+	25, // 59: gotd.v1.Daemon.ListJobs:input_type -> gotd.v1.ListJobsRequest
+	27, // 60: gotd.v1.Daemon.CancelJob:input_type -> gotd.v1.CancelJobRequest
+	33, // 61: gotd.v1.Daemon.WatchJob:input_type -> gotd.v1.WatchJobRequest
+	29, // 62: gotd.v1.Daemon.Prune:input_type -> gotd.v1.PruneRequest
+	29, // 63: gotd.v1.Daemon.PruneRoot:input_type -> gotd.v1.PruneRequest
+	37, // 64: gotd.v1.Publisher.ReceivePack:output_type -> gotd.v1.ReceiveEvent
+	4,  // 65: gotd.v1.Daemon.Health:output_type -> gotd.v1.HealthReply
+	8,  // 66: gotd.v1.Daemon.Status:output_type -> gotd.v1.StatusReply
+	11, // 67: gotd.v1.Daemon.Statistics:output_type -> gotd.v1.StatisticsReply
+	41, // 68: gotd.v1.Daemon.GetLimits:output_type -> gotd.v1.LimitsReply
+	41, // 69: gotd.v1.Daemon.SetLimits:output_type -> gotd.v1.LimitsReply
+	13, // 70: gotd.v1.Daemon.Stop:output_type -> gotd.v1.StopReply
+	16, // 71: gotd.v1.Daemon.ListRepositories:output_type -> gotd.v1.ListRepositoriesReply
+	18, // 72: gotd.v1.Daemon.AddRepository:output_type -> gotd.v1.RepositoryReply
+	18, // 73: gotd.v1.Daemon.RemoveRepository:output_type -> gotd.v1.RepositoryReply
+	21, // 74: gotd.v1.Daemon.RescanRepository:output_type -> gotd.v1.JobReply
+	21, // 75: gotd.v1.Daemon.Pull:output_type -> gotd.v1.JobReply
+	21, // 76: gotd.v1.Daemon.Publish:output_type -> gotd.v1.JobReply
+	21, // 77: gotd.v1.Daemon.GetJob:output_type -> gotd.v1.JobReply
+	26, // 78: gotd.v1.Daemon.ListJobs:output_type -> gotd.v1.ListJobsReply
+	21, // 79: gotd.v1.Daemon.CancelJob:output_type -> gotd.v1.JobReply
+	28, // 80: gotd.v1.Daemon.WatchJob:output_type -> gotd.v1.JobEvent
+	32, // 81: gotd.v1.Daemon.Prune:output_type -> gotd.v1.PruneReply
+	32, // 82: gotd.v1.Daemon.PruneRoot:output_type -> gotd.v1.PruneReply
+	64, // [64:83] is the sub-list for method output_type
+	45, // [45:64] is the sub-list for method input_type
+	45, // [45:45] is the sub-list for extension type_name
+	45, // [45:45] is the sub-list for extension extendee
+	0,  // [0:45] is the sub-list for field type_name
 }
 
 func init() { file_gotd_v1_daemon_proto_init() }
@@ -3263,7 +3750,7 @@ func file_gotd_v1_daemon_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gotd_v1_daemon_proto_rawDesc), len(file_gotd_v1_daemon_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   36,
+			NumMessages:   42,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

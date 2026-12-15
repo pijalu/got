@@ -54,7 +54,7 @@ walks through the exchange between two beacons end to end.
 
 | Command | Purpose |
 | --- | --- |
-| `got daemon COMMAND` | Manage the daemon with `start`, `stop`, `status`, or `statistics`; manage sources with `repo add`, `list`, `show`, `remove`, or `rescan`; manage work with `jobs list`, `show`, `cancel`, or `watch`. |
+| `got daemon COMMAND` | Manage the daemon with `start`, `stop`, `status`, or `statistics`; re-limit it while it runs with `limits`; manage sources with `repo add`, `list`, `show`, `remove`, or `rescan`; manage work with `jobs list`, `show`, `cancel`, or `watch`. |
 | `got cache info \| prune` | Inspect verified mirrors and artifacts, or preview and apply retention with a keep count and dry-run control. |
 
 ## Inspection and diagnostics

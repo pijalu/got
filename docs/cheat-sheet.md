@@ -69,6 +69,8 @@ Keep `<git-dir>/got/keys/` private and backed up. Losing it makes the project a 
 | `got daemon repo add /path/.git` | Register a repository (or cache root) for permanent seeding. |
 | `got daemon repo list` / `rescan` | What is registered / re-check it. |
 | `got daemon jobs list` | Work in flight. |
+| `got daemon limits` | Show the bandwidth caps in force; add `--max-upload RATE` (or any cap flag) to change them on a running daemon, or `--repository BEACON` to cap one repository alone. |
+| `got daemon start --max-upload 500k --alt-speed-start 22:00 --alt-speed-end 06:00 --alt-speed-upload 64k` | Cap the daemon's seeding, with the caps reduced overnight. |
 | `got daemon start --foreground` | Run under a service manager or in a terminal. |
 | `got daemon stop` | Stop it. |
 | `got serve --pointer .git/got/pointer.json` | Re-seed every recorded publication in the foreground. |

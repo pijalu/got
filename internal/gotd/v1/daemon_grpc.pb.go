@@ -150,6 +150,8 @@ const (
 	Daemon_Health_FullMethodName           = "/gotd.v1.Daemon/Health"
 	Daemon_Status_FullMethodName           = "/gotd.v1.Daemon/Status"
 	Daemon_Statistics_FullMethodName       = "/gotd.v1.Daemon/Statistics"
+	Daemon_GetLimits_FullMethodName        = "/gotd.v1.Daemon/GetLimits"
+	Daemon_SetLimits_FullMethodName        = "/gotd.v1.Daemon/SetLimits"
 	Daemon_Stop_FullMethodName             = "/gotd.v1.Daemon/Stop"
 	Daemon_ListRepositories_FullMethodName = "/gotd.v1.Daemon/ListRepositories"
 	Daemon_AddRepository_FullMethodName    = "/gotd.v1.Daemon/AddRepository"
@@ -179,6 +181,10 @@ type DaemonClient interface {
 	Status(ctx context.Context, in *StatusRequest, opts ...grpc.CallOption) (*StatusReply, error)
 	// Statistics reports cumulative counters and live gauges.
 	Statistics(ctx context.Context, in *StatisticsRequest, opts ...grpc.CallOption) (*StatisticsReply, error)
+	// GetLimits reports the bandwidth policy in force.
+	GetLimits(ctx context.Context, in *GetLimitsRequest, opts ...grpc.CallOption) (*LimitsReply, error)
+	// SetLimits re-limits the running seeder without a restart.
+	SetLimits(ctx context.Context, in *SetLimitsRequest, opts ...grpc.CallOption) (*LimitsReply, error)
 	// Stop performs a graceful drain and shuts the daemon down.
 	Stop(ctx context.Context, in *StopRequest, opts ...grpc.CallOption) (*StopReply, error)
 	// ListRepositories lists the registry.
@@ -240,6 +246,26 @@ func (c *daemonClient) Statistics(ctx context.Context, in *StatisticsRequest, op
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(StatisticsReply)
 	err := c.cc.Invoke(ctx, Daemon_Statistics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *daemonClient) GetLimits(ctx context.Context, in *GetLimitsRequest, opts ...grpc.CallOption) (*LimitsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LimitsReply)
+	err := c.cc.Invoke(ctx, Daemon_GetLimits_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *daemonClient) SetLimits(ctx context.Context, in *SetLimitsRequest, opts ...grpc.CallOption) (*LimitsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LimitsReply)
+	err := c.cc.Invoke(ctx, Daemon_SetLimits_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -399,6 +425,10 @@ type DaemonServer interface {
 	Status(context.Context, *StatusRequest) (*StatusReply, error)
 	// Statistics reports cumulative counters and live gauges.
 	Statistics(context.Context, *StatisticsRequest) (*StatisticsReply, error)
+	// GetLimits reports the bandwidth policy in force.
+	GetLimits(context.Context, *GetLimitsRequest) (*LimitsReply, error)
+	// SetLimits re-limits the running seeder without a restart.
+	SetLimits(context.Context, *SetLimitsRequest) (*LimitsReply, error)
 	// Stop performs a graceful drain and shuts the daemon down.
 	Stop(context.Context, *StopRequest) (*StopReply, error)
 	// ListRepositories lists the registry.
@@ -444,6 +474,12 @@ func (UnimplementedDaemonServer) Status(context.Context, *StatusRequest) (*Statu
 }
 func (UnimplementedDaemonServer) Statistics(context.Context, *StatisticsRequest) (*StatisticsReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method Statistics not implemented")
+}
+func (UnimplementedDaemonServer) GetLimits(context.Context, *GetLimitsRequest) (*LimitsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetLimits not implemented")
+}
+func (UnimplementedDaemonServer) SetLimits(context.Context, *SetLimitsRequest) (*LimitsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetLimits not implemented")
 }
 func (UnimplementedDaemonServer) Stop(context.Context, *StopRequest) (*StopReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method Stop not implemented")
@@ -555,6 +591,42 @@ func _Daemon_Statistics_Handler(srv interface{}, ctx context.Context, dec func(i
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(DaemonServer).Statistics(ctx, req.(*StatisticsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Daemon_GetLimits_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetLimitsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServer).GetLimits(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Daemon_GetLimits_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServer).GetLimits(ctx, req.(*GetLimitsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Daemon_SetLimits_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetLimitsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DaemonServer).SetLimits(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Daemon_SetLimits_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DaemonServer).SetLimits(ctx, req.(*SetLimitsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -804,6 +876,14 @@ var Daemon_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Statistics",
 			Handler:    _Daemon_Statistics_Handler,
+		},
+		{
+			MethodName: "GetLimits",
+			Handler:    _Daemon_GetLimits_Handler,
+		},
+		{
+			MethodName: "SetLimits",
+			Handler:    _Daemon_SetLimits_Handler,
 		},
 		{
 			MethodName: "Stop",

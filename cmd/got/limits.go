@@ -6,6 +6,7 @@ package main
 import (
 	"flag"
 	"os"
+	"strings"
 
 	"github.com/pijalu/got/internal/torrentx"
 )
@@ -18,6 +19,13 @@ type limitFlags struct {
 	download string
 	peers    string
 	total    string
+	// The alt-speed window: the reduced caps and the two local times they apply
+	// between. They are set together, because a reduced cap with no schedule
+	// would never apply and a schedule with no reduced cap would change nothing.
+	altUpload   string
+	altDownload string
+	altStart    string
+	altEnd      string
 }
 
 // register adds the flags to a command's set.
@@ -30,6 +38,14 @@ func (f *limitFlags) register(fs *flag.FlagSet) {
 		"cap established connections per torrent (default: the library's, or GOT_MAX_PEERS)")
 	fs.StringVar(&f.total, "max-total-peers", "",
 		"cap established connections for the whole client, shared by every torrent (default unlimited, or GOT_MAX_TOTAL_PEERS)")
+	fs.StringVar(&f.altUpload, "alt-speed-upload", "",
+		"reduced upload cap in force inside the alt-speed window (default GOT_ALT_SPEED_UPLOAD)")
+	fs.StringVar(&f.altDownload, "alt-speed-download", "",
+		"reduced download cap in force inside the alt-speed window (default GOT_ALT_SPEED_DOWNLOAD)")
+	fs.StringVar(&f.altStart, "alt-speed-start", "",
+		"local time the alt-speed window opens, HH:MM (default GOT_ALT_SPEED_START)")
+	fs.StringVar(&f.altEnd, "alt-speed-end", "",
+		"local time the alt-speed window closes, HH:MM; at or before the start it wraps over midnight (default GOT_ALT_SPEED_END)")
 }
 
 // resolve turns the flags, the environment and the defaults into one Limits value. A flag
@@ -60,7 +76,67 @@ func (f *limitFlags) resolve() (torrentx.Limits, error) {
 			return torrentx.Limits{}, err
 		}
 	}
+	if err := f.resolveAltSpeed(&limits); err != nil {
+		return torrentx.Limits{}, err
+	}
+	if err := limits.Validate(); err != nil {
+		return torrentx.Limits{}, err
+	}
 	return limits, nil
+}
+
+// resolveAltSpeed folds the alt-speed flags onto a resolved budget. A window is a
+// coherent choice like the tracker set: naming a reduced cap without both times, or a
+// schedule with no reduced cap, is refused here rather than silently never applying.
+func (f *limitFlags) resolveAltSpeed(limits *torrentx.Limits) error {
+	window := &limits.AltSpeed
+	if f.altStart != "" {
+		window.Start = strings.TrimSpace(f.altStart)
+	}
+	if f.altEnd != "" {
+		window.End = strings.TrimSpace(f.altEnd)
+	}
+	var err error
+	if f.altUpload != "" {
+		if window.UploadBytesPerSecond, err = torrentx.ParseRate(f.altUpload); err != nil {
+			return err
+		}
+	}
+	if f.altDownload != "" {
+		if window.DownloadBytesPerSecond, err = torrentx.ParseRate(f.altDownload); err != nil {
+			return err
+		}
+	}
+	return window.Validate()
+}
+
+// applyOnto folds the flags this command actually named onto an already resolved
+// budget, leaving every other cap as it was. `got daemon limits` reads the policy in
+// force and changes only what the operator named, so this is how one cap moves
+// without the rest of the policy moving with it.
+func (f *limitFlags) applyOnto(limits *torrentx.Limits) error {
+	var err error
+	if f.upload != "" {
+		if limits.UploadBytesPerSecond, err = torrentx.ParseRate(f.upload); err != nil {
+			return err
+		}
+	}
+	if f.download != "" {
+		if limits.DownloadBytesPerSecond, err = torrentx.ParseRate(f.download); err != nil {
+			return err
+		}
+	}
+	if f.peers != "" {
+		if limits.PeersPerTorrent, err = torrentx.ParseCount(f.peers); err != nil {
+			return err
+		}
+	}
+	if f.total != "" {
+		if limits.TotalPeers, err = torrentx.ParseCount(f.total); err != nil {
+			return err
+		}
+	}
+	return f.resolveAltSpeed(limits)
 }
 
 // EnvChunkBytes is the environment variable a service sets instead of passing --chunk-bytes

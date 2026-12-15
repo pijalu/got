@@ -78,6 +78,14 @@ type Repository struct {
 	LastError string `json:"lastError,omitempty"`
 	// RegisteredAt is a unix timestamp.
 	RegisteredAt int64 `json:"registeredAt"`
+	// MaxUploadBytesPerSecond and MaxDownloadBytesPerSecond are this
+	// repository's own caps (issue #131): what the torrents this record owns may
+	// send and receive, shared by all of them, so a daemon serving several
+	// repositories can favour one. Zero means the record keeps the daemon's
+	// process-wide caps. They live on the record so they survive a restart with
+	// the rest of the registration; the live limiters belong to the engine.
+	MaxUploadBytesPerSecond   int64 `json:"maxUploadBytesPerSecond,omitempty"`
+	MaxDownloadBytesPerSecond int64 `json:"maxDownloadBytesPerSecond,omitempty"`
 }
 
 // Registry is the serialized, crash-safe repository store.
@@ -269,6 +277,30 @@ func (r *Registry) MarkResult(id string, err error) error {
 			rec.LastError = err.Error()
 		}
 		return saveErr
+	}
+	return nil
+}
+
+// SetLimits records one repository's own caps: what the torrents it owns may send
+// and receive. Zero in a direction clears that cap, so an operator can hand the
+// repository back to the daemon's process-wide caps. The record is written before
+// the change is reported, because a cap an operator set and a restart forgot is
+// worse than a change refused.
+func (r *Registry) SetLimits(id string, upload, download int64) error {
+	if upload < 0 || download < 0 {
+		return fmt.Errorf("%w: repository %s: give a positive byte rate", ErrBadRegistry, id)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rec, ok := r.repo[id]
+	if !ok {
+		return fmt.Errorf("%w: %s", ErrNotFound, id)
+	}
+	previousUp, previousDown := rec.MaxUploadBytesPerSecond, rec.MaxDownloadBytesPerSecond
+	rec.MaxUploadBytesPerSecond, rec.MaxDownloadBytesPerSecond = upload, download
+	if err := r.saveLocked(); err != nil {
+		rec.MaxUploadBytesPerSecond, rec.MaxDownloadBytesPerSecond = previousUp, previousDown
+		return err
 	}
 	return nil
 }
