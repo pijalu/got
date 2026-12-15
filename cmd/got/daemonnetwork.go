@@ -30,6 +30,7 @@ type networkFlags struct {
 	webseedListen  string
 	metricsListen  string
 	blocklist      string
+	encryption     string
 }
 
 // registerNetworkFlags adds the daemon network policy flags to a flag set
@@ -66,6 +67,8 @@ func (f *networkFlags) register(fs *flag.FlagSet) {
 		"serve a Prometheus text-format scrape endpoint at /metrics on this host:port, or on a bare port which binds loopback (default off, or GOT_METRICS_LISTEN): a wildcard host is refused, and an explicit --metrics-listen= turns a saved endpoint off")
 	fs.StringVar(&f.blocklist, "blocklist", "",
 		"file of IP addresses and ranges the daemon refuses to dial or accept (default off, or GOT_BLOCKLIST): one entry per line, as an address, a CIDR range, or a PeerGuardian label:first-last range; explicit --blocklist= turns a saved blocklist off")
+	fs.StringVar(&f.encryption, "encryption", "",
+		"BitTorrent header obfuscation posture: prefer (default), require, or disable (default GOT_ENCRYPTION): require refuses a peer whose handshake is not obfuscated, disable offers plaintext first")
 }
 
 // overrides folds the parsed flags into explicit daemon.PolicyOverrides,
@@ -125,6 +128,11 @@ func (f *networkFlags) applyAddressOverrides(ov *daemon.PolicyOverrides, set map
 	applyCarrier(ov, set, "webseed-listen", f.webseedListen, &ov.ClearWebseed, &ov.WebseedListen)
 	applyCarrier(ov, set, "metrics-listen", f.metricsListen, &ov.ClearMetrics, &ov.MetricsListen)
 	applyCarrier(ov, set, "blocklist", f.blocklist, &ov.ClearBlocklist, &ov.Blocklist)
+	// Encryption has no clear form: an explicit empty value is the default
+	// posture, not "off", so only a named value is an override.
+	if f.encryption != "" {
+		ov.Encryption = f.encryption
+	}
 }
 
 // applyCarrier records one carrier flag: named empty it clears a saved value,
@@ -201,6 +209,7 @@ func mergeOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrides {
 	flags.NoAnnounce = firstBool(flags.NoAnnounce, env.NoAnnounce)
 	flags.LocalDiscovery = firstBool(flags.LocalDiscovery, env.LocalDiscovery)
 	flags.SuperSeed = firstBool(flags.SuperSeed, env.SuperSeed)
+	flags.Encryption = firstNonEmpty(flags.Encryption, env.Encryption)
 	if len(flags.Bootstrap) == 0 {
 		flags.Bootstrap = env.Bootstrap
 	}

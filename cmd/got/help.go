@@ -43,6 +43,14 @@ var trackerFlagsHelp = strings.Join([]string{
 	`--no-tracker         disable every tracker announce and carrier URL; DHT behavior is unchanged`,
 }, "\n")
 
+// encryptionFlagHelp is the shared handshake obfuscation switch: publish, serve,
+// seed, clone, pull and daemon start all join the same swarm, so they all offer the
+// same three words rather than four dialects of the same policy.
+var encryptionFlagHelp = `--encryption MODE    BitTorrent header obfuscation: prefer (default), require, or disable
+                     (default $GOT_ENCRYPTION): prefer offers an obfuscated handshake first and still
+                     serves a plaintext peer, require refuses any peer whose handshake is not
+                     obfuscated, disable offers plaintext first and never requires obfuscation`
+
 // limitFlagsHelp is the shared bandwidth block: `publish`, `seed`, `serve`, and
 // `daemon limits` all bound the same peer with the same names, so the help text is one
 // string rather than four copies that drift.
@@ -94,6 +102,7 @@ var helpTopics = map[string]helpEntry{
 			"got publish [--repo PATH] [--pointer PATH] [--listen ADDR] [--torrent PATH]",
 			"            [--torrent-version v1|hybrid] [--proxy HOST:PORT --proxy-key-file PATH]",
 			"            [--bootstrap NODES] [--peer ADDRS] [--tracker URL] [--no-announce] [--offline]",
+			"            [--encryption MODE]",
 		},
 		notes: []string{
 			"Packs the reachable history, signs a manifest with the repository key, splits it into",
@@ -137,6 +146,7 @@ var helpTopics = map[string]helpEntry{
 			`--no-announce        seed without DHT or tracker announces; publication carriers stay intact`,
 			`--offline            forbid network discovery; use only hints and the cache`,
 			`--chunk-bytes SIZE   chunk size to aim for, e.g. 256k (default 512k, or GOT_CHUNK_BYTES)`,
+			encryptionFlagHelp,
 			limitFlagsHelp,
 		},
 	},
@@ -168,6 +178,7 @@ var helpTopics = map[string]helpEntry{
 			trackerFlagsHelp,
 			`--no-announce        seed without DHT or tracker announces; publication carriers stay intact`,
 			`--offline            forbid network discovery; use only hints and the cache`,
+			encryptionFlagHelp,
 			limitFlagsHelp,
 		},
 	},
@@ -191,6 +202,7 @@ var helpTopics = map[string]helpEntry{
 			trackerFlagsHelp,
 			`--no-announce        seed without DHT or tracker announces; publication carriers stay intact`,
 			`--offline            forbid network discovery; use only hints and the cache`,
+			encryptionFlagHelp,
 			limitFlagsHelp,
 		},
 	},
@@ -267,6 +279,7 @@ var helpTopics = map[string]helpEntry{
 			`--webseed URL        HTTP(S) origin to fetch verified pieces from as well; repeatable (default $GOT_WEBSEED)`,
 			trackerFlagsHelp,
 			daemonFlagsHelp,
+			encryptionFlagHelp,
 		},
 	},
 	"cache": {
@@ -387,6 +400,15 @@ var helpTopics = map[string]helpEntry{
 			"library's ban: a banned peer is one that served bytes failing a piece hash, it is banned by",
 			"address for the life of the process, and `got daemon status` reports it as `banned peer IPs`.",
 			"",
+			"--encryption MODE ($GOT_ENCRYPTION) sets the BitTorrent header obfuscation posture the",
+			"daemon serves and fetches under: prefer (default, obfuscate first and still serve a",
+			"plaintext peer), require (refuse any peer whose handshake is not obfuscated), or disable",
+			"(offer plaintext first, never require obfuscation). Obfuscation hides the protocol from a",
+			"passive classifier; it is not access control and not confidentiality, because got's",
+			"artifacts are signed and public either way. A mistyped mode refuses the start rather than",
+			"falling back to the default, the choice is saved in daemon.json like every other policy",
+			"field, and `got daemon status` reports the effective posture as `encryption: MODE`.",
+			"",
 			"--max-upload/--max-download/--max-peers/--max-total-peers ($GOT_MAX_UPLOAD and friends) cap",
 			"what the daemon's swarm peer sends, receives, and holds. `got daemon limits` changes those",
 			"caps while the daemon runs: the new value reaches the limiters the client is already",
@@ -416,6 +438,7 @@ var helpTopics = map[string]helpEntry{
 			`--webseed-listen HOST:PORT  serve staged artifacts over HTTP for swarm-free reads, off by default (default $GOT_WEBSEED_LISTEN; explicit host required, wildcards refused)`,
 			`--metrics-listen HOST:PORT  serve a Prometheus text-format scrape endpoint at /metrics, off by default (default $GOT_METRICS_LISTEN; a bare port binds loopback, wildcards refused)`,
 			`--blocklist FILE     file of addresses and ranges the daemon refuses, one per line (default off, or $GOT_BLOCKLIST; explicit --blocklist= turns a saved blocklist off)`,
+			encryptionFlagHelp,
 			limitFlagsHelp,
 			`--repository BEACON  apply the caps to one repository instead of the whole daemon (limits only)`,
 			proxyFlagsHelp,
@@ -481,6 +504,7 @@ var helpTopics = map[string]helpEntry{
 			`--webseed URL        HTTP(S) origin to fetch verified pieces from as well; repeatable (default $GOT_WEBSEED)`,
 			trackerFlagsHelp,
 			daemonFlagsHelp,
+			encryptionFlagHelp,
 		},
 	},
 	"push": {

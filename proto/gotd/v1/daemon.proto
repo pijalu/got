@@ -211,6 +211,11 @@ message StatusReply {
   // port in configuration binds loopback: metrics are for the machine the
   // daemon runs on unless the operator names another address.
   string metrics_listen = 21;
+  // encryption is the BitTorrent header obfuscation policy in force (--encryption):
+  // prefer, require, or disable. It is always reported, never empty: the
+  // effective posture is the answer to "is my daemon obfuscating handshakes",
+  // and an operator who never set the flag still has one.
+  string encryption = 22;
 }
 
 // StatisticsRequest asks for cumulative counters and interval gauges.

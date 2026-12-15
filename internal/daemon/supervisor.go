@@ -299,6 +299,7 @@ func Probe(stateDir string) (*HealthSnapshot, error) {
 		SuperSeeding:    st.SuperSeeding,
 		WebseedListen:   st.WebseedListen,
 		MetricsListen:   st.MetricsListen,
+		Encryption:      st.Encryption,
 		Torrents:        st.Torrents,
 		BannedPeerIPs:   st.BannedPeerIps,
 		Listen:          st.Listen,
@@ -343,6 +344,10 @@ type HealthSnapshot struct {
 	// for serving bytes that failed a piece hash. Sorted, normalised, and in
 	// memory only: a restart forgets them.
 	BannedPeerIPs []string
+	// Encryption is the BitTorrent header obfuscation policy in force: prefer,
+	// require, or disable. It is always set, because even an operator who never
+	// named the switch is running under one.
+	Encryption string
 }
 
 // EnsureLocal returns a healthy local daemon, starting one when none is

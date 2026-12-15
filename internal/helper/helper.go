@@ -26,6 +26,7 @@ import (
 	"github.com/pijalu/got/internal/gitx"
 	"github.com/pijalu/got/internal/source"
 	"github.com/pijalu/got/internal/swarm"
+	"github.com/pijalu/got/internal/torrentx"
 )
 
 // ErrRemoteEndpoint reports a helper invocation that carries a remote daemon
@@ -47,6 +48,10 @@ type Options struct {
 	CacheRoot string
 	// Timeout bounds one fetch run.
 	Timeout time.Duration
+	// Encryption is the header obfuscation posture of the fetch peer. Git
+	// gives the helper no flags, so the caller reads GOT_ENCRYPTION and passes
+	// it; prefer (the zero value) is the default posture.
+	Encryption torrentx.EncryptionPolicy
 }
 
 // Serve runs the remote-helper loop for one Git invocation.
@@ -120,12 +125,13 @@ func connect(ctx context.Context, url string, in *bufio.Reader, out *bufio.Write
 		return err
 	}
 	result, err := fetch.Fetch(ctx, fetch.Options{
-		CacheDir: opts.CacheRoot,
-		Source:   source,
-		Peers:    swarm.FromEnv(),
-		Announce: announcerFor(source),
-		Warn:     warnStderr,
-		Timeout:  opts.Timeout,
+		CacheDir:   opts.CacheRoot,
+		Source:     source,
+		Peers:      swarm.FromEnv(),
+		Announce:   announcerFor(source),
+		Warn:       warnStderr,
+		Timeout:    opts.Timeout,
+		Encryption: opts.Encryption,
 	})
 	if err != nil {
 		return err

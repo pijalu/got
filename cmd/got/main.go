@@ -214,6 +214,7 @@ type seedFlags struct {
 	dht        dhtFlags
 	daemon     daemonFlags
 	trackers   trackerFlags
+	encryption encryptionFlags
 }
 
 func parseSeedFlags(fs *flag.FlagSet, args []string) (seedFlags, error) {
@@ -228,6 +229,7 @@ func parseSeedFlags(fs *flag.FlagSet, args []string) (seedFlags, error) {
 	f.dht.register(fs, true)
 	f.trackers.register(fs)
 	f.daemon.register(fs)
+	f.encryption.register(fs)
 	if err := fs.Parse(args); err != nil {
 		return f, err
 	}
@@ -439,6 +441,9 @@ func reportPublishResult(result *publish.Result, trackerList []string) {
 
 func registerPublication(ctx context.Context, command string, settings daemon.Settings, result *publish.Result, flags *seedFlags) bool {
 	network := mergeOverrides(daemon.OverridesFromEnv(), networkOverridesFromDHTFlags(&flags.dht))
+	// The daemon that takes over seeding keeps the posture this publication ran
+	// with: the policy outlives the foreground process.
+	encryptionOverride(&network, flags.encryption)
 	if command != "publish" {
 		return registerWithDaemonStatus(ctx, settings, result.GitDir, command, network)
 	}
@@ -486,6 +491,13 @@ func runSeedCommand(args []string, command string, run func(context.Context, pub
 	if err != nil {
 		return err
 	}
+	// A mistyped encryption posture is a usage error here, before anything is
+	// staged or seeded: the policy decides what every handshake may look like,
+	// so it must not fall back to a default the operator did not ask for.
+	encryption, err := flags.encryption.resolve()
+	if err != nil {
+		return err
+	}
 	chunkBytes, torrentVersion, err := resolveSeedFormats(flags.chunkBytes, torrentVersion)
 	if err != nil {
 		return err
@@ -515,6 +527,7 @@ func runSeedCommand(args []string, command string, run func(context.Context, pub
 		Trackers:       trackerTiers,
 		NoTrackers:     noTrackers,
 		NoAnnounce:     !flags.dht.announcing(),
+		Encryption:     encryption,
 		Advertise:      advertiseFromDHTFlags(&flags.dht),
 		ProxyEndpoint:  proxyEndpoint,
 		ProxyKeyFile:   proxyKeyFile,
@@ -672,7 +685,16 @@ func runClone(args []string) error {
 	webseeds.register(fs)
 	var daemonPolicy daemonFlags
 	daemonPolicy.register(fs)
+	var encryption encryptionFlags
+	encryption.register(fs)
 	if err := fs.Parse(flagsBeforeArgs(fs, args)); err != nil {
+		return err
+	}
+	// A mistyped obfuscation posture is a usage error before any transfer
+	// starts, not a silent fallback to the default one: it decides what every
+	// handshake this clone sends and accepts may look like.
+	encryptionPolicy, err := encryption.resolve()
+	if err != nil {
 		return err
 	}
 	if err := webseeds.validate(); err != nil {
@@ -705,7 +727,8 @@ func runClone(args []string) error {
 	}
 	logx.Infof("clone requested; destination=%s", target)
 	logx.Debugf("clone cache=%s", cacheRoot)
-	helperDir, builtIn, err := cloneWithAvailableHelper(ctx, location, target, cacheRoot, &flags, daemonSettings)
+	help := encryptionPolicy
+	helperDir, builtIn, err := cloneWithAvailableHelper(ctx, location, target, cacheRoot, &flags, daemonSettings, help)
 	if builtIn {
 		return err
 	}
@@ -713,13 +736,16 @@ func runClone(args []string) error {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Stdin = os.Stdin
-	cmd.Env = helperEnv(helperDir, cacheRoot, &flags, &webseeds, &daemonPolicy)
+	cmd.Env = helperEnv(helperDir, cacheRoot, &flags, &webseeds, &daemonPolicy, encryption)
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("git clone got::%s: %w", location, err)
 	}
 	// The helper fetched into the shared cache: the daemon takes over the
-	// persistent seeding when the helper's process goes away.
-	registerWithDaemon(daemonSettings, cacheRoot, "clone", daemon.OverridesFromEnv())
+	// persistent seeding when the helper's process goes away, under the posture
+	// this clone ran with.
+	network := daemon.OverridesFromEnv()
+	encryptionOverride(&network, encryption)
+	registerWithDaemon(daemonSettings, cacheRoot, "clone", network)
 	if err := recordFollowOrigin(target, location); err != nil {
 		return err
 	}
@@ -731,7 +757,7 @@ func runClone(args []string) error {
 // the built helper on PATH, the shared cache root, and every discovery and daemon
 // switch the user passed, so the child resolves the same policy the starter
 // promised. Command-line flags win over whatever the shell exported.
-func helperEnv(helperDir, cacheRoot string, flags *dhtFlags, webseeds *webseedFlags, daemonPolicy *daemonFlags) []string {
+func helperEnv(helperDir, cacheRoot string, flags *dhtFlags, webseeds *webseedFlags, daemonPolicy *daemonFlags, encryption encryptionFlags) []string {
 	env := append(os.Environ(),
 		"PATH="+helperDir+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"GOT_CACHE="+cacheRoot,
@@ -739,6 +765,9 @@ func helperEnv(helperDir, cacheRoot string, flags *dhtFlags, webseeds *webseedFl
 		logx.Environment(),
 	)
 	env = append(env, flags.env()...)
+	// The helper has no flags of its own, so the obfuscation posture travels in
+	// GOT_ENCRYPTION the way the discovery switches do.
+	env = append(env, encryption.childEnv()...)
 	// The helper fetches, so the origins an operator named travel in its
 	// environment for the same reason peer hints do.
 	if value, given := webseeds.env(); given {

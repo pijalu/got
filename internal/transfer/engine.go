@@ -99,6 +99,10 @@ type Config struct {
 	// daemon's --blocklist file, parsed into an iplist.Ranger; nil leaves the
 	// engine unlisted.
 	IPBlocklist iplist.Ranger
+	// Encryption is the header obfuscation posture of the engine's peer:
+	// prefer (the zero value), require, or disable. It is the daemon's
+	// --encryption policy, and the value every fetch the daemon runs inherits.
+	Encryption torrentx.EncryptionPolicy
 	// Warn receives discovery complaints; nil discards them.
 	Warn func(string)
 }
@@ -159,6 +163,7 @@ func New(cfg Config) (*Engine, error) {
 		LocalDiscovery: cfg.LocalDiscovery,
 		SuperSeed:      cfg.SuperSeed,
 		IPBlocklist:    cfg.IPBlocklist,
+		Encryption:     cfg.Encryption,
 	})
 	if err != nil {
 		return nil, err
@@ -409,6 +414,11 @@ func (e *Engine) LocalDiscovery() bool { return e.peer.LocalDiscovery() }
 // read back from the library: the policy is a request, and this answers what the
 // seeded torrents actually do with it (P3 of the reachability plan).
 func (e *Engine) SuperSeeding() bool { return e.peer.SuperSeeding() }
+
+// EncryptionPolicy reports the header obfuscation posture the engine's peer is
+// running, which is what status answers: the policy in force, resolved from the
+// operator's flag or the environment before the client started.
+func (e *Engine) EncryptionPolicy() torrentx.EncryptionPolicy { return e.peer.EncryptionPolicy() }
 
 // ListenAddrs are the raw addresses the engine's sockets are bound to —
 // diagnostics, possibly wildcard. AdvertiseAddrs is what locators and status

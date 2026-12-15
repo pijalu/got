@@ -555,6 +555,7 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 		ProxyKeyFile:     network.ProxyKeyFile,
 		LocalDiscovery:   network.LocalDiscovery,
 		SuperSeed:        network.SuperSeed,
+		Encryption:       network.EncryptionPolicy(),
 		IPBlocklist:      blocklist,
 	})
 	if err != nil {

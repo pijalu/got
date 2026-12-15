@@ -55,6 +55,10 @@ func runSeedCache(args []string) error {
 		return err
 	}
 	proxyEndpoint, proxyKeyFile := proxyFromDHTFlags(&in.flags)
+	encryption, err := in.encryption.resolve()
+	if err != nil {
+		return err
+	}
 	server, err := seed.Serve(ctx, seed.Options{
 		CacheRoot:     in.cacheRoot,
 		ListenAddr:    in.listen,
@@ -66,6 +70,7 @@ func runSeedCache(args []string) error {
 		ProxyEndpoint: proxyEndpoint,
 		ProxyKeyFile:  proxyKeyFile,
 		Limits:        in.limits,
+		Encryption:    encryption,
 		Warn:          warn,
 	})
 	if err != nil {
@@ -81,8 +86,9 @@ func runSeedCache(args []string) error {
 	// never fails the serving command — it warns, and the foreground seeder
 	// below is real regardless. Under --no-daemon or a remote endpoint the
 	// hook is a no-op, matching clone and pull.
-	registerWithDaemon(in.daemon, in.cacheRoot, "seed",
-		mergeOverrides(daemon.OverridesFromEnv(), networkOverridesFromDHTFlags(&in.flags)))
+	network := mergeOverrides(daemon.OverridesFromEnv(), networkOverridesFromDHTFlags(&in.flags))
+	encryptionOverride(&network, in.encryption)
+	registerWithDaemon(in.daemon, in.cacheRoot, "seed", network)
 	printSeedHeader(in.cacheRoot, server, in.limits)
 	watchUploads(ctx, []uploads{server})
 	<-ctx.Done()
@@ -91,12 +97,13 @@ func runSeedCache(args []string) error {
 
 // seedArgs is everything the seed flags resolve to before serving starts.
 type seedArgs struct {
-	cacheRoot string
-	listen    string
-	limits    torrentx.Limits
-	flags     dhtFlags
-	trackers  trackerFlags
-	daemon    daemon.Settings
+	cacheRoot  string
+	listen     string
+	limits     torrentx.Limits
+	flags      dhtFlags
+	trackers   trackerFlags
+	daemon     daemon.Settings
+	encryption encryptionFlags
 }
 
 // parseSeedArgs parses the seed command line and resolves everything that
@@ -119,6 +126,7 @@ func parseSeedArgs(args []string) (seedArgs, error) {
 	limits.register(fs)
 	in.flags.register(fs, true)
 	in.trackers.register(fs)
+	in.encryption.register(fs)
 	var daemonPolicy daemonFlags
 	daemonPolicy.register(fs)
 	if err := fs.Parse(args); err != nil {

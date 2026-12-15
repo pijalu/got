@@ -21,6 +21,7 @@ import (
 	"github.com/pijalu/got/internal/fetch"
 	"github.com/pijalu/got/internal/helper"
 	"github.com/pijalu/got/internal/progresscli"
+	"github.com/pijalu/got/internal/torrentx"
 )
 
 func main() {
@@ -42,12 +43,20 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	ctx = progresscli.WithWriter(ctx, os.Stderr)
+	// Git gives this process no flags, so the obfuscation posture arrives in
+	// GOT_ENCRYPTION: an unset variable is the default posture, and a mistyped
+	// one is refused rather than silently downgraded.
+	encryption, err := torrentx.EncryptionPolicyFromEnv()
+	if err != nil {
+		return err
+	}
 	return helper.Serve(ctx, os.Args[2], helper.Options{
 		Stdin:     os.Stdin,
 		Stdout:    os.Stdout,
 		CacheRoot: cacheRoot,
 		// Git gives this process no flags, so the fetch bound is raised through
 		// GOT_FETCH_TIMEOUT when a publication needs more than the default.
-		Timeout: fetch.TimeoutFromEnv(10 * time.Minute),
+		Timeout:    fetch.TimeoutFromEnv(10 * time.Minute),
+		Encryption: encryption,
 	})
 }

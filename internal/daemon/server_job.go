@@ -85,6 +85,10 @@ func (s *server) pullBody(locator string) jobBody {
 			Source:   src,
 			Peers:    source.PeersOf(locator),
 			Timeout:  timeout,
+			// The daemon's pull joins the swarm under the policy its own peer
+			// runs, so one --encryption setting governs every path the daemon
+			// serves and fetches on.
+			Encryption: s.engine.EncryptionPolicy(),
 		})
 		if err != nil {
 			return fmt.Errorf("fetch %s: %w", locator, err)
