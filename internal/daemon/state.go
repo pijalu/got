@@ -14,6 +14,7 @@ import (
 
 	"github.com/pijalu/got/internal/fsx"
 	"github.com/pijalu/got/internal/pointer"
+	"github.com/pijalu/got/internal/torrentx"
 )
 
 // FormatVersion is the on-disk schema version of daemon.json and
@@ -102,6 +103,11 @@ type Config struct {
 	// those daemons serve no recorded policy and refuse explicit network
 	// requests instead of silently continuing loopback-only.
 	Network *NetworkPolicy `json:"network,omitempty"`
+	// QoS is the persistent bandwidth policy (issue #131): the process-wide
+	// caps the daemon seeds under and the alt-speed window that reduces them.
+	// Steady state carries it here because a daemon re-limited over the control
+	// API must come back re-limited after a restart.
+	QoS *torrentx.Limits `json:"qos,omitempty"`
 }
 
 // PrepareState creates the state layout with user-only permissions. On unix

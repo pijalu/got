@@ -25,6 +25,12 @@ const (
 	EnvMaxDownload   = "GOT_MAX_DOWNLOAD"
 	EnvMaxPeers      = "GOT_MAX_PEERS"
 	EnvMaxTotalPeers = "GOT_MAX_TOTAL_PEERS"
+	// The alt-speed window: the two reduced caps and the local times they apply
+	// between (qos.go).
+	EnvAltSpeedUpload   = "GOT_ALT_SPEED_UPLOAD"
+	EnvAltSpeedDownload = "GOT_ALT_SPEED_DOWNLOAD"
+	EnvAltSpeedStart    = "GOT_ALT_SPEED_START"
+	EnvAltSpeedEnd      = "GOT_ALT_SPEED_END"
 )
 
 // Limits are the resource bounds one client runs under. A zero field means "unlimited",
@@ -32,25 +38,44 @@ const (
 // repository.
 type Limits struct {
 	// UploadBytesPerSecond caps what this node sends. Zero means no cap.
-	UploadBytesPerSecond int64
+	UploadBytesPerSecond int64 `json:"uploadBytesPerSecond,omitempty"`
 	// DownloadBytesPerSecond caps what this node receives. Zero means no cap.
-	DownloadBytesPerSecond int64
+	DownloadBytesPerSecond int64 `json:"downloadBytesPerSecond,omitempty"`
 	// PeersPerTorrent caps established connections for one torrent. Zero means the
 	// library default.
-	PeersPerTorrent int
+	PeersPerTorrent int `json:"peersPerTorrent,omitempty"`
 	// TotalPeers caps established connections for the whole client: every torrent
 	// the process holds shares this one budget, so a publication with one torrent
 	// per chunk cannot multiply its allowance by its chunk count. Zero means no
 	// client-wide cap. Each mounted torrent gets an equal share (PeerCap), and the
 	// share is re-derived whenever a torrent is mounted or dropped.
-	TotalPeers int
+	TotalPeers int `json:"totalPeers,omitempty"`
+	// AltSpeed is the reduced-cap window: between two local times of day the two
+	// rate caps above drop to the reduced ones (qos.go). Empty means the caps stay
+	// as configured all day. It travels with the caps rather than beside them
+	// because it is part of the same policy: what this node may send right now is
+	// one question, and an alt-speed window is one of the two answers to it.
+	AltSpeed AltSpeedWindow `json:"altSpeed,omitempty"`
+}
+
+// Validate refuses a budget that cannot be served: a negative cap, or an alt-speed
+// window nobody can read. An operator who set a cap believes it is in force, so a
+// mistyped one is reported rather than ignored.
+func (l Limits) Validate() error {
+	if l.UploadBytesPerSecond < 0 || l.DownloadBytesPerSecond < 0 {
+		return fmt.Errorf("a rate cap cannot be negative")
+	}
+	if l.PeersPerTorrent < 0 || l.TotalPeers < 0 {
+		return fmt.Errorf("a peer cap cannot be negative")
+	}
+	return l.AltSpeed.Validate()
 }
 
 // Unlimited reports whether nothing is capped, so a caller can say so instead of printing
 // a wall of zeroes.
 func (l Limits) Unlimited() bool {
 	return l.UploadBytesPerSecond == 0 && l.DownloadBytesPerSecond == 0 &&
-		l.PeersPerTorrent == 0 && l.TotalPeers == 0
+		l.PeersPerTorrent == 0 && l.TotalPeers == 0 && !l.AltSpeed.Enabled()
 }
 
 // String renders the limits the way the headers print them.
@@ -78,6 +103,9 @@ func (l Limits) String() string {
 			parts = append(parts, "peers "+strconv.Itoa(l.TotalPeers)+" total")
 		}
 	}
+	if l.AltSpeed.Enabled() {
+		parts = append(parts, l.AltSpeed.String())
+	}
 	return strings.Join(parts, ", ")
 }
 
@@ -96,6 +124,17 @@ func LimitsFromEnv() (Limits, error) {
 		return Limits{}, err
 	}
 	if limits.TotalPeers, err = envCount(EnvMaxTotalPeers); err != nil {
+		return Limits{}, err
+	}
+	if limits.AltSpeed.UploadBytesPerSecond, err = envRate(EnvAltSpeedUpload); err != nil {
+		return Limits{}, err
+	}
+	if limits.AltSpeed.DownloadBytesPerSecond, err = envRate(EnvAltSpeedDownload); err != nil {
+		return Limits{}, err
+	}
+	limits.AltSpeed.Start = strings.TrimSpace(os.Getenv(EnvAltSpeedStart))
+	limits.AltSpeed.End = strings.TrimSpace(os.Getenv(EnvAltSpeedEnd))
+	if err := limits.Validate(); err != nil {
 		return Limits{}, err
 	}
 	return limits, nil
@@ -174,13 +213,15 @@ func FormatRate(bytesPerSecond int64) string {
 
 // Apply installs the caps on a client configuration. An unset field leaves the library
 // default in place, so "no flag" really means "no cap".
+//
+// The rate limiters are always installed, even when nothing is capped, and they are
+// always this package's own objects: the library's default upload limiter is one
+// shared value for every client in the process, and a peer that later changed a cap
+// at runtime would be changing it for every other client too. An uncapped limiter of
+// our own is rate.Inf, which the library treats as no cap at all.
 func (l Limits) Apply(cfg *torrent.ClientConfig) {
-	if limiter := l.UploadLimiter(); limiter != nil {
-		cfg.UploadRateLimiter = limiter
-	}
-	if l.DownloadBytesPerSecond > 0 {
-		cfg.DownloadRateLimiter = rate.NewLimiter(rate.Limit(l.DownloadBytesPerSecond), burstFor(l.DownloadBytesPerSecond))
-	}
+	cfg.UploadRateLimiter = NewLimiter(l.UploadBytesPerSecond).RateLimiter()
+	cfg.DownloadRateLimiter = NewLimiter(l.DownloadBytesPerSecond).RateLimiter()
 	if l.PeersPerTorrent > 0 {
 		cfg.EstablishedConnsPerTorrent = l.PeersPerTorrent
 	}

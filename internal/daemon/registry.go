@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/pijalu/got/internal/fsx"
+	gotdv1 "github.com/pijalu/got/internal/gotd/v1"
 	"github.com/pijalu/got/internal/publish"
 	"github.com/pijalu/got/internal/state"
 )
@@ -78,6 +79,14 @@ type Repository struct {
 	LastError string `json:"lastError,omitempty"`
 	// RegisteredAt is a unix timestamp.
 	RegisteredAt int64 `json:"registeredAt"`
+	// MaxUploadBytesPerSecond and MaxDownloadBytesPerSecond are this
+	// repository's own caps (issue #131): what the torrents this record owns may
+	// send and receive, shared by all of them, so a daemon serving several
+	// repositories can favour one. Zero means the record keeps the daemon's
+	// process-wide caps. They live on the record so they survive a restart with
+	// the rest of the registration; the live limiters belong to the engine.
+	MaxUploadBytesPerSecond   int64 `json:"maxUploadBytesPerSecond,omitempty"`
+	MaxDownloadBytesPerSecond int64 `json:"maxDownloadBytesPerSecond,omitempty"`
 }
 
 // Registry is the serialized, crash-safe repository store.
@@ -269,6 +278,53 @@ func (r *Registry) MarkResult(id string, err error) error {
 			rec.LastError = err.Error()
 		}
 		return saveErr
+	}
+	return nil
+}
+
+// protoRepository renders one registry record for the wire. Source stays: a local
+// caller may see it; the remote server strips it before replying (§3). It lives with
+// the record rather than with the service methods because a record's own caps are part
+// of what a repository is, so the record and its wire form belong together.
+func protoRepository(rec Repository) *gotdv1.Repository {
+	return &gotdv1.Repository{
+		RepositoryId: rec.ID,
+		Uri:          rec.URI,
+		Source:       rec.Source,
+		Enabled:      rec.Enabled,
+		Degraded:     rec.Degraded,
+		LastError:    rec.LastError,
+		Kind:         rec.Kind,
+		Repository:   rec.Repository,
+		Repositories: rec.Repositories,
+		// A repository's own caps travel with its record: an operator asking
+		// which repository is limited has to be able to see the number the
+		// daemon is enforcing, not just the daemon's process-wide cap.
+		MaxUploadBytesPerSecond:   rec.MaxUploadBytesPerSecond,
+		MaxDownloadBytesPerSecond: rec.MaxDownloadBytesPerSecond,
+	}
+}
+
+// SetLimits records one repository's own caps: what the torrents it owns may send
+// and receive. Zero in a direction clears that cap, so an operator can hand the
+// repository back to the daemon's process-wide caps. The record is written before
+// the change is reported, because a cap an operator set and a restart forgot is
+// worse than a change refused.
+func (r *Registry) SetLimits(id string, upload, download int64) error {
+	if upload < 0 || download < 0 {
+		return fmt.Errorf("%w: repository %s: give a positive byte rate", ErrBadRegistry, id)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rec, ok := r.repo[id]
+	if !ok {
+		return fmt.Errorf("%w: %s", ErrNotFound, id)
+	}
+	previousUp, previousDown := rec.MaxUploadBytesPerSecond, rec.MaxDownloadBytesPerSecond
+	rec.MaxUploadBytesPerSecond, rec.MaxDownloadBytesPerSecond = upload, download
+	if err := r.saveLocked(); err != nil {
+		rec.MaxUploadBytesPerSecond, rec.MaxDownloadBytesPerSecond = previousUp, previousDown
+		return err
 	}
 	return nil
 }

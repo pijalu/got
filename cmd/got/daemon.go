@@ -17,6 +17,7 @@ import (
 	"github.com/pijalu/got/internal/fetch"
 	gotdv1 "github.com/pijalu/got/internal/gotd/v1"
 	"github.com/pijalu/got/internal/logx"
+	"github.com/pijalu/got/internal/torrentx"
 	"github.com/pijalu/got/internal/version"
 )
 
@@ -40,10 +41,12 @@ func runDaemon(args []string) error {
 		return runDaemonRepo(args[1:])
 	case "jobs":
 		return runDaemonJobs(args[1:])
+	case "limits":
+		return runDaemonLimits(args[1:])
 	case "help", "-h", "--help":
 		return printCommandHelp(os.Stdout, "daemon")
 	default:
-		return fmt.Errorf("unknown daemon command %q (want start, stop, status, statistics, repo, jobs)", args[0])
+		return fmt.Errorf("unknown daemon command %q (want start, stop, status, statistics, repo, jobs, limits)", args[0])
 	}
 }
 
@@ -174,6 +177,13 @@ func runDaemonRepoShow(ctx context.Context, c *daemon.Client, args []string) err
 	if rec.GetLastError() != "" {
 		fmt.Printf("  error:    %s\n", rec.GetLastError())
 	}
+	// A repository's own caps are part of its record, so they are reported with it:
+	// an operator asking which repository is limited reads the number here instead
+	// of guessing from the daemon's process-wide cap.
+	if upload, download := rec.GetMaxUploadBytesPerSecond(), rec.GetMaxDownloadBytesPerSecond(); upload > 0 || download > 0 {
+		caps := torrentx.Limits{UploadBytesPerSecond: upload, DownloadBytesPerSecond: download}
+		fmt.Printf("  limits:   %s\n", caps)
+	}
 	return nil
 }
 
@@ -218,6 +228,32 @@ func runDaemonRepoRescan(ctx context.Context, c *daemon.Client, args []string) e
 	return nil
 }
 
+// resolveDaemonSettings resolves the local daemon's settings and refuses an endpoint:
+// `daemon start`/`stop` administer the host they execute on, so a remote endpoint is a
+// usage error rather than a fork target.
+func resolveDaemonSettings() (daemon.Settings, error) {
+	settings, err := daemon.Resolve(daemon.Options{})
+	if err != nil {
+		return daemon.Settings{}, err
+	}
+	if settings.Endpoint != "" {
+		return daemon.Settings{}, fmt.Errorf("GOT_DAEMON_ENDPOINT=%s names a remote daemon: `got daemon start` administers the local host, so unset the endpoint", settings.Endpoint)
+	}
+	return settings, nil
+}
+
+// resolveDaemonQoS resolves the bandwidth policy one `daemon start` serves: the
+// flags and environment first, then the policy saved in the state root when the
+// operator named no cap. It runs before any fork, so a mistyped cap is a usage error
+// instead of a daemon started under the wrong cap.
+func resolveDaemonQoS(stateDir string, qos *qosFlags) (torrentx.Limits, error) {
+	limits, err := qos.limits.resolve()
+	if err != nil {
+		return torrentx.Limits{}, err
+	}
+	return daemon.ResolveQoS(stateDir, qos.explicit(), limits)
+}
+
 // runDaemonStart starts or reuses the local daemon. Remote listener flags
 // (§2/§6) configure this host's opt-in remote control plane: they are
 // forwarded to the detached child on its command line, because the child's
@@ -236,19 +272,25 @@ func runDaemonStart(args []string) (err error) {
 	trackers := &trackerFlags{}
 	trackers.register(fs)
 	network := registerNetworkFlags(fs)
+	qos := registerQoSFlags(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	qos.capture(fs)
 	overrides := network.overrides(fs)
 	logx.Infof("daemon start requested; foreground=%t", *foreground)
-	settings, err := daemon.Resolve(daemon.Options{})
+	settings, err := resolveDaemonSettings()
 	if err != nil {
 		return err
 	}
-	// start/stop always administer the host they execute on: an endpoint
-	// selects a remote daemon for client commands, never a fork target.
-	if settings.Endpoint != "" {
-		return fmt.Errorf("GOT_DAEMON_ENDPOINT=%s names a remote daemon: `got daemon start` administers the local host, so unset the endpoint", settings.Endpoint)
+	// The bandwidth policy resolves before any fork: a mistyped cap or an
+	// unreadable alt-speed window is a usage error, never a daemon started under
+	// the wrong cap. A start that names no cap keeps the policy the last daemon
+	// was re-limited to, because a cap an operator set and a restart forgot is
+	// the failure this whole feature exists to prevent.
+	limits, err := resolveDaemonQoS(settings.StateDir, qos)
+	if err != nil {
+		return err
 	}
 	cfg, wantsRemote, err := remote.serveConfig()
 	if err != nil {
@@ -270,7 +312,7 @@ func runDaemonStart(args []string) (err error) {
 	}
 	trackerTiers := selection.Tiers
 	if *foreground {
-		return runDaemonForeground(settings, wantsRemote, cfg, trackerTiers, selection.Disabled, overrides)
+		return runDaemonForeground(settings, wantsRemote, cfg, trackerTiers, selection.Disabled, overrides, limits)
 	}
 	// The detached child re-runs `daemon start --foreground` with these args;
 	// the raw values ride the command line the way remote flags do. An
@@ -278,12 +320,16 @@ func runDaemonStart(args []string) (err error) {
 	// the variables the child environment drops.
 	child := append(remote.childArgs(), trackers.childArgs()...)
 	child = append(child, overrides.ChildArgs()...)
+	// The caps ride the command line when the operator named them, and the
+	// environment when they configured them there: GOT_MAX_* and GOT_ALT_SPEED_*
+	// are not among the variables the child environment drops.
+	child = append(child, qos.childArgs()...)
 	result, err := daemon.StartDetached(settings.StateDir, 0, child...)
 	if err != nil {
 		return err
 	}
 	if result.AlreadyRunning {
-		return reconcileRunningDaemon(settings.StateDir, wantsRemote, trackerTiers, selection.Disabled, overrides, result)
+		return reconcileRunningDaemon(settings.StateDir, wantsRemote, trackerTiers, selection.Disabled, overrides, limits, result)
 	}
 	fmt.Printf("daemon started: pid %d, version %s, protocol %d, state %s\n",
 		result.PID, result.Version, result.Protocol, settings.StateDir)
@@ -295,12 +341,13 @@ func runDaemonStart(args []string) (err error) {
 // configured. The policy is resolved against the state root here, so a
 // foreground start obeys the same saved-policy precedence a detached one does.
 func runDaemonForeground(settings daemon.Settings, wantsRemote bool, cfg daemon.RemoteAccess,
-	trackerTiers [][]string, noTrackers bool, overrides daemon.PolicyOverrides) error {
+	trackerTiers [][]string, noTrackers bool, overrides daemon.PolicyOverrides,
+	limits torrentx.Limits) error {
 	policy, err := daemon.ResolveNetworkPolicy(settings.StateDir, overrides)
 	if err != nil {
 		return err
 	}
-	opts := []daemon.ServeOption{daemon.WithNetworkPolicy(policy)}
+	opts := []daemon.ServeOption{daemon.WithNetworkPolicy(policy), daemon.WithQoS(limits)}
 	if wantsRemote {
 		opts = append(opts, daemon.WithRemote(cfg))
 	}
@@ -321,7 +368,7 @@ func runDaemonForeground(settings daemon.Settings, wantsRemote bool, cfg daemon.
 // remote, tracker, or network configuration: never silently accept flags the
 // process ignores.
 func reconcileRunningDaemon(stateDir string, wantsRemote bool, trackerTiers [][]string, noTrackers bool,
-	overrides daemon.PolicyOverrides, result daemon.StartResult) error {
+	overrides daemon.PolicyOverrides, limits torrentx.Limits, result daemon.StartResult) error {
 	if err := daemon.CheckRemoteConfigMatches(stateDir, wantsRemote); err != nil {
 		return err
 	}
@@ -329,6 +376,9 @@ func reconcileRunningDaemon(stateDir string, wantsRemote bool, trackerTiers [][]
 		return err
 	}
 	if err := daemon.CheckNetworkPolicyMatches(stateDir, overrides); err != nil {
+		return err
+	}
+	if err := daemon.CheckQoSMatch(stateDir, limits); err != nil {
 		return err
 	}
 	fmt.Printf("daemon already running: pid %d, version %s, protocol %d\n",

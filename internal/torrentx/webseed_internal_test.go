@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+
+	"golang.org/x/time/rate"
 )
 
 // TestWebseedLogCapturesOnlyWebseedWarnings pins the capture that lets status say
@@ -88,10 +90,12 @@ func (h *countingHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
 
 func (h *countingHandler) WithGroup(string) slog.Handler { return h }
 
-// TestWebseedLimiterSharesTheDownloadCap is the rate-limit contract: a peer told to
-// receive N bytes per second hands webseed bodies the same limiter object, so an
-// HTTP origin cannot become a second, invisible allowance. Without a download cap
-// there is nothing to share, and the library runs webseeds unlimited like peers.
+// TestWebseedLimiterSharesTheDownloadCap is the rate-limit contract: a peer hands
+// webseed bodies the same limiter object its connections are charged against, so an
+// HTTP origin cannot become a second, invisible allowance. That object exists even
+// when nothing is capped — it is the unlimited limiter a cap raised at runtime is
+// written into, and a webseed origin added while the peer was uncapped would
+// otherwise never see the cap an operator sets later.
 func TestWebseedLimiterSharesTheDownloadCap(t *testing.T) {
 	const cap = 1 << 20
 	capped, err := OpenPeer(PeerConfig{
@@ -110,13 +114,22 @@ func TestWebseedLimiterSharesTheDownloadCap(t *testing.T) {
 	if got := int64(capped.webseedLimiter.Limit()); got != cap {
 		t.Fatalf("webseed limiter = %d bytes/s, want the download cap %d", got, cap)
 	}
+	if capped.webseedLimiter != capped.qos.down.RateLimiter() {
+		t.Fatal("webseeds were given a different limiter than the client's download cap")
+	}
 
 	uncapped, err := OpenPeer(PeerConfig{DataDir: t.TempDir(), ListenAddr: "127.0.0.1:0", Webseeds: true})
 	if err != nil {
 		t.Fatalf("OpenPeer without limits: %v", err)
 	}
 	defer func() { _ = uncapped.Close() }()
-	if uncapped.webseedLimiter != nil {
-		t.Fatal("a peer with no download cap attached a rate limiter")
+	if uncapped.webseedLimiter == nil {
+		t.Fatal("a peer with no download cap gave webseeds no rate limiter: a cap raised later has to reach them too")
+	}
+	if got := uncapped.webseedLimiter.Limit(); got != rate.Inf {
+		t.Fatalf("webseed limiter = %v, want unlimited while no download cap is configured", got)
+	}
+	if uncapped.webseedLimiter != uncapped.qos.down.RateLimiter() {
+		t.Fatal("webseeds were given a limiter the client is not charged against")
 	}
 }

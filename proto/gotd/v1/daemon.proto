@@ -248,6 +248,12 @@ message Repository {
   string repository = 8;
   // repositories lists the repository names observed under a cache root.
   repeated string repositories = 9;
+  // max_upload_bytes_per_second and max_download_bytes_per_second are this
+  // repository's own caps: what the torrents it owns may send and receive,
+  // shared by every one of them. Zero means the repository keeps the daemon's
+  // process-wide caps.
+  int64 max_upload_bytes_per_second = 10;
+  int64 max_download_bytes_per_second = 11;
 }
 
 // ListRepositoriesRequest lists registered repositories.
@@ -450,6 +456,67 @@ message ReceiveEvent {
   }
 }
 
+// BandwidthLimits is one set of caps: what a node may send and receive per
+// second, and how many peers it may hold. Zero in a field means unlimited (or
+// the library default for the peer caps), which is the default for the daemon.
+message BandwidthLimits {
+  int64 max_upload_bytes_per_second = 1;
+  int64 max_download_bytes_per_second = 2;
+  int32 max_peers_per_torrent = 3;
+  int32 max_total_peers = 4;
+}
+
+// AltSpeedWindow is the reduced-cap window: between two local times of day the
+// caps drop to the alt-speed values. Both times are "HH:MM" on the daemon
+// host's clock, and an end at or before the start wraps over midnight (22:00 to
+// 06:00). It is transmission's "turtle mode": a machine that seeds all night
+// without taking the daytime link.
+message AltSpeedWindow {
+  string start = 1;
+  string end = 2;
+  int64 max_upload_bytes_per_second = 3;
+  int64 max_download_bytes_per_second = 4;
+}
+
+// RepositoryLimits is one repository's own caps. Zero in a direction keeps the
+// daemon's process-wide cap for it.
+message RepositoryLimits {
+  string repository_id = 1;
+  BandwidthLimits limits = 2;
+}
+
+// LimitsReply reports the bandwidth policy in force. limits is what the daemon
+// was configured with; effective_limits is what it is running under at this
+// instant, which differs while the alt-speed window is open. Both are reported
+// because "slow" and "capped" are different answers.
+message LimitsReply {
+  ErrorCode code = 1;
+  string message = 2;
+  BandwidthLimits limits = 3;
+  BandwidthLimits effective_limits = 4;
+  AltSpeedWindow alt_speed = 5;
+  bool alt_speed_active = 6;
+  repeated RepositoryLimits repository_limits = 7;
+}
+
+// GetLimitsRequest asks for the bandwidth policy in force.
+message GetLimitsRequest {
+  RequestHeader header = 1;
+}
+
+// SetLimitsRequest replaces the daemon's bandwidth policy without restarting
+// it. Every named value is authoritative: the process-wide caps and the
+// alt-speed window become exactly what the request carries, and each listed
+// repository's caps become exactly what its entry carries (an empty limits
+// clears that repository's own cap). It is the one call that re-limits a
+// seeder, so it never changes a cap the request did not name.
+message SetLimitsRequest {
+  RequestHeader header = 1;
+  BandwidthLimits limits = 2;
+  AltSpeedWindow alt_speed = 3;
+  repeated RepositoryLimits repository_limits = 4;
+}
+
 // Daemon is the got daemon control service. Deadlines, bounded message
 // sizes, bounded concurrent streams, cancellation, and authentication are
 // mandatory at both ends.
@@ -460,6 +527,10 @@ service Daemon {
   rpc Status(StatusRequest) returns (StatusReply);
   // Statistics reports cumulative counters and live gauges.
   rpc Statistics(StatisticsRequest) returns (StatisticsReply);
+  // GetLimits reports the bandwidth policy in force.
+  rpc GetLimits(GetLimitsRequest) returns (LimitsReply);
+  // SetLimits re-limits the running seeder without a restart.
+  rpc SetLimits(SetLimitsRequest) returns (LimitsReply);
   // Stop performs a graceful drain and shuts the daemon down.
   rpc Stop(StopRequest) returns (StopReply);
 

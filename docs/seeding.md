@@ -718,6 +718,22 @@ not an end-to-end service guarantee. Loopback remains loopback-only and receives
   budget across every mounted torrent. Capped
   consumers queue and retry until a slot frees — a cap slows a crowd instead of locking
   it out.
+- Change the cap of a running daemon without restarting it: `got daemon limits --max-upload 200k`
+  writes the new value into the limiters the torrent client is already reading, so transfers in
+  flight follow it. `got daemon limits` with no flags prints the policy: the configured caps, the
+  ones in force when an alt-speed window is open, and each repository's own caps. The change is
+  persisted in `daemon.json`, so a restart serves it; a `got daemon start` that names no cap
+  reloads it, and one that contradicts the daemon already running is refused.
+- Favour one repository on a shared daemon: `got daemon limits --repository BEACON --max-upload
+  300k` gives that repository's torrents their own cap, shared by all of them — the cap bounds the
+  repository as a whole, so a publication split across many chunks cannot multiply it. The cap is
+  stored on the registry record (`got daemon repo show BEACON` prints it) and survives a restart.
+- Seed gently overnight: `got daemon start --max-upload 500k --alt-speed-start 22:00
+  --alt-speed-end 06:00 --alt-speed-upload 64k --alt-speed-download 128k` reduces the caps between
+  those local times, wrapping over midnight when the end is at or before the start. The window only
+  ever tightens a cap, a mistyped schedule is refused instead of silently never applying, and the
+  daemon re-reads the clock on its own. `got serve`/`got publish`/`got seed` take the same
+  `--alt-speed-*` flags and `GOT_ALT_SPEED_*` variables.
 
 ---
 

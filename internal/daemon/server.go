@@ -31,8 +31,6 @@ import (
 	"github.com/pijalu/got/internal/fetch"
 	gotdv1 "github.com/pijalu/got/internal/gotd/v1"
 	"github.com/pijalu/got/internal/pointer"
-	"github.com/pijalu/got/internal/publish"
-	"github.com/pijalu/got/internal/state"
 	"github.com/pijalu/got/internal/swarm"
 	"github.com/pijalu/got/internal/torrentx"
 	"github.com/pijalu/got/internal/transfer"
@@ -299,6 +297,12 @@ type server struct {
 	// it is persisted in daemon.json so later starts and handoffs can
 	// compare against what is actually in force (§8.2).
 	network NetworkPolicy
+	// qosMu guards qos, the bandwidth policy in force: the caps the peer's
+	// limiters hold and the alt-speed window (qos.go). It is persisted in
+	// daemon.json, so a daemon re-limited over the control API comes back
+	// re-limited after a restart.
+	qosMu sync.Mutex
+	qos   torrentx.Limits
 	// cacheRoot is the owned local cache root: the engine's own download
 	// directory is its chunk directory.
 	cacheRoot string
@@ -369,6 +373,10 @@ type serveOpts struct {
 	// itemRefreshInterval pins the signed name-item cadence. Zero keeps the
 	// default, or GOT_DHT_ITEM_REFRESH when the caller resolved one.
 	itemRefreshInterval time.Duration
+	// qos is the bandwidth policy the daemon seeds under (issue #131). The zero
+	// value caps nothing, which is the unlimited engine a daemon with no QoS
+	// configuration runs.
+	qos torrentx.Limits
 }
 
 // ServeOption adjusts one daemon startup.
@@ -516,6 +524,7 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 		DataDir:          fetch.ChunkDir(cacheRoot),
 		ListenAddr:       network.Listen,
 		Public:           network.Public(),
+		Limits:           o.qos,
 		Trackers:         o.trackers,
 		NoTrackers:       o.noTrackers,
 		NoAnnounce:       network.NoAnnounce,
@@ -535,6 +544,14 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 		_ = disc.Close()
 		return nil, fmt.Errorf("start transfer engine: %w", err)
 	}
+	// The alt-speed window is armed with the engine, so a daemon started inside
+	// the reduced window serves reduced from its first byte instead of at the
+	// full cap until the first tick.
+	if err := engine.SetAltSpeed(o.qos.AltSpeed); err != nil {
+		_ = engine.Close()
+		_ = disc.Close()
+		return nil, fmt.Errorf("%w: %v", ErrBadQoSPolicy, err)
+	}
 	countersPath := NewLayout(root).Counters
 	baseUp, baseDown, _ := loadCounters(countersPath)
 	return &server{
@@ -550,6 +567,7 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 		countersUp:   baseUp,
 		countersDown: baseDown,
 		network:      network,
+		qos:          o.qos,
 		discovery:    disc,
 		names:        newNamePublisherFor(disc, o.itemRefreshInterval, engine.AdvertiseAddrs),
 		pushSems:     newPushSessions(),
@@ -573,136 +591,6 @@ func mergePushPolicy(cfg *pushPolicy) pushPolicy {
 	return policy
 }
 
-// recoverState validates the on-disk state, loads the registry, checks every
-// source, and re-seeds what each verified source still offers (§3). Sources
-// that fail are marked degraded, never silently forgotten, and never stop the
-// daemon from serving the sources that do work.
-func (s *server) recoverState() error {
-	_, err := LoadConfig(s.root)
-	if err != nil && !errors.Is(err, ErrNoState) {
-		// A corrupt or unsupported state file is not silently replaced: the
-		// operator decides what happens to state this build cannot interpret.
-		return fmt.Errorf("existing daemon state: %w", err)
-	}
-	reg, err := OpenRegistry(NewLayout(s.root).Registry)
-	if err != nil {
-		return fmt.Errorf("open registry: %w", err)
-	}
-	s.reg = reg
-	if err := reg.CheckSources(); err != nil {
-		return fmt.Errorf("check registered sources: %w", err)
-	}
-	if err := s.reconcileInterruptedPushes(); err != nil {
-		return err
-	}
-	for _, rec := range reg.List() {
-		s.recoverRecord(&rec)
-	}
-	// Recovery reconciles the signed names too: the durable publisher state
-	// is the truth a restart republishes, with no new publication (§8.5).
-	s.reconcileNames()
-	return nil
-}
-
-// reconcileInterruptedPushes resolves records left behind by crashed
-// receive-pack sessions before anything re-seeds, so a half-finished push
-// either completes or degrades its repository before the swarm serves it
-// (§12.3).
-func (s *server) reconcileInterruptedPushes() error {
-	if err := s.reconcilePushTransactions(); err != nil {
-		return fmt.Errorf("reconcile interrupted pushes: %w", err)
-	}
-	return nil
-}
-
-// recoverRecord re-verifies and re-seeds one registered source. A record's
-// seeding failure degrades the record; it never fails the daemon, because one
-// bad source must not take down the seeds of every other repository.
-func (s *server) recoverRecord(rec *Repository) {
-	if !rec.Enabled || rec.Degraded {
-		return
-	}
-	if err := s.seedRecord(rec); err != nil {
-		_ = s.reg.MarkResult(rec.ID, err)
-	}
-}
-
-// seedRecord enumerates a source's verified candidates and hands each one to
-// the engine, seeding publisher data in place and cache data from the owned
-// cache. Idempotent: re-seeding what the engine already serves only counts
-// another holder, and restarts never mint new info-hashes (§3).
-func (s *server) seedRecord(rec *Repository) error {
-	candidates, err := s.sourceSeeds(rec)
-	if err != nil {
-		return err
-	}
-	if rec.Kind == KindCache {
-		// Refresh the observed repository names; the registry keeps them for
-		// status output without ever treating a path as an identity.
-		if names, err := cacheRepositoryNames(rec.Source); err == nil {
-			_ = s.reg.RefreshRepositories(rec.ID, names)
-		}
-	}
-	seeded := make([][]byte, 0, len(candidates))
-	var firstErr error
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	for _, candidate := range candidates {
-		if _, err := s.engine.Seed(ctx, candidate.root, candidate.metainfo); err != nil {
-			if firstErr == nil {
-				firstErr = fmt.Errorf("seed from %s: %w", candidate.root, err)
-			}
-			continue
-		}
-		seeded = append(seeded, candidate.metainfo)
-	}
-	s.seedMu.Lock()
-	existing := s.seeds[rec.ID]
-	s.seeds[rec.ID] = append(existing, seeded...)
-	s.seedMu.Unlock()
-	if firstErr != nil {
-		return firstErr
-	}
-	return s.reg.MarkResult(rec.ID, nil)
-}
-
-// sourceSeeds maps every verified artifact to the root that actually holds it.
-func (s *server) sourceSeeds(rec *Repository) ([]seedCandidate, error) {
-	switch rec.Kind {
-	case KindPublisher:
-		stateDir := state.PublisherDir(rec.Source)
-		metainfos, err := PublisherTorrents(rec.Source)
-		if err != nil {
-			return nil, err
-		}
-		// The webseed origin is a property of this daemon, not of whichever
-		// process staged the bytes, so the url-list is reconciled here: a
-		// publication staged by `got publish` advertises the origin while it is
-		// on, and stops advertising it when the operator turns it off.
-		metainfos, err = publish.ReconcileWebseeds(stateDir, metainfos, s.webseed.BaseURL())
-		if err != nil {
-			return nil, err
-		}
-		return seedCandidatesAtRoot(publish.DataDir(stateDir), metainfos), nil
-	case KindCache:
-		return cacheSeedCandidates(rec.Source)
-	default:
-		return nil, fmt.Errorf("unknown source kind %q", rec.Kind)
-	}
-}
-
-// releaseRecord stops serving every torrent a record contributed, without
-// touching the bytes on disk: unregistering never deletes content (§3).
-func (s *server) releaseRecord(id string) {
-	s.seedMu.Lock()
-	metainfos := s.seeds[id]
-	delete(s.seeds, id)
-	s.seedMu.Unlock()
-	for _, mi := range metainfos {
-		_ = s.engine.Unseed(mi)
-	}
-}
-
 // persist writes the identity files. PID and config are written only after
 // the listener is bound, so their presence is meaningful.
 func (s *server) persist() error {
@@ -710,6 +598,9 @@ func (s *server) persist() error {
 	if s.remoteListen != "" {
 		listen = s.remoteListen
 	}
+	// The bandwidth policy is read under its lock before it is written: a cap
+	// changed by a SetLimits call must not be persisted half-applied.
+	qos := s.QoS()
 	cfg := Config{
 		Format:       FormatVersion,
 		Protocol:     ProtocolVersion,
@@ -723,6 +614,7 @@ func (s *server) persist() error {
 		Trackers:     pointer.TrackerTiers(s.trackers),
 		NoTrackers:   s.noTrackers,
 		Network:      &s.network,
+		QoS:          &qos,
 	}
 	if err := SaveConfig(s.root, &cfg); err != nil {
 		return fmt.Errorf("write daemon.json: %w", err)
@@ -828,22 +720,6 @@ func (s *server) Stop(ctx context.Context, req *gotdv1.StopRequest) (*gotdv1.Sto
 	default:
 	}
 	return &gotdv1.StopReply{Code: gotdv1.ErrorCode_ERROR_CODE_OK}, nil
-}
-
-// protoRepository renders one registry record for the wire. Source stays: a
-// local caller may see it; the remote server strips it before replying (§3).
-func protoRepository(rec Repository) *gotdv1.Repository {
-	return &gotdv1.Repository{
-		RepositoryId: rec.ID,
-		Uri:          rec.URI,
-		Source:       rec.Source,
-		Enabled:      rec.Enabled,
-		Degraded:     rec.Degraded,
-		LastError:    rec.LastError,
-		Kind:         rec.Kind,
-		Repository:   rec.Repository,
-		Repositories: rec.Repositories,
-	}
 }
 
 func (s *server) ListRepositories(ctx context.Context, req *gotdv1.ListRepositoriesRequest) (*gotdv1.ListRepositoriesReply, error) {
