@@ -111,7 +111,7 @@ func TestSuperSeedClearedOnDropAndClose(t *testing.T) {
 // address is handed over explicitly rather than discovered.
 func TestSuperSeedFeedsTwoConsumers(t *testing.T) {
 	root := t.TempDir()
-	desc, staging := stageInDir(t, root, artifact.PieceLength*3+7919)
+	desc, staging := stageInDir(t, root, artifact.PieceLengthFloor*3+7919)
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 	defer cancel()
 

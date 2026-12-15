@@ -124,7 +124,7 @@ func TestWebseedUrlListBoundsAndURLRules(t *testing.T) {
 // verification shortcut: a document naming origins is re-hashed exactly like one
 // that does not.
 func TestWebseedMetainfoStillVerifiesData(t *testing.T) {
-	dir, src := stageFixture(t, artifact.PieceLength+17)
+	dir, src := stageFixture(t, artifact.PieceLengthFloor+17)
 	desc, err := dir.Ingest(src, "got-1.bundle")
 	if err != nil {
 		t.Fatal(err)

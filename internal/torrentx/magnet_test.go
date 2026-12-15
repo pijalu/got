@@ -60,7 +60,7 @@ func TestSeedSeveralTorrentsAndFetchByInfoHash(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
-	bundle, snap, dataDir := stageTwo(t, root, artifact.PieceLength+4096)
+	bundle, snap, dataDir := stageTwo(t, root, artifact.PieceLengthFloor+4096)
 	seeder, err := torrentx.Seed(ctx, dataDir, "127.0.0.1:0", bundle.Metainfo, snap.Metainfo)
 	if err != nil {
 		t.Fatalf("Seed: %v", err)
@@ -170,7 +170,7 @@ func TestDiscoverSuppliesThePeers(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
-	bundle, snap, dataDir := stageTwo(t, root, artifact.PieceLength+4096)
+	bundle, snap, dataDir := stageTwo(t, root, artifact.PieceLengthFloor+4096)
 	seeder, err := torrentx.Seed(ctx, dataDir, "127.0.0.1:0", bundle.Metainfo, snap.Metainfo)
 	if err != nil {
 		t.Fatalf("Seed: %v", err)

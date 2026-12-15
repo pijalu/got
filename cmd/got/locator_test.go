@@ -179,7 +179,7 @@ func writeTestTorrent(t *testing.T) string {
 	if err := os.WriteFile(payload, data, 0o600); err != nil {
 		t.Fatalf("write payload: %v", err)
 	}
-	info := metainfo.Info{PieceLength: artifact.PieceLength}
+	info := metainfo.Info{PieceLength: artifact.PieceLengthFloor}
 	if err := info.BuildFromFilePath(payload); err != nil {
 		t.Fatalf("build torrent info: %v", err)
 	}

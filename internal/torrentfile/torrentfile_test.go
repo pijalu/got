@@ -51,7 +51,7 @@ func torrentDocument(t *testing.T, name string, payload []byte, nodes []string) 
 	if err := os.WriteFile(path, payload, 0o600); err != nil {
 		t.Fatalf("write payload: %v", err)
 	}
-	info := metainfo.Info{PieceLength: artifact.PieceLength}
+	info := metainfo.Info{PieceLength: artifact.PieceLengthFloor}
 	if err := info.BuildFromFilePath(path); err != nil {
 		t.Fatalf("build info: %v", err)
 	}

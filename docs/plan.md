@@ -160,7 +160,7 @@ A pointer file is a side channel: someone has to hand it over, and it is rewritt
 
 **Snapshot torrent.** Every publication stages one single-file torrent whose sole content is the snapshot document. `--torrent-version=v1` is the default; explicit `--torrent-version=hybrid` emits both v1 and BEP-52 layers. Got refuses v2-only publication but accepts a v2-only locator for valid hybrid metadata. `serve`/`seed` re-seed either exact recorded form without conversion.
 
-- name `<repoID>.<sequence>.snapshot.json`, fixed piece length `artifact.PieceLength` (256 KiB), same metainfo bounds as chunk artifacts;
+- name `<repoID>.<sequence>.snapshot.json`, piece length chosen by `artifact.ChoosePieceLength` for the staged payload (256 KiB up to 256 MiB, doubling to 4 MiB at the top of the size range), same metainfo bounds as chunk artifacts;
 - seeded bytes are byte-identical to `snapshots/<sequence>.json` — the exact encoding the signature covers;
 - hybrid info bytes contain `meta version=2`, `file tree`, `pieces root`, and the v1 single-file `length`/`pieces`; multi-piece proof layers are in outer metainfo `piece layers`;
 - full v2 is SHA-256 of exact info bytes. Its 20-byte truncation exists only at peer/DHT/proxy routing boundaries;

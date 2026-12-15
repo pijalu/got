@@ -172,7 +172,7 @@ func TestLSDDiscoversPeersWithoutTrackerDHTOrHint(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 	defer cancel()
 
-	desc := stageArtifact(t, root, artifact.PieceLength+4096)
+	desc := stageArtifact(t, root, artifact.PieceLengthFloor+4096)
 	seeder := lsdPeer(t, root, "seeder", true)
 	copyStaged(t, desc, seeder.DataDir())
 	if _, err := seeder.Hold(ctx, desc.Metainfo); err != nil {
@@ -199,7 +199,7 @@ func TestLSDOffKeepsPeersApart(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	desc := stageArtifact(t, root, artifact.PieceLength+4096)
+	desc := stageArtifact(t, root, artifact.PieceLengthFloor+4096)
 	seeder := lsdPeer(t, root, "seeder", false)
 	copyStaged(t, desc, seeder.DataDir())
 	if _, err := seeder.Hold(ctx, desc.Metainfo); err != nil {

@@ -17,7 +17,7 @@ import (
 
 func stageProxyArtifact(t *testing.T, root string) (artifact.Descriptor, string) {
 	t.Helper()
-	data := make([]byte, artifact.PieceLength*2+901)
+	data := make([]byte, artifact.PieceLengthFloor*2+901)
 	for i := range data {
 		data[i] = byte(i * 31)
 	}

@@ -117,7 +117,7 @@ func holdOnce(t *testing.T, dir string, desc artifact.Descriptor) {
 // serving a byte. The first Hold reads every byte — it is what has to verify —
 // and the second must read neither the digest nor a piece.
 func TestSecondHoldOfUnchangedArtifactReadsNothing(t *testing.T) {
-	desc, dir := verifiedFixture(t, artifact.PieceLength+512)
+	desc, dir := verifiedFixture(t, artifact.PieceLengthFloor+512)
 	reads := countHeldReads(t)
 
 	holdOnce(t, dir, desc)
@@ -143,7 +143,7 @@ func TestSecondHoldOfUnchangedArtifactReadsNothing(t *testing.T) {
 // data directory, with no temporary file left behind. The reuse the restart test
 // proves is only sound if the record says what it claims.
 func TestVerifiedIndexRecordsWhatWasVerified(t *testing.T) {
-	desc, dir := verifiedFixture(t, artifact.PieceLength+512)
+	desc, dir := verifiedFixture(t, artifact.PieceLengthFloor+512)
 	holdOnce(t, dir, desc)
 
 	state := readVerifiedState(filepath.Join(dir, verifiedFile))
@@ -167,7 +167,7 @@ func TestVerifiedIndexRecordsWhatWasVerified(t *testing.T) {
 	if entry.MtimeUnixNano != st.ModTime().UnixNano() {
 		t.Errorf("mtime is %d, want %d", entry.MtimeUnixNano, st.ModTime().UnixNano())
 	}
-	pieces := int((desc.Size + artifact.PieceLength - 1) / artifact.PieceLength)
+	pieces := int((desc.Size + artifact.PieceLengthFloor - 1) / artifact.PieceLengthFloor)
 	if pieces < 2 {
 		t.Fatalf("the fixture holds %d piece(s): one piece proves nothing about a set", pieces)
 	}
@@ -202,7 +202,7 @@ func assertNoAtomicLeftovers(t *testing.T, dir string) {
 // again and must fail verification, because what the file now holds is not what
 // the metainfo names.
 func TestHoldReverifiesChangedBytes(t *testing.T) {
-	desc, dir := verifiedFixture(t, artifact.PieceLength+512)
+	desc, dir := verifiedFixture(t, artifact.PieceLengthFloor+512)
 	reads := countHeldReads(t)
 
 	holdOnce(t, dir, desc)

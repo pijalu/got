@@ -22,10 +22,6 @@ import (
 	"github.com/pijalu/got/internal/fsx"
 )
 
-// PieceLength is the fixed piece size for published artifacts. A fixed value
-// keeps artifact bytes reproducible across publishers.
-const PieceLength = 256 * 1024
-
 // Bounds applied to attacker-controlled values before any allocation.
 const (
 	// MaxArtifactBytes caps a single published bundle.
@@ -33,6 +29,8 @@ const (
 	// MaxMetainfoBytes caps a descriptor downloaded from a peer.
 	MaxMetainfoBytes = 1 << 20
 	// MinPieceLength and MaxPieceLength bound the declared piece size.
+	// ChoosePieceLength stays inside them: it starts at PieceLengthFloor and
+	// doubles up to MaxPieceLength as the payload grows.
 	MinPieceLength = 16 * 1024
 	MaxPieceLength = 4 * 1024 * 1024
 	// MaxNameLength mirrors the usual filesystem limit.
@@ -185,12 +183,27 @@ func requireRegularFile(path string) error {
 // announce-list (BEP-12 tiers); they are availability hints outside the info dict,
 // so they never change what the torrent describes.
 func buildMetainfo(path string, trackers [][]string) ([]byte, string, error) {
-	info := metainfo.Info{PieceLength: PieceLength}
+	pieceLength, err := pieceLengthForFile(path)
+	if err != nil {
+		return nil, "", err
+	}
+	info := metainfo.Info{PieceLength: pieceLength}
 	if err := info.BuildFromFilePath(path); err != nil {
 		return nil, "", fmt.Errorf("build torrent info for %s: %w", path, err)
 	}
 	miBytes, infoHash, _, err := encodeMetainfo(info, trackers, nil)
 	return miBytes, infoHash, err
+}
+
+// pieceLengthForFile chooses the piece length from the staged file's size, so
+// the descriptor describes the payload that is actually staged; a stat failure
+// is reported rather than guessed around.
+func pieceLengthForFile(path string) (int64, error) {
+	fileInfo, err := os.Stat(path)
+	if err != nil {
+		return 0, fmt.Errorf("stat %s: %w", path, err)
+	}
+	return ChoosePieceLength(fileInfo.Size()), nil
 }
 
 // ReAnnounce rewrites a metainfo document's announce keys (announce, one

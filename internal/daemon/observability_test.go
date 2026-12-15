@@ -37,7 +37,7 @@ func TestDaemonReplyCarriesLivePeersAndPieceProgress(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*liveTransferTimeout)
 	defer cancel()
 
-	desc := ingestArtifact(t, filepath.Join(root, "seed"), "got-1.bundle", artifact.PieceLength*3)
+	desc := ingestArtifact(t, filepath.Join(root, "seed"), "got-1.bundle", artifact.PieceLengthFloor*3)
 	seeder := seedCapped(t, ctx, filepath.Join(root, "seed"), desc)
 	srv := observabilityServer(t, root)
 	header := &gotdv1.RequestHeader{Protocol: ProtocolVersion}

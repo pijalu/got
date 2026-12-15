@@ -105,7 +105,7 @@ Old snapshots, pinned snapshots, cached v1 metainfo, and v1 locator links remain
 A Got hybrid artifact or snapshot torrent has exactly one regular payload file and:
 
 - existing safe `name`, positive `length`, and v1 `pieces` fields;
-- `piece length` within Got's existing bounds and a power of two; the current 256 KiB publisher value satisfies BEP-52's 16 KiB block requirement;
+- `piece length` within Got's existing bounds and a power of two, which `artifact.ChoosePieceLength` guarantees: it picks 256 KiB for payloads up to 256 MiB and doubles to 4 MiB as the payload grows, so the chosen value satisfies BEP-52's 16 KiB block requirement;
 - `meta version` exactly `2`;
 - a file tree representing exactly one root file, with no directory entries and no additional leaves;
 - a file-tree length exactly equal to v1 `length`;

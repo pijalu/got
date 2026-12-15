@@ -273,7 +273,7 @@ func TestFetchMergesTransferTrackers(t *testing.T) {
 	root := t.TempDir()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	desc, seeder := stageAndSeed(t, ctx, root, artifact.PieceLength+512)
+	desc, seeder := stageAndSeed(t, ctx, root, artifact.PieceLengthFloor+512)
 
 	// The consumer announces too (an unusable tracker turns announcing on);
 	// the transfer tier joins the torrent on top of the peer's own.
@@ -344,7 +344,7 @@ func TestFetchThroughTrackerAlone(t *testing.T) {
 	root := t.TempDir()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	desc, staging := stageInDir(t, root, artifact.PieceLength+512)
+	desc, staging := stageInDir(t, root, artifact.PieceLengthFloor+512)
 
 	publisher, err := torrentx.OpenPeer(torrentx.PeerConfig{
 		// The data lives in the staging dir, so the peer's storage must be
@@ -396,7 +396,7 @@ func TestFetchThroughMetainfoTrackerAlone(t *testing.T) {
 	}
 	defer tr.Close()
 	root := t.TempDir()
-	desc, staging := stageInDir(t, root, artifact.PieceLength+512)
+	desc, staging := stageInDir(t, root, artifact.PieceLengthFloor+512)
 	desc.Metainfo, err = artifact.ReAnnounce(desc.Metainfo, []string{tr.URL()})
 	if err != nil {
 		t.Fatalf("ReAnnounce: %v", err)

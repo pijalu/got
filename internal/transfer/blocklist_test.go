@@ -30,7 +30,7 @@ func TestEngineBlocklistRefusesAPeer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
-	desc, seedPath := stageArtifact(t, root, artifact.PieceLength+1024, "got-1.bundle")
+	desc, seedPath := stageArtifact(t, root, artifact.PieceLengthFloor+1024, "got-1.bundle")
 	blocked, err := transfer.New(transfer.Config{
 		DataDir:     filepath.Join(root, "blocked-engine"),
 		ListenAddr:  "127.0.0.1:0",

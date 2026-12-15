@@ -112,7 +112,7 @@ func TestEngineSeedSurvivesLeaseClose(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
-	desc, seedPath := stageArtifact(t, root, artifact.PieceLength*2+1013, "got-1.bundle")
+	desc, seedPath := stageArtifact(t, root, artifact.PieceLengthFloor*2+1013, "got-1.bundle")
 	engine := newEngine(t, filepath.Join(root, "engine"))
 
 	if _, err := engine.Seed(ctx, seedPath, desc.Metainfo); err != nil {
@@ -151,8 +151,8 @@ func TestEngineServesTwoRepositories(t *testing.T) {
 
 	rootA := filepath.Join(root, "repoA")
 	rootB := filepath.Join(root, "repoB-cache")
-	descA, seedA := stageArtifact(t, rootA, artifact.PieceLength+512, "got-a.bundle")
-	descB, seedB := stageArtifact(t, rootB, artifact.PieceLength*3+7919, "got-b.bundle")
+	descA, seedA := stageArtifact(t, rootA, artifact.PieceLengthFloor+512, "got-a.bundle")
+	descB, seedB := stageArtifact(t, rootB, artifact.PieceLengthFloor*3+7919, "got-b.bundle")
 	engine := newEngine(t, filepath.Join(root, "engine"))
 
 	if _, err := engine.Seed(ctx, seedA, descA.Metainfo); err != nil {
@@ -177,7 +177,7 @@ func TestEngineUnseedIsRefcounted(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
-	desc, seedPath := stageArtifact(t, root, artifact.PieceLength+777, "got-1.bundle")
+	desc, seedPath := stageArtifact(t, root, artifact.PieceLengthFloor+777, "got-1.bundle")
 	engine := newEngine(t, filepath.Join(root, "engine"))
 
 	if _, err := engine.Seed(ctx, seedPath, desc.Metainfo); err != nil {

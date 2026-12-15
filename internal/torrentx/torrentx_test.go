@@ -53,7 +53,7 @@ func TestLoopbackSeedDownload(t *testing.T) {
 	defer cancel()
 
 	// Several pieces, plus a ragged tail, so the piece layer is exercised.
-	desc, seeder := stageAndSeed(t, ctx, root, artifact.PieceLength*3+7919)
+	desc, seeder := stageAndSeed(t, ctx, root, artifact.PieceLengthFloor*3+7919)
 	if got := seeder.InfoHash(); got != desc.InfoHash {
 		t.Fatalf("seeder info-hash = %s, want %s", got, desc.InfoHash)
 	}
@@ -102,7 +102,7 @@ func TestDownloadRejectsWrongDigest(t *testing.T) {
 	root := t.TempDir()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	desc, seeder := stageAndSeed(t, ctx, root, artifact.PieceLength+17)
+	desc, seeder := stageAndSeed(t, ctx, root, artifact.PieceLengthFloor+17)
 	downloadDir := filepath.Join(root, "download")
 	if err := os.MkdirAll(downloadDir, 0o700); err != nil {
 		t.Fatalf("create download dir: %v", err)
