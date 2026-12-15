@@ -428,9 +428,9 @@ type daemonStatusJSON struct {
 	SwarmBinds        []string `json:"swarmBindAddrs,omitempty"`
 	SwarmReachability string   `json:"swarmReachability,omitempty"`
 	SwarmDiagnostic   string   `json:"swarmDiagnostic,omitempty"`
-	ProxyEndpoint     string   `json:"proxyEndpoint,omitempty"`
-	ProxyConnected    bool     `json:"proxyConnected,omitempty"`
-	ProxyRegistered   int      `json:"proxyRegisteredHashes,omitempty"`
+	RelayEndpoint     string   `json:"relayEndpoint,omitempty"`
+	RelayConnected    bool     `json:"relayConnected,omitempty"`
+	RelayRegistered   int      `json:"relayRegisteredHashes,omitempty"`
 	// LocalDiscovery is reported without omitempty: "off" is the answer to
 	// "why did no LAN peer appear", so the document always carries it.
 	LocalDiscovery bool `json:"localDiscovery"`
@@ -529,9 +529,9 @@ func localDaemonStatus(stateDir string) daemonStatusJSON {
 	st.UptimeSecs = health.UptimeSeconds
 	st.SwarmAddrs = health.SwarmAddrs
 	st.SwarmBinds = health.SwarmBindAddrs
-	st.ProxyEndpoint = health.ProxyEndpoint
-	st.ProxyConnected = health.ProxyConnected
-	st.ProxyRegistered = health.ProxyRegistered
+	st.RelayEndpoint = health.RelayEndpoint
+	st.RelayConnected = health.RelayConnected
+	st.RelayRegistered = health.RelayRegistered
 	st.LocalDiscovery = health.LocalDiscovery
 	st.SuperSeeding = health.SuperSeeding
 	st.WebseedListen = health.WebseedListen
@@ -563,8 +563,8 @@ func printDaemonStatusText(stateDir string, st daemonStatusJSON) {
 }
 
 func printDaemonSwarmText(st daemonStatusJSON) {
-	if st.ProxyEndpoint != "" {
-		fmt.Printf("got-proxy: %s; connected %t; registered routes %d\n", st.ProxyEndpoint, st.ProxyConnected, st.ProxyRegistered)
+	if st.RelayEndpoint != "" {
+		fmt.Printf("got-relay: %s; connected %t; registered routes %d\n", st.RelayEndpoint, st.RelayConnected, st.RelayRegistered)
 	}
 	if len(st.SwarmAddrs) > 0 {
 		fmt.Printf("swarm: announced at %s\n", describeAdvertised(st.SwarmAddrs))
@@ -705,9 +705,9 @@ func remoteDaemonStatus(ctx context.Context, settings daemon.Settings, remote re
 		UptimeSecs:      st.GetUptimeSeconds(),
 		SwarmAddrs:      st.GetSwarmAddrs(),
 		SwarmBinds:      st.GetSwarmBindAddrs(),
-		ProxyEndpoint:   st.GetProxyEndpoint(),
-		ProxyConnected:  st.GetProxyConnected(),
-		ProxyRegistered: int(st.GetProxyRegisteredHashes()),
+		RelayEndpoint:   st.GetRelayEndpoint(),
+		RelayConnected:  st.GetRelayConnected(),
+		RelayRegistered: int(st.GetRelayRegisteredHashes()),
 		LocalDiscovery:  st.GetLocalDiscovery(),
 		SuperSeeding:    st.GetSuperSeeding(),
 		WebseedListen:   st.GetWebseedListen(),

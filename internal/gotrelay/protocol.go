@@ -1,10 +1,10 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Package gotproxy relays standard BitTorrent v1 peer sessions from a public
+// Package gotrelay relays standard BitTorrent v1 peer sessions from a public
 // endpoint to authenticated publishers. It routes only by infohash; it never
 // accepts a destination address or interprets repository content.
-package gotproxy
+package gotrelay
 
 import (
 	"crypto/hmac"
@@ -25,12 +25,15 @@ const (
 	btHandshakeSize   = 68
 	registrationSize  = 21
 
+	// publisherProofDomain keeps its original spelling: it separates the
+	// authentication string from any other HMAC input, and a publisher built
+	// before the rename must still authenticate against a renamed relay.
 	publisherProofDomain = "got-proxy/publisher/v1\x00"
 )
 
 var (
 	publisherMagic = [8]byte{'G', 'O', 'T', 'P', 'X', 0, 0, 1}
-	errRefused     = errors.New("got-proxy request refused")
+	errRefused     = errors.New("got-relay request refused")
 )
 
 func serverAuthenticate(conn net.Conn, key []byte) error {

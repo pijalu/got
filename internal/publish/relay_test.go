@@ -8,22 +8,22 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/pijalu/got/internal/gotproxy"
+	"github.com/pijalu/got/internal/gotrelay"
 	"github.com/pijalu/got/internal/publish"
 )
 
-func TestPublishRegistersDirectSeederThroughProxy(t *testing.T) {
+func TestPublishRegistersDirectSeederThroughRelay(t *testing.T) {
 	fixture := newFixture(t)
 	root := t.TempDir()
-	keyPath := filepath.Join(root, "proxy.key")
-	if err := gotproxy.GenerateKeyFile(keyPath); err != nil {
+	keyPath := filepath.Join(root, "relay.key")
+	if err := gotrelay.GenerateKeyFile(keyPath); err != nil {
 		t.Fatal(err)
 	}
-	key, err := gotproxy.LoadKeyFile(keyPath)
+	key, err := gotrelay.LoadKeyFile(keyPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	server, err := gotproxy.Listen(gotproxy.Config{ListenAddr: "127.0.0.1:0", Key: key})
+	server, err := gotrelay.Listen(gotrelay.Config{ListenAddr: "127.0.0.1:0", Key: key})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,10 +37,10 @@ func TestPublishRegistersDirectSeederThroughProxy(t *testing.T) {
 	})
 	result, err := publish.Publish(context.Background(), publish.Options{
 		RepoPath: fixture.repoDir, ListenAddr: "127.0.0.1:0",
-		ProxyEndpoint: server.Addr().String(), ProxyKeyFile: keyPath,
+		RelayEndpoint: server.Addr().String(), RelayKeyFile: keyPath,
 	})
 	if err != nil {
-		t.Fatalf("proxy publish: %v", err)
+		t.Fatalf("relay publish: %v", err)
 	}
 	t.Cleanup(result.Seeder.Close)
 	found := false
@@ -50,6 +50,6 @@ func TestPublishRegistersDirectSeederThroughProxy(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("direct publication omitted proxy hint: %v", result.Seeder.Addrs())
+		t.Fatalf("direct publication omitted relay hint: %v", result.Seeder.Addrs())
 	}
 }

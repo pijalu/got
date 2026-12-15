@@ -1,7 +1,7 @@
 # UDP seeding and hole punching plan
 
 Status: proposed. Extends [`../plan.md`](../plan.md),
-[`proxy.md`](proxy.md), and [`../router-port-mapping.md`](../router-port-mapping.md).
+[`relay.md`](relay.md), and [`../router-port-mapping.md`](../router-port-mapping.md).
 **MUST**, **MUST NOT**, **SHOULD**, **MAY** keep their RFC 2119 meanings.
 
 ## 1. What already exists
@@ -51,7 +51,7 @@ Three consequences worth stating plainly:
    address the relay sees, which for a NAT'd seeder is its mapped port — the reason
    §4 asks for a proven UDP mapping before seeding claims punchability.
 3. A punch is never a substitute for a working introducer: a two-peer swarm has no
-   relay and MUST fall back to the proxy path in [`proxy.md`](proxy.md).
+   relay and MUST fall back to the relay path in [`relay.md`](relay.md).
 
 ## 3. Work, in order
 
@@ -140,5 +140,5 @@ a measurement shows exhaustion.
 | H1 counters | three-peer loopback status | counters non-zero and named |
 | H2 relay eligibility | archived patch only, knob off/on, after U1 justifies it | off: `no eligible relays`; on: `Connect` both ends |
 | H3 real punch | relay + two peers, one behind a refusing gateway | either a punched connection with `NumPeersSuccessfullyHolepunched > 0`, or an honest `no eligible relays`/`NoSupport` reason |
-| H4 no punch in a two-peer swarm | publisher + consumer, no third peer | fails fast via proxy fallback, never blocks on a punch |
+| H4 no punch in a two-peer swarm | publisher + consumer, no third peer | fails fast via relay fallback, never blocks on a punch |
 | H5 UDP port honesty | fake mapper test | advertised TCP and UDP ports agree when mapped, unknown when refused |

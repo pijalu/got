@@ -3,7 +3,7 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package gotproxy
+package gotrelay
 
 import (
 	"os"
@@ -13,7 +13,7 @@ import (
 
 func TestLoadKeyFileRejectsGroupOrWorldAccess(t *testing.T) {
 	for _, mode := range []os.FileMode{0o640, 0o604, 0o666} {
-		path := filepath.Join(t.TempDir(), "proxy.key")
+		path := filepath.Join(t.TempDir(), "relay.key")
 		if err := os.WriteFile(path, make([]byte, KeySize), mode); err != nil {
 			t.Fatal(err)
 		}

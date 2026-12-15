@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package gotproxy
+package gotrelay
 
 import (
 	"bytes"
@@ -12,7 +12,7 @@ import (
 )
 
 func TestGenerateAndLoadKeyFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "proxy.key")
+	path := filepath.Join(t.TempDir(), "relay.key")
 	if err := GenerateKeyFile(path); err != nil {
 		t.Fatalf("generate: %v", err)
 	}
@@ -41,7 +41,7 @@ func TestGenerateAndLoadKeyFile(t *testing.T) {
 
 func TestLoadKeyFileRejectsInvalidSize(t *testing.T) {
 	for _, size := range []int{0, 1, KeySize - 1, KeySize + 1, 4096} {
-		path := filepath.Join(t.TempDir(), "proxy.key")
+		path := filepath.Join(t.TempDir(), "relay.key")
 		if err := os.WriteFile(path, make([]byte, size), 0o600); err != nil {
 			t.Fatal(err)
 		}

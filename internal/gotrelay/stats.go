@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package gotproxy
+package gotrelay
 
 // Stats is a point-in-time operator/test view of relay resource use.
 // PublisherSessions is cumulative authenticated sessions since Listen; the

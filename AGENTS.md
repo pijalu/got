@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Project: **`got` — Git Over Torrent**. Signed, immutable snapshot distribution for public read-only Git repositories.
-Read before changing anything: [`docs/feasibility.md`](docs/feasibility.md) (evidence-backed spec) and [`docs/plan.md`](docs/plan.md) (normative decisions, milestones, contracts). Before BitTorrent v2 work, also read and follow [`docs/plan/bittorrent-v2.md`](docs/plan/bittorrent-v2.md); its committed specification and per-keystone gates precede implementation. Before proxy work, read [`docs/plan/proxy.md`](docs/plan/proxy.md) and preserve its direct/stateless-proxy/persistent-seedbox boundary.
+Read before changing anything: [`docs/feasibility.md`](docs/feasibility.md) (evidence-backed spec) and [`docs/plan.md`](docs/plan.md) (normative decisions, milestones, contracts). Before BitTorrent v2 work, also read and follow [`docs/plan/bittorrent-v2.md`](docs/plan/bittorrent-v2.md); its committed specification and per-keystone gates precede implementation. Before relay work, read [`docs/plan/relay.md`](docs/plan/relay.md) and preserve its direct/stateless-relay/persistent-seedbox boundary.
 
 ## Ground rules
 
@@ -59,7 +59,7 @@ Read before changing anything: [`docs/feasibility.md`](docs/feasibility.md) (evi
   (`internal/swarm.Normalize`); "no peers yet" is a bounded wait when discovery exists, never a
   fatal error, and never an integrity failure.
 - **Discovery is never a trust anchor.** Anything that finds content — pointer, magnet, DHT item, PEX, peer hint — may only decide *what to request*. Nothing on a discovery path may construct an accepted snapshot, mutate the mirror, or advance client state before the verification order above completes (plan.md §9.4). Exact info-byte identity and bounded-shape checks may reject hostile metadata before that point, but they are input validation, never a signature substitute or acceptance decision. Availability failures are never reported as integrity failures, or the reverse.
-- **Direct operation never needs a server.** The default direct path must keep working without a tracker, webseed, HTTP pointer feed, official seeder, account or central index (plan.md §7, §9.1, §9.9). The explicitly requested optional `got-proxy` is the sole relay exception: it must remain a small, authenticated, got-only reverse relay chosen by the publisher, never mandatory, authoritative, consumer-configured, or general-purpose. See [`docs/plan/proxy.md`](docs/plan/proxy.md).
+- **Direct operation never needs a server.** The default direct path must keep working without a tracker, webseed, HTTP pointer feed, official seeder, account or central index (plan.md §7, §9.1, §9.9). The explicitly requested optional `got-relay` is the sole relay exception: it must remain a small, authenticated, got-only reverse relay chosen by the publisher, never mandatory, authoritative, consumer-configured, or general-purpose. See [`docs/plan/relay.md`](docs/plan/relay.md).
 - **Refuse unsupported inputs loudly:** SHA-256 repos, shallow/partial repositories, alternates, symlinks in artifacts, thin packs, LFS payload expectations, oversized metainfo.
 
 ## SOLID and substitutable implementations
@@ -68,7 +68,7 @@ These are correctness and change-safety requirements, not style preferences:
 
 - **Single responsibility:** keep parsing, verification, persistence, discovery,
   transfer, and orchestration separate. A policy change belongs in one owner, not
-  repeated across CLI, fetch, publish, daemon, and proxy paths.
+  repeated across CLI, fetch, publish, daemon, and relay paths.
 - **Open/closed:** add a representation or transport by implementing an existing
   capability contract. Do not add a parallel call path through application code.
 - **Liskov substitution:** every implementation of a capability must preserve the
@@ -76,7 +76,7 @@ These are correctness and change-safety requirements, not style preferences:
   implementations through the same contract tests. Callers must not branch on an
   implementation name, version, hash length, engine, or concrete type.
 - **Interface segregation:** define small contracts around the caller's actual
-  operations. Do not expose a torrent engine, repository engine, or proxy control
+  operations. Do not expose a torrent engine, repository engine, or relay control
   surface when the caller needs only identity lookup, metadata, or byte transfer.
 - **Dependency inversion:** application policy owns its contracts; codecs,
   databases, Git engines, torrent engines, DHT, and network transports adapt to
@@ -103,7 +103,7 @@ cmd/got/                CLI: init, publish/serve/seed, clone, resolve, pull, cac
                         and the local Git vocabulary: add/status/commit/log/diff/show/branch/
                         checkout/switch/tag/merge/rebase/remote — every command with its own help topic
 cmd/git-remote-got/     Git remote helper (capabilities, option, connect git-upload-pack)
-cmd/got-proxy/          optional standalone authenticated reverse BitTorrent relay; no Git or torrent engine
+cmd/got-relay/          optional standalone authenticated reverse BitTorrent relay; no Git or torrent engine
 internal/gitops/        the engine contract: Repo/RefSet/LoggedCommit types + Ops interface, no
                         implementation, imported by both engines and by the pipeline above them
 internal/gitengine/     engine selection: canonical git when present and new enough, else go-git
@@ -122,9 +122,9 @@ internal/refs/          ref name + OID validation under the publication allowlis
 internal/snapshot/      snapshot v1 schema, canonical bytes, ML-DSA-87 sign/verify only
 internal/chunk/         content-addressed chunk plan, pack bytes, publish-side verification
 internal/artifact/      staging, sha256, v1/hybrid metainfo creation, VerifyData (piece/proof hashes)
-internal/gotproxy/      small authenticated proxy wire server and outbound publisher listener; no Git/torrent imports
+internal/gotrelay/      small authenticated relay wire server and outbound publisher listener; no Git/torrent imports
 internal/torrentx/      anacrolix/torrent client config: hybrid peer (download + serve),
-                        seeder, BEP-9 metadata exchange, optional outbound proxy listener
+                        seeder, BEP-9 metadata exchange, optional outbound relay listener
 internal/swarm/         swarm policy: peer-set merge/cap/validation, announce loop
                         (cadence + deregistration); consumed by fetch/publish/seed
 internal/seed/          serve and announce everything a client cache holds (`got seed`)
@@ -162,7 +162,7 @@ Dependency direction: `cmd` → `internal/{helper,publish,fetch}` → shared pac
 ## Commands
 
 ```console
-$ make build       # build ./bin/got, ./bin/git-remote-got and ./bin/got-proxy (version stamped)
+$ make build       # build ./bin/got, ./bin/git-remote-got and ./bin/got-relay (version stamped)
 $ make install     # go install all three CLIs into GOBIN (default GOPATH/bin), version stamped
 $ make tools       # install pinned lint/protobuf tools and Hugo into GOBIN
 $ make hugo        # install or verify the pinned Hugo documentation renderer
@@ -250,12 +250,12 @@ Users install without a checkout:
 ```console
 $ go install github.com/pijalu/got/cmd/got@latest
 $ go install github.com/pijalu/got/cmd/git-remote-got@latest
-$ go install github.com/pijalu/got/cmd/got-proxy@latest  # optional public publisher-exit addon only
+$ go install github.com/pijalu/got/cmd/got-relay@latest  # optional public publisher-exit addon only
 ```
 
 That only works when a **semver tag exists on the pushed default branch**. With no tag, `@latest`
 fails with `no matching versions for query "latest"`; only an explicit pseudo-version resolves,
-and only after the proxy has fetched the commit once.
+and only after the relay has fetched the commit once.
 
 Release procedure (`.github/workflows/release.yml` runs on every push to `main`):
 
@@ -275,7 +275,7 @@ Release procedure (`.github/workflows/release.yml` runs on every push to `main`)
    triggering commit. Every push gets its own tag; no manual version bump or release PR is needed.
    An explicit `v*` tag push still uses the same pipeline for minor/major releases.
 3. The workflow runs the gates on `ubuntu-latest` and `macos-latest` plus a native
-   `windows-latest` gate (build, vet, unit tests), cross-builds `got`/`git-remote-got`/`got-proxy` for linux,
+   `windows-latest` gate (build, vet, unit tests), cross-builds `got`/`git-remote-got`/`got-relay` for linux,
    darwin and windows on amd64 and arm64 with the tag stamped in, publishes
    `got-vX.Y.Z-<os>-<arch>.tar.gz` (`.zip` with `.exe` binaries for windows) plus a `SHA256SUMS`
    file, and creates the GitHub release with generated notes. A red gate publishes nothing.
@@ -288,8 +288,8 @@ Release procedure (`.github/workflows/release.yml` runs on every push to `main`)
    $ GOBIN=$(mktemp -d) GOMODCACHE=$(mktemp -d) go install github.com/pijalu/got/cmd/got@latest
    ```
 
-   The proxy resolves a new tag within minutes. Caveat: querying `@latest` before the first tag
-   caches a *not found* for that path, and the proxy keeps serving it for several minutes after
+   The relay resolves a new tag within minutes. Caveat: querying `@latest` before the first tag
+   caches a *not found* for that path, and the relay keeps serving it for several minutes after
    the tag appears; `@v/list` and `@v/vX.Y.Z.info` turning 200 is the signal to retry `@latest`.
    Never "fix" a slow `@latest` by re-tagging — a published tag is immutable, publish a new patch
    version instead.

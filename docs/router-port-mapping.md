@@ -10,7 +10,7 @@ Research updated 2026-12-10. This document separates what current router softwar
 - **PCP is the standards-track successor to NAT-PMP.** Adding PCP gives compatible gateways a modern atomic mapping request and explicit acknowledgement; it does not make a nonresponsive gateway compatible.
 - **STUN is not port forwarding.** It can observe an outbound mapping but does not ask a router to permit unsolicited inbound traffic.
 - **BEP 55 is coordinated uTP hole punching, not a magic two-peer solution.** It needs an already-connected relay peer shared by the initiator and target.
-- **When neither endpoint has usable inbound reachability and no third peer can introduce them, an outbound relay such as optional `got-proxy` is the dependable fallback.** See [`plan/proxy.md`](plan/proxy.md) for its scope and acceptance gates.
+- **When neither endpoint has usable inbound reachability and no third peer can introduce them, an outbound relay such as optional `got-relay` is the dependable fallback.** See [`plan/relay.md`](plan/relay.md) for its scope and acceptance gates.
 
 ## Protocols on current routers
 
@@ -21,7 +21,7 @@ Research updated 2026-12-10. This document separates what current router softwar
 | PCP v2 | Atomically creates/deletes mappings with authenticated-by-LAN request/response semantics; supports residential NAT, CGN, IPv6, and firewall-control use cases | RFC 6887; MiniUPnPd implements it; OpenWrt labels its package `UPnP IGD & PCP/NAT-PMP daemon` | Shipped bounded PCP MAP with validated TCP proof, renewal/deletion, and best-effort UDP |
 | STUN | Discovers server-reflexive address/port from outbound traffic | Useful for diagnostics and some NAT behavior, but not a mapping permission API | Never treat an observed address alone as public reachability proof |
 | BEP 55 | A mutually connected peer relays endpoint information so two peers attempt simultaneous uTP opens | Available in some BitTorrent implementations; not a router feature and requires a third connected peer | Optional future optimization; not the isolated-swarm fallback |
-| got-proxy | Publisher connects outbound; proxy joins standard consumer BitTorrent sessions by infohash | Requires one host with public TCP ingress, not router administration on either peer | Optional direct fallback under issue #115; see the dedicated plan |
+| got-relay | Publisher connects outbound; relay joins standard consumer BitTorrent sessions by infohash | Requires one host with public TCP ingress, not router administration on either peer | Optional direct fallback under issue #115; see the dedicated plan |
 
 ### MiniUPnPd and OpenWrt evidence
 
@@ -64,7 +64,7 @@ Tests against the publisher's current gateway found no usable automatic IPv4 map
 - NAT-PMP external-address probing was refused.
 - RFC 6887 PCP ANNOUNCE and actual TCP/UDP MAP requests to UDP 5351 timed out.
 
-These are observations for that gateway only. They do not justify removing support from routers where these protocols work. They do justify keeping bounded fallback and providing a proxy path instead of repeatedly retrying an unsupported service.
+These are observations for that gateway only. They do not justify removing support from routers where these protocols work. They do justify keeping bounded fallback and providing a relay path instead of repeatedly retrying an unsupported service.
 
 The local host also has direct global IPv6, but the tested Segfault consumer has no IPv6 route. Per the maintainer's direction, IPv6 is not an accepted unblock for that pair. Dual-stack support remains required wherever both peers can use it.
 
@@ -100,14 +100,14 @@ Transmission PR #8884 added BEP 55 `ut_holepunch` to current development source.
 
 At the inspected revision the BEP 55 commit is contained in the `nightly` tag and `main`, not the stable release tags present in the local clone. It should not be presented as a feature of every installed Transmission version.
 
-For got, BEP 55 would work only after publisher and consumer share a connected introducer. The failed two-peer publication had no such peer. Trackers and DHT nodes do not automatically become BEP 55 relay peers. A got-specific proxy instead provides a real transport path without requiring a third swarm member.
+For got, BEP 55 would work only after publisher and consumer share a connected introducer. The failed two-peer publication had no such peer. Trackers and DHT nodes do not automatically become BEP 55 relay peers. A got-specific relay instead provides a real transport path without requiring a third swarm member.
 
 ## got's practical reachability ladder
 
 1. Listen for direct IPv4 and IPv6 TCP/UDP where available; advertise direct public addresses that actually bind the peer.
 2. Request and verify router mappings: UPnP, then bounded PCP with NAT-PMP compatibility fallback. Never advertise merely queried or observed addresses as proven edges.
 3. Keep private addresses only as secondary hints for same-LAN peers.
-4. When explicitly configured, maintain authenticated outbound `got-proxy` sessions and include the proxy as an additional signed peer hint.
+4. When explicitly configured, maintain authenticated outbound `got-relay` sessions and include the relay as an additional signed peer hint.
 5. Preserve DHT/tracker discovery and ordinary retries. Availability failure never changes signature or content acceptance.
 
 This gives normal machines the same useful router/swarm behavior as a conventional client while covering the fresh two-peer case that larger public swarms often mask.
@@ -119,4 +119,4 @@ This gives normal machines the same useful router/swarm behavior as a convention
 - RFC 8489, STUN: <https://www.rfc-editor.org/rfc/rfc8489.html>
 - BEP 55, Holepunch extension: <https://www.bittorrent.org/beps/bep_0055.html>
 
-Research limitations: this is a standards/source-backed comparison, not a statistically representative survey of router shipments. No universal UPnP/NAT-PMP/PCP support percentage is claimed. Real acceptance must measure the actual gateways, endpoints, and public proxy host.
+Research limitations: this is a standards/source-backed comparison, not a statistically representative survey of router shipments. No universal UPnP/NAT-PMP/PCP support percentage is claimed. Real acceptance must measure the actual gateways, endpoints, and public relay host.

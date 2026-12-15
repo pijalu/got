@@ -51,7 +51,7 @@ network transfer. Verified cached artifacts report reuse rather than fabricated 
 
 The initial checkout is the newest signed publication the key resolves to. Its `origin` retains that
 same stable key, so later updates need no replacement token. This is unchanged for v1 and hybrid
-publications: the consumer needs no torrent-version flag, proxy credential, or second checkout path.
+publications: the consumer needs no torrent-version flag, relay credential, or second checkout path.
 Dual magnets retain v1 fallback while carrying the full v2 identity; see
 [hybrid publications](../bittorrent-v2.md).
 

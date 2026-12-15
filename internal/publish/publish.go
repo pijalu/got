@@ -82,10 +82,10 @@ type Options struct {
 	// Advertise is the operator-pinned public host or host:port for this seeder.
 	// Empty keeps the automatic public-first, then LAN, address selection.
 	Advertise string
-	// ProxyEndpoint and ProxyKeyFile enable authenticated outbound publisher
+	// RelayEndpoint and RelayKeyFile enable authenticated outbound publisher
 	// reachability without changing the consumer protocol.
-	ProxyEndpoint string
-	ProxyKeyFile  string
+	RelayEndpoint string
+	RelayKeyFile  string
 	// NoAnnounce is the --no-announce switch: the publication still names its
 	// trackers (in metainfo, pointer and magnet), but this process announces
 	// to nothing — no DHT item announces, no tracker announces.
@@ -112,7 +112,7 @@ func publishPeerConfig(stateDir string, opts Options) torrentx.PeerConfig {
 		DataDir: DataDir(stateDir), ListenAddr: opts.ListenAddr, Public: true,
 		Limits: opts.Limits, Trackers: opts.Trackers, NoTrackers: opts.NoTrackers,
 		NoAnnounce: opts.NoAnnounce, Encryption: opts.Encryption, Advertise: opts.Advertise,
-		ProxyEndpoint: opts.ProxyEndpoint, ProxyKeyFile: opts.ProxyKeyFile,
+		RelayEndpoint: opts.RelayEndpoint, RelayKeyFile: opts.RelayKeyFile,
 	}
 }
 

@@ -20,7 +20,7 @@
       "description": "Publish signed snapshots and keep them available to consumers.",
       "items": [
         {"label": "Publishing and seeding guide", "source": "docs/seeding.md", "description": "Understand publication, pointers, serving, discovery, and recovery."},
-        {"label": "Hybrid BitTorrent publications", "source": "docs/bittorrent-v2.md", "description": "Choose v1 or hybrid metainfo, understand dual magnets and fallback, and operate proxy routes or persistent seedboxes."},
+        {"label": "Hybrid BitTorrent publications", "source": "docs/bittorrent-v2.md", "description": "Choose v1 or hybrid metainfo, understand dual magnets and fallback, and operate relay routes or persistent seedboxes."},
         {"label": "Publish a first snapshot", "source": "docs/quickstart/new-repository.md", "fragment": "3-publish-and-share", "secondary": true, "description": "Create sequence 1 and share its packed locator."},
         {"label": "Authenticated push", "source": "docs/quickstart/push.md", "description": "Publish from an authorized second checkout through the keyed daemon."}
       ]
@@ -55,8 +55,8 @@
         {"label": "Daemon and cache operations", "source": "docs/seeding.md", "fragment": "advanced-the-seeding-daemon", "secondary": true, "description": "Manage persistent seeding, registered sources, jobs, and retention."},
         {"label": "Platform support", "source": "docs/platforms.md", "description": "Check supported targets and measured network interoperability."},
         {"label": "Production readiness", "source": "docs/production-readiness.md", "description": "Review operational limits before depending on a deployment."},
-        {"label": "Router port mapping", "source": "docs/router-port-mapping.md", "description": "Compare UPnP, NAT-PMP, PCP, hole punching, and optional proxy fallback."},
-        {"label": "Proxy exits and remote seedboxes", "source": "docs/proxy.md", "description": "Run an optional stateless got-proxy service or a persistent remote Got daemon for community availability."}
+        {"label": "Router port mapping", "source": "docs/router-port-mapping.md", "description": "Compare UPnP, NAT-PMP, PCP, hole punching, and optional relay fallback."},
+        {"label": "Relay exits and remote seedboxes", "source": "docs/relay.md", "description": "Run an optional stateless got-relay service or a persistent remote Got daemon for community availability."}
       ]
     },
     {
@@ -95,8 +95,8 @@
             {"label": "Protocol and implementation plan", "source": "docs/plan.md", "description": "Read normative protocol decisions and milestone history."},
             {"label": "Daemon design", "source": "docs/plan/daemon.md", "description": "Review the control plane, registry, jobs, push, and recovery design."},
             {"label": "Tracker design", "source": "docs/plan/tracker.md", "description": "Review tracker tiers, refresh policy, and acceptance gates."},
-            {"label": "Reverse proxy design", "source": "docs/plan/proxy.md", "description": "Specify the optional authenticated got-only relay and its acceptance gates."},
-            {"label": "BitTorrent v2 design", "source": "docs/plan/bittorrent-v2.md", "description": "Specify hybrid signed artifacts, dual-hash discovery, proxy routing, security, and restartable implementation gates."},
+            {"label": "Reverse relay design", "source": "docs/plan/relay.md", "description": "Specify the optional authenticated got-only relay and its acceptance gates."},
+            {"label": "BitTorrent v2 design", "source": "docs/plan/bittorrent-v2.md", "description": "Specify hybrid signed artifacts, dual-hash discovery, relay routing, security, and restartable implementation gates."},
             {"label": "Library pin policy", "source": "docs/plan/anacrolix-pin.md", "description": "Fix how the BitTorrent library version is pinned, upgraded, and rolled back, and the bar for a local patch."},
             {"label": "UDP seeding and hole punching", "source": "docs/plan/udp-seeding.md", "description": "Plan uTP seeding, BEP 55 relay eligibility, UDP port honesty, and punch gates."},
             {"label": "Webseed design", "source": "docs/plan/webseeds.md", "description": "Plan HTTPS webseeds as a swarm-independent fallback with verified pieces."},

@@ -75,10 +75,10 @@ Worth stating so the list above is not mistaken for "nothing works":
   ([`platforms.md`](platforms.md)), and swarm concurrency is asserted by a test that runs inside
   `make e2e`.
 - **Availability roles have separate proofs**: a full remote daemon persists and serves its verified
-  cache after the submitting client exits; the optional `got-proxy` relays real proxy-only publication
+  cache after the submitting client exits; the optional `got-relay` relays real relay-only publication
   and daemon transfers with no repository store. Resource bounds, authentication, reconnect, half-close,
   one-session route accounting, HEAD, and content are covered by focused/race/e2e tests. See
-  [`proxy.md`](proxy.md).
+  [`relay.md`](relay.md).
 
 ## Hybrid publication evidence
 
@@ -90,7 +90,7 @@ longer-running v1 defaults:
 - `TestHybridBeaconOnlyResolveAndFetch` completes private real-UDP discovery and a verified hybrid fetch
   with no peer hints, including signed dual-record selection and legacy fallback cases;
 - two hybrid artifacts register four routes on one authenticated publisher TCP session, with concurrent
-  consumers, capacity/ambiguity refusal, drop/re-hold, reconnect, shutdown, and no proxy repository files;
+  consumers, capacity/ambiguity refusal, drop/re-hold, reconnect, shutdown, and no relay repository files;
 - `TestE2ERemoteDaemonPullJobPersistsAndServes` runs both v1 and hybrid, persists exact snapshot/chunk
   metainfo and the mirror, then completes a fresh magnet clone after the original publisher stops;
 - `make check` covers unit/integration tests, static analysis, all six build targets, documentation and
@@ -105,14 +105,14 @@ beacon-only public clone. See [hybrid publications](bittorrent-v2.md) for operat
 Stated precisely instead of as a category:
 
 - **Real-internet scale**: thousands of peers across networks has not been run.
-- **Public hybrid/proxy reachability and capacity**: all hybrid and proxy transfers so far are local or
+- **Public hybrid/relay reachability and capacity**: all hybrid and relay transfers so far are local or
   private. No fresh current-main hybrid publication has crossed a mutually reachable public route from
   macOS to Segfault using only its beacon, fresh HOME/cache, and HEAD/content assertions; no deployed
-  public proxy has done so either. The default connection/stream limits have not been sized by an
+  public relay has done so either. The default connection/stream limits have not been sized by an
   Internet load test. A loopback, LAN, private-DHT, or seedbox clone is not a substitute.
 - **Carrier-grade or symmetric NATs**: direct traversal is proven through a forwarding router and
   UPnP tests, not by making a CGNAT listener publicly reachable. A publisher may instead use a
-  genuinely public `got-proxy` or a persistent remote-daemon seedbox; those choices improve
+  genuinely public `got-relay` or a persistent remote-daemon seedbox; those choices improve
   availability, never repository authority.
 - **Magnet/DHT-only clients in a public swarm**: third-party clients are proven over the tracker
   path (`make e2e-interop`), not by discovering the seeder through the DHT alone.
@@ -130,6 +130,6 @@ are supported, and nobody has to run a tracker server ([`plan/tracker.md`](plan/
 
 - [`platforms.md`](platforms.md) — what runs where, and the cross-machine clone proof.
 - [`seeding.md`](seeding.md) — the publisher guide: commands, sharing, troubleshooting, security.
-- [`proxy.md`](proxy.md) — stateless publisher exits, persistent remote seedboxes, and their limits.
+- [`relay.md`](relay.md) — stateless publisher exits, persistent remote seedboxes, and their limits.
 - [`concepts.md`](concepts.md) — snapshots, chunks, cache layout, verification order.
 - [`decentralization.md`](decentralization.md) — the no-server model and its threat model.

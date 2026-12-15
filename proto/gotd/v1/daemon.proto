@@ -169,10 +169,10 @@ message StatusReply {
   // here verbatim ("[::]:port") and is not a peer hint.
   repeated string swarm_bind_addrs = 12;
   // Publisher-only authenticated route-relay state. The key path and key
-  // material are never returned; consumers do not need proxy credentials.
-  string proxy_endpoint = 13;
-  bool proxy_connected = 14;
-  int32 proxy_registered_hashes = 15;
+  // material are never returned; consumers do not need relay credentials.
+  string relay_endpoint = 13;
+  bool relay_connected = 14;
+  int32 relay_registered_hashes = 15;
   // local_discovery reports whether BEP 14 multicast announcing is live on the
   // swarm peer: an operator's answer to "why did LAN peers appear without a
   // tracker or hint". False is the default and means the one carrier that

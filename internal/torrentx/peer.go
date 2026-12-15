@@ -25,7 +25,7 @@ import (
 
 	"github.com/pijalu/got/internal/artifact"
 	"github.com/pijalu/got/internal/fsx"
-	"github.com/pijalu/got/internal/gotproxy"
+	"github.com/pijalu/got/internal/gotrelay"
 	"github.com/pijalu/got/internal/progress"
 )
 
@@ -89,11 +89,11 @@ type PeerConfig struct {
 	// configured forward, where UPnP can prove nothing. It outranks every
 	// rung of the ladder; an empty value keeps the automatic ladder.
 	Advertise string
-	// ProxyEndpoint and ProxyKeyFile opt into an authenticated outbound
-	// got-proxy session on the first held hash. They must be set together and
+	// RelayEndpoint and RelayKeyFile opt into an authenticated outbound
+	// got-relay session on the first held hash. They must be set together and
 	// cannot be combined with an Advertise override.
-	ProxyEndpoint string
-	ProxyKeyFile  string
+	RelayEndpoint string
+	RelayKeyFile  string
 	// LocalDiscovery enables BEP 14 local service discovery: multicast
 	// announces on the LAN, so two machines on one network find each other
 	// with no tracker, DHT entry, or hand-supplied hint. Off by default
@@ -222,18 +222,18 @@ type Peer struct {
 	// verbatim with the advertised port. Empty means the ladder decides.
 	advertiseOverride string
 
-	proxyMu       sync.Mutex
-	proxy         *gotproxy.Publisher
-	proxyEndpoint string
-	proxyKey      []byte
-	proxyRoutes   map[[20]byte]Identity
-	liveProxy     atomic.Pointer[gotproxy.Publisher]
+	relayMu       sync.Mutex
+	relay         *gotrelay.Publisher
+	relayEndpoint string
+	relayKey      []byte
+	relayRoutes   map[[20]byte]Identity
+	liveRelay     atomic.Pointer[gotrelay.Publisher]
 }
 
 // OpenPeer starts a hybrid peer. The socket is opened before anything else so a
 // caller can read the port it got and announce it.
 func OpenPeer(cfg PeerConfig) (*Peer, error) {
-	proxyEndpoint, proxyKey, err := loadPeerProxyConfig(cfg)
+	relayEndpoint, relayKey, err := loadPeerRelayConfig(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -254,12 +254,12 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		webseedLimiter:    clientCfg.DownloadRateLimiter,
 		byHash:            make(map[string]*torrent.Torrent),
 		connected:         make(map[string]map[string]struct{}),
-		proxyRoutes:       make(map[[20]byte]Identity),
+		relayRoutes:       make(map[[20]byte]Identity),
 		nat:               peerNAT(cfg),
 		outboundAddrs:     primaryOutboundAddrs,
 		advertiseOverride: cfg.Advertise,
-		proxyEndpoint:     proxyEndpoint,
-		proxyKey:          proxyKey,
+		relayEndpoint:     relayEndpoint,
+		relayKey:          relayKey,
 	}
 	previousHandshake := clientCfg.Callbacks.CompletedHandshake
 	clientCfg.Callbacks.CompletedHandshake = func(conn *torrent.PeerConn, hash infohash.T) {
@@ -603,7 +603,7 @@ func (p *Peer) HoldIn(ctx context.Context, dir string, miBytes []byte) (artifact
 	if err != nil {
 		return artifact.Info{}, err
 	}
-	if err := p.registerProxy(ctx, identity); err != nil {
+	if err := p.registerRelay(ctx, identity); err != nil {
 		return artifact.Info{}, err
 	}
 	// The bytes are verified and complete: this is the seeding path super-seeding
@@ -643,7 +643,7 @@ func (p *Peer) Drop(infoHash string) bool {
 	}
 	p.connMu.Unlock()
 	if identityErr == nil {
-		p.dropProxy(identity)
+		p.dropRelay(identity)
 	}
 	// Leave no torrent in a mode nobody asked for: a dropped torrent that the
 	// client hands back on a later registration must start clean.
@@ -892,7 +892,7 @@ func (p *Peer) track(ctx context.Context, info artifact.Info, t *torrent.Torrent
 	if err != nil {
 		return err
 	}
-	if err := p.registerProxy(ctx, identity); err != nil {
+	if err := p.registerRelay(ctx, identity); err != nil {
 		return err
 	}
 	// track() is the other seeding path: the torrent's metadata arrived
@@ -944,7 +944,7 @@ func (p *Peer) FetchByInfoHash(ctx context.Context, spec FetchSpec) (artifact.In
 func (p *Peer) Close() error {
 	var err error
 	p.closeOnce.Do(func() {
-		p.closeProxy()
+		p.closeRelay()
 		// The alt-speed tick stops with the peer: a goroutine that outlived the
 		// client it re-reads for would be a leak every test would notice.
 		close(p.qosStop)

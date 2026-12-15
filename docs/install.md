@@ -5,7 +5,7 @@ transfers. `git-remote-got` is Git's remote helper for `got::` URLs; you normall
 directly.
 
 The Got CLI/helper pair is **not both required for every workflow**. Install matching versions of both
-for complete Git interoperability, or use the matrix below. `got-proxy` is a separate optional addon
+for complete Git interoperability, or use the matrix below. `got-relay` is a separate optional addon
 for operators of a public publisher-exit service; consumers never need it.
 
 ## Requirements
@@ -25,7 +25,7 @@ for operators of a public publisher-exit service; consumers never need it.
 | `got clone` when `git` is available | `got`; it uses Git 2.40+ and a usable `git-remote-got` when present, otherwise its built-in engine |
 | `got push` | `got`, Git 2.40 or newer, and `git-remote-got`; the publisher daemon and key requirements are in the [push guide](quickstart/push.md) |
 | Plain `git clone`, `fetch`, `pull`, or `ls-remote` with a `got::` URL | Git 2.40 or newer and `git-remote-got`; `got` is optional for this client |
-| Run a community publisher-exit endpoint | `got-proxy` only; no Git, repository engine, or consumer credentials on the proxy host |
+| Run a community publisher-exit endpoint | `got-relay` only; no Git, repository engine, or consumer credentials on the relay host |
 
 For Git-backed `got clone` and `got push`, got looks for `git-remote-got` beside `got` first, then on
 `PATH`; plain Git finds the helper only on `PATH`. Keep both programs from the same version rather
@@ -48,7 +48,7 @@ $ got version
 $ command -v git-remote-got
 ```
 
-Proxy operators can install only the addon with `go install github.com/pijalu/got/cmd/got-proxy@latest`.
+Relay operators can install only the addon with `go install github.com/pijalu/got/cmd/got-relay@latest`.
 
 Go installs into `GOBIN` when set, otherwise into the `bin` directory under `GOPATH`. Add that
 directory to `PATH` if your shell cannot find either command.
@@ -57,11 +57,11 @@ directory to `PATH` if your shell cannot find either command.
 
 To use a prebuilt release, download the archive for your platform and its `SHA256SUMS` file from the
 [got releases page](https://github.com/pijalu/got/releases). Verify the archive checksum, and then
-place the Got binaries you use in the same directory on `PATH`; the archive also carries `got-proxy`
-for proxy operators.
+place the Got binaries you use in the same directory on `PATH`; the archive also carries `got-relay`
+for relay operators.
 
 If you already have a source checkout, run `make build` to create `./bin/got`,
-`./bin/git-remote-got`, and `./bin/got-proxy`. Alternatively, run `make install` to install all three
+`./bin/git-remote-got`, and `./bin/got-relay`. Alternatively, run `make install` to install all three
 programs with the Go toolchain.
 
 ## Next steps
@@ -69,4 +69,4 @@ programs with the Go toolchain.
 - [Create a new repository](quickstart/new-repository.md).
 - [Publish an existing Git repository](quickstart/existing-git.md).
 - [Clone and update a publication](quickstart/consumer.md).
-- [Run an optional `got-proxy` exit endpoint](proxy.md).
+- [Run an optional `got-relay` exit endpoint](relay.md).

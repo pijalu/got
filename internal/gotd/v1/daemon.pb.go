@@ -807,10 +807,10 @@ type StatusReply struct {
 	// here verbatim ("[::]:port") and is not a peer hint.
 	SwarmBindAddrs []string `protobuf:"bytes,12,rep,name=swarm_bind_addrs,json=swarmBindAddrs,proto3" json:"swarm_bind_addrs,omitempty"`
 	// Publisher-only authenticated route-relay state. The key path and key
-	// material are never returned; consumers do not need proxy credentials.
-	ProxyEndpoint         string `protobuf:"bytes,13,opt,name=proxy_endpoint,json=proxyEndpoint,proto3" json:"proxy_endpoint,omitempty"`
-	ProxyConnected        bool   `protobuf:"varint,14,opt,name=proxy_connected,json=proxyConnected,proto3" json:"proxy_connected,omitempty"`
-	ProxyRegisteredHashes int32  `protobuf:"varint,15,opt,name=proxy_registered_hashes,json=proxyRegisteredHashes,proto3" json:"proxy_registered_hashes,omitempty"`
+	// material are never returned; consumers do not need relay credentials.
+	RelayEndpoint         string `protobuf:"bytes,13,opt,name=relay_endpoint,json=relayEndpoint,proto3" json:"relay_endpoint,omitempty"`
+	RelayConnected        bool   `protobuf:"varint,14,opt,name=relay_connected,json=relayConnected,proto3" json:"relay_connected,omitempty"`
+	RelayRegisteredHashes int32  `protobuf:"varint,15,opt,name=relay_registered_hashes,json=relayRegisteredHashes,proto3" json:"relay_registered_hashes,omitempty"`
 	// local_discovery reports whether BEP 14 multicast announcing is live on the
 	// swarm peer: an operator's answer to "why did LAN peers appear without a
 	// tracker or hint". False is the default and means the one carrier that
@@ -972,23 +972,23 @@ func (x *StatusReply) GetSwarmBindAddrs() []string {
 	return nil
 }
 
-func (x *StatusReply) GetProxyEndpoint() string {
+func (x *StatusReply) GetRelayEndpoint() string {
 	if x != nil {
-		return x.ProxyEndpoint
+		return x.RelayEndpoint
 	}
 	return ""
 }
 
-func (x *StatusReply) GetProxyConnected() bool {
+func (x *StatusReply) GetRelayConnected() bool {
 	if x != nil {
-		return x.ProxyConnected
+		return x.RelayConnected
 	}
 	return false
 }
 
-func (x *StatusReply) GetProxyRegisteredHashes() int32 {
+func (x *StatusReply) GetRelayRegisteredHashes() int32 {
 	if x != nil {
-		return x.ProxyRegisteredHashes
+		return x.RelayRegisteredHashes
 	}
 	return 0
 }
@@ -3670,9 +3670,9 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\vswarm_addrs\x18\v \x03(\tR\n" +
 	"swarmAddrs\x12(\n" +
 	"\x10swarm_bind_addrs\x18\f \x03(\tR\x0eswarmBindAddrs\x12%\n" +
-	"\x0eproxy_endpoint\x18\r \x01(\tR\rproxyEndpoint\x12'\n" +
-	"\x0fproxy_connected\x18\x0e \x01(\bR\x0eproxyConnected\x126\n" +
-	"\x17proxy_registered_hashes\x18\x0f \x01(\x05R\x15proxyRegisteredHashes\x12'\n" +
+	"\x0erelay_endpoint\x18\r \x01(\tR\rrelayEndpoint\x12'\n" +
+	"\x0frelay_connected\x18\x0e \x01(\bR\x0erelayConnected\x126\n" +
+	"\x17relay_registered_hashes\x18\x0f \x01(\x05R\x15relayRegisteredHashes\x12'\n" +
 	"\x0flocal_discovery\x18\x10 \x01(\bR\x0elocalDiscovery\x12#\n" +
 	"\rsuper_seeding\x18\x11 \x01(\bR\fsuperSeeding\x12%\n" +
 	"\x0ewebseed_listen\x18\x12 \x01(\tR\rwebseedListen\x12&\n" +

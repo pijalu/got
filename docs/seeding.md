@@ -61,7 +61,7 @@ The selection applies to the publication being created; reapply it for each expl
 `got seed` serves both forms from verified caches. To return to v1 for the next sequence, omit the flag;
 there is no key migration or cache reset.
 
-See [Hybrid BitTorrent publications](bittorrent-v2.md) for the DHT records, verification order, proxy
+See [Hybrid BitTorrent publications](bittorrent-v2.md) for the DHT records, verification order, relay
 route counts, persistent seedbox behavior, compatibility boundary, and the public acceptance gate that
 is still unverified.
 
@@ -376,18 +376,18 @@ hybrid publication this includes both exact snapshot/chunk metainfo and both dis
 The real pull-job test stops the original publisher and completes a fresh magnet clone from the daemon;
 that persistence proof is distinct from the still-unverified public macOS-to-Segfault gate.
 
-This is different from [`got-proxy`](proxy.md). A remote Got daemon is a full verified peer and
-**does store repository data**. `got-proxy` stores no repository payload or metadata and only
+This is different from [`got-relay`](relay.md). A remote Got daemon is a full verified peer and
+**does store repository data**. `got-relay` stores no repository payload or metadata and only
 passes live network packets for a publisher that cannot accept inbound connections. A seedbox
 can use direct public binding or router mapping; if its own publisher connectivity needs it, it
-can also use a separately configured proxy exit.
+can also use a separately configured relay exit.
 
 Independent community operators can run seedboxes for publications they choose to mirror. Their
 TLS login authorizes control of their own daemon, not repository publication. They cannot forge a
 snapshot or change what other consumers accept without the repository signing key. Conversely,
 their refusal or shutdown can reduce availability but cannot invalidate bytes another peer has
 already verified. Consumers still need only the normal beacon or locator and the same verification
-chain; no seedbox account or proxy credential enters the BitTorrent data path.
+chain; no seedbox account or relay credential enters the BitTorrent data path.
 
 ---
 

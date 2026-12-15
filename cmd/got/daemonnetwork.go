@@ -25,8 +25,8 @@ type networkFlags struct {
 	localDiscovery bool
 	superSeed      bool
 	advertise      string
-	proxy          string
-	proxyKey       string
+	relay          string
+	relayKey       string
 	webseedListen  string
 	metricsListen  string
 	blocklist      string
@@ -59,8 +59,8 @@ func (f *networkFlags) register(fs *flag.FlagSet) {
 		"seed as a BEP 16 initial seeder (default off; or GOT_SUPER_SEED=1): each peer is offered one piece at a time, so one publisher uploads each piece about once; slower in a small swarm, where consumers wait their turn")
 	fs.StringVar(&f.advertise, "advertise", "",
 		"announce this address instead of the automatic one (default GOT_ADVERTISE): your static public IP when the router forward is configured by hand")
-	fs.StringVar(&f.proxy, "proxy", "", "authenticated got-proxy endpoint for outbound publisher reachability (default GOT_PROXY; explicit --proxy= disables saved proxy configuration)")
-	fs.StringVar(&f.proxyKey, "proxy-key-file", "", "32-byte got-proxy publisher key file (default GOT_PROXY_KEY_FILE; contents are never logged)")
+	fs.StringVar(&f.relay, "relay", "", "authenticated got-relay endpoint for outbound publisher reachability (default GOT_RELAY; explicit --relay= disables saved relay configuration)")
+	fs.StringVar(&f.relayKey, "relay-key-file", "", "32-byte got-relay publisher key file (default GOT_RELAY_KEY_FILE; contents are never logged)")
 	fs.StringVar(&f.webseedListen, "webseed-listen", "",
 		"serve the staged artifacts over HTTP at this host:port (default off, or GOT_WEBSEED_LISTEN): an explicit host is required and a wildcard is refused, because a webseed publishes artifacts to whoever can reach the address; explicit --webseed-listen= turns a saved origin off")
 	fs.StringVar(&f.metricsListen, "metrics-listen", "",
@@ -115,15 +115,15 @@ func (f *networkFlags) applyBoolOverrides(ov *daemon.PolicyOverrides, set map[st
 }
 
 // applyAddressOverrides records the string switches, including the explicit-empty
-// forms (--proxy=, --webseed-listen=) that clear a saved value rather than leave
+// forms (--relay=, --webseed-listen=) that clear a saved value rather than leave
 // it alone.
 func (f *networkFlags) applyAddressOverrides(ov *daemon.PolicyOverrides, set map[string]struct{}) {
 	if f.advertise != "" {
 		ov.Advertise = f.advertise
 	}
-	applyCarrier(ov, set, "proxy", f.proxy, &ov.ClearProxy, &ov.ProxyEndpoint)
-	if f.proxyKey != "" {
-		ov.ProxyKeyFile = f.proxyKey
+	applyCarrier(ov, set, "relay", f.relay, &ov.ClearRelay, &ov.RelayEndpoint)
+	if f.relayKey != "" {
+		ov.RelayKeyFile = f.relayKey
 	}
 	applyCarrier(ov, set, "webseed-listen", f.webseedListen, &ov.ClearWebseed, &ov.WebseedListen)
 	applyCarrier(ov, set, "metrics-listen", f.metricsListen, &ov.ClearMetrics, &ov.MetricsListen)
@@ -158,18 +158,18 @@ func advertiseFromDHTFlags(f *dhtFlags) string {
 	return os.Getenv(daemon.EnvAdvertise)
 }
 
-func proxyFromDHTFlags(f *dhtFlags) (string, string) {
-	if f != nil && (f.proxy != "" || f.proxyKey != "") {
-		endpoint, keyFile := f.proxy, f.proxyKey
+func relayFromDHTFlags(f *dhtFlags) (string, string) {
+	if f != nil && (f.relay != "" || f.relayKey != "") {
+		endpoint, keyFile := f.relay, f.relayKey
 		if endpoint == "" {
-			endpoint = os.Getenv(daemon.EnvProxy)
+			endpoint = os.Getenv(daemon.EnvRelay)
 		}
 		if keyFile == "" {
-			keyFile = os.Getenv(daemon.EnvProxyKeyFile)
+			keyFile = os.Getenv(daemon.EnvRelayKeyFile)
 		}
 		return endpoint, keyFile
 	}
-	return os.Getenv(daemon.EnvProxy), os.Getenv(daemon.EnvProxyKeyFile)
+	return os.Getenv(daemon.EnvRelay), os.Getenv(daemon.EnvRelayKeyFile)
 }
 
 // networkOverridesFromDHTFlags renders the network policy a publishing or
@@ -193,8 +193,8 @@ func networkOverridesFromDHTFlags(f *dhtFlags) daemon.PolicyOverrides {
 	if f.advertise != "" {
 		ov.Advertise = f.advertise
 	}
-	ov.ProxyEndpoint = f.proxy
-	ov.ProxyKeyFile = f.proxyKey
+	ov.RelayEndpoint = f.relay
+	ov.RelayKeyFile = f.relayKey
 	return ov
 }
 
@@ -214,7 +214,7 @@ func mergeOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrides {
 		flags.Bootstrap = env.Bootstrap
 	}
 	mergeCarrierOverrides(&flags, env)
-	return mergeProxyOverrides(env, flags)
+	return mergeRelayOverrides(env, flags)
 }
 
 // firstNonEmpty keeps an explicit flag value and falls back to the environment's.
@@ -247,18 +247,18 @@ func mergeCarrierOverrides(flags *daemon.PolicyOverrides, env daemon.PolicyOverr
 	}
 }
 
-func mergeProxyOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrides {
-	if flags.ProxyEndpoint == "" && flags.ProxyKeyFile == "" {
-		flags.ClearProxy = flags.ClearProxy || env.ClearProxy
+func mergeRelayOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrides {
+	if flags.RelayEndpoint == "" && flags.RelayKeyFile == "" {
+		flags.ClearRelay = flags.ClearRelay || env.ClearRelay
 	}
-	if flags.ClearProxy {
+	if flags.ClearRelay {
 		return flags
 	}
-	if flags.ProxyEndpoint == "" {
-		flags.ProxyEndpoint = env.ProxyEndpoint
+	if flags.RelayEndpoint == "" {
+		flags.RelayEndpoint = env.RelayEndpoint
 	}
-	if flags.ProxyKeyFile == "" {
-		flags.ProxyKeyFile = env.ProxyKeyFile
+	if flags.RelayKeyFile == "" {
+		flags.RelayKeyFile = env.RelayKeyFile
 	}
 	return flags
 }

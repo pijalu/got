@@ -1,6 +1,6 @@
 # Platform support
 
-`got`, `git-remote-got`, and the optional `got-proxy` target **macOS, Linux and Windows** on
+`got`, `git-remote-got`, and the optional `got-relay` target **macOS, Linux and Windows** on
 **amd64 and arm64**. This page
 records what is verified where, and which behaviour genuinely differs between platforms. Everything
 here is checked by the build itself, so the table cannot drift from the code silently: `make cross`
@@ -40,7 +40,7 @@ other OS-specific file in the tree, and no shell is invoked by the produced bina
 | behaviour | unix | Windows | files |
 | --- | --- | --- | --- |
 | exclusive cache lock (one remote helper per clone) | `flock(2)`, `LOCK_EX` | `LockFileEx`, one-byte record lock | `internal/fetch/lock_unix.go`, `lock_windows.go` |
-| private-key permission gate (refuse group/other-readable) | `os.FileMode.Perm() & 0o077` | no-op, see below | `internal/identity/perm_{unix,windows}.go`, `internal/gotproxy/keyfile_{unix,windows}.go` |
+| private-key permission gate (refuse group/other-readable) | `os.FileMode.Perm() & 0o077` | no-op, see below | `internal/identity/perm_{unix,windows}.go`, `internal/gotrelay/keyfile_{unix,windows}.go` |
 
 Shared code stays in `internal/fetch/lock.go` (opens the file, calls the tagged primitive), so the
 two platforms cannot diverge in anything but the lock call itself. `TestLockRepoSerializes`
@@ -54,11 +54,11 @@ These are real differences in what the platform can express, not bugs to be fixe
 - **File modes are not enforceable.** `os.Stat` reports `0666` for any writable file and `0444` for
   a read-only one, so there is no `0600` to check and `identity.LoadFile` cannot refuse a
   group-readable key the way it does on unix. Confidentiality of the key is an NTFS ACL property,
-  which `os.FileMode` does not carry; `got` and `got-proxy` still request `0o600` when creating keys.
-  Repository keys live inside the repository state directory; proxy operators must also protect the
+  which `os.FileMode` does not carry; `got` and `got-relay` still request `0o600` when creating keys.
+  Repository keys live inside the repository state directory; relay operators must also protect the
   key's parent directory with NTFS ACLs. The unix-only assertions live in `*_unix_test.go` files
   (`internal/identity/perm_unix_test.go`, `internal/publish/publish_perm_unix_test.go`, and
-  `internal/gotproxy/keyfile_unix_test.go`).
+  `internal/gotrelay/keyfile_unix_test.go`).
 - **No executable bit.** `internal/gitlocal` reads the mode from the worktree when it computes a
   diff, so a mode-only change is not reported on Windows. This matches canonical `git`, which needs
   `core.filemode=false` on Windows for the same reason.
@@ -74,7 +74,7 @@ These are real differences in what the platform can express, not bugs to be fixe
   serving, and `fetch.CloseSource` releases the peer and socket a discovery-backed resolver opened.
   A long-running command (`got serve`, `got seed`, `got daemon`) is the deliberate exception and
   holds its peer for as long as it runs.
-- **Release archive is a `.zip`** containing `got.exe`, `git-remote-got.exe`, and `got-proxy.exe`.
+- **Release archive is a `.zip`** containing `got.exe`, `git-remote-got.exe`, and `got-relay.exe`.
   The `.exe` extension is required: git finds the remote helper through `PATHEXT`, so an extensionless
   `git-remote-got` would never be executed. Unix targets ship `.tar.gz` with the bare names.
 
@@ -95,14 +95,14 @@ These are real differences in what the platform can express, not bugs to be fixe
 
 ## Hybrid BitTorrent on every target
 
-Hybrid publication uses the same Go metainfo, DHT, cache, transfer-engine, and proxy abstractions on all
+Hybrid publication uses the same Go metainfo, DHT, cache, transfer-engine, and relay abstractions on all
 six targets; no platform-specific v1/v2 code path or extra consumer dependency is introduced.
 `make check` compiles the changed code and tests for darwin/linux/windows on amd64/arm64, and the
-beacon/proxy/seedbox contracts use real transfers in their measured host topologies. As with the rest of
+beacon/relay/seedbox contracts use real transfers in their measured host topologies. As with the rest of
 this page, cross-compilation is not a claim that Windows runtime behavior passed on a non-Windows host;
 the native Windows CI job must execute it.
 
-Private-UDP beacon-only hybrid fetch, concurrent proxy routes, and persistent remote-daemon hybrid
+Private-UDP beacon-only hybrid fetch, concurrent relay routes, and persistent remote-daemon hybrid
 seeding are measured. A fresh macOS-to-Segfault public beacon-only clone is still unverified because no
 mutually reachable public route has been established. Third-party v1 fallback remains the compatibility
 claim; third-party BEP-52 interoperability must be measured per client. See
@@ -334,19 +334,19 @@ not prove: interoperability with clients that only speak magnet/DHT (aria2 was g
 swarm behaviour with many outside peers (all of them are local here), and trackerless publication on
 mainnet scale.
 
-## Optional proxy and remote seedbox coverage
+## Optional relay and remote seedbox coverage
 
-The standalone `got-proxy` builds for every target above. Unit/race tests exercise publisher
+The standalone `got-relay` builds for every target above. Unit/race tests exercise publisher
 authentication and permissions, bounded setup/registration/active relays, slow consumers, exact
 BitTorrent handshake replay, large half-closed transfers, concurrent routes, drop/re-register,
-restart/reconnect, and clean shutdown. The e2e suite publishes and clones through a **proxy-only
-hint**, then repeats with a daemon holding one snapshot and one chunk: the measured proxy counters
+restart/reconnect, and clean shutdown. The e2e suite publishes and clones through a **relay-only
+hint**, then repeats with a daemon holding one snapshot and one chunk: the measured relay counters
 show one authenticated publisher TCP session, two idle route registrations, and the clone's HEAD
 and file content match the source. Direct multi-cache `got seed` has the same one-session/two-route
 regression test using its real cache groups.
 
 These are real anacrolix torrent transfers over TCP/Yamux, but they run on loopback. No public
-`got-proxy` deployment or beacon-only Internet clone has been accepted yet. A remote daemon's
+`got-relay` deployment or beacon-only Internet clone has been accepted yet. A remote daemon's
 persistent seedbox behavior is separately covered by `TestE2ERemoteDaemonPullJobPersistsAndServes`:
 the submitting client exits and a fresh peer verifies content from the remote daemon's stored
 cache. Neither result is evidence of Internet-scale capacity or carrier-grade NAT traversal.

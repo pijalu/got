@@ -234,7 +234,7 @@ func SeedWithLimits(ctx context.Context, dataDir, listenAddr string, limits Limi
 }
 
 // SeedWithPeerConfig is Seed with the complete publisher listener policy,
-// including an optional authenticated outbound got-proxy.
+// including an optional authenticated outbound got-relay.
 func SeedWithPeerConfig(ctx context.Context, cfg PeerConfig, metainfos ...[]byte) (*Seeder, error) {
 	if len(metainfos) == 0 {
 		return nil, errors.New("seed: no metainfo supplied")

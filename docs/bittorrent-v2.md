@@ -76,39 +76,39 @@ no snapshot format or repository-key version.
 
 For hybrid content, both the legacy piece data and the v2 proof layers must hash correctly. The existing
 signed SHA-256, size, pack-index, Git-integrity, and ref checks remain mandatory. Truncated v2 values are
-only DHT/peer/proxy routing keys; they are never substituted for full-identity verification, cache
+only DHT/peer/relay routing keys; they are never substituted for full-identity verification, cache
 identity, or a signed hash pair.
 
-## Proxy routes and persistent seeding
+## Relay routes and persistent seeding
 
 The three availability roles remain distinct:
 
 1. **Direct public publisher/daemon or router mapping** is the default.
-2. **Publisher-only `got-proxy`** is an optional authenticated, stateless packet relay.
+2. **Publisher-only `got-relay`** is an optional authenticated, stateless packet relay.
 3. **A remote Got daemon seedbox** is a full peer that verifies and persists its own mirror, snapshot and
    chunk data, exact metainfo, cache, and job state.
 
-A hybrid artifact needs two 20-byte proxy routes: its legacy hash and the first 20 bytes of its full v2
+A hybrid artifact needs two 20-byte relay routes: its legacy hash and the first 20 bytes of its full v2
 hash. Two hybrid artifacts therefore produce **four routes**, all carried by **one authenticated
-publisher TCP session**. Registration is acknowledged as a group before the proxy becomes a ready route;
+publisher TCP session**. Registration is acknowledged as a group before the relay becomes a ready route;
 a capacity, key, timeout, or ambiguous-route failure does not advertise partial initial readiness.
-Consumed and dropped routes replenish or close independently, including after proxy reconnection.
+Consumed and dropped routes replenish or close independently, including after relay reconnection.
 
-`got daemon status --json` retains the `proxyRegisteredHashes` field for compatibility, but its value is
+`got daemon status --json` reports `relayRegisteredHashes`, whose value is
 a **route count**, not a count of physical torrents. The human status calls this `registered routes`.
-Neither count proves that an arbitrary Internet consumer can reach the proxy.
+Neither count proves that an arbitrary Internet consumer can reach the relay.
 
-The proxy key authorizes packet registration only. It is not repository authorship, consumer access, or a
-reason to trust bytes. Consumers never install `got-proxy`, receive its key, or use proxy flags. The proxy
+The relay key authorizes packet registration only. It is not repository authorship, consumer access, or a
+reason to trust bytes. Consumers never install `got-relay`, receive its key, or use relay flags. The relay
 has no repository/metainfo store and provides no arbitrary dialing, SOCKS/HTTP proxy, VPN, tracker, DHT
 authority, or signing service. A remote daemon is the component that deliberately stores verified
-repository data; [the proxy and seedbox guide](proxy.md) gives the operating procedures.
+repository data; [the relay and seedbox guide](relay.md) gives the operating procedures.
 
 ## Compatibility and evidence limits
 
 Hybrid metadata keeps the v1 layer, so ordinary v1-capable clients can consume the legacy identity.
 Got-to-Got real transfers are tested with legacy, dual, and v2-only locators, including beacon-only
-private-DHT resolution, proxy routing/reconnection, and persistent remote-daemon seeding after the
+private-DHT resolution, relay routing/reconnection, and persistent remote-daemon seeding after the
 original publisher stops. Those tests are not evidence that a particular third-party client implements
 BEP-52 hybrid exchange, nor are they a claim of public-Internet scale.
 

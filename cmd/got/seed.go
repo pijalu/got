@@ -54,7 +54,7 @@ func runSeedCache(args []string) error {
 	if err != nil {
 		return err
 	}
-	proxyEndpoint, proxyKeyFile := proxyFromDHTFlags(&in.flags)
+	relayEndpoint, relayKeyFile := relayFromDHTFlags(&in.flags)
 	encryption, err := in.encryption.resolve()
 	if err != nil {
 		return err
@@ -67,8 +67,8 @@ func runSeedCache(args []string) error {
 		NoTrackers:    noTrackers,
 		NoAnnounce:    !in.flags.announcing(),
 		Advertise:     advertiseFromDHTFlags(&in.flags),
-		ProxyEndpoint: proxyEndpoint,
-		ProxyKeyFile:  proxyKeyFile,
+		RelayEndpoint: relayEndpoint,
+		RelayKeyFile:  relayKeyFile,
 		Limits:        in.limits,
 		Encryption:    encryption,
 		Warn:          warn,

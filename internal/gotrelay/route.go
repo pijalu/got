@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package gotproxy
+package gotrelay
 
 import (
 	"errors"
@@ -45,7 +45,7 @@ func (s *Server) claimRoute(hash [20]byte, consumer net.Conn) (*registration, er
 		case <-timer.C:
 			return nil, errors.New("publisher route setup timed out")
 		case <-s.ctxDone:
-			return nil, errors.New("proxy closed")
+			return nil, errors.New("relay closed")
 		}
 	}
 }
