@@ -117,7 +117,7 @@ func hasMulticastInterface(ifaces []net.Interface) bool {
 // probeMulticast joins the group, sends one datagram to it, and reports whether a
 // listener on the same host received it. Loopback delivery is what BEP 14 needs to
 // introduce two peers on one machine, so this is the capability the test measures
-// rather than a proxy for it.
+// rather than a relay for it.
 func probeMulticast(address string) error {
 	group, err := net.ResolveUDPAddr("udp4", address)
 	if err != nil {

@@ -83,11 +83,11 @@ const EnvLocalDiscovery = "GOT_LSD"
 // throughput for upload volume and only pays off in a one-seeder swarm.
 const EnvSuperSeed = "GOT_SUPER_SEED"
 
-// EnvProxy and EnvProxyKeyFile opt the publisher daemon into an
+// EnvRelay and EnvRelayKeyFile opt the publisher daemon into an
 // authenticated outbound route relay. Only the key path is configuration;
 // key contents never enter policy, status, logs, or detached arguments.
-const EnvProxy = "GOT_PROXY"
-const EnvProxyKeyFile = "GOT_PROXY_KEY_FILE"
+const EnvRelay = "GOT_RELAY"
+const EnvRelayKeyFile = "GOT_RELAY_KEY_FILE"
 
 // EnvBlocklist is GOT_BLOCKLIST: the IP blocklist file the daemon refuses peers
 // from. Unset leaves the daemon unlisted.
@@ -144,10 +144,10 @@ type NetworkPolicy struct {
 	// Persisted like every other explicit field, so a restart does not silently
 	// change how the daemon uploads.
 	SuperSeed bool `json:"superSeed,omitempty"`
-	// ProxyEndpoint is the public got-proxy host:port. ProxyKeyFile is the
+	// RelayEndpoint is the public got-relay host:port. RelayKeyFile is the
 	// non-secret path to the 32-byte publisher authentication key.
-	ProxyEndpoint string `json:"proxyEndpoint,omitempty"`
-	ProxyKeyFile  string `json:"proxyKeyFile,omitempty"`
+	RelayEndpoint string `json:"relayEndpoint,omitempty"`
+	RelayKeyFile  string `json:"relayKeyFile,omitempty"`
 	// WebseedListen is the opt-in publisher webseed origin: host:port the
 	// daemon serves staged artifacts on (plan/reachability-implementation.md
 	// §6). Empty is the default and means no listener at all. The host must be
@@ -221,8 +221,8 @@ type PolicyOverrides struct {
 	// SuperSeed is an explicit --super-seed / GOT_SUPER_SEED request. Explicit
 	// false is meaningful: it turns off a saved super-seeding policy.
 	SuperSeed     *bool
-	ProxyEndpoint string
-	ProxyKeyFile  string
+	RelayEndpoint string
+	RelayKeyFile  string
 	// WebseedListen is an explicit --webseed-listen / GOT_WEBSEED_LISTEN
 	// value. Explicit false is meaningful: an empty value with ClearWebseed
 	// turns off a saved webseed origin.
@@ -241,9 +241,9 @@ type PolicyOverrides struct {
 	// the mode the daemon serves and fetches under, and it has no clear form:
 	// an empty value is the default posture, not "off".
 	Encryption string
-	// ClearProxy records an explicitly empty --proxy= / GOT_PROXY value.
-	// Unlike an unset value, it removes both saved proxy fields.
-	ClearProxy bool
+	// ClearRelay records an explicitly empty --relay= / GOT_RELAY value.
+	// Unlike an unset value, it removes both saved relay fields.
+	ClearRelay bool
 }
 
 // Empty reports whether the operator named nothing at all, in which case a
@@ -259,14 +259,14 @@ func (ov PolicyOverrides) emptyAddresses() bool {
 	return ov.Profile == "" && ov.Listen == "" && len(ov.Bootstrap) == 0 &&
 		ov.Advertise == "" && ov.WebseedListen == "" && ov.Blocklist == "" &&
 		ov.MetricsListen == "" && ov.Encryption == "" &&
-		ov.ProxyEndpoint == "" && ov.ProxyKeyFile == ""
+		ov.RelayEndpoint == "" && ov.RelayKeyFile == ""
 }
 
 // emptySwitches reports that no switch was named, whether it set a value or
 // explicitly cleared a saved one.
 func (ov PolicyOverrides) emptySwitches() bool {
 	return ov.Offline == nil && ov.NoAnnounce == nil && ov.LocalDiscovery == nil &&
-		ov.SuperSeed == nil && !ov.ClearProxy && !ov.ClearWebseed && !ov.ClearBlocklist &&
+		ov.SuperSeed == nil && !ov.ClearRelay && !ov.ClearWebseed && !ov.ClearBlocklist &&
 		!ov.ClearMetrics
 }
 
@@ -297,11 +297,11 @@ func OverridesFromEnv() PolicyOverrides {
 		super := envTruthy(superSeed)
 		ov.SuperSeed = &super
 	}
-	if endpoint, present := os.LookupEnv(EnvProxy); present {
-		ov.ProxyEndpoint = strings.TrimSpace(endpoint)
-		ov.ClearProxy = ov.ProxyEndpoint == ""
+	if endpoint, present := os.LookupEnv(EnvRelay); present {
+		ov.RelayEndpoint = strings.TrimSpace(endpoint)
+		ov.ClearRelay = ov.RelayEndpoint == ""
 	}
-	ov.ProxyKeyFile = strings.TrimSpace(os.Getenv(EnvProxyKeyFile))
+	ov.RelayKeyFile = strings.TrimSpace(os.Getenv(EnvRelayKeyFile))
 	if listen, present := os.LookupEnv(EnvWebseedListen); present {
 		ov.WebseedListen = strings.TrimSpace(listen)
 		ov.ClearWebseed = ov.WebseedListen == ""
@@ -353,8 +353,8 @@ func ResolveNetworkPolicy(root string, ov PolicyOverrides) (NetworkPolicy, error
 		if superSeed, present := os.LookupEnv(EnvSuperSeed); present {
 			policy.SuperSeed = envTruthy(superSeed)
 		}
-		policy.ProxyEndpoint = strings.TrimSpace(os.Getenv(EnvProxy))
-		policy.ProxyKeyFile = strings.TrimSpace(os.Getenv(EnvProxyKeyFile))
+		policy.RelayEndpoint = strings.TrimSpace(os.Getenv(EnvRelay))
+		policy.RelayKeyFile = strings.TrimSpace(os.Getenv(EnvRelayKeyFile))
 		policy.WebseedListen = strings.TrimSpace(os.Getenv(EnvWebseedListen))
 		policy.MetricsListen = strings.TrimSpace(os.Getenv(EnvMetricsListen))
 		policy.Blocklist = strings.TrimSpace(os.Getenv(EnvBlocklist))
@@ -398,7 +398,7 @@ func applyOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, er
 	if ov.Advertise != "" {
 		policy.Advertise = ov.Advertise
 	}
-	policy, err = applyProxyOverrides(policy, ov)
+	policy, err = applyRelayOverrides(policy, ov)
 	if err != nil {
 		return NetworkPolicy{}, err
 	}
@@ -474,22 +474,22 @@ func envTruthy(value string) bool {
 	return false
 }
 
-// applyProxyOverrides distinguishes an unset proxy from an explicit return to
+// applyRelayOverrides distinguishes an unset relay from an explicit return to
 // direct mode, which must remove the saved key-file path as well as endpoint.
-func applyProxyOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, error) {
-	if ov.ClearProxy && (ov.ProxyEndpoint != "" || ov.ProxyKeyFile != "") {
-		return NetworkPolicy{}, fmt.Errorf("%w: explicit proxy disable cannot be combined with an endpoint or key file", ErrBadNetworkPolicy)
+func applyRelayOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, error) {
+	if ov.ClearRelay && (ov.RelayEndpoint != "" || ov.RelayKeyFile != "") {
+		return NetworkPolicy{}, fmt.Errorf("%w: explicit relay disable cannot be combined with an endpoint or key file", ErrBadNetworkPolicy)
 	}
-	if ov.ClearProxy {
-		policy.ProxyEndpoint = ""
-		policy.ProxyKeyFile = ""
+	if ov.ClearRelay {
+		policy.RelayEndpoint = ""
+		policy.RelayKeyFile = ""
 		return policy, nil
 	}
-	if ov.ProxyEndpoint != "" {
-		policy.ProxyEndpoint = ov.ProxyEndpoint
+	if ov.RelayEndpoint != "" {
+		policy.RelayEndpoint = ov.RelayEndpoint
 	}
-	if ov.ProxyKeyFile != "" {
-		policy.ProxyKeyFile = ov.ProxyKeyFile
+	if ov.RelayKeyFile != "" {
+		policy.RelayKeyFile = ov.RelayKeyFile
 	}
 	return policy, nil
 }
@@ -497,7 +497,7 @@ func applyProxyOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolic
 // applyWebseedOverrides folds an explicit webseed origin onto the policy. Two
 // spellings are meaningful: a value names the origin to serve, and an
 // explicitly empty value turns a saved origin off. Naming both is a usage
-// error, the same rule the proxy switch follows.
+// error, the same rule the relay switch follows.
 func applyWebseedOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, error) {
 	if ov.ClearWebseed && ov.WebseedListen != "" {
 		return NetworkPolicy{}, fmt.Errorf("%w: --webseed-listen cannot be both empty and %q", ErrBadNetworkPolicy, ov.WebseedListen)
@@ -608,12 +608,12 @@ func (p NetworkPolicy) Validate() error {
 }
 
 // validateTail holds the checks that close Validate: the obfuscation posture and
-// the proxy policy. They are one call so the list of validators stays readable.
+// the relay policy. They are one call so the list of validators stays readable.
 func (p NetworkPolicy) validateTail() error {
 	if err := p.validateEncryption(); err != nil {
 		return err
 	}
-	return validateProxyPolicy(p)
+	return validateRelayPolicy(p)
 }
 
 func (p NetworkPolicy) validateDiscovery() error {
@@ -715,17 +715,17 @@ func (ov PolicyOverrides) switchArgs() []string {
 	return args
 }
 
-// carrierArgs renders the proxy and webseed origin fields, where an explicit
+// carrierArgs renders the relay and webseed origin fields, where an explicit
 // empty value clears a saved one instead of leaving it alone.
 func (ov PolicyOverrides) carrierArgs() []string {
 	var args []string
-	if ov.ClearProxy {
-		args = append(args, "--proxy=")
-	} else if ov.ProxyEndpoint != "" {
-		args = append(args, "--proxy="+ov.ProxyEndpoint)
+	if ov.ClearRelay {
+		args = append(args, "--relay=")
+	} else if ov.RelayEndpoint != "" {
+		args = append(args, "--relay="+ov.RelayEndpoint)
 	}
-	if ov.ProxyKeyFile != "" {
-		args = append(args, "--proxy-key-file="+ov.ProxyKeyFile)
+	if ov.RelayKeyFile != "" {
+		args = append(args, "--relay-key-file="+ov.RelayKeyFile)
 	}
 	if ov.ClearWebseed {
 		args = append(args, "--webseed-listen=")
@@ -813,8 +813,8 @@ func policyConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 // They live apart from policyConflicts so the list stays one line per field.
 func clearedConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	var conflicts []string
-	if ov.ClearProxy && (saved.ProxyEndpoint != "" || saved.ProxyKeyFile != "") {
-		conflicts = append(conflicts, "proxy is configured but this request names --proxy=")
+	if ov.ClearRelay && (saved.RelayEndpoint != "" || saved.RelayKeyFile != "") {
+		conflicts = append(conflicts, "relay is configured but this request names --relay=")
 	}
 	if ov.ClearWebseed && saved.WebseedListen != "" {
 		conflicts = append(conflicts, "a webseed origin is configured but this request turns it off")
@@ -840,8 +840,8 @@ func scalarConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	}
 	pair("profile", saved.Profile, ov.Profile)
 	pair("swarm listen", saved.Listen, ov.Listen)
-	pair("proxy endpoint", saved.ProxyEndpoint, ov.ProxyEndpoint)
-	pair("proxy key file", saved.ProxyKeyFile, ov.ProxyKeyFile)
+	pair("relay endpoint", saved.RelayEndpoint, ov.RelayEndpoint)
+	pair("relay key file", saved.RelayKeyFile, ov.RelayKeyFile)
 	pair("webseed listen", saved.WebseedListen, ov.WebseedListen)
 	pair("metrics listen", saved.MetricsListen, ov.MetricsListen)
 	pair("blocklist", saved.Blocklist, ov.Blocklist)
@@ -921,8 +921,8 @@ func (p NetworkPolicy) Describe() string {
 	if p.SuperSeed {
 		parts = append(parts, "super-seed")
 	}
-	if p.ProxyEndpoint != "" {
-		parts = append(parts, "proxy "+p.ProxyEndpoint, "proxy key file "+p.ProxyKeyFile)
+	if p.RelayEndpoint != "" {
+		parts = append(parts, "relay "+p.RelayEndpoint, "relay key file "+p.RelayKeyFile)
 	}
 	if p.WebseedListen != "" {
 		parts = append(parts, "webseed listen "+p.WebseedListen)

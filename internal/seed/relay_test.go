@@ -12,28 +12,28 @@ import (
 	"time"
 
 	"github.com/pijalu/got/internal/artifact"
-	"github.com/pijalu/got/internal/gotproxy"
+	"github.com/pijalu/got/internal/gotrelay"
 )
 
-func TestServeUsesOneProxySessionAcrossCacheGroups(t *testing.T) {
+func TestServeUsesOneRelaySessionAcrossCacheGroups(t *testing.T) {
 	root := t.TempDir()
 	stageSeedGroup(t, filepath.Join(root, "chunks"), "chunk.pack", 1)
 	stageSeedGroup(t, filepath.Join(root, "dht", "repository"), "repository.1.snapshot.json", 2)
 
-	keyPath := filepath.Join(root, "publisher-proxy.key")
-	if err := gotproxy.GenerateKeyFile(keyPath); err != nil {
+	keyPath := filepath.Join(root, "publisher-relay.key")
+	if err := gotrelay.GenerateKeyFile(keyPath); err != nil {
 		t.Fatal(err)
 	}
-	key, err := gotproxy.LoadKeyFile(keyPath)
+	key, err := gotrelay.LoadKeyFile(keyPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	proxy := startSeedProxy(t, key)
+	relay := startSeedRelay(t, key)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	server, err := Serve(ctx, Options{
 		CacheRoot: root, ListenAddr: "127.0.0.1:0", NoTrackers: true, NoAnnounce: true,
-		ProxyEndpoint: proxy.Addr().String(), ProxyKeyFile: keyPath,
+		RelayEndpoint: relay.Addr().String(), RelayKeyFile: keyPath,
 	})
 	if err != nil {
 		t.Fatalf("serve two cache groups: %v", err)
@@ -42,12 +42,12 @@ func TestServeUsesOneProxySessionAcrossCacheGroups(t *testing.T) {
 	if got := len(server.Hashes()); got != 2 {
 		t.Fatalf("serving %d torrents, want 2", got)
 	}
-	stats := proxy.Stats()
+	stats := relay.Stats()
 	if stats.IdleRegistrations != 2 {
-		t.Fatalf("proxy has %d idle registrations, want 2", stats.IdleRegistrations)
+		t.Fatalf("relay has %d idle registrations, want 2", stats.IdleRegistrations)
 	}
 	if stats.PublisherSessions != 1 {
-		t.Fatalf("proxy accepted %d publisher TCP sessions, want 1 for two cache groups", stats.PublisherSessions)
+		t.Fatalf("relay accepted %d publisher TCP sessions, want 1 for two cache groups", stats.PublisherSessions)
 	}
 }
 
@@ -71,9 +71,9 @@ func stageSeedGroup(t *testing.T, dir, name string, fill byte) {
 	}
 }
 
-func startSeedProxy(t *testing.T, key []byte) *gotproxy.Server {
+func startSeedRelay(t *testing.T, key []byte) *gotrelay.Server {
 	t.Helper()
-	server, err := gotproxy.Listen(gotproxy.Config{ListenAddr: "127.0.0.1:0", Key: key})
+	server, err := gotrelay.Listen(gotrelay.Config{ListenAddr: "127.0.0.1:0", Key: key})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func startSeedProxy(t *testing.T, key []byte) *gotproxy.Server {
 	t.Cleanup(func() {
 		_ = server.Close()
 		if err := <-done; err != nil {
-			t.Errorf("proxy serve: %v", err)
+			t.Errorf("relay serve: %v", err)
 		}
 	})
 	return server

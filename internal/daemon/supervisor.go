@@ -292,9 +292,9 @@ func Probe(stateDir string) (*HealthSnapshot, error) {
 		Ready:           st.Running,
 		SwarmAddrs:      st.SwarmAddrs,
 		SwarmBindAddrs:  st.SwarmBindAddrs,
-		ProxyEndpoint:   st.ProxyEndpoint,
-		ProxyConnected:  st.ProxyConnected,
-		ProxyRegistered: int(st.ProxyRegisteredHashes),
+		RelayEndpoint:   st.RelayEndpoint,
+		RelayConnected:  st.RelayConnected,
+		RelayRegistered: int(st.RelayRegisteredHashes),
 		LocalDiscovery:  st.LocalDiscovery,
 		SuperSeeding:    st.SuperSeeding,
 		WebseedListen:   st.WebseedListen,
@@ -316,9 +316,9 @@ type HealthSnapshot struct {
 	Ready           bool
 	SwarmAddrs      []string
 	SwarmBindAddrs  []string // raw bind addresses; may differ from advertised SwarmAddrs
-	ProxyEndpoint   string
-	ProxyConnected  bool
-	ProxyRegistered int
+	RelayEndpoint   string
+	RelayConnected  bool
+	RelayRegistered int
 	// LocalDiscovery is the daemon's BEP 14 multicast state, so a status can
 	// say why LAN peers appeared without a tracker or a hint (P2 of the
 	// reachability plan).

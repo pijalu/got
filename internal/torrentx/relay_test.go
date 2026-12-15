@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/pijalu/got/internal/artifact"
-	"github.com/pijalu/got/internal/gotproxy"
+	"github.com/pijalu/got/internal/gotrelay"
 )
 
-func stageProxyArtifact(t *testing.T, root string) (artifact.Descriptor, string) {
+func stageRelayArtifact(t *testing.T, root string) (artifact.Descriptor, string) {
 	t.Helper()
 	data := make([]byte, artifact.PieceLengthFloor*2+901)
 	for i := range data {
@@ -36,14 +36,14 @@ func stageProxyArtifact(t *testing.T, root string) (artifact.Descriptor, string)
 	return desc, staging.Path()
 }
 
-func startPeerProxy(t *testing.T, key []byte) *gotproxy.Server {
+func startPeerRelay(t *testing.T, key []byte) *gotrelay.Server {
 	t.Helper()
-	return startPeerProxyWithConfig(t, gotproxy.Config{ListenAddr: "127.0.0.1:0", Key: key})
+	return startPeerRelayWithConfig(t, gotrelay.Config{ListenAddr: "127.0.0.1:0", Key: key})
 }
 
-func startPeerProxyWithConfig(t *testing.T, cfg gotproxy.Config) *gotproxy.Server {
+func startPeerRelayWithConfig(t *testing.T, cfg gotrelay.Config) *gotrelay.Server {
 	t.Helper()
-	server, err := gotproxy.Listen(cfg)
+	server, err := gotrelay.Listen(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,47 +52,47 @@ func startPeerProxyWithConfig(t *testing.T, cfg gotproxy.Config) *gotproxy.Serve
 	t.Cleanup(func() {
 		_ = server.Close()
 		if err := <-done; err != nil {
-			t.Errorf("proxy serve: %v", err)
+			t.Errorf("relay serve: %v", err)
 		}
 	})
 	return server
 }
 
-func proxyKeyFile(t *testing.T, root string) string {
+func relayKeyFile(t *testing.T, root string) string {
 	t.Helper()
-	path := filepath.Join(root, "proxy.key")
+	path := filepath.Join(root, "relay.key")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := gotproxy.GenerateKeyFile(path); err != nil {
+	if err := gotrelay.GenerateKeyFile(path); err != nil {
 		t.Fatal(err)
 	}
 	return path
 }
 
-func TestPeerTransfersThroughOnlyRegisteredProxyHint(t *testing.T) {
+func TestPeerTransfersThroughOnlyRegisteredRelayHint(t *testing.T) {
 	root := t.TempDir()
-	keyPath := proxyKeyFile(t, root)
-	key, err := gotproxy.LoadKeyFile(keyPath)
+	keyPath := relayKeyFile(t, root)
+	key, err := gotrelay.LoadKeyFile(keyPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := startPeerProxy(t, key)
-	desc, dataDir := stageProxyArtifact(t, root)
+	server := startPeerRelay(t, key)
+	desc, dataDir := stageRelayArtifact(t, root)
 	publisher, err := OpenPeer(PeerConfig{
-		DataDir: dataDir, ProxyEndpoint: server.Addr().String(), ProxyKeyFile: keyPath,
+		DataDir: dataDir, RelayEndpoint: server.Addr().String(), RelayKeyFile: keyPath,
 	})
 	if err != nil {
 		t.Fatalf("open publisher: %v", err)
 	}
 	defer publisher.Close()
-	requireProxyAdvertisement(t, publisher, server.Addr().String(), false)
+	requireRelayAdvertisement(t, publisher, server.Addr().String(), false)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	if _, err := publisher.Hold(ctx, desc.Metainfo); err != nil {
-		t.Fatalf("hold through proxy: %v", err)
+		t.Fatalf("hold through relay: %v", err)
 	}
-	requireProxyAdvertisement(t, publisher, server.Addr().String(), true)
+	requireRelayAdvertisement(t, publisher, server.Addr().String(), true)
 
 	consumer, err := OpenPeer(PeerConfig{DataDir: filepath.Join(root, "consumer")})
 	if err != nil {
@@ -104,7 +104,7 @@ func TestPeerTransfersThroughOnlyRegisteredProxyHint(t *testing.T) {
 		WantSHA256: desc.SHA256, Timeout: 60 * time.Second,
 	})
 	if err != nil {
-		t.Fatalf("proxy-only fetch: %v", err)
+		t.Fatalf("relay-only fetch: %v", err)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -114,16 +114,16 @@ func TestPeerTransfersThroughOnlyRegisteredProxyHint(t *testing.T) {
 		t.Fatalf("fetched size = %d, want %d", len(data), desc.Size)
 	}
 	if uploaded := publisher.Uploaded(desc.InfoHash); uploaded < desc.Size/2 {
-		t.Fatalf("publisher uploaded %d of %d through proxy", uploaded, desc.Size)
+		t.Fatalf("publisher uploaded %d of %d through relay", uploaded, desc.Size)
 	}
 }
 
-func startPeerProxyAt(t *testing.T, endpoint string, key []byte) *gotproxy.Server {
+func startPeerRelayAt(t *testing.T, endpoint string, key []byte) *gotrelay.Server {
 	t.Helper()
-	return startPeerProxyWithConfig(t, gotproxy.Config{ListenAddr: endpoint, Key: key})
+	return startPeerRelayWithConfig(t, gotrelay.Config{ListenAddr: endpoint, Key: key})
 }
 
-func requireProxyAdvertisement(t *testing.T, peer *Peer, endpoint string, want bool) {
+func requireRelayAdvertisement(t *testing.T, peer *Peer, endpoint string, want bool) {
 	t.Helper()
 	advertised := peer.AdvertiseAddrs()
 	found := false
@@ -133,33 +133,33 @@ func requireProxyAdvertisement(t *testing.T, peer *Peer, endpoint string, want b
 		}
 	}
 	if found != want {
-		t.Fatalf("proxy %s advertised = %t, want %t: %v", endpoint, found, want, advertised)
+		t.Fatalf("relay %s advertised = %t, want %t: %v", endpoint, found, want, advertised)
 	}
 }
 
-func TestPeerProxyConfigurationAndInitialRegistrationAreAtomic(t *testing.T) {
+func TestPeerRelayConfigurationAndInitialRegistrationAreAtomic(t *testing.T) {
 	root := t.TempDir()
-	keyPath := proxyKeyFile(t, root)
+	keyPath := relayKeyFile(t, root)
 	for _, cfg := range []PeerConfig{
-		{DataDir: root, ProxyEndpoint: "127.0.0.1:7443"},
-		{DataDir: root, ProxyKeyFile: keyPath},
-		{DataDir: root, ProxyEndpoint: "127.0.0.1:7443", ProxyKeyFile: keyPath, Advertise: "203.0.113.1"},
+		{DataDir: root, RelayEndpoint: "127.0.0.1:7443"},
+		{DataDir: root, RelayKeyFile: keyPath},
+		{DataDir: root, RelayEndpoint: "127.0.0.1:7443", RelayKeyFile: keyPath, Advertise: "203.0.113.1"},
 	} {
 		if peer, err := OpenPeer(cfg); err == nil {
 			peer.Close()
-			t.Fatalf("accepted incomplete/conflicting proxy config %+v", cfg)
+			t.Fatalf("accepted incomplete/conflicting relay config %+v", cfg)
 		}
 	}
 
-	serverKeyPath := proxyKeyFile(t, filepath.Join(t.TempDir(), "server"))
-	serverKey, err := gotproxy.LoadKeyFile(serverKeyPath)
+	serverKeyPath := relayKeyFile(t, filepath.Join(t.TempDir(), "server"))
+	serverKey, err := gotrelay.LoadKeyFile(serverKeyPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := startPeerProxy(t, serverKey)
-	desc, dataDir := stageProxyArtifact(t, t.TempDir())
+	server := startPeerRelay(t, serverKey)
+	desc, dataDir := stageRelayArtifact(t, t.TempDir())
 	publisher, err := OpenPeer(PeerConfig{
-		DataDir: dataDir, ProxyEndpoint: server.Addr().String(), ProxyKeyFile: keyPath,
+		DataDir: dataDir, RelayEndpoint: server.Addr().String(), RelayKeyFile: keyPath,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -170,7 +170,7 @@ func TestPeerProxyConfigurationAndInitialRegistrationAreAtomic(t *testing.T) {
 	}
 	for _, addr := range publisher.AdvertiseAddrs() {
 		if addr == server.Addr().String() {
-			t.Fatal("failed initial proxy registration was advertised")
+			t.Fatal("failed initial relay registration was advertised")
 		}
 	}
 }

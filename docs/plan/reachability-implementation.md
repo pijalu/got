@@ -348,7 +348,7 @@ no run has produced punch data at all, so the phase does not start (ground rule 
    `cl.undialableWithoutHolepunch`, is filled *before* that call and regardless of its
    outcome (`client.go:931-934`, the error at `torrent.go:3973`), so
    `peers_undialable_without_holepunch > 0` beside a connected relay is the nearest
-   proxy and still cannot tell a timing miss from an ineligible relay.
+   relay and still cannot tell a timing miss from an ineligible relay.
 2. **The mapping is pinned, so the gap is checkable rather than asserted.**
    `TestPunchGaugesCoverLibraryOnly` proves got reports every holepunch gauge the
    pinned library has — there is no sixth counter to read — and

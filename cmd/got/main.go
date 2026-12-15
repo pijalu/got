@@ -515,7 +515,7 @@ func runSeedCommand(args []string, command string, run func(context.Context, pub
 		return err
 	}
 
-	proxyEndpoint, proxyKeyFile := proxyFromDHTFlags(&flags.dht)
+	relayEndpoint, relayKeyFile := relayFromDHTFlags(&flags.dht)
 	opts := publish.Options{
 		RepoPath:       flags.repo,
 		PointerPath:    flags.pointer,
@@ -529,8 +529,8 @@ func runSeedCommand(args []string, command string, run func(context.Context, pub
 		NoAnnounce:     !flags.dht.announcing(),
 		Encryption:     encryption,
 		Advertise:      advertiseFromDHTFlags(&flags.dht),
-		ProxyEndpoint:  proxyEndpoint,
-		ProxyKeyFile:   proxyKeyFile,
+		RelayEndpoint:  relayEndpoint,
+		RelayKeyFile:   relayKeyFile,
 		Warn:           warn,
 	}
 	result, err := run(ctx, opts)

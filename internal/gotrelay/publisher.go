@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package gotproxy
+package gotrelay
 
 import (
 	"bufio"
@@ -48,13 +48,13 @@ type publisherWorker struct {
 }
 
 // DialPublisher establishes and authenticates the shared outbound session.
-// Registration remains explicit so no proxy traffic occurs for an idle peer.
+// Registration remains explicit so no relay traffic occurs for an idle peer.
 func DialPublisher(ctx context.Context, endpoint string, key []byte) (*Publisher, error) {
 	if len(key) != KeySize {
-		return nil, errors.New("got-proxy key must be exactly 32 bytes")
+		return nil, errors.New("got-relay key must be exactly 32 bytes")
 	}
 	if _, _, err := net.SplitHostPort(endpoint); err != nil {
-		return nil, fmt.Errorf("invalid got-proxy endpoint: %w", err)
+		return nil, fmt.Errorf("invalid got-relay endpoint: %w", err)
 	}
 	clientCtx, cancel := context.WithCancel(context.Background())
 	publisher := &Publisher{
@@ -76,7 +76,7 @@ func (p *Publisher) connect(ctx context.Context) (*yamux.Session, error) {
 	dialer := net.Dialer{Timeout: p.timeout}
 	conn, err := dialer.DialContext(ctx, "tcp", p.endpoint)
 	if err != nil {
-		return nil, fmt.Errorf("dial got-proxy: %w", err)
+		return nil, fmt.Errorf("dial got-relay: %w", err)
 	}
 	_ = conn.SetDeadline(time.Now().Add(p.timeout))
 	if err := clientAuthenticate(conn, p.key); err != nil {
@@ -159,7 +159,7 @@ func (p *Publisher) openRouteGroup(ctx context.Context, hashes [][20]byte) ([]ro
 		}
 		if _, duplicate := pending[hash]; duplicate {
 			closeRouteGroup(registrations)
-			return nil, fmt.Errorf("duplicate got-proxy route %x", hash)
+			return nil, fmt.Errorf("duplicate got-relay route %x", hash)
 		}
 		stream, err := p.openRegistration(ctx, hash)
 		if err != nil {
@@ -196,7 +196,7 @@ func (p *Publisher) openRegistration(ctx context.Context, hash [20]byte) (net.Co
 	stream, err := session.OpenStream()
 	if err != nil {
 		p.invalidate(session)
-		return nil, fmt.Errorf("open got-proxy registration: %w", err)
+		return nil, fmt.Errorf("open got-relay registration: %w", err)
 	}
 	_ = stream.SetDeadline(time.Now().Add(p.timeout))
 	frame := make([]byte, registrationSize)
@@ -205,7 +205,7 @@ func (p *Publisher) openRegistration(ctx context.Context, hash [20]byte) (net.Co
 	if _, err := stream.Write(frame); err != nil {
 		_ = stream.Close()
 		p.invalidate(session)
-		return nil, fmt.Errorf("write got-proxy registration: %w", err)
+		return nil, fmt.Errorf("write got-relay registration: %w", err)
 	}
 	if err := readStatus(stream, "infohash registration"); err != nil {
 		_ = stream.Close()
@@ -271,10 +271,10 @@ func readProxiedHandshake(stream net.Conn, hash [20]byte) (net.Conn, error) {
 		return nil, err
 	}
 	if string(handshake[1:20]) != "BitTorrent protocol" {
-		return nil, errors.New("proxy returned invalid BitTorrent protocol")
+		return nil, errors.New("relay returned invalid BitTorrent protocol")
 	}
 	if string(handshake[28:48]) != string(hash[:]) {
-		return nil, errors.New("proxy returned mismatched infohash")
+		return nil, errors.New("relay returned mismatched infohash")
 	}
 	return &replayConn{Conn: stream, reader: io.MultiReader(bytes.NewReader(handshake), reader)}, nil
 }

@@ -142,7 +142,7 @@ func assertCrashDebrisPresent(t *testing.T, root string) {
 	}
 }
 
-// TestServeStartupFailsCleanWhenStateUnwritable is the disk-full proxy: a
+// TestServeStartupFailsCleanWhenStateUnwritable is the disk-full relay: a
 // state root that cannot be written fails startup with its underlying cause,
 // leaving no half-written config or PID file (§10: recovery rejects partial
 // staging; a failed start never claims a daemon it could not persist).

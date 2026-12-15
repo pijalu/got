@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package gotproxy
+package gotrelay
 
 import (
 	"crypto/rand"
@@ -15,26 +15,26 @@ import (
 // O_EXCL makes accidental key rotation or disclosure-by-overwrite impossible.
 func GenerateKeyFile(path string) error {
 	if path == "" {
-		return errors.New("empty got-proxy key path")
+		return errors.New("empty got-relay key path")
 	}
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return fmt.Errorf("create got-proxy key: %w", err)
+		return fmt.Errorf("create got-relay key: %w", err)
 	}
 	key := make([]byte, KeySize)
 	if _, err := rand.Read(key); err != nil {
 		_ = file.Close()
 		_ = os.Remove(path)
-		return fmt.Errorf("generate got-proxy key: %w", err)
+		return fmt.Errorf("generate got-relay key: %w", err)
 	}
 	if _, err := file.Write(key); err != nil {
 		_ = file.Close()
 		_ = os.Remove(path)
-		return fmt.Errorf("write got-proxy key: %w", err)
+		return fmt.Errorf("write got-relay key: %w", err)
 	}
 	if err := file.Close(); err != nil {
 		_ = os.Remove(path)
-		return fmt.Errorf("close got-proxy key: %w", err)
+		return fmt.Errorf("close got-relay key: %w", err)
 	}
 	return nil
 }
@@ -44,22 +44,22 @@ func GenerateKeyFile(path string) error {
 func LoadKeyFile(path string) ([]byte, error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return nil, fmt.Errorf("open got-proxy key: %w", err)
+		return nil, fmt.Errorf("open got-relay key: %w", err)
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil {
-		return nil, fmt.Errorf("stat got-proxy key: %w", err)
+		return nil, fmt.Errorf("stat got-relay key: %w", err)
 	}
 	if !info.Mode().IsRegular() || info.Size() != KeySize {
-		return nil, fmt.Errorf("got-proxy key must be a regular file of exactly %d bytes", KeySize)
+		return nil, fmt.Errorf("got-relay key must be a regular file of exactly %d bytes", KeySize)
 	}
 	if err := checkKeyPermissions(info); err != nil {
 		return nil, err
 	}
 	key := make([]byte, KeySize)
 	if _, err := io.ReadFull(file, key); err != nil {
-		return nil, fmt.Errorf("read got-proxy key: %w", err)
+		return nil, fmt.Errorf("read got-relay key: %w", err)
 	}
 	return key, nil
 }

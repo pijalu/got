@@ -1,6 +1,6 @@
 # Webseed plan (BEP 19, BEP 17)
 
-Status: proposed. Extends [`../plan.md`](../plan.md), [`proxy.md`](proxy.md), and
+Status: proposed. Extends [`../plan.md`](../plan.md), [`relay.md`](relay.md), and
 [`udp-seeding.md`](udp-seeding.md). **MUST**, **MUST NOT**, **SHOULD**, **MAY** keep
 their RFC 2119 meanings.
 
@@ -27,13 +27,13 @@ whose chunk is no longer wanted).
 A webseed is an ordinary HTTP range reader over the same files a torrent describes,
 with every piece still verified against the infohash. For got that means the
 publisher can expose its own artifacts over HTTPS — an endpoint the daemon and
-`got-proxy` already know how to front — and a consumer behind an unhelpful NAT
+`got-relay` already know how to front — and a consumer behind an unhelpful NAT
 fetches the same verified bytes without a tracker, DHT, relay, or punch.
 
 Compared with the alternatives:
 
-- **vs `got-proxy`** ([`proxy.md`](proxy.md)): a proxy joins a real swarm session for
-  the consumer; a webseed needs no swarm at all and no proxy protocol. It is less code
+- **vs `got-relay`** ([`relay.md`](relay.md)): a relay joins a real swarm session for
+  the consumer; a webseed needs no swarm at all and no relay protocol. It is less code
   and it fails in fewer places.
 - **vs hole punching** ([`udp-seeding.md`](udp-seeding.md)): a punch needs a third
   connected peer; a webseed needs one reachable HTTP origin, or none at all if the

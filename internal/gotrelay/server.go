@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package gotproxy
+package gotrelay
 
 import (
 	"bufio"
@@ -77,7 +77,7 @@ type registration struct {
 // Listen validates cfg and binds the public listener. Serve must still be run.
 func Listen(cfg Config) (*Server, error) {
 	if len(cfg.Key) != KeySize {
-		return nil, errors.New("got-proxy key must be exactly 32 bytes")
+		return nil, errors.New("got-relay key must be exactly 32 bytes")
 	}
 	if cfg.ListenAddr == "" {
 		cfg.ListenAddr = ":7443"

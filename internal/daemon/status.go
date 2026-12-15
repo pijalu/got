@@ -39,7 +39,7 @@ func (s *server) Status(ctx context.Context, req *gotdv1.StatusRequest) (*gotdv1
 	if s.remoteListen != "" {
 		listen = s.remoteListen
 	}
-	proxyEndpoint, proxyConnected, proxyRegistered := s.engine.ProxyState()
+	relayEndpoint, relayConnected, relayRegistered := s.engine.RelayState()
 	return &gotdv1.StatusReply{
 		Running:               running,
 		Pid:                   int32(os.Getpid()),
@@ -51,9 +51,9 @@ func (s *server) Status(ctx context.Context, req *gotdv1.StatusRequest) (*gotdv1
 		Jobs:                  jobs,
 		SwarmAddrs:            s.engine.AdvertiseAddrsCached(),
 		SwarmBindAddrs:        s.engine.ListenAddrs(),
-		ProxyEndpoint:         proxyEndpoint,
-		ProxyConnected:        proxyConnected,
-		ProxyRegisteredHashes: int32(proxyRegistered),
+		RelayEndpoint:         relayEndpoint,
+		RelayConnected:        relayConnected,
+		RelayRegisteredHashes: int32(relayRegistered),
 		LocalDiscovery:        s.engine.LocalDiscovery(),
 		SuperSeeding:          s.engine.SuperSeeding(),
 		WebseedListen:         s.webseed.Addr(),

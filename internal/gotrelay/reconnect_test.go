@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package gotproxy
+package gotrelay
 
 import (
 	"context"
@@ -48,7 +48,7 @@ func TestPublisherReconnectsOneSessionForAllHeldHashes(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	waitForProxyRoutes(t, second, hashes)
+	waitForRelayRoutes(t, second, hashes)
 	if got := publisher.Registered(); got != len(hashes) {
 		t.Fatalf("registered hashes = %d, want %d", got, len(hashes))
 	}
@@ -67,7 +67,7 @@ func TestPublisherReconnectsOneSessionForAllHeldHashes(t *testing.T) {
 	_ = accepted.Close()
 }
 
-func waitForProxyRoutes(t *testing.T, server *Server, hashes [][20]byte) {
+func waitForRelayRoutes(t *testing.T, server *Server, hashes [][20]byte) {
 	t.Helper()
 	deadline := time.Now().Add(12 * time.Second)
 	for time.Now().Before(deadline) {
@@ -84,5 +84,5 @@ func waitForProxyRoutes(t *testing.T, server *Server, hashes [][20]byte) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	t.Fatal("publisher did not re-register after proxy restart")
+	t.Fatal("publisher did not re-register after relay restart")
 }

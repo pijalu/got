@@ -203,12 +203,12 @@ jobs:
           name="got-${RELEASE_TAG}-${GOOS}-${GOARCH}"
           staging="dist/${name}"
           mkdir -p "$staging"
-          cp bin/got bin/git-remote-got bin/got-proxy LICENSE README.md "$staging/"
+          cp bin/got bin/git-remote-got bin/got-relay LICENSE README.md "$staging/"
           cp -R third_party "$staging/"
           if [ "$GOOS" = windows ]; then
             mv "$staging/got" "$staging/got.exe"
             mv "$staging/git-remote-got" "$staging/git-remote-got.exe"
-            mv "$staging/got-proxy" "$staging/got-proxy.exe"
+            mv "$staging/got-relay" "$staging/got-relay.exe"
             (cd dist && zip -qr "${name}.zip" "${name}")
             archive="${name}.zip"
           else

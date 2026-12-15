@@ -14,7 +14,7 @@ import (
 )
 
 func TestKeygenCommandDoesNotPrintKey(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "proxy.key")
+	path := filepath.Join(t.TempDir(), "relay.key")
 	var output bytes.Buffer
 	if err := run(context.Background(), []string{"-keygen", path}, &output); err != nil {
 		t.Fatal(err)
@@ -44,8 +44,8 @@ func TestHelpDoesNotRequireAKeyOrReturnAnError(t *testing.T) {
 	}
 }
 
-func TestProxyBinaryExcludesRepositoryAndTorrentEngines(t *testing.T) {
-	command := exec.Command("go", "list", "-deps", "github.com/pijalu/got/cmd/got-proxy")
+func TestRelayBinaryExcludesRepositoryAndTorrentEngines(t *testing.T) {
+	command := exec.Command("go", "list", "-deps", "github.com/pijalu/got/cmd/got-relay")
 	output, err := command.Output()
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +56,7 @@ func TestProxyBinaryExcludesRepositoryAndTorrentEngines(t *testing.T) {
 	} {
 		for _, dependency := range strings.Split(string(output), "\n") {
 			if dependency == forbidden || strings.HasPrefix(dependency, forbidden+"/") {
-				t.Fatalf("standalone proxy links %s", dependency)
+				t.Fatalf("standalone relay links %s", dependency)
 			}
 		}
 	}

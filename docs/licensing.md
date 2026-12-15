@@ -85,7 +85,7 @@ copied. The notice directory is copied into the generated Pages artifact and rel
 Basis: modules whose packages actually compile into project commands (including `gotdocs`) or
 tests — the union of `go list -deps ./...` module paths. The current host graph has 95 paths, one
 of which is this repository's own module, so **94 dependencies** are classified below
-(16 + 43 + 20 + 2 + 3 + 10). Yamux is the new proxy dependency; this recount also classifies the
+(16 + 43 + 20 + 2 + 3 + 10). Yamux is the new relay dependency; this recount also classifies the
 previously omitted `github.com/jackpal/gateway` and `github.com/jackpal/go-nat-pmp` modules.
 Modules that appear only in the `go list -m all` graph are neither built nor distributed and are
 listed separately in `§ Graph-only modules`.

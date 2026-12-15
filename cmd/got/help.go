@@ -32,9 +32,9 @@ var daemonFlagsHelp = strings.Join([]string{
 	`--daemon-state-dir DIR  daemon state root (isolates registry, cache, IPC, logs)`,
 }, "\n")
 
-var proxyFlagsHelp = strings.Join([]string{
-	`--proxy HOST:PORT   authenticated got-proxy public exit for this publisher (default $GOT_PROXY)`,
-	`--proxy-key-file PATH  owner-only 32-byte publisher key (default $GOT_PROXY_KEY_FILE; never logged)`,
+var relayFlagsHelp = strings.Join([]string{
+	`--relay HOST:PORT   authenticated got-relay public exit for this publisher (default $GOT_RELAY)`,
+	`--relay-key-file PATH  owner-only 32-byte publisher key (default $GOT_RELAY_KEY_FILE; never logged)`,
 }, "\n")
 
 var trackerFlagsHelp = strings.Join([]string{
@@ -100,7 +100,7 @@ var helpTopics = map[string]helpEntry{
 		summary: "publish a snapshot of the repository and seed it",
 		usage: []string{
 			"got publish [--repo PATH] [--pointer PATH] [--listen ADDR] [--torrent PATH]",
-			"            [--torrent-version v1|hybrid] [--proxy HOST:PORT --proxy-key-file PATH]",
+			"            [--torrent-version v1|hybrid] [--relay HOST:PORT --relay-key-file PATH]",
 			"            [--bootstrap NODES] [--peer ADDRS] [--tracker URL] [--no-announce] [--offline]",
 			"            [--encryption MODE]",
 		},
@@ -138,7 +138,7 @@ var helpTopics = map[string]helpEntry{
 			`--listen ADDR        torrent listen address (default ":0", every interface)`,
 			`--torrent PATH       also write the publication as a .torrent file at this path`,
 			`--torrent-version FORMAT  v1 (default) or hybrid (v1 plus full v2; v2-only is refused)`,
-			proxyFlagsHelp,
+			relayFlagsHelp,
 			daemonFlagsHelp,
 			`--bootstrap NODES    comma-separated DHT nodes to start from (default: the public routers)`,
 			`--peer ADDRS         comma-separated peer addresses to dial directly (no discovery needed)`,
@@ -154,7 +154,7 @@ var helpTopics = map[string]helpEntry{
 		summary: "re-seed every recorded publication and keep the source current",
 		usage: []string{
 			"got serve [--repo PATH] [--pointer PATH] [--listen ADDR] [--torrent PATH]",
-			"          [--proxy HOST:PORT --proxy-key-file PATH]",
+			"          [--relay HOST:PORT --relay-key-file PATH]",
 			"          [--bootstrap NODES] [--peer ADDRS] [--tracker URL] [--no-announce] [--offline]",
 		},
 		notes: []string{
@@ -172,7 +172,7 @@ var helpTopics = map[string]helpEntry{
 			`--pointer PATH       pointer file to re-seed (default <git-dir>/got/pointer.json)`,
 			`--listen ADDR        torrent listen address (default ":0", every interface)`,
 			`--torrent PATH       also write the publication as a .torrent file at this path`,
-			proxyFlagsHelp,
+			relayFlagsHelp,
 			`--bootstrap NODES    comma-separated DHT nodes to start from (default: the public routers)`,
 			`--peer ADDRS         comma-separated peer addresses to dial directly`,
 			trackerFlagsHelp,
@@ -185,7 +185,7 @@ var helpTopics = map[string]helpEntry{
 	"seed": {
 		summary: "serve and announce everything the cache holds (be a peer)",
 		usage: []string{
-			"got seed [--cache DIR] [--listen ADDR] [--proxy HOST:PORT --proxy-key-file PATH]",
+			"got seed [--cache DIR] [--listen ADDR] [--relay HOST:PORT --relay-key-file PATH]",
 			"         [--bootstrap NODES] [--tracker URL] [--no-announce] [--offline]",
 		},
 		notes: []string{
@@ -196,7 +196,7 @@ var helpTopics = map[string]helpEntry{
 			`--cache DIR          cache root to serve (default GOT_CACHE or the XDG cache)`,
 			daemonFlagsHelp,
 			`--listen ADDR        torrent listen address (default ":0", every interface)`,
-			proxyFlagsHelp,
+			relayFlagsHelp,
 			`--bootstrap NODES    comma-separated DHT nodes to start from (default: the public routers)`,
 			`--peer ADDRS         comma-separated peer addresses to dial directly`,
 			trackerFlagsHelp,
@@ -324,7 +324,7 @@ var helpTopics = map[string]helpEntry{
 			"got daemon start [--webseed-listen HOST:PORT]",
 			"got daemon start [--metrics-listen HOST:PORT|PORT]",
 			"got daemon start [--blocklist FILE]",
-			"got daemon start [--proxy HOST:PORT --proxy-key-file PATH]",
+			"got daemon start [--relay HOST:PORT --relay-key-file PATH]",
 			"got daemon start --remote-listen ADDR --remote-tls-cert FILE --remote-tls-key FILE",
 			"                 --remote-basic-file FILE [--remote-source-roots DIRS] [--remote-public]",
 			"got daemon start [--max-upload RATE] [--max-download RATE] [--alt-speed-start HH:MM ...]",
@@ -349,12 +349,12 @@ var helpTopics = map[string]helpEntry{
 			"administer the local host and refuse a remote endpoint. A wildcard remote bind needs",
 			"the explicit --remote-public confirmation.",
 			"",
-			"--proxy and --proxy-key-file select an optional stateless public publisher exit. The proxy",
-			"stores no repository data; consumers need no proxy flag or key. A full remote daemon used as",
+			"--relay and --relay-key-file select an optional stateless public publisher exit. The relay",
+			"stores no repository data; consumers need no relay flag or key. A full remote daemon used as",
 			"a seedbox is separate: it verifies and persists its own mirror and cache. Status reports",
-			"proxyEndpoint, proxyConnected, and proxyRegisteredHashes without exposing key contents.",
-			"After `got daemon stop`, `got daemon start --proxy=` clears the saved proxy pair and",
-			"restores direct-only operation; an omitted --proxy flag preserves it.",
+			"relayEndpoint, relayConnected, and relayRegisteredHashes without exposing key contents.",
+			"After `got daemon stop`, `got daemon start --relay=` clears the saved relay pair and",
+			"restores direct-only operation; an omitted --relay flag preserves it.",
 			"",
 			"--local-discovery ($GOT_LSD=1) turns on BEP 14 local service discovery: multicast announces",
 			"over every interface, IPv4 only, so peers on the same LAN find each other with no tracker,",
@@ -441,7 +441,7 @@ var helpTopics = map[string]helpEntry{
 			encryptionFlagHelp,
 			limitFlagsHelp,
 			`--repository BEACON  apply the caps to one repository instead of the whole daemon (limits only)`,
-			proxyFlagsHelp,
+			relayFlagsHelp,
 			trackerFlagsHelp,
 			`--json               machine-readable output (status, statistics, repo list/show, jobs list/show)`,
 			`--remote-listen ADDR  opt-in remote control listener, host:port (requires the other remote flags)`,

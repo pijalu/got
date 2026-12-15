@@ -82,10 +82,10 @@ type Config struct {
 	// announce-ip): the operator's static public IP behind a manually
 	// forwarded router. Empty keeps the automatic ladder.
 	Advertise string
-	// ProxyEndpoint and ProxyKeyFile enable the publisher's authenticated
-	// outbound got-proxy listener. Both must be set together.
-	ProxyEndpoint string
-	ProxyKeyFile  string
+	// RelayEndpoint and RelayKeyFile enable the publisher's authenticated
+	// outbound got-relay listener. Both must be set together.
+	RelayEndpoint string
+	RelayKeyFile  string
 	// LocalDiscovery turns on BEP 14 LAN discovery (multicast) for the engine's
 	// peer. It is the daemon's --local-discovery switch, off by default and
 	// only honoured on a public listener.
@@ -158,8 +158,8 @@ func New(cfg Config) (*Engine, error) {
 		Storage:        routing,
 		NATMapper:      cfg.NATMapper,
 		Advertise:      cfg.Advertise,
-		ProxyEndpoint:  cfg.ProxyEndpoint,
-		ProxyKeyFile:   cfg.ProxyKeyFile,
+		RelayEndpoint:  cfg.RelayEndpoint,
+		RelayKeyFile:   cfg.RelayKeyFile,
 		LocalDiscovery: cfg.LocalDiscovery,
 		SuperSeed:      cfg.SuperSeed,
 		IPBlocklist:    cfg.IPBlocklist,
@@ -435,8 +435,8 @@ func (e *Engine) AdvertiseAddrs() []string { return e.peer.AdvertiseAddrs() }
 // proven-so-far advertisement and never waits on a gateway round-trip.
 func (e *Engine) AdvertiseAddrsCached() []string { return e.peer.AdvertiseAddrsCached() }
 
-// ProxyState exposes publisher relay readiness without blocking control RPCs.
-func (e *Engine) ProxyState() (string, bool, int) { return e.peer.ProxyState() }
+// RelayState exposes publisher relay readiness without blocking control RPCs.
+func (e *Engine) RelayState() (string, bool, int) { return e.peer.RelayState() }
 
 // Port is the port the engine's BitTorrent socket listens on.
 func (e *Engine) Port() int { return e.port }

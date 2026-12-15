@@ -3,7 +3,7 @@
 `got` exists so that copying a Git repository and keeping it correct does not require anyone to
 run a server for you. The normative rules are [`plan.md`](plan.md) §9; this page explains the
 model, what it promises, what it refuses to promise, and what is already shipped. An explicitly
-configured `got-proxy` may later add an availability path for NAT-unreachable peers; it is not
+configured `got-relay` may later add an availability path for NAT-unreachable peers; it is not
 required for direct operation and never decides what content is valid.
 
 ## 1. What "decentralised" means here
@@ -108,10 +108,10 @@ The pieces, in plain language:
   that depends on someone else's infrastructure: once you verify chunks, you can serve them.
 - **NAT is a transport constraint.** Outbound alone is enough to consume. To accept direct inbound
 connections you need a mapped port (UPnP/PCP/NAT-PMP where available). Two isolated NATed peers
-may have no direct route. The optional `got-proxy` lets a publisher connect outbound through a small
-authenticated relay; direct operation remains the default, the consumer needs no proxy configuration,
+may have no direct route. The optional `got-relay` lets a publisher connect outbound through a small
+authenticated relay; direct operation remains the default, the consumer needs no relay configuration,
 and content verification is unchanged. See [`Router port mapping`](router-port-mapping.md),
-the [proxy and seedbox guide](proxy.md), and the [`proxy plan`](plan/proxy.md).
+the [relay and seedbox guide](relay.md), and the [`relay plan`](plan/relay.md).
 - **What a swarm address claims is checked.** Binding is not announcing: a socket that listens on
   `0.0.0.0` announces nothing by itself. Peers are told only addresses with a dialable host and
   the real bound port — the primary outbound address, a proven router mapping, or an explicit
@@ -282,7 +282,7 @@ pin the new got1 identity.
 | `GOT_DHT=off` air-gap switch | shipped (also `--offline`) | — |
 
 Direct name resolution and byte transfer both need no server, so describe the default path as
-**fully serverless distribution with a complete verification chain**. The optional proxy is an
+**fully serverless distribution with a complete verification chain**. The optional relay is an
 availability fallback, not a prerequisite or trust authority. What is genuinely not proven is the hostile
 network: carrier-grade or symmetric NATs, PEX at real-internet scale, and clients that speak only
 magnet/DHT. What is now proven, with transcripts in [`platforms.md`](platforms.md): traversal of a
@@ -315,7 +315,7 @@ private key, impersonate it — which is why the key is the whole security model
   offline behaviour, threat model, acceptance gates.
 - [`seeding.md`](seeding.md) — publishing, re-seeding and sharing in practice, today's commands.
 - [`bittorrent-v2.md`](bittorrent-v2.md) — explicit hybrid selection, dual identities, discovery conflict
-  rules, proxy routes, persistent seedboxes, and measured compatibility limits.
+  rules, relay routes, persistent seedboxes, and measured compatibility limits.
 - [`feasibility.md`](feasibility.md) — the evidence behind the DHT/mutable-pointer approach.
 - [`concepts.md`](concepts.md) — how a publication is built and verified: chunks, snapshots,
   locators, cache layout, verification order, security model.

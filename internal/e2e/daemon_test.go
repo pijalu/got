@@ -24,9 +24,9 @@ type daemonStatus struct {
 	PID                   int      `json:"pid"`
 	Listen                string   `json:"listen"`
 	SwarmAddrs            []string `json:"swarmAddrs"`
-	ProxyEndpoint         string   `json:"proxyEndpoint"`
-	ProxyConnected        bool     `json:"proxyConnected"`
-	ProxyRegisteredHashes int32    `json:"proxyRegisteredHashes"`
+	RelayEndpoint         string   `json:"relayEndpoint"`
+	RelayConnected        bool     `json:"relayConnected"`
+	RelayRegisteredHashes int32    `json:"relayRegisteredHashes"`
 }
 
 // daemonProc is the real detached daemon behind one state dir.

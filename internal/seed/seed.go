@@ -63,9 +63,9 @@ type Options struct {
 	// Advertise is the operator-pinned public host or host:port for every peer.
 	// Empty keeps automatic address selection.
 	Advertise string
-	// ProxyEndpoint and ProxyKeyFile enable the optional publisher route relay.
-	ProxyEndpoint string
-	ProxyKeyFile  string
+	// RelayEndpoint and RelayKeyFile enable the optional publisher route relay.
+	RelayEndpoint string
+	RelayKeyFile  string
 	// NoAnnounce is the --no-announce switch: with it set, mounted torrents do
 	// not announce to trackers either, whatever their metainfo names.
 	NoAnnounce bool
@@ -83,7 +83,7 @@ type Options struct {
 
 // Server is a cache being served by one multi-root peer and one announce set.
 // Sharing the transfer engine gives every cache directory one listener and one
-// optional authenticated publisher proxy session without copying any bytes.
+// optional authenticated publisher relay session without copying any bytes.
 type Server struct {
 	engine       *transfer.Engine
 	addrs        []string
@@ -209,7 +209,7 @@ func Serve(ctx context.Context, opts Options) (*Server, error) {
 		Limits: opts.Limits, Trackers: opts.Trackers, NoTrackers: opts.NoTrackers, NoAnnounce: opts.NoAnnounce,
 		Encryption: opts.Encryption,
 		Announcer:  opts.Announce, AnnounceInterval: opts.Interval, Advertise: opts.Advertise,
-		ProxyEndpoint: opts.ProxyEndpoint, ProxyKeyFile: opts.ProxyKeyFile, Warn: opts.Warn,
+		RelayEndpoint: opts.RelayEndpoint, RelayKeyFile: opts.RelayKeyFile, Warn: opts.Warn,
 	})
 	if err != nil {
 		release()
