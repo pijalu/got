@@ -29,6 +29,8 @@ func daemonStatisticsJSON(stats *gotdv1.StatisticsReply, local bool) map[string]
 			"JobsFailed":              stats.JobsFailed,
 			"RestartRecoveryFailures": stats.RestartRecoveryFailures,
 			"serving":                 stats.Serving,
+			"pieces_complete":         stats.GetPiecesComplete(),
+			"pieces_total":            stats.GetPiecesTotal(),
 			"served_repositories":     stats.ServedRepositories,
 			"punch":                   punchCountersJSON(stats),
 			"banned_peer_ips":         stats.GetBannedPeerIps(),
@@ -39,6 +41,8 @@ func daemonStatisticsJSON(stats *gotdv1.StatisticsReply, local bool) map[string]
 		"verified_bytes_uploaded":   stats.VerifiedBytesUploaded,
 		"repositories":              stats.Repositories,
 		"serving":                   stats.Serving,
+		"pieces_complete":           stats.GetPiecesComplete(),
+		"pieces_total":              stats.GetPiecesTotal(),
 		"torrents":                  stats.Torrents,
 		"active_peers":              stats.ActivePeers,
 		"announces":                 stats.Announces,
@@ -105,6 +109,10 @@ func printDaemonStatistics(stats *gotdv1.StatisticsReply) {
 		stats.Repositories, stats.Serving, stats.Torrents, snapshots, chunks, other)
 	fmt.Printf("DHT announcements %d desired, %d live; tracker announcements: %d torrents\n",
 		stats.Announces, stats.AnnouncesLive, stats.TrackerAnnouncing)
+	if stats.GetPiecesTotal() > 0 {
+		fmt.Printf("pieces %d/%d verified (a piece counts once its hash matched)\n",
+			stats.GetPiecesComplete(), stats.GetPiecesTotal())
+	}
 	if line, ok := punchCountersLine(stats); ok {
 		fmt.Print(line)
 	}

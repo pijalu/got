@@ -522,6 +522,263 @@ func (x *JobsSummary) GetQueued() int32 {
 	return 0
 }
 
+// TorrentPeer is one live peer connection of a mounted torrent: who it is,
+// where discovery found it, and how much of the torrent it claims to hold.
+// progress is that claim as a fraction of pieces, measured from the peer's own
+// bitfield, so it is what the peer says it has rather than what it has sent.
+type TorrentPeer struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// addr is the peer's remote address, ip:port.
+	Addr string `protobuf:"bytes,1,opt,name=addr,proto3" json:"addr,omitempty"`
+	// source names the discovery carrier: tracker, incoming, dht, pex, lsd,
+	// holepunch, or direct.
+	Source string `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
+	// client is the software name the peer announced in its handshake, when it
+	// announced one.
+	Client string `protobuf:"bytes,3,opt,name=client,proto3" json:"client,omitempty"`
+	// pieces is how many pieces the peer claims to hold; total_pieces is how
+	// many the torrent has.
+	Pieces      int32 `protobuf:"varint,4,opt,name=pieces,proto3" json:"pieces,omitempty"`
+	TotalPieces int32 `protobuf:"varint,5,opt,name=total_pieces,json=totalPieces,proto3" json:"total_pieces,omitempty"`
+	// progress is pieces/total_pieces in [0,1], zero for an empty torrent.
+	Progress float64 `protobuf:"fixed64,6,opt,name=progress,proto3" json:"progress,omitempty"`
+	// downloaded_bytes and uploaded_bytes are the payload bytes exchanged over
+	// this connection, one direction each.
+	DownloadedBytes int64 `protobuf:"varint,7,opt,name=downloaded_bytes,json=downloadedBytes,proto3" json:"downloaded_bytes,omitempty"`
+	UploadedBytes   int64 `protobuf:"varint,8,opt,name=uploaded_bytes,json=uploadedBytes,proto3" json:"uploaded_bytes,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *TorrentPeer) Reset() {
+	*x = TorrentPeer{}
+	mi := &file_gotd_v1_daemon_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TorrentPeer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TorrentPeer) ProtoMessage() {}
+
+func (x *TorrentPeer) ProtoReflect() protoreflect.Message {
+	mi := &file_gotd_v1_daemon_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TorrentPeer.ProtoReflect.Descriptor instead.
+func (*TorrentPeer) Descriptor() ([]byte, []int) {
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *TorrentPeer) GetAddr() string {
+	if x != nil {
+		return x.Addr
+	}
+	return ""
+}
+
+func (x *TorrentPeer) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *TorrentPeer) GetClient() string {
+	if x != nil {
+		return x.Client
+	}
+	return ""
+}
+
+func (x *TorrentPeer) GetPieces() int32 {
+	if x != nil {
+		return x.Pieces
+	}
+	return 0
+}
+
+func (x *TorrentPeer) GetTotalPieces() int32 {
+	if x != nil {
+		return x.TotalPieces
+	}
+	return 0
+}
+
+func (x *TorrentPeer) GetProgress() float64 {
+	if x != nil {
+		return x.Progress
+	}
+	return 0
+}
+
+func (x *TorrentPeer) GetDownloadedBytes() int64 {
+	if x != nil {
+		return x.DownloadedBytes
+	}
+	return 0
+}
+
+func (x *TorrentPeer) GetUploadedBytes() int64 {
+	if x != nil {
+		return x.UploadedBytes
+	}
+	return 0
+}
+
+// TorrentProgress is one mounted torrent: its identity, its piece completion
+// counters, and the peers connected to it. complete means every byte is
+// present, which for a content-addressed artifact is also the statement that
+// it is seeding.
+type TorrentProgress struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	InfoHash       string                 `protobuf:"bytes,1,opt,name=info_hash,json=infoHash,proto3" json:"info_hash,omitempty"`
+	Name           string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Length         int64                  `protobuf:"varint,3,opt,name=length,proto3" json:"length,omitempty"`
+	BytesCompleted int64                  `protobuf:"varint,4,opt,name=bytes_completed,json=bytesCompleted,proto3" json:"bytes_completed,omitempty"`
+	// pieces_total is how many pieces the torrent has; pieces_complete is how
+	// many of them are present and verified.
+	PiecesTotal    int32 `protobuf:"varint,5,opt,name=pieces_total,json=piecesTotal,proto3" json:"pieces_total,omitempty"`
+	PiecesComplete int32 `protobuf:"varint,6,opt,name=pieces_complete,json=piecesComplete,proto3" json:"pieces_complete,omitempty"`
+	// seeders counts connected peers that hold every piece.
+	Seeders         int32 `protobuf:"varint,7,opt,name=seeders,proto3" json:"seeders,omitempty"`
+	Complete        bool  `protobuf:"varint,8,opt,name=complete,proto3" json:"complete,omitempty"`
+	DownloadedBytes int64 `protobuf:"varint,9,opt,name=downloaded_bytes,json=downloadedBytes,proto3" json:"downloaded_bytes,omitempty"`
+	UploadedBytes   int64 `protobuf:"varint,10,opt,name=uploaded_bytes,json=uploadedBytes,proto3" json:"uploaded_bytes,omitempty"`
+	// peers lists the live connections, ordered by address. The daemon bounds
+	// how many it reports; peers_truncated says the bound was reached, so a
+	// caller never reads a cut list as the whole swarm (plan/daemon.md §9: a
+	// status request is not an unbounded metrics-cardinality endpoint).
+	Peers          []*TorrentPeer `protobuf:"bytes,11,rep,name=peers,proto3" json:"peers,omitempty"`
+	PeersTruncated bool           `protobuf:"varint,12,opt,name=peers_truncated,json=peersTruncated,proto3" json:"peers_truncated,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *TorrentProgress) Reset() {
+	*x = TorrentProgress{}
+	mi := &file_gotd_v1_daemon_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TorrentProgress) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TorrentProgress) ProtoMessage() {}
+
+func (x *TorrentProgress) ProtoReflect() protoreflect.Message {
+	mi := &file_gotd_v1_daemon_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TorrentProgress.ProtoReflect.Descriptor instead.
+func (*TorrentProgress) Descriptor() ([]byte, []int) {
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *TorrentProgress) GetInfoHash() string {
+	if x != nil {
+		return x.InfoHash
+	}
+	return ""
+}
+
+func (x *TorrentProgress) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *TorrentProgress) GetLength() int64 {
+	if x != nil {
+		return x.Length
+	}
+	return 0
+}
+
+func (x *TorrentProgress) GetBytesCompleted() int64 {
+	if x != nil {
+		return x.BytesCompleted
+	}
+	return 0
+}
+
+func (x *TorrentProgress) GetPiecesTotal() int32 {
+	if x != nil {
+		return x.PiecesTotal
+	}
+	return 0
+}
+
+func (x *TorrentProgress) GetPiecesComplete() int32 {
+	if x != nil {
+		return x.PiecesComplete
+	}
+	return 0
+}
+
+func (x *TorrentProgress) GetSeeders() int32 {
+	if x != nil {
+		return x.Seeders
+	}
+	return 0
+}
+
+func (x *TorrentProgress) GetComplete() bool {
+	if x != nil {
+		return x.Complete
+	}
+	return false
+}
+
+func (x *TorrentProgress) GetDownloadedBytes() int64 {
+	if x != nil {
+		return x.DownloadedBytes
+	}
+	return 0
+}
+
+func (x *TorrentProgress) GetUploadedBytes() int64 {
+	if x != nil {
+		return x.UploadedBytes
+	}
+	return 0
+}
+
+func (x *TorrentProgress) GetPeers() []*TorrentPeer {
+	if x != nil {
+		return x.Peers
+	}
+	return nil
+}
+
+func (x *TorrentProgress) GetPeersTruncated() bool {
+	if x != nil {
+		return x.PeersTruncated
+	}
+	return false
+}
+
 // StatusReply is the human-facing status snapshot: configured/live endpoint,
 // PID and version, health, uptime, registry counts, jobs, listener state, and
 // the last error. It never contains secrets or client-local repository paths
@@ -578,13 +835,27 @@ type StatusReply struct {
 	// only: a restart forgets every ban. It is a verdict on bad bytes, not the
 	// operator's --blocklist file, which never appears in status.
 	BannedPeerIps []string `protobuf:"bytes,19,rep,name=banned_peer_ips,json=bannedPeerIps,proto3" json:"banned_peer_ips,omitempty"`
+	// torrents reports each mounted torrent's piece progress and its live peers,
+	// so one status call answers "what is seeding and who is connected". The
+	// daemon bounds the list: a status request must not become an unbounded
+	// data-exfiltration or metrics-cardinality endpoint (plan/daemon.md §9), so
+	// both the torrent count and each peer list have a fixed ceiling and a cut
+	// peer list says so in peers_truncated.
+	Torrents []*TorrentProgress `protobuf:"bytes,20,rep,name=torrents,proto3" json:"torrents,omitempty"`
+	// metrics_listen is the host:port the daemon's opt-in Prometheus text-format
+	// endpoint is bound to, or empty when the operator did not enable one. It is
+	// the address actually bound (an ephemeral port appears as the port it got),
+	// so a status can be turned into a scrape target without guessing. A bare
+	// port in configuration binds loopback: metrics are for the machine the
+	// daemon runs on unless the operator names another address.
+	MetricsListen string `protobuf:"bytes,21,opt,name=metrics_listen,json=metricsListen,proto3" json:"metrics_listen,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StatusReply) Reset() {
 	*x = StatusReply{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[6]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -596,7 +867,7 @@ func (x *StatusReply) String() string {
 func (*StatusReply) ProtoMessage() {}
 
 func (x *StatusReply) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[6]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -609,7 +880,7 @@ func (x *StatusReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatusReply.ProtoReflect.Descriptor instead.
 func (*StatusReply) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{6}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *StatusReply) GetRunning() bool {
@@ -745,6 +1016,20 @@ func (x *StatusReply) GetBannedPeerIps() []string {
 	return nil
 }
 
+func (x *StatusReply) GetTorrents() []*TorrentProgress {
+	if x != nil {
+		return x.Torrents
+	}
+	return nil
+}
+
+func (x *StatusReply) GetMetricsListen() string {
+	if x != nil {
+		return x.MetricsListen
+	}
+	return ""
+}
+
 // StatisticsRequest asks for cumulative counters and interval gauges.
 type StatisticsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -755,7 +1040,7 @@ type StatisticsRequest struct {
 
 func (x *StatisticsRequest) Reset() {
 	*x = StatisticsRequest{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[7]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -767,7 +1052,7 @@ func (x *StatisticsRequest) String() string {
 func (*StatisticsRequest) ProtoMessage() {}
 
 func (x *StatisticsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[7]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -780,7 +1065,7 @@ func (x *StatisticsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatisticsRequest.ProtoReflect.Descriptor instead.
 func (*StatisticsRequest) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{7}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *StatisticsRequest) GetHeader() *RequestHeader {
@@ -816,7 +1101,7 @@ type ServedRepositoryStatistics struct {
 
 func (x *ServedRepositoryStatistics) Reset() {
 	*x = ServedRepositoryStatistics{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[8]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -828,7 +1113,7 @@ func (x *ServedRepositoryStatistics) String() string {
 func (*ServedRepositoryStatistics) ProtoMessage() {}
 
 func (x *ServedRepositoryStatistics) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[8]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -841,7 +1126,7 @@ func (x *ServedRepositoryStatistics) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServedRepositoryStatistics.ProtoReflect.Descriptor instead.
 func (*ServedRepositoryStatistics) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{8}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ServedRepositoryStatistics) GetRepositoryId() string {
@@ -999,13 +1284,21 @@ type StatisticsReply struct {
 	// one torrent client serves every torrent, so one list answers for the whole
 	// process. Empty is the ordinary state (no peer has served bad bytes).
 	BannedPeerIps []string `protobuf:"bytes,20,rep,name=banned_peer_ips,json=bannedPeerIps,proto3" json:"banned_peer_ips,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// pieces_complete and pieces_total are the process-wide piece progress: the
+	// verified pieces of every mounted torrent and the pieces those torrents are
+	// made of. They are gauges of the live process, like the peer count above,
+	// and the honest answer to "is the seeder making progress" that a byte
+	// counter alone cannot give: a torrent's bytes arrive piece by piece, and a
+	// piece only counts once its hash verified.
+	PiecesComplete int32 `protobuf:"varint,21,opt,name=pieces_complete,json=piecesComplete,proto3" json:"pieces_complete,omitempty"`
+	PiecesTotal    int32 `protobuf:"varint,22,opt,name=pieces_total,json=piecesTotal,proto3" json:"pieces_total,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *StatisticsReply) Reset() {
 	*x = StatisticsReply{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[9]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1017,7 +1310,7 @@ func (x *StatisticsReply) String() string {
 func (*StatisticsReply) ProtoMessage() {}
 
 func (x *StatisticsReply) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[9]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1030,7 +1323,7 @@ func (x *StatisticsReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StatisticsReply.ProtoReflect.Descriptor instead.
 func (*StatisticsReply) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{9}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *StatisticsReply) GetVerifiedBytesDownloaded() int64 {
@@ -1173,6 +1466,20 @@ func (x *StatisticsReply) GetBannedPeerIps() []string {
 	return nil
 }
 
+func (x *StatisticsReply) GetPiecesComplete() int32 {
+	if x != nil {
+		return x.PiecesComplete
+	}
+	return 0
+}
+
+func (x *StatisticsReply) GetPiecesTotal() int32 {
+	if x != nil {
+		return x.PiecesTotal
+	}
+	return 0
+}
+
 // StopRequest begins a graceful drain: stop accepting new jobs, finish or
 // cancel active work within the grace period, persist state, close
 // torrents/DHT/listeners, and release locks.
@@ -1187,7 +1494,7 @@ type StopRequest struct {
 
 func (x *StopRequest) Reset() {
 	*x = StopRequest{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[10]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1199,7 +1506,7 @@ func (x *StopRequest) String() string {
 func (*StopRequest) ProtoMessage() {}
 
 func (x *StopRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[10]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1212,7 +1519,7 @@ func (x *StopRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopRequest.ProtoReflect.Descriptor instead.
 func (*StopRequest) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{10}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *StopRequest) GetHeader() *RequestHeader {
@@ -1240,7 +1547,7 @@ type StopReply struct {
 
 func (x *StopReply) Reset() {
 	*x = StopReply{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[11]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1252,7 +1559,7 @@ func (x *StopReply) String() string {
 func (*StopReply) ProtoMessage() {}
 
 func (x *StopReply) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[11]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1265,7 +1572,7 @@ func (x *StopReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopReply.ProtoReflect.Descriptor instead.
 func (*StopReply) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{11}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *StopReply) GetCode() ErrorCode {
@@ -1310,7 +1617,7 @@ type Repository struct {
 
 func (x *Repository) Reset() {
 	*x = Repository{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[12]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1322,7 +1629,7 @@ func (x *Repository) String() string {
 func (*Repository) ProtoMessage() {}
 
 func (x *Repository) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[12]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1335,7 +1642,7 @@ func (x *Repository) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Repository.ProtoReflect.Descriptor instead.
 func (*Repository) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{12}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Repository) GetRepositoryId() string {
@@ -1425,7 +1732,7 @@ type ListRepositoriesRequest struct {
 
 func (x *ListRepositoriesRequest) Reset() {
 	*x = ListRepositoriesRequest{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[13]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1437,7 +1744,7 @@ func (x *ListRepositoriesRequest) String() string {
 func (*ListRepositoriesRequest) ProtoMessage() {}
 
 func (x *ListRepositoriesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[13]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1450,7 +1757,7 @@ func (x *ListRepositoriesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRepositoriesRequest.ProtoReflect.Descriptor instead.
 func (*ListRepositoriesRequest) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{13}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListRepositoriesRequest) GetHeader() *RequestHeader {
@@ -1470,7 +1777,7 @@ type ListRepositoriesReply struct {
 
 func (x *ListRepositoriesReply) Reset() {
 	*x = ListRepositoriesReply{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[14]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1482,7 +1789,7 @@ func (x *ListRepositoriesReply) String() string {
 func (*ListRepositoriesReply) ProtoMessage() {}
 
 func (x *ListRepositoriesReply) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[14]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1495,7 +1802,7 @@ func (x *ListRepositoriesReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRepositoriesReply.ProtoReflect.Descriptor instead.
 func (*ListRepositoriesReply) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{14}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListRepositoriesReply) GetRepositories() []*Repository {
@@ -1520,7 +1827,7 @@ type AddRepositoryRequest struct {
 
 func (x *AddRepositoryRequest) Reset() {
 	*x = AddRepositoryRequest{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[15]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1532,7 +1839,7 @@ func (x *AddRepositoryRequest) String() string {
 func (*AddRepositoryRequest) ProtoMessage() {}
 
 func (x *AddRepositoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[15]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1545,7 +1852,7 @@ func (x *AddRepositoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddRepositoryRequest.ProtoReflect.Descriptor instead.
 func (*AddRepositoryRequest) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{15}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *AddRepositoryRequest) GetHeader() *RequestHeader {
@@ -1581,7 +1888,7 @@ type RepositoryReply struct {
 
 func (x *RepositoryReply) Reset() {
 	*x = RepositoryReply{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[16]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1593,7 +1900,7 @@ func (x *RepositoryReply) String() string {
 func (*RepositoryReply) ProtoMessage() {}
 
 func (x *RepositoryReply) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[16]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1606,7 +1913,7 @@ func (x *RepositoryReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepositoryReply.ProtoReflect.Descriptor instead.
 func (*RepositoryReply) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{16}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RepositoryReply) GetCode() ErrorCode {
@@ -1642,7 +1949,7 @@ type RemoveRepositoryRequest struct {
 
 func (x *RemoveRepositoryRequest) Reset() {
 	*x = RemoveRepositoryRequest{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[17]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1654,7 +1961,7 @@ func (x *RemoveRepositoryRequest) String() string {
 func (*RemoveRepositoryRequest) ProtoMessage() {}
 
 func (x *RemoveRepositoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[17]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1667,7 +1974,7 @@ func (x *RemoveRepositoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveRepositoryRequest.ProtoReflect.Descriptor instead.
 func (*RemoveRepositoryRequest) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{17}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *RemoveRepositoryRequest) GetHeader() *RequestHeader {
@@ -1697,7 +2004,7 @@ type RescanRepositoryRequest struct {
 
 func (x *RescanRepositoryRequest) Reset() {
 	*x = RescanRepositoryRequest{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[18]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1709,7 +2016,7 @@ func (x *RescanRepositoryRequest) String() string {
 func (*RescanRepositoryRequest) ProtoMessage() {}
 
 func (x *RescanRepositoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[18]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1722,7 +2029,7 @@ func (x *RescanRepositoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RescanRepositoryRequest.ProtoReflect.Descriptor instead.
 func (*RescanRepositoryRequest) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{18}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RescanRepositoryRequest) GetHeader() *RequestHeader {
@@ -1752,7 +2059,7 @@ type JobReply struct {
 
 func (x *JobReply) Reset() {
 	*x = JobReply{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[19]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1764,7 +2071,7 @@ func (x *JobReply) String() string {
 func (*JobReply) ProtoMessage() {}
 
 func (x *JobReply) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[19]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1777,7 +2084,7 @@ func (x *JobReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobReply.ProtoReflect.Descriptor instead.
 func (*JobReply) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{19}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *JobReply) GetCode() ErrorCode {
@@ -1821,7 +2128,7 @@ type PullRequest struct {
 
 func (x *PullRequest) Reset() {
 	*x = PullRequest{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[20]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1833,7 +2140,7 @@ func (x *PullRequest) String() string {
 func (*PullRequest) ProtoMessage() {}
 
 func (x *PullRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[20]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1846,7 +2153,7 @@ func (x *PullRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PullRequest.ProtoReflect.Descriptor instead.
 func (*PullRequest) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{20}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *PullRequest) GetHeader() *RequestHeader {
@@ -1876,7 +2183,7 @@ type PublishRequest struct {
 
 func (x *PublishRequest) Reset() {
 	*x = PublishRequest{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[21]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1888,7 +2195,7 @@ func (x *PublishRequest) String() string {
 func (*PublishRequest) ProtoMessage() {}
 
 func (x *PublishRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[21]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1901,7 +2208,7 @@ func (x *PublishRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishRequest.ProtoReflect.Descriptor instead.
 func (*PublishRequest) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{21}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *PublishRequest) GetHeader() *RequestHeader {
@@ -1936,7 +2243,7 @@ type GetJobRequest struct {
 
 func (x *GetJobRequest) Reset() {
 	*x = GetJobRequest{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[22]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1948,7 +2255,7 @@ func (x *GetJobRequest) String() string {
 func (*GetJobRequest) ProtoMessage() {}
 
 func (x *GetJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[22]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1961,7 +2268,7 @@ func (x *GetJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetJobRequest.ProtoReflect.Descriptor instead.
 func (*GetJobRequest) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{22}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GetJobRequest) GetHeader() *RequestHeader {
@@ -1988,7 +2295,7 @@ type ListJobsRequest struct {
 
 func (x *ListJobsRequest) Reset() {
 	*x = ListJobsRequest{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[23]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2000,7 +2307,7 @@ func (x *ListJobsRequest) String() string {
 func (*ListJobsRequest) ProtoMessage() {}
 
 func (x *ListJobsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[23]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2013,7 +2320,7 @@ func (x *ListJobsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJobsRequest.ProtoReflect.Descriptor instead.
 func (*ListJobsRequest) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{23}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ListJobsRequest) GetHeader() *RequestHeader {
@@ -2033,7 +2340,7 @@ type ListJobsReply struct {
 
 func (x *ListJobsReply) Reset() {
 	*x = ListJobsReply{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[24]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2045,7 +2352,7 @@ func (x *ListJobsReply) String() string {
 func (*ListJobsReply) ProtoMessage() {}
 
 func (x *ListJobsReply) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[24]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2058,7 +2365,7 @@ func (x *ListJobsReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListJobsReply.ProtoReflect.Descriptor instead.
 func (*ListJobsReply) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{24}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ListJobsReply) GetJobs() []*JobReply {
@@ -2079,7 +2386,7 @@ type CancelJobRequest struct {
 
 func (x *CancelJobRequest) Reset() {
 	*x = CancelJobRequest{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[25]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2091,7 +2398,7 @@ func (x *CancelJobRequest) String() string {
 func (*CancelJobRequest) ProtoMessage() {}
 
 func (x *CancelJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[25]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2104,7 +2411,7 @@ func (x *CancelJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelJobRequest.ProtoReflect.Descriptor instead.
 func (*CancelJobRequest) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{25}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *CancelJobRequest) GetHeader() *RequestHeader {
@@ -2142,7 +2449,7 @@ type JobEvent struct {
 
 func (x *JobEvent) Reset() {
 	*x = JobEvent{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[26]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2154,7 +2461,7 @@ func (x *JobEvent) String() string {
 func (*JobEvent) ProtoMessage() {}
 
 func (x *JobEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[26]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2167,7 +2474,7 @@ func (x *JobEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobEvent.ProtoReflect.Descriptor instead.
 func (*JobEvent) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{26}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *JobEvent) GetJobId() string {
@@ -2258,7 +2565,7 @@ type PruneRequest struct {
 
 func (x *PruneRequest) Reset() {
 	*x = PruneRequest{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[27]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2270,7 +2577,7 @@ func (x *PruneRequest) String() string {
 func (*PruneRequest) ProtoMessage() {}
 
 func (x *PruneRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[27]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2283,7 +2590,7 @@ func (x *PruneRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PruneRequest.ProtoReflect.Descriptor instead.
 func (*PruneRequest) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{27}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *PruneRequest) GetHeader() *RequestHeader {
@@ -2326,7 +2633,7 @@ type PruneRemoval struct {
 
 func (x *PruneRemoval) Reset() {
 	*x = PruneRemoval{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[28]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2338,7 +2645,7 @@ func (x *PruneRemoval) String() string {
 func (*PruneRemoval) ProtoMessage() {}
 
 func (x *PruneRemoval) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[28]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2351,7 +2658,7 @@ func (x *PruneRemoval) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PruneRemoval.ProtoReflect.Descriptor instead.
 func (*PruneRemoval) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{28}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *PruneRemoval) GetPath() string {
@@ -2386,7 +2693,7 @@ type PruneKept struct {
 
 func (x *PruneKept) Reset() {
 	*x = PruneKept{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[29]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2398,7 +2705,7 @@ func (x *PruneKept) String() string {
 func (*PruneKept) ProtoMessage() {}
 
 func (x *PruneKept) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[29]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2411,7 +2718,7 @@ func (x *PruneKept) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PruneKept.ProtoReflect.Descriptor instead.
 func (*PruneKept) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{29}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *PruneKept) GetRepository() string {
@@ -2446,7 +2753,7 @@ type PruneReply struct {
 
 func (x *PruneReply) Reset() {
 	*x = PruneReply{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[30]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2458,7 +2765,7 @@ func (x *PruneReply) String() string {
 func (*PruneReply) ProtoMessage() {}
 
 func (x *PruneReply) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[30]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2471,7 +2778,7 @@ func (x *PruneReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PruneReply.ProtoReflect.Descriptor instead.
 func (*PruneReply) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{30}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *PruneReply) GetCode() ErrorCode {
@@ -2529,7 +2836,7 @@ type WatchJobRequest struct {
 
 func (x *WatchJobRequest) Reset() {
 	*x = WatchJobRequest{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[31]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2541,7 +2848,7 @@ func (x *WatchJobRequest) String() string {
 func (*WatchJobRequest) ProtoMessage() {}
 
 func (x *WatchJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[31]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2554,7 +2861,7 @@ func (x *WatchJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchJobRequest.ProtoReflect.Descriptor instead.
 func (*WatchJobRequest) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{31}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *WatchJobRequest) GetHeader() *RequestHeader {
@@ -2590,7 +2897,7 @@ type ReceiveHeader struct {
 
 func (x *ReceiveHeader) Reset() {
 	*x = ReceiveHeader{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[32]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2602,7 +2909,7 @@ func (x *ReceiveHeader) String() string {
 func (*ReceiveHeader) ProtoMessage() {}
 
 func (x *ReceiveHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[32]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2615,7 +2922,7 @@ func (x *ReceiveHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiveHeader.ProtoReflect.Descriptor instead.
 func (*ReceiveHeader) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{32}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ReceiveHeader) GetHeader() *RequestHeader {
@@ -2648,7 +2955,7 @@ type ReceiveFrame struct {
 
 func (x *ReceiveFrame) Reset() {
 	*x = ReceiveFrame{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[33]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2660,7 +2967,7 @@ func (x *ReceiveFrame) String() string {
 func (*ReceiveFrame) ProtoMessage() {}
 
 func (x *ReceiveFrame) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[33]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2673,7 +2980,7 @@ func (x *ReceiveFrame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiveFrame.ProtoReflect.Descriptor instead.
 func (*ReceiveFrame) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{33}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ReceiveFrame) GetPayload() isReceiveFrame_Payload {
@@ -2732,7 +3039,7 @@ type ReceiveStatus struct {
 
 func (x *ReceiveStatus) Reset() {
 	*x = ReceiveStatus{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[34]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2744,7 +3051,7 @@ func (x *ReceiveStatus) String() string {
 func (*ReceiveStatus) ProtoMessage() {}
 
 func (x *ReceiveStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[34]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2757,7 +3064,7 @@ func (x *ReceiveStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiveStatus.ProtoReflect.Descriptor instead.
 func (*ReceiveStatus) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{34}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ReceiveStatus) GetCode() ErrorCode {
@@ -2804,7 +3111,7 @@ type ReceiveEvent struct {
 
 func (x *ReceiveEvent) Reset() {
 	*x = ReceiveEvent{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[35]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2816,7 +3123,7 @@ func (x *ReceiveEvent) String() string {
 func (*ReceiveEvent) ProtoMessage() {}
 
 func (x *ReceiveEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[35]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2829,7 +3136,7 @@ func (x *ReceiveEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReceiveEvent.ProtoReflect.Descriptor instead.
 func (*ReceiveEvent) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{35}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ReceiveEvent) GetPayload() isReceiveEvent_Payload {
@@ -2888,7 +3195,7 @@ type BandwidthLimits struct {
 
 func (x *BandwidthLimits) Reset() {
 	*x = BandwidthLimits{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[36]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2900,7 +3207,7 @@ func (x *BandwidthLimits) String() string {
 func (*BandwidthLimits) ProtoMessage() {}
 
 func (x *BandwidthLimits) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[36]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2913,7 +3220,7 @@ func (x *BandwidthLimits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BandwidthLimits.ProtoReflect.Descriptor instead.
 func (*BandwidthLimits) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{36}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *BandwidthLimits) GetMaxUploadBytesPerSecond() int64 {
@@ -2961,7 +3268,7 @@ type AltSpeedWindow struct {
 
 func (x *AltSpeedWindow) Reset() {
 	*x = AltSpeedWindow{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[37]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2973,7 +3280,7 @@ func (x *AltSpeedWindow) String() string {
 func (*AltSpeedWindow) ProtoMessage() {}
 
 func (x *AltSpeedWindow) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[37]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2986,7 +3293,7 @@ func (x *AltSpeedWindow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AltSpeedWindow.ProtoReflect.Descriptor instead.
 func (*AltSpeedWindow) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{37}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *AltSpeedWindow) GetStart() string {
@@ -3029,7 +3336,7 @@ type RepositoryLimits struct {
 
 func (x *RepositoryLimits) Reset() {
 	*x = RepositoryLimits{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[38]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3041,7 +3348,7 @@ func (x *RepositoryLimits) String() string {
 func (*RepositoryLimits) ProtoMessage() {}
 
 func (x *RepositoryLimits) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[38]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3054,7 +3361,7 @@ func (x *RepositoryLimits) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RepositoryLimits.ProtoReflect.Descriptor instead.
 func (*RepositoryLimits) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{38}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *RepositoryLimits) GetRepositoryId() string {
@@ -3090,7 +3397,7 @@ type LimitsReply struct {
 
 func (x *LimitsReply) Reset() {
 	*x = LimitsReply{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[39]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3102,7 +3409,7 @@ func (x *LimitsReply) String() string {
 func (*LimitsReply) ProtoMessage() {}
 
 func (x *LimitsReply) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[39]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3115,7 +3422,7 @@ func (x *LimitsReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LimitsReply.ProtoReflect.Descriptor instead.
 func (*LimitsReply) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{39}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *LimitsReply) GetCode() ErrorCode {
@@ -3177,7 +3484,7 @@ type GetLimitsRequest struct {
 
 func (x *GetLimitsRequest) Reset() {
 	*x = GetLimitsRequest{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[40]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3189,7 +3496,7 @@ func (x *GetLimitsRequest) String() string {
 func (*GetLimitsRequest) ProtoMessage() {}
 
 func (x *GetLimitsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[40]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3202,7 +3509,7 @@ func (x *GetLimitsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLimitsRequest.ProtoReflect.Descriptor instead.
 func (*GetLimitsRequest) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{40}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *GetLimitsRequest) GetHeader() *RequestHeader {
@@ -3230,7 +3537,7 @@ type SetLimitsRequest struct {
 
 func (x *SetLimitsRequest) Reset() {
 	*x = SetLimitsRequest{}
-	mi := &file_gotd_v1_daemon_proto_msgTypes[41]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3242,7 +3549,7 @@ func (x *SetLimitsRequest) String() string {
 func (*SetLimitsRequest) ProtoMessage() {}
 
 func (x *SetLimitsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_gotd_v1_daemon_proto_msgTypes[41]
+	mi := &file_gotd_v1_daemon_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3255,7 +3562,7 @@ func (x *SetLimitsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetLimitsRequest.ProtoReflect.Descriptor instead.
 func (*SetLimitsRequest) Descriptor() ([]byte, []int) {
-	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{41}
+	return file_gotd_v1_daemon_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *SetLimitsRequest) GetHeader() *RequestHeader {
@@ -3310,7 +3617,30 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\aseeding\x18\x03 \x01(\x05R\aseeding\"=\n" +
 	"\vJobsSummary\x12\x16\n" +
 	"\x06active\x18\x01 \x01(\x05R\x06active\x12\x16\n" +
-	"\x06queued\x18\x02 \x01(\x05R\x06queued\"\xbc\x05\n" +
+	"\x06queued\x18\x02 \x01(\x05R\x06queued\"\xfa\x01\n" +
+	"\vTorrentPeer\x12\x12\n" +
+	"\x04addr\x18\x01 \x01(\tR\x04addr\x12\x16\n" +
+	"\x06source\x18\x02 \x01(\tR\x06source\x12\x16\n" +
+	"\x06client\x18\x03 \x01(\tR\x06client\x12\x16\n" +
+	"\x06pieces\x18\x04 \x01(\x05R\x06pieces\x12!\n" +
+	"\ftotal_pieces\x18\x05 \x01(\x05R\vtotalPieces\x12\x1a\n" +
+	"\bprogress\x18\x06 \x01(\x01R\bprogress\x12)\n" +
+	"\x10downloaded_bytes\x18\a \x01(\x03R\x0fdownloadedBytes\x12%\n" +
+	"\x0euploaded_bytes\x18\b \x01(\x03R\ruploadedBytes\"\xac\x03\n" +
+	"\x0fTorrentProgress\x12\x1b\n" +
+	"\tinfo_hash\x18\x01 \x01(\tR\binfoHash\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
+	"\x06length\x18\x03 \x01(\x03R\x06length\x12'\n" +
+	"\x0fbytes_completed\x18\x04 \x01(\x03R\x0ebytesCompleted\x12!\n" +
+	"\fpieces_total\x18\x05 \x01(\x05R\vpiecesTotal\x12'\n" +
+	"\x0fpieces_complete\x18\x06 \x01(\x05R\x0epiecesComplete\x12\x18\n" +
+	"\aseeders\x18\a \x01(\x05R\aseeders\x12\x1a\n" +
+	"\bcomplete\x18\b \x01(\bR\bcomplete\x12)\n" +
+	"\x10downloaded_bytes\x18\t \x01(\x03R\x0fdownloadedBytes\x12%\n" +
+	"\x0euploaded_bytes\x18\n" +
+	" \x01(\x03R\ruploadedBytes\x12*\n" +
+	"\x05peers\x18\v \x03(\v2\x14.gotd.v1.TorrentPeerR\x05peers\x12'\n" +
+	"\x0fpeers_truncated\x18\f \x01(\bR\x0epeersTruncated\"\x99\x06\n" +
 	"\vStatusReply\x12\x18\n" +
 	"\arunning\x18\x01 \x01(\bR\arunning\x12\x10\n" +
 	"\x03pid\x18\x02 \x01(\x05R\x03pid\x12\x18\n" +
@@ -3334,7 +3664,9 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\x0flocal_discovery\x18\x10 \x01(\bR\x0elocalDiscovery\x12#\n" +
 	"\rsuper_seeding\x18\x11 \x01(\bR\fsuperSeeding\x12%\n" +
 	"\x0ewebseed_listen\x18\x12 \x01(\tR\rwebseedListen\x12&\n" +
-	"\x0fbanned_peer_ips\x18\x13 \x03(\tR\rbannedPeerIps\"C\n" +
+	"\x0fbanned_peer_ips\x18\x13 \x03(\tR\rbannedPeerIps\x124\n" +
+	"\btorrents\x18\x14 \x03(\v2\x18.gotd.v1.TorrentProgressR\btorrents\x12%\n" +
+	"\x0emetrics_listen\x18\x15 \x01(\tR\rmetricsListen\"C\n" +
 	"\x11StatisticsRequest\x12.\n" +
 	"\x06header\x18\x01 \x01(\v2\x16.gotd.v1.RequestHeaderR\x06header\"\xdc\x04\n" +
 	"\x1aServedRepositoryStatistics\x12#\n" +
@@ -3357,7 +3689,7 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\x0eother_torrents\x18\r \x01(\x05R\rotherTorrents\x12:\n" +
 	"\x19verified_bytes_downloaded\x18\x0e \x01(\x03R\x17verifiedBytesDownloaded\x126\n" +
 	"\x17verified_bytes_uploaded\x18\x0f \x01(\x03R\x15verifiedBytesUploaded\x12!\n" +
-	"\factive_peers\x18\x10 \x01(\x05R\vactivePeers\"\xb1\b\n" +
+	"\factive_peers\x18\x10 \x01(\x05R\vactivePeers\"\xfd\b\n" +
 	"\x0fStatisticsReply\x12:\n" +
 	"\x19verified_bytes_downloaded\x18\x01 \x01(\x03R\x17verifiedBytesDownloaded\x126\n" +
 	"\x17verified_bytes_uploaded\x18\x02 \x01(\x03R\x15verifiedBytesUploaded\x12\"\n" +
@@ -3381,7 +3713,9 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"#peers_dialable_only_after_holepunch\x18\x11 \x01(\x05R\x1fpeersDialableOnlyAfterHolepunch\x12N\n" +
 	"$peers_dialed_after_holepunch_connect\x18\x12 \x01(\x05R peersDialedAfterHolepunchConnect\x12F\n" +
 	" peers_connected_due_to_holepunch\x18\x13 \x01(\x05R\x1cpeersConnectedDueToHolepunch\x12&\n" +
-	"\x0fbanned_peer_ips\x18\x14 \x03(\tR\rbannedPeerIps\"b\n" +
+	"\x0fbanned_peer_ips\x18\x14 \x03(\tR\rbannedPeerIps\x12'\n" +
+	"\x0fpieces_complete\x18\x15 \x01(\x05R\x0epiecesComplete\x12!\n" +
+	"\fpieces_total\x18\x16 \x01(\x05R\vpiecesTotal\"b\n" +
 	"\vStopRequest\x12.\n" +
 	"\x06header\x18\x01 \x01(\v2\x16.gotd.v1.RequestHeaderR\x06header\x12#\n" +
 	"\rgrace_seconds\x18\x02 \x01(\x05R\fgraceSeconds\"M\n" +
@@ -3593,7 +3927,7 @@ func file_gotd_v1_daemon_proto_rawDescGZIP() []byte {
 }
 
 var file_gotd_v1_daemon_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_gotd_v1_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 42)
+var file_gotd_v1_daemon_proto_msgTypes = make([]protoimpl.MessageInfo, 44)
 var file_gotd_v1_daemon_proto_goTypes = []any{
 	(ErrorCode)(0),                     // 0: gotd.v1.ErrorCode
 	(JobState)(0),                      // 1: gotd.v1.JobState
@@ -3603,132 +3937,136 @@ var file_gotd_v1_daemon_proto_goTypes = []any{
 	(*StatusRequest)(nil),              // 5: gotd.v1.StatusRequest
 	(*RegistrySummary)(nil),            // 6: gotd.v1.RegistrySummary
 	(*JobsSummary)(nil),                // 7: gotd.v1.JobsSummary
-	(*StatusReply)(nil),                // 8: gotd.v1.StatusReply
-	(*StatisticsRequest)(nil),          // 9: gotd.v1.StatisticsRequest
-	(*ServedRepositoryStatistics)(nil), // 10: gotd.v1.ServedRepositoryStatistics
-	(*StatisticsReply)(nil),            // 11: gotd.v1.StatisticsReply
-	(*StopRequest)(nil),                // 12: gotd.v1.StopRequest
-	(*StopReply)(nil),                  // 13: gotd.v1.StopReply
-	(*Repository)(nil),                 // 14: gotd.v1.Repository
-	(*ListRepositoriesRequest)(nil),    // 15: gotd.v1.ListRepositoriesRequest
-	(*ListRepositoriesReply)(nil),      // 16: gotd.v1.ListRepositoriesReply
-	(*AddRepositoryRequest)(nil),       // 17: gotd.v1.AddRepositoryRequest
-	(*RepositoryReply)(nil),            // 18: gotd.v1.RepositoryReply
-	(*RemoveRepositoryRequest)(nil),    // 19: gotd.v1.RemoveRepositoryRequest
-	(*RescanRepositoryRequest)(nil),    // 20: gotd.v1.RescanRepositoryRequest
-	(*JobReply)(nil),                   // 21: gotd.v1.JobReply
-	(*PullRequest)(nil),                // 22: gotd.v1.PullRequest
-	(*PublishRequest)(nil),             // 23: gotd.v1.PublishRequest
-	(*GetJobRequest)(nil),              // 24: gotd.v1.GetJobRequest
-	(*ListJobsRequest)(nil),            // 25: gotd.v1.ListJobsRequest
-	(*ListJobsReply)(nil),              // 26: gotd.v1.ListJobsReply
-	(*CancelJobRequest)(nil),           // 27: gotd.v1.CancelJobRequest
-	(*JobEvent)(nil),                   // 28: gotd.v1.JobEvent
-	(*PruneRequest)(nil),               // 29: gotd.v1.PruneRequest
-	(*PruneRemoval)(nil),               // 30: gotd.v1.PruneRemoval
-	(*PruneKept)(nil),                  // 31: gotd.v1.PruneKept
-	(*PruneReply)(nil),                 // 32: gotd.v1.PruneReply
-	(*WatchJobRequest)(nil),            // 33: gotd.v1.WatchJobRequest
-	(*ReceiveHeader)(nil),              // 34: gotd.v1.ReceiveHeader
-	(*ReceiveFrame)(nil),               // 35: gotd.v1.ReceiveFrame
-	(*ReceiveStatus)(nil),              // 36: gotd.v1.ReceiveStatus
-	(*ReceiveEvent)(nil),               // 37: gotd.v1.ReceiveEvent
-	(*BandwidthLimits)(nil),            // 38: gotd.v1.BandwidthLimits
-	(*AltSpeedWindow)(nil),             // 39: gotd.v1.AltSpeedWindow
-	(*RepositoryLimits)(nil),           // 40: gotd.v1.RepositoryLimits
-	(*LimitsReply)(nil),                // 41: gotd.v1.LimitsReply
-	(*GetLimitsRequest)(nil),           // 42: gotd.v1.GetLimitsRequest
-	(*SetLimitsRequest)(nil),           // 43: gotd.v1.SetLimitsRequest
+	(*TorrentPeer)(nil),                // 8: gotd.v1.TorrentPeer
+	(*TorrentProgress)(nil),            // 9: gotd.v1.TorrentProgress
+	(*StatusReply)(nil),                // 10: gotd.v1.StatusReply
+	(*StatisticsRequest)(nil),          // 11: gotd.v1.StatisticsRequest
+	(*ServedRepositoryStatistics)(nil), // 12: gotd.v1.ServedRepositoryStatistics
+	(*StatisticsReply)(nil),            // 13: gotd.v1.StatisticsReply
+	(*StopRequest)(nil),                // 14: gotd.v1.StopRequest
+	(*StopReply)(nil),                  // 15: gotd.v1.StopReply
+	(*Repository)(nil),                 // 16: gotd.v1.Repository
+	(*ListRepositoriesRequest)(nil),    // 17: gotd.v1.ListRepositoriesRequest
+	(*ListRepositoriesReply)(nil),      // 18: gotd.v1.ListRepositoriesReply
+	(*AddRepositoryRequest)(nil),       // 19: gotd.v1.AddRepositoryRequest
+	(*RepositoryReply)(nil),            // 20: gotd.v1.RepositoryReply
+	(*RemoveRepositoryRequest)(nil),    // 21: gotd.v1.RemoveRepositoryRequest
+	(*RescanRepositoryRequest)(nil),    // 22: gotd.v1.RescanRepositoryRequest
+	(*JobReply)(nil),                   // 23: gotd.v1.JobReply
+	(*PullRequest)(nil),                // 24: gotd.v1.PullRequest
+	(*PublishRequest)(nil),             // 25: gotd.v1.PublishRequest
+	(*GetJobRequest)(nil),              // 26: gotd.v1.GetJobRequest
+	(*ListJobsRequest)(nil),            // 27: gotd.v1.ListJobsRequest
+	(*ListJobsReply)(nil),              // 28: gotd.v1.ListJobsReply
+	(*CancelJobRequest)(nil),           // 29: gotd.v1.CancelJobRequest
+	(*JobEvent)(nil),                   // 30: gotd.v1.JobEvent
+	(*PruneRequest)(nil),               // 31: gotd.v1.PruneRequest
+	(*PruneRemoval)(nil),               // 32: gotd.v1.PruneRemoval
+	(*PruneKept)(nil),                  // 33: gotd.v1.PruneKept
+	(*PruneReply)(nil),                 // 34: gotd.v1.PruneReply
+	(*WatchJobRequest)(nil),            // 35: gotd.v1.WatchJobRequest
+	(*ReceiveHeader)(nil),              // 36: gotd.v1.ReceiveHeader
+	(*ReceiveFrame)(nil),               // 37: gotd.v1.ReceiveFrame
+	(*ReceiveStatus)(nil),              // 38: gotd.v1.ReceiveStatus
+	(*ReceiveEvent)(nil),               // 39: gotd.v1.ReceiveEvent
+	(*BandwidthLimits)(nil),            // 40: gotd.v1.BandwidthLimits
+	(*AltSpeedWindow)(nil),             // 41: gotd.v1.AltSpeedWindow
+	(*RepositoryLimits)(nil),           // 42: gotd.v1.RepositoryLimits
+	(*LimitsReply)(nil),                // 43: gotd.v1.LimitsReply
+	(*GetLimitsRequest)(nil),           // 44: gotd.v1.GetLimitsRequest
+	(*SetLimitsRequest)(nil),           // 45: gotd.v1.SetLimitsRequest
 }
 var file_gotd_v1_daemon_proto_depIdxs = []int32{
 	2,  // 0: gotd.v1.HealthRequest.header:type_name -> gotd.v1.RequestHeader
 	2,  // 1: gotd.v1.StatusRequest.header:type_name -> gotd.v1.RequestHeader
-	6,  // 2: gotd.v1.StatusReply.registry:type_name -> gotd.v1.RegistrySummary
-	7,  // 3: gotd.v1.StatusReply.jobs:type_name -> gotd.v1.JobsSummary
-	2,  // 4: gotd.v1.StatisticsRequest.header:type_name -> gotd.v1.RequestHeader
-	10, // 5: gotd.v1.StatisticsReply.served_repositories:type_name -> gotd.v1.ServedRepositoryStatistics
-	2,  // 6: gotd.v1.StopRequest.header:type_name -> gotd.v1.RequestHeader
-	0,  // 7: gotd.v1.StopReply.code:type_name -> gotd.v1.ErrorCode
-	2,  // 8: gotd.v1.ListRepositoriesRequest.header:type_name -> gotd.v1.RequestHeader
-	14, // 9: gotd.v1.ListRepositoriesReply.repositories:type_name -> gotd.v1.Repository
-	2,  // 10: gotd.v1.AddRepositoryRequest.header:type_name -> gotd.v1.RequestHeader
-	0,  // 11: gotd.v1.RepositoryReply.code:type_name -> gotd.v1.ErrorCode
-	14, // 12: gotd.v1.RepositoryReply.repository:type_name -> gotd.v1.Repository
-	2,  // 13: gotd.v1.RemoveRepositoryRequest.header:type_name -> gotd.v1.RequestHeader
-	2,  // 14: gotd.v1.RescanRepositoryRequest.header:type_name -> gotd.v1.RequestHeader
-	0,  // 15: gotd.v1.JobReply.code:type_name -> gotd.v1.ErrorCode
-	1,  // 16: gotd.v1.JobReply.state:type_name -> gotd.v1.JobState
-	2,  // 17: gotd.v1.PullRequest.header:type_name -> gotd.v1.RequestHeader
-	2,  // 18: gotd.v1.PublishRequest.header:type_name -> gotd.v1.RequestHeader
-	2,  // 19: gotd.v1.GetJobRequest.header:type_name -> gotd.v1.RequestHeader
-	2,  // 20: gotd.v1.ListJobsRequest.header:type_name -> gotd.v1.RequestHeader
-	21, // 21: gotd.v1.ListJobsReply.jobs:type_name -> gotd.v1.JobReply
-	2,  // 22: gotd.v1.CancelJobRequest.header:type_name -> gotd.v1.RequestHeader
-	1,  // 23: gotd.v1.JobEvent.state:type_name -> gotd.v1.JobState
-	0,  // 24: gotd.v1.JobEvent.code:type_name -> gotd.v1.ErrorCode
-	2,  // 25: gotd.v1.PruneRequest.header:type_name -> gotd.v1.RequestHeader
-	0,  // 26: gotd.v1.PruneReply.code:type_name -> gotd.v1.ErrorCode
-	30, // 27: gotd.v1.PruneReply.removals:type_name -> gotd.v1.PruneRemoval
-	31, // 28: gotd.v1.PruneReply.kept:type_name -> gotd.v1.PruneKept
-	2,  // 29: gotd.v1.WatchJobRequest.header:type_name -> gotd.v1.RequestHeader
-	2,  // 30: gotd.v1.ReceiveHeader.header:type_name -> gotd.v1.RequestHeader
-	34, // 31: gotd.v1.ReceiveFrame.header:type_name -> gotd.v1.ReceiveHeader
-	0,  // 32: gotd.v1.ReceiveStatus.code:type_name -> gotd.v1.ErrorCode
-	36, // 33: gotd.v1.ReceiveEvent.status:type_name -> gotd.v1.ReceiveStatus
-	38, // 34: gotd.v1.RepositoryLimits.limits:type_name -> gotd.v1.BandwidthLimits
-	0,  // 35: gotd.v1.LimitsReply.code:type_name -> gotd.v1.ErrorCode
-	38, // 36: gotd.v1.LimitsReply.limits:type_name -> gotd.v1.BandwidthLimits
-	38, // 37: gotd.v1.LimitsReply.effective_limits:type_name -> gotd.v1.BandwidthLimits
-	39, // 38: gotd.v1.LimitsReply.alt_speed:type_name -> gotd.v1.AltSpeedWindow
-	40, // 39: gotd.v1.LimitsReply.repository_limits:type_name -> gotd.v1.RepositoryLimits
-	2,  // 40: gotd.v1.GetLimitsRequest.header:type_name -> gotd.v1.RequestHeader
-	2,  // 41: gotd.v1.SetLimitsRequest.header:type_name -> gotd.v1.RequestHeader
-	38, // 42: gotd.v1.SetLimitsRequest.limits:type_name -> gotd.v1.BandwidthLimits
-	39, // 43: gotd.v1.SetLimitsRequest.alt_speed:type_name -> gotd.v1.AltSpeedWindow
-	40, // 44: gotd.v1.SetLimitsRequest.repository_limits:type_name -> gotd.v1.RepositoryLimits
-	35, // 45: gotd.v1.Publisher.ReceivePack:input_type -> gotd.v1.ReceiveFrame
-	3,  // 46: gotd.v1.Daemon.Health:input_type -> gotd.v1.HealthRequest
-	5,  // 47: gotd.v1.Daemon.Status:input_type -> gotd.v1.StatusRequest
-	9,  // 48: gotd.v1.Daemon.Statistics:input_type -> gotd.v1.StatisticsRequest
-	42, // 49: gotd.v1.Daemon.GetLimits:input_type -> gotd.v1.GetLimitsRequest
-	43, // 50: gotd.v1.Daemon.SetLimits:input_type -> gotd.v1.SetLimitsRequest
-	12, // 51: gotd.v1.Daemon.Stop:input_type -> gotd.v1.StopRequest
-	15, // 52: gotd.v1.Daemon.ListRepositories:input_type -> gotd.v1.ListRepositoriesRequest
-	17, // 53: gotd.v1.Daemon.AddRepository:input_type -> gotd.v1.AddRepositoryRequest
-	19, // 54: gotd.v1.Daemon.RemoveRepository:input_type -> gotd.v1.RemoveRepositoryRequest
-	20, // 55: gotd.v1.Daemon.RescanRepository:input_type -> gotd.v1.RescanRepositoryRequest
-	22, // 56: gotd.v1.Daemon.Pull:input_type -> gotd.v1.PullRequest
-	23, // 57: gotd.v1.Daemon.Publish:input_type -> gotd.v1.PublishRequest
-	24, // 58: gotd.v1.Daemon.GetJob:input_type -> gotd.v1.GetJobRequest
-	25, // 59: gotd.v1.Daemon.ListJobs:input_type -> gotd.v1.ListJobsRequest
-	27, // 60: gotd.v1.Daemon.CancelJob:input_type -> gotd.v1.CancelJobRequest
-	33, // 61: gotd.v1.Daemon.WatchJob:input_type -> gotd.v1.WatchJobRequest
-	29, // 62: gotd.v1.Daemon.Prune:input_type -> gotd.v1.PruneRequest
-	29, // 63: gotd.v1.Daemon.PruneRoot:input_type -> gotd.v1.PruneRequest
-	37, // 64: gotd.v1.Publisher.ReceivePack:output_type -> gotd.v1.ReceiveEvent
-	4,  // 65: gotd.v1.Daemon.Health:output_type -> gotd.v1.HealthReply
-	8,  // 66: gotd.v1.Daemon.Status:output_type -> gotd.v1.StatusReply
-	11, // 67: gotd.v1.Daemon.Statistics:output_type -> gotd.v1.StatisticsReply
-	41, // 68: gotd.v1.Daemon.GetLimits:output_type -> gotd.v1.LimitsReply
-	41, // 69: gotd.v1.Daemon.SetLimits:output_type -> gotd.v1.LimitsReply
-	13, // 70: gotd.v1.Daemon.Stop:output_type -> gotd.v1.StopReply
-	16, // 71: gotd.v1.Daemon.ListRepositories:output_type -> gotd.v1.ListRepositoriesReply
-	18, // 72: gotd.v1.Daemon.AddRepository:output_type -> gotd.v1.RepositoryReply
-	18, // 73: gotd.v1.Daemon.RemoveRepository:output_type -> gotd.v1.RepositoryReply
-	21, // 74: gotd.v1.Daemon.RescanRepository:output_type -> gotd.v1.JobReply
-	21, // 75: gotd.v1.Daemon.Pull:output_type -> gotd.v1.JobReply
-	21, // 76: gotd.v1.Daemon.Publish:output_type -> gotd.v1.JobReply
-	21, // 77: gotd.v1.Daemon.GetJob:output_type -> gotd.v1.JobReply
-	26, // 78: gotd.v1.Daemon.ListJobs:output_type -> gotd.v1.ListJobsReply
-	21, // 79: gotd.v1.Daemon.CancelJob:output_type -> gotd.v1.JobReply
-	28, // 80: gotd.v1.Daemon.WatchJob:output_type -> gotd.v1.JobEvent
-	32, // 81: gotd.v1.Daemon.Prune:output_type -> gotd.v1.PruneReply
-	32, // 82: gotd.v1.Daemon.PruneRoot:output_type -> gotd.v1.PruneReply
-	64, // [64:83] is the sub-list for method output_type
-	45, // [45:64] is the sub-list for method input_type
-	45, // [45:45] is the sub-list for extension type_name
-	45, // [45:45] is the sub-list for extension extendee
-	0,  // [0:45] is the sub-list for field type_name
+	8,  // 2: gotd.v1.TorrentProgress.peers:type_name -> gotd.v1.TorrentPeer
+	6,  // 3: gotd.v1.StatusReply.registry:type_name -> gotd.v1.RegistrySummary
+	7,  // 4: gotd.v1.StatusReply.jobs:type_name -> gotd.v1.JobsSummary
+	9,  // 5: gotd.v1.StatusReply.torrents:type_name -> gotd.v1.TorrentProgress
+	2,  // 6: gotd.v1.StatisticsRequest.header:type_name -> gotd.v1.RequestHeader
+	12, // 7: gotd.v1.StatisticsReply.served_repositories:type_name -> gotd.v1.ServedRepositoryStatistics
+	2,  // 8: gotd.v1.StopRequest.header:type_name -> gotd.v1.RequestHeader
+	0,  // 9: gotd.v1.StopReply.code:type_name -> gotd.v1.ErrorCode
+	2,  // 10: gotd.v1.ListRepositoriesRequest.header:type_name -> gotd.v1.RequestHeader
+	16, // 11: gotd.v1.ListRepositoriesReply.repositories:type_name -> gotd.v1.Repository
+	2,  // 12: gotd.v1.AddRepositoryRequest.header:type_name -> gotd.v1.RequestHeader
+	0,  // 13: gotd.v1.RepositoryReply.code:type_name -> gotd.v1.ErrorCode
+	16, // 14: gotd.v1.RepositoryReply.repository:type_name -> gotd.v1.Repository
+	2,  // 15: gotd.v1.RemoveRepositoryRequest.header:type_name -> gotd.v1.RequestHeader
+	2,  // 16: gotd.v1.RescanRepositoryRequest.header:type_name -> gotd.v1.RequestHeader
+	0,  // 17: gotd.v1.JobReply.code:type_name -> gotd.v1.ErrorCode
+	1,  // 18: gotd.v1.JobReply.state:type_name -> gotd.v1.JobState
+	2,  // 19: gotd.v1.PullRequest.header:type_name -> gotd.v1.RequestHeader
+	2,  // 20: gotd.v1.PublishRequest.header:type_name -> gotd.v1.RequestHeader
+	2,  // 21: gotd.v1.GetJobRequest.header:type_name -> gotd.v1.RequestHeader
+	2,  // 22: gotd.v1.ListJobsRequest.header:type_name -> gotd.v1.RequestHeader
+	23, // 23: gotd.v1.ListJobsReply.jobs:type_name -> gotd.v1.JobReply
+	2,  // 24: gotd.v1.CancelJobRequest.header:type_name -> gotd.v1.RequestHeader
+	1,  // 25: gotd.v1.JobEvent.state:type_name -> gotd.v1.JobState
+	0,  // 26: gotd.v1.JobEvent.code:type_name -> gotd.v1.ErrorCode
+	2,  // 27: gotd.v1.PruneRequest.header:type_name -> gotd.v1.RequestHeader
+	0,  // 28: gotd.v1.PruneReply.code:type_name -> gotd.v1.ErrorCode
+	32, // 29: gotd.v1.PruneReply.removals:type_name -> gotd.v1.PruneRemoval
+	33, // 30: gotd.v1.PruneReply.kept:type_name -> gotd.v1.PruneKept
+	2,  // 31: gotd.v1.WatchJobRequest.header:type_name -> gotd.v1.RequestHeader
+	2,  // 32: gotd.v1.ReceiveHeader.header:type_name -> gotd.v1.RequestHeader
+	36, // 33: gotd.v1.ReceiveFrame.header:type_name -> gotd.v1.ReceiveHeader
+	0,  // 34: gotd.v1.ReceiveStatus.code:type_name -> gotd.v1.ErrorCode
+	38, // 35: gotd.v1.ReceiveEvent.status:type_name -> gotd.v1.ReceiveStatus
+	40, // 36: gotd.v1.RepositoryLimits.limits:type_name -> gotd.v1.BandwidthLimits
+	0,  // 37: gotd.v1.LimitsReply.code:type_name -> gotd.v1.ErrorCode
+	40, // 38: gotd.v1.LimitsReply.limits:type_name -> gotd.v1.BandwidthLimits
+	40, // 39: gotd.v1.LimitsReply.effective_limits:type_name -> gotd.v1.BandwidthLimits
+	41, // 40: gotd.v1.LimitsReply.alt_speed:type_name -> gotd.v1.AltSpeedWindow
+	42, // 41: gotd.v1.LimitsReply.repository_limits:type_name -> gotd.v1.RepositoryLimits
+	2,  // 42: gotd.v1.GetLimitsRequest.header:type_name -> gotd.v1.RequestHeader
+	2,  // 43: gotd.v1.SetLimitsRequest.header:type_name -> gotd.v1.RequestHeader
+	40, // 44: gotd.v1.SetLimitsRequest.limits:type_name -> gotd.v1.BandwidthLimits
+	41, // 45: gotd.v1.SetLimitsRequest.alt_speed:type_name -> gotd.v1.AltSpeedWindow
+	42, // 46: gotd.v1.SetLimitsRequest.repository_limits:type_name -> gotd.v1.RepositoryLimits
+	37, // 47: gotd.v1.Publisher.ReceivePack:input_type -> gotd.v1.ReceiveFrame
+	3,  // 48: gotd.v1.Daemon.Health:input_type -> gotd.v1.HealthRequest
+	5,  // 49: gotd.v1.Daemon.Status:input_type -> gotd.v1.StatusRequest
+	11, // 50: gotd.v1.Daemon.Statistics:input_type -> gotd.v1.StatisticsRequest
+	44, // 51: gotd.v1.Daemon.GetLimits:input_type -> gotd.v1.GetLimitsRequest
+	45, // 52: gotd.v1.Daemon.SetLimits:input_type -> gotd.v1.SetLimitsRequest
+	14, // 53: gotd.v1.Daemon.Stop:input_type -> gotd.v1.StopRequest
+	17, // 54: gotd.v1.Daemon.ListRepositories:input_type -> gotd.v1.ListRepositoriesRequest
+	19, // 55: gotd.v1.Daemon.AddRepository:input_type -> gotd.v1.AddRepositoryRequest
+	21, // 56: gotd.v1.Daemon.RemoveRepository:input_type -> gotd.v1.RemoveRepositoryRequest
+	22, // 57: gotd.v1.Daemon.RescanRepository:input_type -> gotd.v1.RescanRepositoryRequest
+	24, // 58: gotd.v1.Daemon.Pull:input_type -> gotd.v1.PullRequest
+	25, // 59: gotd.v1.Daemon.Publish:input_type -> gotd.v1.PublishRequest
+	26, // 60: gotd.v1.Daemon.GetJob:input_type -> gotd.v1.GetJobRequest
+	27, // 61: gotd.v1.Daemon.ListJobs:input_type -> gotd.v1.ListJobsRequest
+	29, // 62: gotd.v1.Daemon.CancelJob:input_type -> gotd.v1.CancelJobRequest
+	35, // 63: gotd.v1.Daemon.WatchJob:input_type -> gotd.v1.WatchJobRequest
+	31, // 64: gotd.v1.Daemon.Prune:input_type -> gotd.v1.PruneRequest
+	31, // 65: gotd.v1.Daemon.PruneRoot:input_type -> gotd.v1.PruneRequest
+	39, // 66: gotd.v1.Publisher.ReceivePack:output_type -> gotd.v1.ReceiveEvent
+	4,  // 67: gotd.v1.Daemon.Health:output_type -> gotd.v1.HealthReply
+	10, // 68: gotd.v1.Daemon.Status:output_type -> gotd.v1.StatusReply
+	13, // 69: gotd.v1.Daemon.Statistics:output_type -> gotd.v1.StatisticsReply
+	43, // 70: gotd.v1.Daemon.GetLimits:output_type -> gotd.v1.LimitsReply
+	43, // 71: gotd.v1.Daemon.SetLimits:output_type -> gotd.v1.LimitsReply
+	15, // 72: gotd.v1.Daemon.Stop:output_type -> gotd.v1.StopReply
+	18, // 73: gotd.v1.Daemon.ListRepositories:output_type -> gotd.v1.ListRepositoriesReply
+	20, // 74: gotd.v1.Daemon.AddRepository:output_type -> gotd.v1.RepositoryReply
+	20, // 75: gotd.v1.Daemon.RemoveRepository:output_type -> gotd.v1.RepositoryReply
+	23, // 76: gotd.v1.Daemon.RescanRepository:output_type -> gotd.v1.JobReply
+	23, // 77: gotd.v1.Daemon.Pull:output_type -> gotd.v1.JobReply
+	23, // 78: gotd.v1.Daemon.Publish:output_type -> gotd.v1.JobReply
+	23, // 79: gotd.v1.Daemon.GetJob:output_type -> gotd.v1.JobReply
+	28, // 80: gotd.v1.Daemon.ListJobs:output_type -> gotd.v1.ListJobsReply
+	23, // 81: gotd.v1.Daemon.CancelJob:output_type -> gotd.v1.JobReply
+	30, // 82: gotd.v1.Daemon.WatchJob:output_type -> gotd.v1.JobEvent
+	34, // 83: gotd.v1.Daemon.Prune:output_type -> gotd.v1.PruneReply
+	34, // 84: gotd.v1.Daemon.PruneRoot:output_type -> gotd.v1.PruneReply
+	66, // [66:85] is the sub-list for method output_type
+	47, // [47:66] is the sub-list for method input_type
+	47, // [47:47] is the sub-list for extension type_name
+	47, // [47:47] is the sub-list for extension extendee
+	0,  // [0:47] is the sub-list for field type_name
 }
 
 func init() { file_gotd_v1_daemon_proto_init() }
@@ -3736,11 +4074,11 @@ func file_gotd_v1_daemon_proto_init() {
 	if File_gotd_v1_daemon_proto != nil {
 		return
 	}
-	file_gotd_v1_daemon_proto_msgTypes[33].OneofWrappers = []any{
+	file_gotd_v1_daemon_proto_msgTypes[35].OneofWrappers = []any{
 		(*ReceiveFrame_Header)(nil),
 		(*ReceiveFrame_Data)(nil),
 	}
-	file_gotd_v1_daemon_proto_msgTypes[35].OneofWrappers = []any{
+	file_gotd_v1_daemon_proto_msgTypes[37].OneofWrappers = []any{
 		(*ReceiveEvent_Data)(nil),
 		(*ReceiveEvent_Status)(nil),
 	}
@@ -3750,7 +4088,7 @@ func file_gotd_v1_daemon_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_gotd_v1_daemon_proto_rawDesc), len(file_gotd_v1_daemon_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   42,
+			NumMessages:   44,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

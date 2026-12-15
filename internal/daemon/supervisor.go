@@ -298,6 +298,8 @@ func Probe(stateDir string) (*HealthSnapshot, error) {
 		LocalDiscovery:  st.LocalDiscovery,
 		SuperSeeding:    st.SuperSeeding,
 		WebseedListen:   st.WebseedListen,
+		MetricsListen:   st.MetricsListen,
+		Torrents:        st.Torrents,
 		BannedPeerIPs:   st.BannedPeerIps,
 		Listen:          st.Listen,
 	}, nil
@@ -328,6 +330,15 @@ type HealthSnapshot struct {
 	// bound to, or empty when it is off. It is the address actually bound, so
 	// a status reader can reach the origin without guessing (P5).
 	WebseedListen string
+	// Torrents is each mounted torrent's piece progress and live peers, bounded
+	// by the daemon before it is sent: the same detail the statistics reply and
+	// the metrics endpoint report.
+	Torrents []*gotdv1.TorrentProgress
+	// MetricsListen is the host:port the daemon's opt-in Prometheus
+	// text-format scrape endpoint is bound to, or empty when it is off. It is
+	// the address actually bound, so a status reader can scrape it without
+	// guessing.
+	MetricsListen string
 	// BannedPeerIPs are the peer addresses the daemon's torrent client banned
 	// for serving bytes that failed a piece hash. Sorted, normalised, and in
 	// memory only: a restart forgets them.
