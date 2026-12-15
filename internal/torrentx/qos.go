@@ -293,6 +293,30 @@ func (p *Peer) RepositoryCap(repositoryID string) (upload, download int64) {
 	return cap.upload.BytesPerSecond(), cap.download.BytesPerSecond()
 }
 
+// startQoSTick begins the coarse tick that re-reads the alt-speed window. The window
+// only opens and closes twice a day, so the tick is cheap; a peer that never
+// configures one re-reads nothing. It is started with the peer, not with a window,
+// because the window can arrive later — a daemon re-limited over its control API arms
+// one on a client that started without it.
+func (p *Peer) startQoSTick() {
+	interval := p.qosInterval
+	if interval <= 0 {
+		interval = DefaultQoSInterval
+	}
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				p.refreshQoS()
+			case <-p.qosStop:
+				return
+			}
+		}
+	}()
+}
+
 // refreshQoS re-reads the alt-speed window against the clock. It is what the
 // ticker calls; a peer with no window configured does nothing here, which is what
 // makes the tick affordable.

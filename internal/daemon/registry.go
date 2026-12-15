@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/pijalu/got/internal/fsx"
+	gotdv1 "github.com/pijalu/got/internal/gotd/v1"
 	"github.com/pijalu/got/internal/publish"
 	"github.com/pijalu/got/internal/state"
 )
@@ -279,6 +280,29 @@ func (r *Registry) MarkResult(id string, err error) error {
 		return saveErr
 	}
 	return nil
+}
+
+// protoRepository renders one registry record for the wire. Source stays: a local
+// caller may see it; the remote server strips it before replying (§3). It lives with
+// the record rather than with the service methods because a record's own caps are part
+// of what a repository is, so the record and its wire form belong together.
+func protoRepository(rec Repository) *gotdv1.Repository {
+	return &gotdv1.Repository{
+		RepositoryId: rec.ID,
+		Uri:          rec.URI,
+		Source:       rec.Source,
+		Enabled:      rec.Enabled,
+		Degraded:     rec.Degraded,
+		LastError:    rec.LastError,
+		Kind:         rec.Kind,
+		Repository:   rec.Repository,
+		Repositories: rec.Repositories,
+		// A repository's own caps travel with its record: an operator asking
+		// which repository is limited has to be able to see the number the
+		// daemon is enforcing, not just the daemon's process-wide cap.
+		MaxUploadBytesPerSecond:   rec.MaxUploadBytesPerSecond,
+		MaxDownloadBytesPerSecond: rec.MaxDownloadBytesPerSecond,
+	}
 }
 
 // SetLimits records one repository's own caps: what the torrents it owns may send

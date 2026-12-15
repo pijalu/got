@@ -276,28 +276,6 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 	return peer, nil
 }
 
-// startQoSTick begins the coarse tick that re-reads the alt-speed window. The
-// window only opens and closes twice a day, so the tick is cheap; a peer that
-// never configures one re-reads nothing.
-func (p *Peer) startQoSTick() {
-	interval := p.qosInterval
-	if interval <= 0 {
-		interval = DefaultQoSInterval
-	}
-	go func() {
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ticker.C:
-				p.refreshQoS()
-			case <-p.qosStop:
-				return
-			}
-		}
-	}()
-}
-
 // clientConfigFor assembles the library config this peer runs on: the hermetic
 // loopback base unless a public listener was asked for, then the operator's
 // switches in precedence order. It is separate from OpenPeer because deciding

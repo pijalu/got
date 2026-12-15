@@ -117,20 +117,43 @@ func TestCheckQoSMatchRefusesADisagreement(t *testing.T) {
 // persists them so a restart serves the same policy.
 func TestSetLimitsReLimitsTheRunningDaemon(t *testing.T) {
 	root := t.TempDir()
-	started := torrentx.Limits{UploadBytesPerSecond: 1 << 20, DownloadBytesPerSecond: 2 << 20}
+	srv := newQoSServer(t, root, torrentx.Limits{UploadBytesPerSecond: 1 << 20, DownloadBytesPerSecond: 2 << 20})
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	if got := srv.engine.EffectiveLimits().UploadBytesPerSecond; got != 1<<20 {
+		t.Fatalf("the daemon started under %d B/s, want 1M", got)
+	}
+	reply, err := srv.SetLimits(ctx, reLimitRequest())
+	if err != nil {
+		t.Fatalf("SetLimits: %v", err)
+	}
+	if reply.GetCode() != gotdv1.ErrorCode_ERROR_CODE_OK {
+		t.Fatalf("SetLimits refused a valid policy: %s", reply.GetMessage())
+	}
+	assertReLimited(t, srv, reply)
+	assertSavedPolicy(t, root)
+}
+
+// newQoSServer starts an in-process daemon under the given bandwidth policy, with an
+// engine that really holds the limiters the assertions read.
+func newQoSServer(t *testing.T, root string, qos torrentx.Limits) *server {
+	t.Helper()
 	srv, err := newServer(root, WithCacheRoot(filepath.Join(root, "cache")),
-		WithNetworkPolicy(LoopbackPolicy()), WithQoS(started))
+		WithNetworkPolicy(LoopbackPolicy()), WithQoS(qos))
 	if err != nil {
 		t.Fatalf("newServer: %v", err)
 	}
 	t.Cleanup(func() { _ = srv.engine.Close() })
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
+	return srv
+}
 
-	if got := srv.engine.EffectiveLimits(); got.UploadBytesPerSecond != 1<<20 {
-		t.Fatalf("the daemon started under %d B/s, want 1M", got.UploadBytesPerSecond)
-	}
-	reply, err := srv.SetLimits(ctx, &gotdv1.SetLimitsRequest{
+// reLimitRequest is the policy the runtime tests set: every cap moves, and the
+// alt-speed window opens around the current instant so the reduced caps are the ones in
+// force while the configured ones stay what the operator asked for.
+func reLimitRequest() *gotdv1.SetLimitsRequest {
+	window := windowAroundNow()
+	return &gotdv1.SetLimitsRequest{
 		Header: &gotdv1.RequestHeader{Protocol: ProtocolVersion},
 		Limits: &gotdv1.BandwidthLimits{
 			MaxUploadBytesPerSecond:   64 << 10,
@@ -138,20 +161,19 @@ func TestSetLimitsReLimitsTheRunningDaemon(t *testing.T) {
 			MaxTotalPeers:             20,
 		},
 		AltSpeed: &gotdv1.AltSpeedWindow{
-			Start:                     windowAroundNow().Start,
-			End:                       windowAroundNow().End,
+			Start:                     window.Start,
+			End:                       window.End,
 			MaxUploadBytesPerSecond:   8 << 10,
 			MaxDownloadBytesPerSecond: 16 << 10,
 		},
-	})
-	if err != nil {
-		t.Fatalf("SetLimits: %v", err)
 	}
-	if reply.GetCode() != gotdv1.ErrorCode_ERROR_CODE_OK {
-		t.Fatalf("SetLimits refused a valid policy: %s", reply.GetMessage())
-	}
-	// The window covers now, so the caps in force are the reduced ones while the
-	// configured ones stay what the operator set.
+}
+
+// assertReLimited checks the reply and the engine agree on the policy just set: the
+// configured caps stay what the operator asked for, the caps in force are the window's
+// while it covers now, and the peer really holds the peer budget.
+func assertReLimited(t *testing.T, srv *server, reply *gotdv1.LimitsReply) {
+	t.Helper()
 	if reply.GetLimits().GetMaxUploadBytesPerSecond() != 64<<10 {
 		t.Fatalf("configured upload = %d, want 64k", reply.GetLimits().GetMaxUploadBytesPerSecond())
 	}
@@ -161,14 +183,19 @@ func TestSetLimitsReLimitsTheRunningDaemon(t *testing.T) {
 	if !reply.GetAltSpeedActive() {
 		t.Fatal("a window covering the current time reports inactive")
 	}
-	if got := srv.engine.EffectiveLimits().DownloadBytesPerSecond; got != 16<<10 {
-		t.Fatalf("the engine is downloading at %d B/s, want the window's 16k", got)
+	effective := srv.engine.EffectiveLimits()
+	if effective.DownloadBytesPerSecond != 16<<10 {
+		t.Fatalf("the engine is downloading at %d B/s, want the window's 16k", effective.DownloadBytesPerSecond)
 	}
-	if got := srv.engine.EffectiveLimits().TotalPeers; got != 20 {
-		t.Fatalf("the engine holds a peer budget of %d, want 20", got)
+	if effective.TotalPeers != 20 {
+		t.Fatalf("the engine holds a peer budget of %d, want 20", effective.TotalPeers)
 	}
+}
 
-	// A restart must serve the same policy: the change was persisted.
+// assertSavedPolicy checks the change was persisted: a restart must serve the same
+// policy, not the one the daemon was first started with.
+func assertSavedPolicy(t *testing.T, root string) {
+	t.Helper()
 	cfg, err := LoadConfig(root)
 	if err != nil {
 		t.Fatalf("LoadConfig after SetLimits: %v", err)
@@ -223,51 +250,26 @@ func TestSetLimitsRefusesAnUnknownRepository(t *testing.T) {
 // torrents the repository owns are the ones bounded).
 func TestRepositoryCapIsRecordedAndInstalled(t *testing.T) {
 	root := t.TempDir()
-	srv, err := newServer(root, WithCacheRoot(filepath.Join(root, "cache")),
-		WithNetworkPolicy(LoopbackPolicy()))
-	if err != nil {
-		t.Fatalf("newServer: %v", err)
-	}
-	t.Cleanup(func() { _ = srv.engine.Close() })
+	srv, recID := newQoSServerWithRepository(t, root)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	// A publisher record is enough to exercise the wiring: the cap is about the
-	// record's identity, not about how it was staged.
-	gitDir := publisherFixture(t, root, "repo", "demo")
-	reg, err := OpenRegistry(NewLayout(root).Registry)
-	if err != nil {
-		t.Fatalf("OpenRegistry: %v", err)
-	}
-	srv.reg = reg
-	rec, err := srv.reg.AddPath(gitDir)
-	if err != nil {
-		t.Fatalf("AddPath: %v", err)
-	}
-	reply, err := srv.SetLimits(ctx, &gotdv1.SetLimitsRequest{
-		Header:   &gotdv1.RequestHeader{Protocol: ProtocolVersion},
-		Limits:   &gotdv1.BandwidthLimits{MaxUploadBytesPerSecond: 1 << 20},
-		AltSpeed: &gotdv1.AltSpeedWindow{},
-		RepositoryLimits: []*gotdv1.RepositoryLimits{{
-			RepositoryId: rec.ID,
-			Limits:       &gotdv1.BandwidthLimits{MaxUploadBytesPerSecond: 32 << 10, MaxDownloadBytesPerSecond: 64 << 10},
-		}},
-	})
+	reply, err := srv.SetLimits(ctx, repositoryCapRequest(recID, 32<<10, 64<<10))
 	if err != nil {
 		t.Fatalf("SetLimits: %v", err)
 	}
 	if reply.GetCode() != gotdv1.ErrorCode_ERROR_CODE_OK {
 		t.Fatalf("SetLimits refused a known repository: %s", reply.GetMessage())
 	}
-	stored, ok := srv.reg.Get(rec.ID)
+	stored, ok := srv.reg.Get(recID)
 	if !ok {
-		t.Fatalf("the repository %s vanished from the registry", rec.ID)
+		t.Fatalf("the repository %s vanished from the registry", recID)
 	}
 	if stored.MaxUploadBytesPerSecond != 32<<10 || stored.MaxDownloadBytesPerSecond != 64<<10 {
 		t.Fatalf("the registry record carries %d/%d B/s, want 32k/64k",
 			stored.MaxUploadBytesPerSecond, stored.MaxDownloadBytesPerSecond)
 	}
-	if upload, download := srv.engine.RepositoryCap(rec.ID); upload != 32<<10 || download != 64<<10 {
+	if upload, download := srv.engine.RepositoryCap(recID); upload != 32<<10 || download != 64<<10 {
 		t.Fatalf("the engine holds %d/%d B/s for the repository, want 32k/64k", upload, download)
 	}
 	// The reply reports the repository caps, so an operator can see them without
@@ -276,25 +278,67 @@ func TestRepositoryCapIsRecordedAndInstalled(t *testing.T) {
 		reply.GetRepositoryLimits()[0].GetLimits().GetMaxUploadBytesPerSecond() != 32<<10 {
 		t.Fatalf("the reply carries %+v, want the repository's cap", reply.GetRepositoryLimits())
 	}
+}
 
-	// Clearing the cap hands the repository back to the process-wide caps, and the
-	// record is written before the change is reported.
-	cleared, err := srv.SetLimits(ctx, &gotdv1.SetLimitsRequest{
-		Header: &gotdv1.RequestHeader{Protocol: ProtocolVersion},
-		Limits: &gotdv1.BandwidthLimits{MaxUploadBytesPerSecond: 1 << 20},
-		RepositoryLimits: []*gotdv1.RepositoryLimits{{
-			RepositoryId: rec.ID,
-			Limits:       &gotdv1.BandwidthLimits{},
-		}},
-	})
+// TestRepositoryCapCanBeCleared proves an empty cap hands the repository back to the
+// daemon's process-wide caps instead of leaving the old cap charging.
+func TestRepositoryCapCanBeCleared(t *testing.T) {
+	root := t.TempDir()
+	srv, recID := newQoSServerWithRepository(t, root)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	if reply, err := srv.SetLimits(ctx, repositoryCapRequest(recID, 32<<10, 64<<10)); err != nil ||
+		reply.GetCode() != gotdv1.ErrorCode_ERROR_CODE_OK {
+		t.Fatalf("SetLimits (cap): err=%v code=%v", err, reply.GetCode())
+	}
+	cleared, err := srv.SetLimits(ctx, repositoryCapRequest(recID, 0, 0))
 	if err != nil {
 		t.Fatalf("SetLimits (clear): %v", err)
 	}
 	if cleared.GetCode() != gotdv1.ErrorCode_ERROR_CODE_OK {
 		t.Fatalf("clearing a repository cap was refused: %s", cleared.GetMessage())
 	}
-	if upload, _ := srv.engine.RepositoryCap(rec.ID); upload != 0 {
-		t.Fatalf("the engine still holds a %d B/s repository cap after it was cleared", upload)
+	if upload, download := srv.engine.RepositoryCap(recID); upload != 0 || download != 0 {
+		t.Fatalf("the engine still holds %d/%d B/s after the cap was cleared", upload, download)
+	}
+	stored, ok := srv.reg.Get(recID)
+	if !ok || stored.MaxUploadBytesPerSecond != 0 || stored.MaxDownloadBytesPerSecond != 0 {
+		t.Fatalf("the registry record still carries %+v after the cap was cleared", stored)
+	}
+}
+
+// newQoSServerWithRepository starts an in-process daemon and registers one publisher
+// record, returning both. A publisher record is enough to exercise the wiring: a cap is
+// about the record's identity, not about how the repository was staged.
+func newQoSServerWithRepository(t *testing.T, root string) (*server, string) {
+	t.Helper()
+	srv := newQoSServer(t, root, torrentx.Limits{})
+	reg, err := OpenRegistry(NewLayout(root).Registry)
+	if err != nil {
+		t.Fatalf("OpenRegistry: %v", err)
+	}
+	srv.reg = reg
+	rec, err := reg.AddPath(publisherFixture(t, root, "repo", "demo"))
+	if err != nil {
+		t.Fatalf("AddPath: %v", err)
+	}
+	return srv, rec.ID
+}
+
+// repositoryCapRequest builds a policy that keeps the process-wide cap and gives one
+// repository the caps asked for.
+func repositoryCapRequest(id string, upload, download int64) *gotdv1.SetLimitsRequest {
+	return &gotdv1.SetLimitsRequest{
+		Header: &gotdv1.RequestHeader{Protocol: ProtocolVersion},
+		Limits: &gotdv1.BandwidthLimits{MaxUploadBytesPerSecond: 1 << 20},
+		RepositoryLimits: []*gotdv1.RepositoryLimits{{
+			RepositoryId: id,
+			Limits: &gotdv1.BandwidthLimits{
+				MaxUploadBytesPerSecond:   upload,
+				MaxDownloadBytesPerSecond: download,
+			},
+		}},
 	}
 }
 

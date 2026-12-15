@@ -171,11 +171,7 @@ func TestAltSpeedWindowReducesTheCapsInForce(t *testing.T) {
 	if !peer.AltSpeedActive() {
 		t.Fatal("a window covering the current time reports inactive")
 	}
-	effective := peer.EffectiveLimits()
-	if effective.UploadBytesPerSecond != 64<<10 || effective.DownloadBytesPerSecond != 128<<10 {
-		t.Fatalf("effective caps inside the window are %d/%d, want 64k/128k",
-			effective.UploadBytesPerSecond, effective.DownloadBytesPerSecond)
-	}
+	assertEffectiveCaps(t, peer, 64<<10, 128<<10)
 
 	// A window that opens only later must leave the configured caps in force.
 	later := windowAroundNow(t, 2*time.Hour, 64<<10, 128<<10)
@@ -186,16 +182,25 @@ func TestAltSpeedWindowReducesTheCapsInForce(t *testing.T) {
 	if peer.AltSpeedActive() {
 		t.Fatal("a window that opens later reports active")
 	}
-	if got := peer.EffectiveLimits(); got.UploadBytesPerSecond != 1<<20 || got.DownloadBytesPerSecond != 2<<20 {
-		t.Fatalf("caps outside the window are %d/%d, want the configured 1M/2M",
-			got.UploadBytesPerSecond, got.DownloadBytesPerSecond)
-	}
+	assertEffectiveCaps(t, peer, 1<<20, 2<<20)
+
 	// Clearing the window restores the configured caps as well.
 	if err := peer.SetAltSpeed(torrentx.AltSpeedWindow{}); err != nil {
 		t.Fatalf("SetAltSpeed (clear): %v", err)
 	}
 	if peer.AltSpeedWindow().Enabled() {
 		t.Fatal("the window was not cleared")
+	}
+	assertEffectiveCaps(t, peer, 1<<20, 2<<20)
+}
+
+// assertEffectiveCaps checks both caps a peer reports as in force.
+func assertEffectiveCaps(t *testing.T, peer *torrentx.Peer, upload, download int64) {
+	t.Helper()
+	effective := peer.EffectiveLimits()
+	if effective.UploadBytesPerSecond != upload || effective.DownloadBytesPerSecond != download {
+		t.Fatalf("caps in force are %d/%d B/s, want %d/%d",
+			effective.UploadBytesPerSecond, effective.DownloadBytesPerSecond, upload, download)
 	}
 }
 

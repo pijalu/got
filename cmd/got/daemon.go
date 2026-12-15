@@ -228,6 +228,32 @@ func runDaemonRepoRescan(ctx context.Context, c *daemon.Client, args []string) e
 	return nil
 }
 
+// resolveDaemonSettings resolves the local daemon's settings and refuses an endpoint:
+// `daemon start`/`stop` administer the host they execute on, so a remote endpoint is a
+// usage error rather than a fork target.
+func resolveDaemonSettings() (daemon.Settings, error) {
+	settings, err := daemon.Resolve(daemon.Options{})
+	if err != nil {
+		return daemon.Settings{}, err
+	}
+	if settings.Endpoint != "" {
+		return daemon.Settings{}, fmt.Errorf("GOT_DAEMON_ENDPOINT=%s names a remote daemon: `got daemon start` administers the local host, so unset the endpoint", settings.Endpoint)
+	}
+	return settings, nil
+}
+
+// resolveDaemonQoS resolves the bandwidth policy one `daemon start` serves: the
+// flags and environment first, then the policy saved in the state root when the
+// operator named no cap. It runs before any fork, so a mistyped cap is a usage error
+// instead of a daemon started under the wrong cap.
+func resolveDaemonQoS(stateDir string, qos *qosFlags) (torrentx.Limits, error) {
+	limits, err := qos.limits.resolve()
+	if err != nil {
+		return torrentx.Limits{}, err
+	}
+	return daemon.ResolveQoS(stateDir, qos.explicit(), limits)
+}
+
 // runDaemonStart starts or reuses the local daemon. Remote listener flags
 // (§2/§6) configure this host's opt-in remote control plane: they are
 // forwarded to the detached child on its command line, because the child's
@@ -253,25 +279,16 @@ func runDaemonStart(args []string) (err error) {
 	qos.capture(fs)
 	overrides := network.overrides(fs)
 	logx.Infof("daemon start requested; foreground=%t", *foreground)
-	settings, err := daemon.Resolve(daemon.Options{})
+	settings, err := resolveDaemonSettings()
 	if err != nil {
 		return err
-	}
-	// start/stop always administer the host they execute on: an endpoint
-	// selects a remote daemon for client commands, never a fork target.
-	if settings.Endpoint != "" {
-		return fmt.Errorf("GOT_DAEMON_ENDPOINT=%s names a remote daemon: `got daemon start` administers the local host, so unset the endpoint", settings.Endpoint)
 	}
 	// The bandwidth policy resolves before any fork: a mistyped cap or an
 	// unreadable alt-speed window is a usage error, never a daemon started under
 	// the wrong cap. A start that names no cap keeps the policy the last daemon
 	// was re-limited to, because a cap an operator set and a restart forgot is
 	// the failure this whole feature exists to prevent.
-	limits, err := qos.limits.resolve()
-	if err != nil {
-		return err
-	}
-	limits, err = daemon.ResolveQoS(settings.StateDir, qos.explicit(), limits)
+	limits, err := resolveDaemonQoS(settings.StateDir, qos)
 	if err != nil {
 		return err
 	}
