@@ -80,6 +80,7 @@
         {"label": "Cheat sheet", "source": "docs/cheat-sheet.md", "description": "The essential got commands on one printable page."},
         {"label": "Recorded terminal examples", "source": "docs/quickstart-transcript.md", "description": "Inspect commands and captured output from an isolated real workflow."},
         {"label": "Licensing", "source": "docs/licensing.md", "description": "Review project and dependency license audits."},
+        {"label": "Documentation audit", "source": "docs/documentation-audit.md", "description": "Read the record of how every page was validated against the code."},
         {"label": "GPL license text", "source": "LICENSE", "description": "Read the complete GNU General Public License, version 3."}
       ],
       "topics": [

@@ -10,15 +10,19 @@ import (
 	"strings"
 )
 
-// Tabs present repository-scoped commands in their two real contexts
-// (bugs.md item 12 point 4): the in-repository command first, then a
-// supported outside form. The authoring form is one HTML comment listing
-// recorded terminal events, so regeneration is deterministic and the
-// checked-in pages never drift from the recording:
+// Tabs present one task in the two shapes a reader can meet it in: the ordinary
+// local command and the form that needs extra infrastructure (an authenticated
+// got-relay exit, an outside-the-checkout invocation). The authoring form is one
+// HTML comment listing recorded terminal events, so regeneration is deterministic
+// and the checked-in pages never drift from the recording:
 //
-//	<!-- GOT_TABS:publish-context=Inside a repository@publisher-publish | Outside a repository@publisher-publish-outside -->
+//	<!-- GOT_TABS:publish-route=Direct@publisher-publish | Behind a relay@relay-publish#beacon+sequence+chunks -->
 //	[generated markup]
 //	<!-- /GOT_TABS -->
+//
+// A variant names a terminal id, optionally with the same #field+field excerpt
+// selector a GOT_TERMINAL marker uses, so a compact panel quotes whole recorded
+// lines instead of inventing a summary.
 //
 // HTML comments cannot contain "--", so labels and tab IDs must not use it.
 // Panels embed the recorded terminals verbatim, which keeps command-only
@@ -34,7 +38,8 @@ var tabsOpenMarker = regexp.MustCompile(`<!-- GOT_TABS:[^\n]*? -->`)
 type tabVariant struct {
 	label      string
 	terminalID string
-	event      TerminalEvent
+	excerpt    string
+	rendered   string
 }
 
 func parseTabsSpec(spec string) ([]tabVariant, string, error) {
@@ -51,21 +56,34 @@ func parseTabsSpec(spec string) ([]tabVariant, string, error) {
 	}
 	var variants []tabVariant
 	for _, part := range strings.Split(spec[equals+1:], "|") {
-		at := strings.LastIndex(part, "@")
-		if at < 0 {
-			return nil, "", fmt.Errorf("tabs variant %q needs the form label@terminal-id", strings.TrimSpace(part))
+		variant, err := parseTabsVariant(part)
+		if err != nil {
+			return nil, "", err
 		}
-		label := strings.TrimSpace(part[:at])
-		terminalID := strings.TrimSpace(part[at+1:])
-		if label == "" || terminalID == "" || strings.ContainsAny(label, "@|") {
-			return nil, "", fmt.Errorf("tabs variant %q needs a label and a terminal id", strings.TrimSpace(part))
-		}
-		variants = append(variants, tabVariant{label: label, terminalID: terminalID})
+		variants = append(variants, variant)
 	}
 	if len(variants) < 2 {
 		return nil, "", fmt.Errorf("tabs %s needs at least two variants", id)
 	}
 	return variants, id, nil
+}
+
+// parseTabsVariant reads one label@terminal-id[#field+field] panel entry.
+func parseTabsVariant(part string) (tabVariant, error) {
+	at := strings.LastIndex(part, "@")
+	if at < 0 {
+		return tabVariant{}, fmt.Errorf("tabs variant %q needs the form label@terminal-id", strings.TrimSpace(part))
+	}
+	label := strings.TrimSpace(part[:at])
+	reference := strings.TrimSpace(part[at+1:])
+	terminalID, excerpt, _ := strings.Cut(reference, "#")
+	if label == "" || terminalID == "" || strings.ContainsAny(label, "@|") {
+		return tabVariant{}, fmt.Errorf("tabs variant %q needs a label and a terminal id", strings.TrimSpace(part))
+	}
+	if strings.Contains(excerpt, "#") || excerpt == "#" {
+		return tabVariant{}, fmt.Errorf("tabs variant %q has a malformed excerpt selector", strings.TrimSpace(part))
+	}
+	return tabVariant{label: label, terminalID: terminalID, excerpt: excerpt}, nil
 }
 
 func regenerateTabsDocument(source string, recording TerminalRecording) (string, error) {
@@ -98,11 +116,15 @@ func renderTabs(spec string, recording TerminalRecording) (string, error) {
 		return "", err
 	}
 	for i := range variants {
-		event, ok := recording.Event(variants[i].terminalID)
-		if !ok {
-			return "", fmt.Errorf("tabs %s names unknown terminal event %q", id, variants[i].terminalID)
+		reference := variants[i].terminalID
+		if variants[i].excerpt != "" {
+			reference += "#" + variants[i].excerpt
 		}
-		variants[i].event = event
+		rendered, err := renderTerminalReference(recording, reference)
+		if err != nil {
+			return "", fmt.Errorf("tabs %s: %w", id, err)
+		}
+		variants[i].rendered = rendered
 	}
 	var out strings.Builder
 	out.WriteString(`<!-- GOT_TABS:` + spec + " -->\n")
@@ -122,7 +144,7 @@ func renderTabs(spec string, recording TerminalRecording) (string, error) {
 	for i, variant := range variants {
 		slot := fmt.Sprint(i + 1)
 		out.WriteString(`<div class="tabpanel" id="` + id + `-panel-` + slot + `" role="tabpanel" aria-labelledby="` + id + `-tab-` + slot + `" data-tab-label="` + template.HTMLEscapeString(variant.label) + `">`)
-		out.WriteString(RenderTerminalEvent(variant.event))
+		out.WriteString(variant.rendered)
 		out.WriteString(`</div>`)
 	}
 	out.WriteString(`</div>` + "\n")

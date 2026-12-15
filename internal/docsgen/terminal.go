@@ -176,6 +176,9 @@ var terminalComparisonPatterns = []struct {
 	{regexp.MustCompile(`verified downloaded [^;]+; repositories [0-9]+, torrents [0-9]+, peers [0-9]+, announces [0-9]+ \(live [0-9]+\), tracker_announcing [0-9]+`), "verified <transfer-totals>"},
 	{regexp.MustCompile(`verified downloaded [0-9]+ bytes, uploaded [0-9]+ bytes`), "verified <repository-transfer-totals>"},
 	{regexp.MustCompile(`active peers [0-9]+`), "active peers <count>"},
+	// The relay reports how many infohashes it currently routes for this
+	// publisher, which grows as the daemon mounts more artifacts.
+	{regexp.MustCompile(`registered routes [0-9]+`), "registered routes <count>"},
 	// The observability lines report the artifact set the daemon happens to mount,
 	// whose chunk archive differs by a byte or two between runs (a stored header,
 	// not a behavior): the shape of each line is compared and the counters are
@@ -184,12 +187,6 @@ var terminalComparisonPatterns = []struct {
 	{regexp.MustCompile(`(?m)^  \S+ [^\n]*: [0-9]+/[0-9]+ pieces verified, [0-9]+/[0-9]+ bytes, ([^;\n]*); [0-9]+ peers \([0-9]+ seeders\); up [0-9]+ B, down [0-9]+ B$`), "  <torrent>: <progress>, $1; <peers>; <transfer>"},
 	{regexp.MustCompile(`(?m)^    peer [^\n]*$`), "    peer <peer>"},
 	{regexp.MustCompile(`(?m)^pieces [0-9]+/[0-9]+ verified`), "pieces <progress> verified"},
-	// The slow-activity reporter prints one stderr line only when command
-	// preparation outlasts the 250 ms activity delay. Its presence depends on
-	// machine speed, not on the documented behavior; comparison ignores it the
-	// same way it ignores scheduler-dependent upload reports.
-	{regexp.MustCompile(`still preparing publication: resolving trackers or packing repository(\\n|\n)?`), ""},
-	{regexp.MustCompile(`still resolving repository or fetching snapshot(\\n|\n)?`), ""},
 }
 
 func normalizeTerminalComparison(text string) string {

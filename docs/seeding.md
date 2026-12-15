@@ -532,9 +532,10 @@ to "why is my publisher uploading every piece to every peer".
 
 It is off by default because it is only worth it in one direction: **one seeder, many
 consumers**. With two or three peers it costs throughput — each consumer waits its turn
-for a single offered piece — and a consumer that never uploads (a `--no-seed` download)
-receives one piece and then waits, because BEP 16 wants pieces redistributed through a
-swarm rather than handed out repeatedly. Turn it on for a release everyone pulls at once,
+for a single offered piece — and a consumer that stops as soon as its download finishes
+(a one-shot `got clone --no-daemon`, which exits instead of staying seeded) receives one piece
+and then waits, because BEP 16 wants pieces redistributed through a swarm rather than handed
+out repeatedly. Turn it on for a release everyone pulls at once,
 and leave it off for a small or short-lived swarm.
 
 Dropping a torrent or stopping the daemon clears the mode, so a later registration never

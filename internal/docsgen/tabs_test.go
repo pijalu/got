@@ -15,7 +15,7 @@ func sampleTabsRecording() TerminalRecording {
 	return TerminalRecording{
 		Schema: 1, Name: "sample", Description: "sample recording",
 		Events: []TerminalEvent{
-			{ID: "inside-event", Title: "Inside", Directory: "publisher", Argv: []string{"got", "publish"}, ExitStatus: 0, ExpectedStatus: 0, Output: "serving\n"},
+			{ID: "inside-event", Title: "Inside", Directory: "publisher", Argv: []string{"got", "publish"}, ExitStatus: 0, ExpectedStatus: 0, Output: "serving\nsequence 1\n"},
 			{ID: "outside-event", Title: "Outside", Directory: "work root", Argv: []string{"got", "publish", "--repo", "demo"}, ExitStatus: 0, ExpectedStatus: 0, Output: "serving\n"},
 		},
 	}
@@ -48,6 +48,30 @@ func TestTabsSpecParsing(t *testing.T) {
 		if _, _, err := parseTabsSpec(spec); err == nil {
 			t.Errorf("%s: expected rejection of %q", name, spec)
 		}
+	}
+}
+
+// A variant may name an excerpt selector so a quickstart panel quotes only the
+// recorded lines a reader acts on, without inventing a summary.
+func TestTabsVariantSelectsRecordedExcerpt(t *testing.T) {
+	spec := "publish-route=Direct@inside-event#serving | Behind a relay@outside-event"
+	rendered, err := renderTabs(spec, sampleTabsRecording())
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	for _, want := range []string{`data-terminal-id="inside-event"`, `data-terminal-id="outside-event"`, `terminal-output">serving`, "got publish --repo demo"} {
+		if !strings.Contains(rendered, want) {
+			t.Errorf("rendered tabs miss %q", want)
+		}
+	}
+	if strings.Contains(rendered, `terminal-output">sequence 1`) {
+		t.Errorf("the excerpt kept a recorded line its selector did not name")
+	}
+	if _, _, err := parseTabsSpec("x=A@inside-event#serving#other | B@outside-event"); err == nil {
+		t.Error("a malformed excerpt selector was accepted")
+	}
+	if _, err := renderTabs("x=A@inside-event#missing | B@outside-event", sampleTabsRecording()); err == nil {
+		t.Error("an excerpt naming an absent output field was rendered")
 	}
 }
 
