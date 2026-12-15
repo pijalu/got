@@ -441,6 +441,14 @@ type daemonStatusJSON struct {
 	// omitempty so "off" is visible: it answers "can a consumer read this
 	// publication over HTTP" (P5 of the reachability plan).
 	WebseedListen string `json:"webseedListen"`
+	// MetricsListen is the opt-in Prometheus text-format scrape endpoint,
+	// reported without omitempty so "off" is visible: it answers "where do I
+	// scrape this daemon".
+	MetricsListen string `json:"metricsListen"`
+	// Torrents is each mounted torrent's piece progress and live peers, the same
+	// detail the status reply carries. Omitted when nothing is mounted, which is
+	// the ordinary state of an idle daemon.
+	Torrents []*gotdv1.TorrentProgress `json:"torrents,omitempty"`
 	// BannedPeerIPs are the peer addresses the torrent client banned for
 	// serving bytes that failed a piece hash. Omitted when empty, which is the
 	// ordinary state: only a peer that served bad bytes produces one.
@@ -522,6 +530,8 @@ func localDaemonStatus(stateDir string) daemonStatusJSON {
 	st.LocalDiscovery = health.LocalDiscovery
 	st.SuperSeeding = health.SuperSeeding
 	st.WebseedListen = health.WebseedListen
+	st.MetricsListen = health.MetricsListen
+	st.Torrents = health.Torrents
 	st.BannedPeerIPs = health.BannedPeerIPs
 	return st
 }
@@ -571,10 +581,17 @@ func printDaemonSwarmText(st daemonStatusJSON) {
 	} else {
 		fmt.Println("webseed: off")
 	}
+	if st.MetricsListen != "" {
+		fmt.Printf("metrics: serving Prometheus text format at http://%s/metrics (opt-in)\n",
+			st.MetricsListen)
+	} else {
+		fmt.Println("metrics: off")
+	}
 	if len(st.BannedPeerIPs) > 0 {
 		fmt.Printf("banned peer IPs: %s (served bytes that failed a piece hash; in memory, cleared on restart)\n",
 			strings.Join(st.BannedPeerIPs, ", "))
 	}
+	printDaemonTorrentsText(st)
 	if st.SwarmDiagnostic != "" {
 		fmt.Printf("swarm reachability: %s; %s\n", st.SwarmReachability, st.SwarmDiagnostic)
 	}
@@ -687,6 +704,8 @@ func remoteDaemonStatus(ctx context.Context, settings daemon.Settings, remote re
 		LocalDiscovery:  st.GetLocalDiscovery(),
 		SuperSeeding:    st.GetSuperSeeding(),
 		WebseedListen:   st.GetWebseedListen(),
+		MetricsListen:   st.GetMetricsListen(),
+		Torrents:        st.GetTorrents(),
 		BannedPeerIPs:   st.GetBannedPeerIps(),
 	}
 	doc = withSwarmDiagnostics(doc)

@@ -147,6 +147,12 @@ type NetworkPolicy struct {
 	// explicit — a wildcard bind would publish every staged artifact on every
 	// interface, so it is refused rather than assumed.
 	WebseedListen string `json:"webseedListen,omitempty"`
+	// MetricsListen is the opt-in Prometheus text-format scrape endpoint:
+	// host:port the daemon serves /metrics on. Empty is the default and means
+	// no listener at all. A bare port or ":port" binds loopback — a metrics
+	// endpoint is for the machine it runs on unless the operator names another
+	// address — and a wildcard host is refused, like the webseed origin's.
+	MetricsListen string `json:"metricsListen,omitempty"`
 	// Blocklist is the operator's IP blocklist file: an address inside one of
 	// its ranges is never dialled or accepted by the swarm peer. Empty means no
 	// blocklist is in force. The path is configuration, never content: the
@@ -210,6 +216,11 @@ type PolicyOverrides struct {
 	// turns off a saved webseed origin.
 	WebseedListen string
 	ClearWebseed  bool
+	// MetricsListen is an explicit --metrics-listen / GOT_METRICS_LISTEN
+	// value. ClearMetrics records an explicitly empty value, which turns off a
+	// saved scrape endpoint.
+	MetricsListen string
+	ClearMetrics  bool
 	// Blocklist is an explicit --blocklist / GOT_BLOCKLIST path. ClearBlocklist
 	// records an explicitly empty value, which removes a saved blocklist.
 	Blocklist      string
@@ -231,6 +242,7 @@ func (ov PolicyOverrides) Empty() bool {
 func (ov PolicyOverrides) emptyAddresses() bool {
 	return ov.Profile == "" && ov.Listen == "" && len(ov.Bootstrap) == 0 &&
 		ov.Advertise == "" && ov.WebseedListen == "" && ov.Blocklist == "" &&
+		ov.MetricsListen == "" &&
 		ov.ProxyEndpoint == "" && ov.ProxyKeyFile == ""
 }
 
@@ -238,7 +250,8 @@ func (ov PolicyOverrides) emptyAddresses() bool {
 // explicitly cleared a saved one.
 func (ov PolicyOverrides) emptySwitches() bool {
 	return ov.Offline == nil && ov.NoAnnounce == nil && ov.LocalDiscovery == nil &&
-		ov.SuperSeed == nil && !ov.ClearProxy && !ov.ClearWebseed && !ov.ClearBlocklist
+		ov.SuperSeed == nil && !ov.ClearProxy && !ov.ClearWebseed && !ov.ClearBlocklist &&
+		!ov.ClearMetrics
 }
 
 // OverridesFromEnv reads the network policy the environment names explicitly.
@@ -276,6 +289,10 @@ func OverridesFromEnv() PolicyOverrides {
 	if listen, present := os.LookupEnv(EnvWebseedListen); present {
 		ov.WebseedListen = strings.TrimSpace(listen)
 		ov.ClearWebseed = ov.WebseedListen == ""
+	}
+	if listen, present := os.LookupEnv(EnvMetricsListen); present {
+		ov.MetricsListen = strings.TrimSpace(listen)
+		ov.ClearMetrics = ov.MetricsListen == ""
 	}
 	if blocklist, present := os.LookupEnv(EnvBlocklist); present {
 		ov.Blocklist = strings.TrimSpace(blocklist)
@@ -320,6 +337,7 @@ func ResolveNetworkPolicy(root string, ov PolicyOverrides) (NetworkPolicy, error
 		policy.ProxyEndpoint = strings.TrimSpace(os.Getenv(EnvProxy))
 		policy.ProxyKeyFile = strings.TrimSpace(os.Getenv(EnvProxyKeyFile))
 		policy.WebseedListen = strings.TrimSpace(os.Getenv(EnvWebseedListen))
+		policy.MetricsListen = strings.TrimSpace(os.Getenv(EnvMetricsListen))
 		policy.Blocklist = strings.TrimSpace(os.Getenv(EnvBlocklist))
 	case err != nil:
 		// A corrupt or unsupported state file is not silently replaced.
@@ -365,6 +383,10 @@ func applyOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, er
 		return NetworkPolicy{}, err
 	}
 	policy, err = applyWebseedOverrides(policy, ov)
+	if err != nil {
+		return NetworkPolicy{}, err
+	}
+	policy, err = applyMetricsOverrides(policy, ov)
 	if err != nil {
 		return NetworkPolicy{}, err
 	}
@@ -466,6 +488,23 @@ func applyWebseedOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPol
 	return policy, nil
 }
 
+// applyMetricsOverrides folds an explicit scrape endpoint onto the policy, with
+// the two spellings the webseed origin uses: a value names the address to bind,
+// and an explicitly empty value turns a saved endpoint off.
+func applyMetricsOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, error) {
+	if ov.ClearMetrics && ov.MetricsListen != "" {
+		return NetworkPolicy{}, fmt.Errorf("%w: --metrics-listen cannot be both empty and %q", ErrBadNetworkPolicy, ov.MetricsListen)
+	}
+	if ov.ClearMetrics {
+		policy.MetricsListen = ""
+		return policy, nil
+	}
+	if ov.MetricsListen != "" {
+		policy.MetricsListen = ov.MetricsListen
+	}
+	return policy, nil
+}
+
 // applyBlocklistOverrides folds an explicit blocklist path onto the policy,
 // with the same two spellings the webseed origin uses: a value names the file,
 // and an explicitly empty value turns a saved blocklist off.
@@ -536,6 +575,9 @@ func (p NetworkPolicy) Validate() error {
 		return err
 	}
 	if err := validateWebseedListen(p.WebseedListen); err != nil {
+		return err
+	}
+	if err := validateMetricsListen(p.MetricsListen); err != nil {
 		return err
 	}
 	return validateProxyPolicy(p)
@@ -657,6 +699,11 @@ func (ov PolicyOverrides) carrierArgs() []string {
 	} else if ov.WebseedListen != "" {
 		args = append(args, "--webseed-listen="+ov.WebseedListen)
 	}
+	if ov.ClearMetrics {
+		args = append(args, "--metrics-listen=")
+	} else if ov.MetricsListen != "" {
+		args = append(args, "--metrics-listen="+ov.MetricsListen)
+	}
 	if ov.ClearBlocklist {
 		args = append(args, "--blocklist=")
 	} else if ov.Blocklist != "" {
@@ -733,6 +780,9 @@ func clearedConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	if ov.ClearWebseed && saved.WebseedListen != "" {
 		conflicts = append(conflicts, "a webseed origin is configured but this request turns it off")
 	}
+	if ov.ClearMetrics && saved.MetricsListen != "" {
+		conflicts = append(conflicts, "a metrics endpoint is configured but this request turns it off")
+	}
 	if ov.ClearBlocklist && saved.Blocklist != "" {
 		conflicts = append(conflicts, "a blocklist is configured but this request turns it off")
 	}
@@ -754,6 +804,7 @@ func scalarConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	pair("proxy endpoint", saved.ProxyEndpoint, ov.ProxyEndpoint)
 	pair("proxy key file", saved.ProxyKeyFile, ov.ProxyKeyFile)
 	pair("webseed listen", saved.WebseedListen, ov.WebseedListen)
+	pair("metrics listen", saved.MetricsListen, ov.MetricsListen)
 	pair("blocklist", saved.Blocklist, ov.Blocklist)
 	return out
 }
@@ -836,6 +887,9 @@ func (p NetworkPolicy) Describe() string {
 	}
 	if p.WebseedListen != "" {
 		parts = append(parts, "webseed listen "+p.WebseedListen)
+	}
+	if p.MetricsListen != "" {
+		parts = append(parts, "metrics listen "+p.MetricsListen)
 	}
 	if p.Blocklist != "" {
 		parts = append(parts, "blocklist "+p.Blocklist)

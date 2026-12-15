@@ -602,6 +602,68 @@ ban is a per-process verdict listed in status and statistics as `banned peer IPs
 A `got` peer passes every peer address it was given as a *hint*, never as a trusted peer:
 marking a peer trusted would exempt it from both the ban and the blocklist.
 
+## Advanced: watching a running daemon
+
+Three surfaces report the same live state, and none of them is a second source of truth:
+
+```console
+$ got daemon status            # what is mounted, with piece progress and live peers
+$ got daemon statistics        # counters and gauges for the whole process
+$ got daemon start --metrics-listen 9719   # Prometheus text format at /metrics
+```
+
+`got daemon status` lists every mounted torrent with its verified piece counters and one
+line per connected peer:
+
+```text
+metrics: off
+torrents: 1 mounted
+  a1b2c3d got-0.9.0.bundle: 3/3 pieces verified, 768/768 KiB, complete, seeding; 1 peers (0 seeders); up 768 KiB, down 0 B
+    peer 127.0.0.1:51423 (direct, transmission 4.0.5): 3/3 pieces (100%); up 0 B, down 768 KiB
+```
+
+Progress is stated twice on purpose: pieces verified against the pieces the torrent is made
+of, and bytes against its length. A piece in flight moves the byte count before its hash
+matches, so the piece counters are the honest answer to "is this seeding making progress".
+`got daemon statistics` reports those counters for the whole process as `pieces N/M verified`
+(and as `pieces_complete` / `pieces_total` in `--json`), while `got daemon statistics --json`
+carries the per-torrent detail under `torrents`.
+
+Both lists are bounded, because a status request must not become a bulk export or an unbounded
+metrics-cardinality endpoint: a reply lists at most 64 torrents and 32 peers per torrent, and a
+cut peer list says so (`peers_truncated`) instead of leaving the reader to guess.
+
+The **metrics endpoint** is off unless you name an address:
+
+```console
+$ got daemon start --metrics-listen 9719           # binds 127.0.0.1:9719
+$ curl -s 127.0.0.1:9719/metrics | head -3
+# HELP got_daemon_build_info Build information for the running daemon.
+# TYPE got_daemon_build_info gauge
+got_daemon_build_info{version="0.9.0"} 1
+```
+
+A bare port, or a host-less `:port`, binds **loopback**: metrics describe the machine the
+daemon runs on unless you name another address, and a wildcard host is refused rather than
+assumed. `--metrics-listen HOST:PORT` names an explicit address instead, `--metrics-listen=`
+turns a saved endpoint off, and `GOT_METRICS_LISTEN` is the environment form. `got daemon
+status` reports the address actually bound (`metrics: on|off`), which is how you learn the
+port when you asked for an ephemeral one (`--metrics-listen 127.0.0.1:0`).
+
+The exposition is the Prometheus text format (`text/plain; version=0.0.4`), served on
+`/metrics`, GET and HEAD only. It reports the verified byte counters, registered and serving
+repositories, mounted torrents and active peers, piece progress, DHT and tracker announce
+gauges, job outcomes, and banned peer count; plus one series per mounted torrent labelled by
+info-hash (`got_daemon_torrent_pieces_complete`, `got_daemon_torrent_pieces_total`,
+`got_daemon_torrent_bytes_completed`, `got_daemon_torrent_peers`, `got_daemon_torrent_complete`).
+Every series is present on every scrape, zero included: a missing series and a zero are
+different answers, and the second one means the daemon looked.
+
+Metrics are best-effort observability, never proof of publication: what proves a piece is
+correct is its hash, and what proves a publication is the signed name item and the verified
+artifact, not a counter. A scrape that cannot read the statistics still answers with the build
+information and the zeros rather than failing and hiding why the daemon is up.
+
 ---
 
 ## Advanced: trackers

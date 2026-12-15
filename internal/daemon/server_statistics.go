@@ -58,5 +58,11 @@ func (s *server) Statistics(ctx context.Context, req *gotdv1.StatisticsRequest) 
 	reply.PeersDialedAfterHolepunchConnect = int32(punch.DialedAfterHolepunchConnect)
 	reply.PeersConnectedDueToHolepunch = int32(punch.ConnectedDueToHolepunch)
 	reply.BannedPeerIps = s.engine.BannedPeerIPs()
+	// Piece progress, process-wide: the gauge that answers "is this seeder
+	// making progress" when a byte counter alone cannot, because a piece only
+	// counts once its hash verified.
+	pieces := s.engine.PieceCounters()
+	reply.PiecesComplete = int32(pieces.Complete)
+	reply.PiecesTotal = int32(pieces.Total)
 	return reply, nil
 }

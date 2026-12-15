@@ -57,6 +57,10 @@ func (s *server) Status(ctx context.Context, req *gotdv1.StatusRequest) (*gotdv1
 		LocalDiscovery:        s.engine.LocalDiscovery(),
 		SuperSeeding:          s.engine.SuperSeeding(),
 		WebseedListen:         s.webseed.Addr(),
+		MetricsListen:         s.metrics.Addr(),
 		BannedPeerIps:         s.engine.BannedPeerIPs(),
+		// Torrents carries per-peer detail and piece progress with the same
+		// snapshot: "what is seeding and who is connected" is one question.
+		Torrents: torrentProgress(s.engine.TorrentViews()),
 	}, nil
 }

@@ -28,6 +28,7 @@ type networkFlags struct {
 	proxy          string
 	proxyKey       string
 	webseedListen  string
+	metricsListen  string
 	blocklist      string
 }
 
@@ -61,6 +62,8 @@ func (f *networkFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&f.proxyKey, "proxy-key-file", "", "32-byte got-proxy publisher key file (default GOT_PROXY_KEY_FILE; contents are never logged)")
 	fs.StringVar(&f.webseedListen, "webseed-listen", "",
 		"serve the staged artifacts over HTTP at this host:port (default off, or GOT_WEBSEED_LISTEN): an explicit host is required and a wildcard is refused, because a webseed publishes artifacts to whoever can reach the address; explicit --webseed-listen= turns a saved origin off")
+	fs.StringVar(&f.metricsListen, "metrics-listen", "",
+		"serve a Prometheus text-format scrape endpoint at /metrics on this host:port, or on a bare port which binds loopback (default off, or GOT_METRICS_LISTEN): a wildcard host is refused, and an explicit --metrics-listen= turns a saved endpoint off")
 	fs.StringVar(&f.blocklist, "blocklist", "",
 		"file of IP addresses and ranges the daemon refuses to dial or accept (default off, or GOT_BLOCKLIST): one entry per line, as an address, a CIDR range, or a PeerGuardian label:first-last range; explicit --blocklist= turns a saved blocklist off")
 }
@@ -115,26 +118,26 @@ func (f *networkFlags) applyAddressOverrides(ov *daemon.PolicyOverrides, set map
 	if f.advertise != "" {
 		ov.Advertise = f.advertise
 	}
-	if _, ok := set["proxy"]; ok && f.proxy == "" {
-		ov.ClearProxy = true
-	}
-	if f.proxy != "" {
-		ov.ProxyEndpoint = f.proxy
-	}
+	applyCarrier(ov, set, "proxy", f.proxy, &ov.ClearProxy, &ov.ProxyEndpoint)
 	if f.proxyKey != "" {
 		ov.ProxyKeyFile = f.proxyKey
 	}
-	if _, ok := set["webseed-listen"]; ok && f.webseedListen == "" {
-		ov.ClearWebseed = true
+	applyCarrier(ov, set, "webseed-listen", f.webseedListen, &ov.ClearWebseed, &ov.WebseedListen)
+	applyCarrier(ov, set, "metrics-listen", f.metricsListen, &ov.ClearMetrics, &ov.MetricsListen)
+	applyCarrier(ov, set, "blocklist", f.blocklist, &ov.ClearBlocklist, &ov.Blocklist)
+}
+
+// applyCarrier records one carrier flag: named empty it clears a saved value,
+// named with a value it names that value, and unnamed it says nothing at all so
+// the environment or the saved policy decides.
+func applyCarrier(ov *daemon.PolicyOverrides, set map[string]struct{}, name, value string,
+	clear *bool, target *string,
+) {
+	if _, ok := set[name]; ok && value == "" {
+		*clear = true
 	}
-	if f.webseedListen != "" {
-		ov.WebseedListen = f.webseedListen
-	}
-	if _, ok := set["blocklist"]; ok && f.blocklist == "" {
-		ov.ClearBlocklist = true
-	}
-	if f.blocklist != "" {
-		ov.Blocklist = f.blocklist
+	if value != "" {
+		*target = value
 	}
 }
 
@@ -191,35 +194,48 @@ func networkOverridesFromDHTFlags(f *dhtFlags) daemon.PolicyOverrides {
 // environment names: an explicit flag wins, matching the repository-wide
 // flag-over-environment precedence.
 func mergeOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrides {
-	if flags.Profile == "" {
-		flags.Profile = env.Profile
-	}
-	if flags.Listen == "" {
-		flags.Listen = env.Listen
-	}
+	flags.Profile = firstNonEmpty(flags.Profile, env.Profile)
+	flags.Listen = firstNonEmpty(flags.Listen, env.Listen)
+	flags.Advertise = firstNonEmpty(flags.Advertise, env.Advertise)
+	flags.Offline = firstBool(flags.Offline, env.Offline)
+	flags.NoAnnounce = firstBool(flags.NoAnnounce, env.NoAnnounce)
+	flags.LocalDiscovery = firstBool(flags.LocalDiscovery, env.LocalDiscovery)
+	flags.SuperSeed = firstBool(flags.SuperSeed, env.SuperSeed)
 	if len(flags.Bootstrap) == 0 {
 		flags.Bootstrap = env.Bootstrap
 	}
-	if flags.Offline == nil {
-		flags.Offline = env.Offline
+	mergeCarrierOverrides(&flags, env)
+	return mergeProxyOverrides(env, flags)
+}
+
+// firstNonEmpty keeps an explicit flag value and falls back to the environment's.
+func firstNonEmpty(flagValue, envValue string) string {
+	if flagValue != "" {
+		return flagValue
 	}
-	if flags.NoAnnounce == nil {
-		flags.NoAnnounce = env.NoAnnounce
+	return envValue
+}
+
+// firstBool keeps an explicit switch and falls back to the environment's: a flag
+// that was named false is explicit, and must not read as unset.
+func firstBool(flagValue, envValue *bool) *bool {
+	if flagValue != nil {
+		return flagValue
 	}
-	if flags.LocalDiscovery == nil {
-		flags.LocalDiscovery = env.LocalDiscovery
-	}
-	if flags.SuperSeed == nil {
-		flags.SuperSeed = env.SuperSeed
-	}
-	if flags.Advertise == "" {
-		flags.Advertise = env.Advertise
-	}
+	return envValue
+}
+
+// mergeCarrierOverrides folds the carrier flags that have an explicit empty form:
+// a flag that neither names a value nor clears one leaves the environment's.
+func mergeCarrierOverrides(flags *daemon.PolicyOverrides, env daemon.PolicyOverrides) {
 	if flags.Blocklist == "" && !flags.ClearBlocklist {
 		flags.Blocklist = env.Blocklist
 		flags.ClearBlocklist = env.ClearBlocklist
 	}
-	return mergeProxyOverrides(env, flags)
+	if flags.MetricsListen == "" && !flags.ClearMetrics {
+		flags.MetricsListen = env.MetricsListen
+		flags.ClearMetrics = env.ClearMetrics
+	}
 }
 
 func mergeProxyOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrides {

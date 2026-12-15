@@ -96,6 +96,18 @@ func Serve(ctx context.Context, root string, opts ...ServeOption) error {
 		return err
 	}
 	defer func() { _ = srv.webseed.Close() }()
+	// The metrics endpoint binds under the same rule: a named scrape target
+	// that cannot bind fails startup instead of quietly not existing.
+	if err := openMetricsIfConfigured(srv); err != nil {
+		_ = srv.metrics.Close()
+		_ = srv.webseed.Close()
+		_ = srv.engine.Close()
+		_ = srv.discovery.Close()
+		_ = listener.Close()
+		removeEndpoint()
+		return err
+	}
+	defer func() { _ = srv.metrics.Close() }()
 	return serveUntilStopped(ctx, root, srv, listener, removeEndpoint)
 }
 
@@ -191,6 +203,9 @@ func serveUntilStopped(ctx context.Context, root string, srv *server, listener n
 	// The webseed origin stops before the counters flush: an HTTP read in
 	// flight is an upload, and it must not outlive the numbers that count it.
 	webseedErr := srv.webseed.Close()
+	// The scrape endpoint stops first: a scrape reads the same numbers the
+	// counters flush is about to write.
+	metricsErr := srv.metrics.Close()
 	// The counters flush lands before the engine closes: after Close the
 	// live deltas are gone. The engine is closed last, after the control
 	// plane stopped asking it to do work: a drain stops announcing new work
@@ -200,7 +215,7 @@ func serveUntilStopped(ctx context.Context, root string, srv *server, listener n
 	// Discovery closes last: the engine's announce stop-funcs run during its
 	// own Close, and nothing may advertise through a socket that is gone.
 	discErr := srv.discovery.Close()
-	return errors.Join(closeErr, flushErr, discErr, webseedErr, ClearPID(root))
+	return errors.Join(closeErr, flushErr, discErr, webseedErr, metricsErr, ClearPID(root))
 }
 
 // countersFlushInterval bounds how much a hard crash can lose of the
@@ -343,6 +358,10 @@ type server struct {
 	// directory; nil when the operator did not name one (§6 P5). It is
 	// independent of the swarm: closing it stops HTTP reads only.
 	webseed *webseedServer
+	// metrics is the opt-in Prometheus text-format scrape endpoint; nil when
+	// the operator did not name one. It reads state, never owns it, so closing
+	// it stops scrapes only.
+	metrics *metricsServer
 }
 
 // serveOpts is the resolved Serve configuration; tests override pieces of it.
