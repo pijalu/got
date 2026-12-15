@@ -87,6 +87,12 @@ type Options struct {
 	// does not announce to trackers either, whatever the metainfo and pointer
 	// carriers name.
 	NoAnnounce bool
+	// Encryption is the header obfuscation posture of the peer that receives
+	// the chunks: prefer (the zero value, the library default), require, or
+	// disable. A caller resolves the flag and the environment; the internal
+	// packages never consult the environment themselves, so a test pins the
+	// policy it means.
+	Encryption torrentx.EncryptionPolicy
 	// Trackers are the announce tiers the locator carried (pointer array,
 	// magnet tr=), set by the run from its resolution — never a user flag.
 	// They are merged into the serving peer's announce set alongside

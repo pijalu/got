@@ -121,6 +121,7 @@ Needs Git ≥ 2.40 on both ends and the daemon holding the signing key. Refusals
 | `GOT_SUPER_SEED=1` | Make `daemon start` a BEP 16 initial seeder: each piece uploaded about once; a one-seeder-swarm optimization, slower with few peers. |
 | `GOT_BLOCKLIST` | Address/range file `daemon start` refuses to dial or accept (`--blocklist`); unset, and an empty value clears a saved blocklist. |
 | `GOT_METRICS_LISTEN` | Bind the Prometheus text-format scrape endpoint (`--metrics-listen`): a port or `:port` binds loopback and a wildcard is refused; unset leaves it off, and an empty value clears a saved endpoint. |
+| `GOT_ENCRYPTION` | Header obfuscation posture (`--encryption`): `prefer` (default), `require`, or `disable`, for `publish`, `serve`, `seed`, `clone`, `pull` and the daemon. |
 | `GOT_DEBUG=1` | Verbose output, including the torrent libraries. |
 
 ## If something fails

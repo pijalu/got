@@ -344,6 +344,7 @@ idle shutdown.
 ```text
 got daemon start [--foreground] [--proxy HOST:PORT --proxy-key-file PATH]
 got daemon start [--metrics-listen HOST:PORT|PORT]
+got daemon start [--encryption MODE]
 got daemon start [--max-upload RATE --max-download RATE --alt-speed-start HH:MM ...]
 got daemon status [--json]
 got daemon statistics [--json]
@@ -440,6 +441,16 @@ of the process (client-wide, in memory, cleared on restart), and `got daemon sta
 reports those as `banned peer IPs` while `got daemon statistics --json` carries
 `banned_peer_ips`.
 
+`--encryption MODE` / `GOT_ENCRYPTION` selects the BitTorrent header obfuscation (MSE/PE) posture:
+`prefer` (default) offers an obfuscated handshake first and still serves a plaintext peer, `require`
+refuses any peer whose handshake is not obfuscated in both directions, and `disable` offers plaintext
+first and never requires obfuscation (the library still falls back to an obfuscated handshake when a
+peer will not talk plaintext). It hides the protocol from a passive classifier, not from the peer:
+got's artifacts are signed and public either way, so it is traffic shaping, not access control. The
+flag exists on `publish`, `serve`, `seed`, `clone`, `pull` and `daemon start`; the daemon saves it in
+`daemon.json` as policy, and `got daemon status` reports the effective posture as `encryption: MODE`
+(`encryption` in `--json`). A mistyped mode refuses the command naming the three accepted words.
+
 `--metrics-listen HOST:PORT|PORT` / `GOT_METRICS_LISTEN` serves a Prometheus text-format scrape
 endpoint at `/metrics`: the verified byte counters, registered and serving repositories, mounted
 torrents and active peers, piece progress, DHT and tracker announce gauges, job outcomes, and one
@@ -488,6 +499,7 @@ configuration through the environment because canonical Git cannot pass CLI flag
 | `GOT_SUPER_SEED` | `1` makes `daemon start` a BEP 16 initial seeder (`--super-seed`): each peer is offered one piece at a time, so one publisher uploads each piece about once. Unset/off; it is a one-seeder-swarm optimization and costs throughput with few peers. |
 | `GOT_BLOCKLIST` | File of addresses and ranges `daemon start` refuses to dial or accept (`--blocklist`): an address, a CIDR range, or a PeerGuardian `label:first-last` line per line. Unset; an empty value clears a saved blocklist, and a malformed file refuses the start. |
 | `GOT_METRICS_LISTEN` | Bind the Prometheus text-format scrape endpoint at `/metrics` (`--metrics-listen`): a port or `:port` binds loopback, a wildcard host is refused. Unset/off; an empty value clears a saved endpoint. |
+| `GOT_ENCRYPTION` | BitTorrent header obfuscation posture (`--encryption`): `prefer` (default, obfuscate first, still serve plaintext peers), `require` (refuse a peer whose handshake is not obfuscated), or `disable` (plaintext first, never require obfuscation). Unset means `prefer`; a mistyped value is refused. |
 | `GOT_PEERS` | Comma-separated direct peer hints merged with discovered peers for both snapshot and chunk transfers; `--peer` sets it. No version-specific consumer setting exists; default none. |
 | `GOT_PROXY` | Publisher-only authenticated got-proxy endpoint `HOST:PORT`; unset/direct. |
 | `GOT_PROXY_KEY_FILE` | Owner-only 32-byte publisher key path paired with `GOT_PROXY`; never a consumer setting or logged value. |

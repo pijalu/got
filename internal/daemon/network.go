@@ -21,6 +21,7 @@ import (
 
 	"github.com/pijalu/got/internal/dhtx"
 	"github.com/pijalu/got/internal/swarm"
+	"github.com/pijalu/got/internal/torrentx"
 )
 
 // NetworkProfile names the swarm posture a daemon runs with. The internet
@@ -92,6 +93,12 @@ const EnvProxyKeyFile = "GOT_PROXY_KEY_FILE"
 // from. Unset leaves the daemon unlisted.
 const EnvBlocklist = "GOT_BLOCKLIST"
 
+// EnvEncryption is GOT_ENCRYPTION: the BitTorrent header obfuscation posture the
+// daemon serves and fetches under, spelled the way --encryption spells it (prefer,
+// require, or disable). Unset is the default posture, and the value is the
+// torrentx constant so one spelling configures every process.
+const EnvEncryption = torrentx.EnvEncryption
+
 // ErrBadNetworkPolicy reports a policy combination the daemon refuses: a
 // usage error, never a half-started daemon.
 var ErrBadNetworkPolicy = errors.New("invalid daemon network policy")
@@ -160,6 +167,11 @@ type NetworkPolicy struct {
 	// start, and an unreadable or malformed file refuses that start instead of
 	// silently filtering nothing.
 	Blocklist string `json:"blocklist,omitempty"`
+	// Encryption is the BitTorrent header obfuscation posture (--encryption):
+	// prefer, require, or disable. Empty is the default posture, which is what
+	// status reports once the daemon is running, so a saved policy that never
+	// named it still answers with the mode in force.
+	Encryption string `json:"encryption,omitempty"`
 }
 
 // InternetPolicy is the production default: a public-capable swarm listener
@@ -225,6 +237,10 @@ type PolicyOverrides struct {
 	// records an explicitly empty value, which removes a saved blocklist.
 	Blocklist      string
 	ClearBlocklist bool
+	// Encryption is an explicit --encryption / GOT_ENCRYPTION posture. It is
+	// the mode the daemon serves and fetches under, and it has no clear form:
+	// an empty value is the default posture, not "off".
+	Encryption string
 	// ClearProxy records an explicitly empty --proxy= / GOT_PROXY value.
 	// Unlike an unset value, it removes both saved proxy fields.
 	ClearProxy bool
@@ -242,7 +258,7 @@ func (ov PolicyOverrides) Empty() bool {
 func (ov PolicyOverrides) emptyAddresses() bool {
 	return ov.Profile == "" && ov.Listen == "" && len(ov.Bootstrap) == 0 &&
 		ov.Advertise == "" && ov.WebseedListen == "" && ov.Blocklist == "" &&
-		ov.MetricsListen == "" &&
+		ov.MetricsListen == "" && ov.Encryption == "" &&
 		ov.ProxyEndpoint == "" && ov.ProxyKeyFile == ""
 }
 
@@ -298,6 +314,9 @@ func OverridesFromEnv() PolicyOverrides {
 		ov.Blocklist = strings.TrimSpace(blocklist)
 		ov.ClearBlocklist = ov.Blocklist == ""
 	}
+	if encryption, present := os.LookupEnv(EnvEncryption); present {
+		ov.Encryption = strings.TrimSpace(encryption)
+	}
 	return ov
 }
 
@@ -339,6 +358,7 @@ func ResolveNetworkPolicy(root string, ov PolicyOverrides) (NetworkPolicy, error
 		policy.WebseedListen = strings.TrimSpace(os.Getenv(EnvWebseedListen))
 		policy.MetricsListen = strings.TrimSpace(os.Getenv(EnvMetricsListen))
 		policy.Blocklist = strings.TrimSpace(os.Getenv(EnvBlocklist))
+		policy.Encryption = strings.TrimSpace(os.Getenv(EnvEncryption))
 	case err != nil:
 		// A corrupt or unsupported state file is not silently replaced.
 		return NetworkPolicy{}, fmt.Errorf("read saved daemon policy: %w", err)
@@ -391,6 +411,10 @@ func applyOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, er
 		return NetworkPolicy{}, err
 	}
 	policy, err = applyBlocklistOverrides(policy, ov)
+	if err != nil {
+		return NetworkPolicy{}, err
+	}
+	policy, err = applyEncryptionOverrides(policy, ov)
 	if err != nil {
 		return NetworkPolicy{}, err
 	}
@@ -580,6 +604,15 @@ func (p NetworkPolicy) Validate() error {
 	if err := validateMetricsListen(p.MetricsListen); err != nil {
 		return err
 	}
+	return p.validateTail()
+}
+
+// validateTail holds the checks that close Validate: the obfuscation posture and
+// the proxy policy. They are one call so the list of validators stays readable.
+func (p NetworkPolicy) validateTail() error {
+	if err := p.validateEncryption(); err != nil {
+		return err
+	}
 	return validateProxyPolicy(p)
 }
 
@@ -709,6 +742,9 @@ func (ov PolicyOverrides) carrierArgs() []string {
 	} else if ov.Blocklist != "" {
 		args = append(args, "--blocklist="+ov.Blocklist)
 	}
+	if ov.Encryption != "" {
+		args = append(args, "--encryption="+ov.Encryption)
+	}
 	return args
 }
 
@@ -765,6 +801,9 @@ func policyConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 		conflicts = append(conflicts, c)
 	}
 	if c := superSeedConflict(ov, saved); c != "" {
+		conflicts = append(conflicts, c)
+	}
+	if c := encryptionConflict(ov, saved); c != "" {
 		conflicts = append(conflicts, c)
 	}
 	return append(conflicts, clearedConflicts(ov, saved)...)
@@ -893,6 +932,9 @@ func (p NetworkPolicy) Describe() string {
 	}
 	if p.Blocklist != "" {
 		parts = append(parts, "blocklist "+p.Blocklist)
+	}
+	if p.Encryption != "" {
+		parts = append(parts, "encryption "+p.EncryptionPolicy().String())
 	}
 	return strings.Join(parts, ", ")
 }

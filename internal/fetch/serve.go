@@ -72,7 +72,7 @@ func openServing(ctx context.Context, opts Options) (*Serving, error) {
 	}
 	peer, err := torrentx.OpenPeer(torrentx.PeerConfig{DataDir: dir, Public: true,
 		Trackers: tiers, NoTrackers: selection.Disabled, NoAnnounce: opts.NoAnnounce,
-		Limits: limits,
+		Limits: limits, Encryption: opts.Encryption,
 		// The fetch client is the one client that may dial BEP 19 origins;
 		// publishers and loopback peers never do (P4 of the reachability plan).
 		Webseeds: true,

@@ -453,11 +453,16 @@ type daemonStatusJSON struct {
 	// serving bytes that failed a piece hash. Omitted when empty, which is the
 	// ordinary state: only a peer that served bad bytes produces one.
 	BannedPeerIPs []string `json:"bannedPeerIps,omitempty"`
-	Trackers      []string `json:"trackers,omitempty"`
-	NoTrackers    bool     `json:"noTrackers,omitempty"`
-	StateDir      string   `json:"stateDir,omitempty"`
-	LastKnownPID  int      `json:"lastKnownPid,omitempty"`
-	LastError     string   `json:"lastError,omitempty"`
+	// Encryption is the BitTorrent header obfuscation policy in force — prefer,
+	// require, or disable. Reported without omitempty: it answers "are this
+	// daemon's handshakes obfuscated", and even an operator who never set
+	// --encryption is running under the default posture.
+	Encryption   string   `json:"encryption"`
+	Trackers     []string `json:"trackers,omitempty"`
+	NoTrackers   bool     `json:"noTrackers,omitempty"`
+	StateDir     string   `json:"stateDir,omitempty"`
+	LastKnownPID int      `json:"lastKnownPid,omitempty"`
+	LastError    string   `json:"lastError,omitempty"`
 }
 
 // webseedPathPrefix is the route the publisher's webseed origin serves, printed
@@ -531,6 +536,7 @@ func localDaemonStatus(stateDir string) daemonStatusJSON {
 	st.SuperSeeding = health.SuperSeeding
 	st.WebseedListen = health.WebseedListen
 	st.MetricsListen = health.MetricsListen
+	st.Encryption = health.Encryption
 	st.Torrents = health.Torrents
 	st.BannedPeerIPs = health.BannedPeerIPs
 	return st
@@ -591,6 +597,7 @@ func printDaemonSwarmText(st daemonStatusJSON) {
 		fmt.Printf("banned peer IPs: %s (served bytes that failed a piece hash; in memory, cleared on restart)\n",
 			strings.Join(st.BannedPeerIPs, ", "))
 	}
+	printEncryptionText(st.Encryption)
 	printDaemonTorrentsText(st)
 	if st.SwarmDiagnostic != "" {
 		fmt.Printf("swarm reachability: %s; %s\n", st.SwarmReachability, st.SwarmDiagnostic)

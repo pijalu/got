@@ -15,25 +15,30 @@ import (
 	"github.com/pijalu/got/internal/gitlocal"
 	"github.com/pijalu/got/internal/progress"
 	"github.com/pijalu/got/internal/swarm"
+	"github.com/pijalu/got/internal/torrentx"
 )
 
 // cloneWithAvailableHelper selects canonical Git only when its helper also
 // starts. The built-in result is returned as done=true after one verified route.
-func cloneWithAvailableHelper(ctx context.Context, location, target, cacheRoot string, flags *dhtFlags, daemonSettings daemon.Settings) (helperDir string, done bool, err error) {
+func cloneWithAvailableHelper(ctx context.Context, location, target, cacheRoot string, flags *dhtFlags,
+	daemonSettings daemon.Settings, encryption torrentx.EncryptionPolicy,
+) (helperDir string, done bool, err error) {
 	if !canonicalGitAvailable() {
-		return "", true, cloneWithoutGit(ctx, location, target, cacheRoot, flags, daemonSettings)
+		return "", true, cloneWithoutGit(ctx, location, target, cacheRoot, flags, encryption, daemonSettings)
 	}
 	helperDir, err = remoteHelperDir()
 	if err != nil {
 		warnRemoteHelperFallback(err)
-		return "", true, cloneWithoutGit(ctx, location, target, cacheRoot, flags, daemonSettings)
+		return "", true, cloneWithoutGit(ctx, location, target, cacheRoot, flags, encryption, daemonSettings)
 	}
 	return helperDir, false, nil
 }
 
 // cloneWithoutGit creates the working copy from the verified bare mirror using
 // the local backend. Origin still names the got:: locator, never the cache path.
-func cloneWithoutGit(ctx context.Context, location, target, cacheRoot string, flags *dhtFlags, daemonSettings daemon.Settings) error {
+func cloneWithoutGit(ctx context.Context, location, target, cacheRoot string, flags *dhtFlags,
+	encryption torrentx.EncryptionPolicy, daemonSettings daemon.Settings,
+) error {
 	if err := applyDiscoveryFlags(flags); err != nil {
 		return err
 	}
@@ -43,7 +48,7 @@ func cloneWithoutGit(ctx context.Context, location, target, cacheRoot string, fl
 	}
 	defer fetch.CloseSource(source)
 	fmt.Printf("Cloning into '%s'...\n", target)
-	result, err := fetch.Fetch(ctx, fetch.Options{CacheDir: cacheRoot, Source: source})
+	result, err := fetch.Fetch(ctx, fetch.Options{CacheDir: cacheRoot, Source: source, Encryption: encryption})
 	if err != nil {
 		return err
 	}
@@ -67,8 +72,13 @@ func cloneWithoutGit(ctx context.Context, location, target, cacheRoot string, fl
 		return err
 	}
 	fmt.Printf("sequence %d\nchecked out %s at %s\nremote origin %s\n", result.Sequence, ref, commit, "got::"+location)
-	// The clone's verified artifacts seed persistently from the daemon.
-	registerWithDaemon(daemonSettings, cacheRoot, "clone", daemon.OverridesFromEnv())
+	// The clone's verified artifacts seed persistently from the daemon, under the
+	// posture this clone ran with: the policy outlives one command.
+	network := daemon.OverridesFromEnv()
+	if encryption != torrentx.EncryptionPrefer {
+		network.Encryption = encryption.String()
+	}
+	registerWithDaemon(daemonSettings, cacheRoot, "clone", network)
 	progress.Report(ctx, "clone complete", "")
 	return nil
 }

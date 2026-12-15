@@ -125,6 +125,9 @@ type PeerConfig struct {
 	// client unlisted, which is the default — a blocklist is a policy the
 	// operator names, never one got invents.
 	IPBlocklist iplist.Ranger
+	// Encryption is the BitTorrent header obfuscation posture: prefer (the zero
+	// value and library default), require, or disable; see encryption.go.
+	Encryption EncryptionPolicy
 	// QoSInterval is how often the peer re-reads the alt-speed window; zero
 	// means DefaultQoSInterval. It exists so a test can pin a window boundary
 	// without waiting half a minute.
@@ -157,6 +160,11 @@ type Peer struct {
 	// status is read back from those torrents (SuperSeeding), because the
 	// library holds the switch per torrent.
 	superSeed bool
+
+	// encryption mirrors the posture the client was started with: the library
+	// keeps it inside the client config, so it is stored for status to report
+	// the effective policy rather than the operator's request.
+	encryption EncryptionPolicy
 
 	// webseeds mirrors whether this peer may dial BEP 19 origins. It is what
 	// makes register drop a document's url-list: only FetchSpec.Webseeds, which
@@ -242,6 +250,7 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		qos:               newQoS(cfg.Limits, clientCfg.UploadRateLimiter, clientCfg.DownloadRateLimiter),
 		qosStop:           make(chan struct{}),
 		qosInterval:       cfg.QoSInterval,
+		encryption:        cfg.Encryption,
 		webseedLimiter:    clientCfg.DownloadRateLimiter,
 		byHash:            make(map[string]*torrent.Torrent),
 		connected:         make(map[string]map[string]struct{}),
@@ -306,6 +315,9 @@ func clientConfigFor(cfg PeerConfig) *torrent.ClientConfig {
 	if cfg.IPBlocklist != nil {
 		clientCfg.IPBlocklist = cfg.IPBlocklist
 	}
+	// Set unconditionally: the zero policy is the library's own default, so
+	// every mode is stated rather than left to whatever the base config held.
+	clientCfg.HeaderObfuscationPolicy = cfg.Encryption.HeaderObfuscationPolicy()
 	applyTrackerSwitches(clientCfg, cfg)
 	return clientCfg
 }

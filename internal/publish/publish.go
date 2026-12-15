@@ -90,6 +90,9 @@ type Options struct {
 	// trackers (in metainfo, pointer and magnet), but this process announces
 	// to nothing — no DHT item announces, no tracker announces.
 	NoAnnounce bool
+	// Encryption is the header obfuscation posture of the seeder this
+	// publication runs: prefer (the zero value), require, or disable.
+	Encryption torrentx.EncryptionPolicy
 	// WebseedBase is the operator origin this publication advertises, as
 	// scheme://host:port, and only when the publisher opted into serving one
 	// (--webseed-listen / GOT_WEBSEED_LISTEN) and that address is reachable
@@ -108,7 +111,7 @@ func publishPeerConfig(stateDir string, opts Options) torrentx.PeerConfig {
 	return torrentx.PeerConfig{
 		DataDir: DataDir(stateDir), ListenAddr: opts.ListenAddr, Public: true,
 		Limits: opts.Limits, Trackers: opts.Trackers, NoTrackers: opts.NoTrackers,
-		NoAnnounce: opts.NoAnnounce, Advertise: opts.Advertise,
+		NoAnnounce: opts.NoAnnounce, Encryption: opts.Encryption, Advertise: opts.Advertise,
 		ProxyEndpoint: opts.ProxyEndpoint, ProxyKeyFile: opts.ProxyKeyFile,
 	}
 }
@@ -138,11 +141,11 @@ type Result struct {
 	SnapshotArtifact artifact.Descriptor
 	Magnet           string
 	// MagnetV2 adds the full-v2 exact topic for hybrid publications; empty for v1.
-	MagnetV2 string
-	Packed   string
-	TorrentPath      string
-	PointerPath      string
-	Seeder           *torrentx.Seeder
+	MagnetV2    string
+	Packed      string
+	TorrentPath string
+	PointerPath string
+	Seeder      *torrentx.Seeder
 	// PeerHints replaces the closing foreground seeder's addresses after a
 	// daemon handoff. Empty keeps reporting the foreground seeder directly.
 	PeerHints []string

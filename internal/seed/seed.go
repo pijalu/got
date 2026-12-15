@@ -74,6 +74,9 @@ type Options struct {
 	// Limits bounds what the server may consume. Zero fields mean unlimited, so a small
 	// cache served from a laptop behaves as before.
 	Limits torrentx.Limits
+	// Encryption is the header obfuscation posture of the serving peer:
+	// prefer (the zero value), require, or disable.
+	Encryption torrentx.EncryptionPolicy
 	// Warn receives one line per degraded result.
 	Warn func(string)
 }
@@ -204,7 +207,8 @@ func Serve(ctx context.Context, opts Options) (*Server, error) {
 	engine, err := transfer.New(transfer.Config{
 		DataDir: fetch.ChunkDir(opts.CacheRoot), ListenAddr: opts.ListenAddr, Public: true,
 		Limits: opts.Limits, Trackers: opts.Trackers, NoTrackers: opts.NoTrackers, NoAnnounce: opts.NoAnnounce,
-		Announcer: opts.Announce, AnnounceInterval: opts.Interval, Advertise: opts.Advertise,
+		Encryption: opts.Encryption,
+		Announcer:  opts.Announce, AnnounceInterval: opts.Interval, Advertise: opts.Advertise,
 		ProxyEndpoint: opts.ProxyEndpoint, ProxyKeyFile: opts.ProxyKeyFile, Warn: opts.Warn,
 	})
 	if err != nil {

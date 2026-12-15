@@ -21,21 +21,26 @@ import (
 	"github.com/pijalu/got/internal/packed"
 	"github.com/pijalu/got/internal/snapshot"
 	"github.com/pijalu/got/internal/source"
+	"github.com/pijalu/got/internal/torrentx"
 )
 
 // pullFlags holds either one selected remote or an explicit locator. With no
 // positional remote or locator, the clone's origin remains the default.
 type pullFlags struct {
-	repo      string
-	remote    string
-	loc       locators
-	follow    bool
-	merge     bool
-	timeout   time.Duration
-	discovery dhtFlags
-	trackers  trackerFlags
-	webseeds  webseedFlags
-	daemon    daemonFlags
+	repo       string
+	remote     string
+	loc        locators
+	follow     bool
+	merge      bool
+	timeout    time.Duration
+	discovery  dhtFlags
+	trackers   trackerFlags
+	webseeds   webseedFlags
+	daemon     daemonFlags
+	encryption encryptionFlags
+	// resolved is the posture this pull runs under: the flag, then
+	// GOT_ENCRYPTION, then the default, resolved once before any dial.
+	resolved torrentx.EncryptionPolicy
 }
 
 // runPull brings an existing clone up to the newest published snapshot.
@@ -58,6 +63,7 @@ func runPull(args []string) error {
 	opts.trackers.register(fs)
 	opts.webseeds.register(fs)
 	opts.daemon.register(fs)
+	opts.encryption.register(fs)
 	if err := parsePullFlags(fs, args, &opts); err != nil {
 		return err
 	}
@@ -126,6 +132,8 @@ func pullFromBeacon(ctx context.Context, repo *gitlocal.Repo, opts *pullFlags, l
 		Webseeds: webseeds,
 		Timeout:  opts.timeout,
 		Warn:     warn,
+		// The pull joins the swarm under the posture this command resolved.
+		Encryption: opts.resolved,
 	})
 	if err != nil {
 		return err
@@ -138,8 +146,11 @@ func pullFromBeacon(ctx context.Context, repo *gitlocal.Repo, opts *pullFlags, l
 	reportPull(applied)
 	reportPinnedOrigin(applied, locator, result.Snapshot, remote)
 	// The pulled artifacts are verified cache content now: the daemon takes
-	// over the persistent seeding the in-process peer cannot keep doing.
-	registerWithDaemon(daemonSettings, cacheRoot, "pull", daemon.OverridesFromEnv())
+	// over the persistent seeding the in-process peer cannot keep doing, under
+	// the posture this pull ran with.
+	network := daemon.OverridesFromEnv()
+	encryptionOverride(&network, opts.encryption)
+	registerWithDaemon(daemonSettings, cacheRoot, "pull", network)
 	return nil
 }
 
@@ -162,7 +173,22 @@ func parsePullFlags(fs *flag.FlagSet, args []string, opts *pullFlags) error {
 	if err := fs.Parse(flagsBeforeArgs(fs, args)); err != nil {
 		return err
 	}
-	return selectPullRemote(fs, opts)
+	if err := selectPullRemote(fs, opts); err != nil {
+		return err
+	}
+	return resolvePullEncryption(opts)
+}
+
+// resolvePullEncryption turns the flag, then GOT_ENCRYPTION, then the default into
+// the posture this pull runs under. A mistyped mode is refused here, with the
+// flags, before anything is dialled.
+func resolvePullEncryption(opts *pullFlags) error {
+	mode, err := opts.encryption.resolve()
+	if err != nil {
+		return err
+	}
+	opts.resolved = mode
+	return nil
 }
 
 // selectPullRemote accepts at most one remote name and no explicit locator.

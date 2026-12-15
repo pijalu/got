@@ -104,6 +104,18 @@ intentionally include passwords, authorization headers, private keys, or Basic c
 | `publications` | On `got serve`, the recorded sequences restored for seeding, oldest first. |
 | `limits` | Present only when something is capped: the bounds this seeder runs under. `peers N total` is the client-wide peer budget, the number of established connections the whole process may hold however many chunk torrents it mounts; `peers N/torrent` is the per-torrent cap, and when a global budget is set each torrent is given an equal share of it and the share is re-derived as torrents are mounted or dropped. |
 
+`--encryption MODE` selects the BitTorrent header obfuscation (MSE/PE) posture this process joins the swarm
+with; `GOT_ENCRYPTION` is its environment form and an explicit flag wins over it. `prefer` (the default, and what a
+command that never mentions the policy runs) offers an obfuscated handshake first and still serves a plaintext peer;
+`require` refuses any peer whose handshake is not obfuscated, in both directions, so it narrows the swarm to peers
+that obfuscate; `disable` offers plaintext first and never requires obfuscation, though the library still falls back
+to an obfuscated handshake when a peer will not talk plaintext. Obfuscation hides the protocol from a passive
+classifier, not from the peer: got's artifacts are signed and public either way, so this is traffic shaping, not
+access control. The flag exists on `publish`, `serve`, `seed`, `clone` and `pull`, the daemon stores it in
+`daemon.json` as policy, and the daemon's status reports the posture in force as `encryption: MODE` (the field is
+`"encryption"` in `--json`), which is the resolved mode rather than the operator's request. A mistyped mode is a
+usage error naming the three accepted words, never a silent fallback to the default.
+
 While a publisher or cache seeder runs, `upload` lines contain `<info-hash> <bytes>` and report growing verified
 upload totals. Their number and timing depend on peer activity. A clone prints `Cloning into …` with either the
 explicit destination or the verified snapshot's signed source directory name. A pull reports `from`, `to`, `ref`,
