@@ -41,8 +41,12 @@ workflow matrix and recommended matching-version installation.
 
 ## Quick start
 
-Choose the [focused quickstart](docs/quickstart.md) for your starting point. All ordinary commands
-below run in the current checkout; got discovers it just as Git does. Publish **public content only**.
+<p class="assembly-sheet"><img src="assets/quickstart-assembly.png" width="1920" height="819" alt="Assembly sheet: 1 install the tools, 2 have a repository, 3 share one beacon, 4 clone from peers"></p>
+
+Four steps: install, add a repository, share one beacon, clone it. The
+[focused quickstart](docs/quickstart.md) walks them with the commands; all ordinary commands
+below run in the current checkout, because got discovers it just as Git does. Publish
+**public content only**.
 
 ### Publisher quickstart
 

@@ -444,6 +444,17 @@ footer.site a { color: var(--muted); text-decoration: underline; }
   letter-spacing: 0.04em;
 }
 
+/* Quick start assembly sheet: black line art on white, so it stays a white card in both themes. */
+.assembly-sheet { margin: 1.5rem 0; }
+.assembly-sheet img {
+  width: 100%;
+  height: auto;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #ffffff;
+}
+
 @media print {
   header.site { position: static; }
   body { background: #fff; color: #000; }
