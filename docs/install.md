@@ -69,13 +69,14 @@ $ curl -fsSLO https://github.com/pijalu/got/releases/download/$VERSION/got-$VERS
 $ curl -fsSLO https://github.com/pijalu/got/releases/download/$VERSION/SHA256SUMS
 $ shasum -a 256 -c SHA256SUMS --ignore-missing
 got-v0.1.135-darwin-arm64.tar.gz: OK
-$ mkdir -p ~/.local/bin
-$ tar -xzf got-$VERSION-darwin-arm64.tar.gz -C ~/.local/bin got git-remote-got got-relay
+$ mkdir -p ~/.local/got
+$ tar -xzf got-$VERSION-darwin-arm64.tar.gz --strip-components=1 -C ~/.local/got
 ```
 
 Linux is the same with `wget` and `sha256sum -c SHA256SUMS --ignore-missing` (the quick start shows
-that pair). A tar archive unpacks flat — its members are `./got`, `./git-remote-got`, `./got-relay` —
-so name the members you want instead of unpacking into the current directory.
+that pair), then put `~/.local/got` on `PATH`. `--strip-components=1` is what makes the one command
+work for every archive: the members are `got-vX.Y.Z-<os>-<arch>/got` and friends, so the flag drops
+the leading directory rather than relying on its name.
 
 On Windows the archive is a `.zip` that unpacks into its own directory, and the binaries carry
 `.exe`:

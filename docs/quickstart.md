@@ -19,10 +19,10 @@ $ VERSION=v0.1.135
 $ wget https://github.com/pijalu/got/releases/download/$VERSION/SHA256SUMS
 $ wget https://github.com/pijalu/got/releases/download/$VERSION/got-$VERSION-linux-amd64.tar.gz
 $ sha256sum -c SHA256SUMS --ignore-missing
-$ mkdir -p ~/.local/bin && tar -xzf got-$VERSION-linux-amd64.tar.gz -C ~/.local/bin got git-remote-got got-relay
+$ mkdir -p ~/.local/got && tar -xzf got-$VERSION-linux-amd64.tar.gz --strip-components=1 -C ~/.local/got
 ```
 
-`got` publishes and clones; `git-remote-got` serves plain Git; `got-relay` is the optional exit — see [Install](install.md).
+`got` publishes and clones; `git-remote-got` serves plain Git; `got-relay` is the optional exit. Put `~/.local/got` on `PATH`; [Install](install.md) has the other platforms.
 
 ## 2 · Have a repository
 
