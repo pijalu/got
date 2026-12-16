@@ -76,6 +76,11 @@ type registration struct {
 	mu       sync.Mutex
 	consumer net.Conn
 	closed   bool
+
+	// ready is guarded by Server.mu: it flips to true only after the
+	// acknowledgement byte has left the relay, so a consumer can never be
+	// routed onto a stream whose publisher is still reading the status.
+	ready bool
 }
 
 // Listen validates cfg and binds the public listener. Serve must still be run.
@@ -309,11 +314,6 @@ func (s *Server) serveRegistration(reg *registration) {
 		_ = reg.stream.Close()
 		return
 	}
-	if _, err := reg.stream.Write([]byte{1}); err != nil {
-		s.removeRegistration(reg)
-		_ = reg.stream.Close()
-		return
-	}
 	s.readPublisher(reg)
 }
 
@@ -348,9 +348,6 @@ func (s *Server) register(reg *registration) error {
 	copy(reg.hash[:], frame[1:])
 	s.mu.Lock()
 	stale, err := s.installRegistrationLocked(reg)
-	if err == nil {
-		s.signalRoutesLocked()
-	}
 	s.mu.Unlock()
 	if stale != nil {
 		_ = stale.Close()
@@ -358,7 +355,24 @@ func (s *Server) register(reg *registration) error {
 	if err != nil {
 		return err
 	}
-	return reg.stream.SetDeadline(time.Time{})
+	// Acknowledge before the route can be claimed. A consumer's BitTorrent
+	// handshake is written onto this same stream later, so a claim that could
+	// interleave with the status byte would make the publisher read a
+	// handshake byte where it expects the acknowledgement and refuse a live
+	// registration.
+	if _, err := reg.stream.Write([]byte{1}); err != nil {
+		s.removeRegistration(reg)
+		return err
+	}
+	s.mu.Lock()
+	reg.ready = true
+	s.signalRoutesLocked()
+	s.mu.Unlock()
+	// The clear-deadline error is deliberately ignored: the acknowledgement is
+	// already on the wire, so a stream that died in between is removed by
+	// readPublisher instead of being answered with a second status byte.
+	_ = reg.stream.SetDeadline(time.Time{})
+	return nil
 }
 
 // installRegistrationLocked replaces an old idle stream for the same
