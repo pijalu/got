@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Package gotrelay relays standard BitTorrent v1 peer sessions from a public
-// endpoint to authenticated publishers. It routes only by infohash; it never
-// accepts a destination address or interprets repository content.
+// endpoint to publishers. It routes only by infohash; it never accepts a
+// destination address or interprets repository content. A public relay accepts
+// any publisher; a private one additionally requires a shared publisher key.
+// The publisher leg is always encrypted by a handshaked, non-preshared key.
 package gotrelay
 
 import (
@@ -32,10 +34,18 @@ const (
 )
 
 var (
-	publisherMagic = [8]byte{'G', 'O', 'T', 'P', 'X', 0, 0, 1}
+	// The trailing byte is the transport version: version 2 puts the publisher
+	// leg inside a TLS 1.3 session (transport.go) and makes the publisher key
+	// optional. A build from another version fails that handshake.
+	publisherMagic = [8]byte{'G', 'O', 'T', 'P', 'X', 0, 0, 2}
 	errRefused     = errors.New("got-relay request refused")
 )
 
+// serverAuthenticate completes the publisher handshake on the encrypted
+// transport. A nil key marks a public relay: the challenge and proof exchange
+// still runs so both sides keep one framing, and any proof is accepted. A
+// 32-byte key marks a private relay, where possession of the key is what
+// authorizes registration.
 func serverAuthenticate(conn net.Conn, key []byte) error {
 	var magic [8]byte
 	if _, err := io.ReadFull(conn, magic[:]); err != nil {
@@ -55,7 +65,7 @@ func serverAuthenticate(conn net.Conn, key []byte) error {
 	if _, err := io.ReadFull(conn, proof); err != nil {
 		return fmt.Errorf("read publisher proof: %w", err)
 	}
-	if !hmac.Equal(proof, publisherProof(key, challenge)) {
+	if len(key) == KeySize && !hmac.Equal(proof, publisherProof(key, challenge)) {
 		_, _ = conn.Write([]byte{0})
 		return errors.New("publisher authentication failed")
 	}
@@ -72,6 +82,10 @@ func publisherProof(key, challenge []byte) []byte {
 	return mac.Sum(nil)
 }
 
+// clientAuthenticate proves publisher authorization on the encrypted transport.
+// A nil key means the publisher has no credential: it still completes the
+// exchange, and a private relay answers with a refusal that names the missing
+// credential instead of a bare authentication failure.
 func clientAuthenticate(conn net.Conn, key []byte) error {
 	if _, err := conn.Write(publisherMagic[:]); err != nil {
 		return fmt.Errorf("write publisher magic: %w", err)
@@ -80,10 +94,20 @@ func clientAuthenticate(conn net.Conn, key []byte) error {
 	if _, err := io.ReadFull(conn, challenge); err != nil {
 		return fmt.Errorf("read publisher challenge: %w", err)
 	}
-	if _, err := conn.Write(publisherProof(key, challenge)); err != nil {
+	proof := make([]byte, sha256.Size)
+	if len(key) == KeySize {
+		proof = publisherProof(key, challenge)
+	}
+	if _, err := conn.Write(proof); err != nil {
 		return fmt.Errorf("write publisher proof: %w", err)
 	}
-	return readStatus(conn, "publisher authentication")
+	if err := readStatus(conn, "publisher authentication"); err != nil {
+		if len(key) == 0 && errors.Is(err, errRefused) {
+			return fmt.Errorf("%w: relay is private and requires --relay-key-file", err)
+		}
+		return err
+	}
+	return nil
 }
 
 func readStatus(reader io.Reader, operation string) error {

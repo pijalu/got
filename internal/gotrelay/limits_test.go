@@ -55,10 +55,7 @@ func TestRegistrationLimitsRefuseExcessIdleStreams(t *testing.T) {
 func TestStalledRegistrationSetupIsBounded(t *testing.T) {
 	key := testKey(t)
 	server := startTestServer(t, Config{Key: key, MaxIdle: 1, MaxIdlePerPublisher: 1})
-	conn, err := net.DialTimeout("tcp", server.Addr().String(), time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
+	conn := testPublisherConn(t, server.Addr().String())
 	if err := clientAuthenticate(conn, key); err != nil {
 		t.Fatal(err)
 	}

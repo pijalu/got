@@ -100,7 +100,6 @@ func TestRelayNetworkPolicyExplicitEmptyDisablesSavedPair(t *testing.T) {
 func TestRelayNetworkPolicyRefusesIncompleteOrConflictingConfiguration(t *testing.T) {
 	keyPath := filepath.Join(t.TempDir(), "relay.key")
 	cases := []NetworkPolicy{
-		{Profile: ProfileInternet, Listen: ":0", DHT: DHTOn, RelayEndpoint: "relay.example:7443"},
 		{Profile: ProfileInternet, Listen: ":0", DHT: DHTOn, RelayKeyFile: keyPath},
 		{Profile: ProfileInternet, Listen: ":0", DHT: DHTOn, RelayEndpoint: "0.0.0.0:7443", RelayKeyFile: keyPath},
 		{Profile: ProfileInternet, Listen: ":0", DHT: DHTOn, RelayEndpoint: "relay.example:0", RelayKeyFile: keyPath},
@@ -110,6 +109,11 @@ func TestRelayNetworkPolicyRefusesIncompleteOrConflictingConfiguration(t *testin
 		if err := policy.Validate(); err == nil {
 			t.Fatalf("accepted invalid relay policy %+v", policy)
 		}
+	}
+	// An endpoint with no key file is a public relay, which is the default
+	// posture rather than an incomplete configuration.
+	if err := (NetworkPolicy{Profile: ProfileInternet, Listen: ":0", DHT: DHTOn, RelayEndpoint: "relay.example:7443"}).Validate(); err != nil {
+		t.Fatalf("public relay endpoint was refused: %v", err)
 	}
 }
 

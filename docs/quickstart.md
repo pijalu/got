@@ -26,10 +26,12 @@ a consumer clones either result with the same `got clone`.
 - **Direct** is the default and needs nothing extra. `got publish` announces your address and seeds
   the snapshot while it runs; Ctrl-C hands seeding to the daemon.
 - **Behind a relay** is for a publisher behind NAT, a firewall, or a host that forbids a listener. On
-  a reachable host run `got-relay -keygen /etc/got-relay/publisher.key` once, then
-  `got-relay -listen :7443 -key-file /etc/got-relay/publisher.key`. Give that key file to the
-  publisher at an owner-only path and publish with `--relay relay.example:7443 --relay-key-file
-  /secure/publisher.key`. Consumers pass no relay flag: the relay address travels inside the
+  a reachable host run `got-relay -listen :7443`: a relay is public by default, so any publisher may
+  use it and no key has to be provisioned. Publish with `--relay relay.example:7443`. For a relay that
+  admits only known publishers, run `got-relay -keygen /etc/got-relay/publisher.key` once, start the
+  relay with `-key-file /etc/got-relay/publisher.key`, give that key file to the publisher at an
+  owner-only path, and add `--relay-key-file /secure/publisher.key`. The publisher's leg is encrypted
+  either way. Consumers pass no relay flag: the relay address travels inside the
   publication. See [relay exits and remote seedboxes](relay.md).
 
 ## Clone, fork, and update

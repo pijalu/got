@@ -1,8 +1,9 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// got-relay is the standalone authenticated BitTorrent route relay. It does
-// not link Git, snapshot, DHT, tracker, or torrent client implementations.
+// got-relay is the standalone BitTorrent route relay. It does not link Git,
+// snapshot, DHT, tracker, or torrent client implementations. It runs public by
+// default and becomes private when a publisher key file is given.
 package main
 
 import (
@@ -33,9 +34,9 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("got-relay", flag.ContinueOnError)
 	flags.SetOutput(stdout)
 	listen := flags.String("listen", ":7443", "public TCP listen address")
-	keyFile := flags.String("key-file", "", "32-byte publisher key file")
+	keyFile := flags.String("key-file", "", "32-byte publisher key file: makes the relay private; without it the relay is public")
 	keygen := flags.String("keygen", "", "create a new key file without printing its contents")
-	setupTimeout := flags.Duration("setup-timeout", gotrelay.DefaultSetupLimit, "authentication and route setup timeout")
+	setupTimeout := flags.Duration("setup-timeout", gotrelay.DefaultSetupLimit, "transport, authentication, and route setup timeout")
 	maxSetup := flags.Int("max-setup", 64, "maximum concurrent setup handshakes")
 	maxSetupIP := flags.Int("max-setup-per-ip", 8, "maximum concurrent setups per source IP")
 	maxIdle := flags.Int("max-idle", 1024, "maximum registered idle streams")
@@ -60,12 +61,13 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 		_, err := fmt.Fprintf(stdout, "created private publisher key at %s (never commit or print it)\n", *keygen)
 		return err
 	}
-	if *keyFile == "" {
-		return fmt.Errorf("-key-file is required; generate one with -keygen PATH")
-	}
-	key, err := gotrelay.LoadKeyFile(*keyFile)
-	if err != nil {
-		return err
+	var key []byte
+	if *keyFile != "" {
+		loaded, err := gotrelay.LoadKeyFile(*keyFile)
+		if err != nil {
+			return err
+		}
+		key = loaded
 	}
 	server, err := gotrelay.Listen(gotrelay.Config{
 		ListenAddr: *listen, Key: key, SetupTimeout: *setupTimeout,

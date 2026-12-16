@@ -6,6 +6,7 @@ package gotrelay
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
 	"errors"
 	"io"
 	"net"
@@ -16,7 +17,9 @@ import (
 )
 
 // Config bounds public listener setup and relay resources. Zero limits select
-// conservative defaults. Key must contain exactly 32 bytes.
+// conservative defaults. Key is the publisher credential: nil or empty makes
+// this a public relay that accepts any publisher, and a 32-byte key makes it a
+// private one that refuses publishers without it.
 type Config struct {
 	ListenAddr          string
 	Key                 []byte
@@ -30,8 +33,9 @@ type Config struct {
 
 // Server is one public TCP listener for both publishers and ordinary peers.
 type Server struct {
-	listener net.Listener
-	config   Config
+	listener  net.Listener
+	config    Config
+	transport *tls.Config
 
 	ctxDone chan struct{}
 	once    sync.Once
@@ -75,26 +79,35 @@ type registration struct {
 }
 
 // Listen validates cfg and binds the public listener. Serve must still be run.
+// A fresh ephemeral transport key is generated here, so every start offers a
+// new handshake key on the publisher leg.
 func Listen(cfg Config) (*Server, error) {
-	if len(cfg.Key) != KeySize {
-		return nil, errors.New("got-relay key must be exactly 32 bytes")
+	if len(cfg.Key) != 0 && len(cfg.Key) != KeySize {
+		return nil, errors.New("got-relay key must be empty for a public relay or exactly 32 bytes for a private one")
 	}
 	if cfg.ListenAddr == "" {
 		cfg.ListenAddr = ":7443"
 	}
 	cfg = withDefaults(cfg)
+	transport, err := serverTransport()
+	if err != nil {
+		return nil, err
+	}
 	listener, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
 		return nil, err
 	}
 	cfg.Key = append([]byte(nil), cfg.Key...)
 	return &Server{
-		listener: listener, config: cfg, ctxDone: make(chan struct{}),
+		listener: listener, config: cfg, transport: transport, ctxDone: make(chan struct{}),
 		setup: make(chan struct{}, cfg.MaxSetup), active: make(chan struct{}, cfg.MaxActive),
 		perIP: make(map[string]int), conns: make(map[net.Conn]struct{}),
 		routes: make(map[[20]byte]*route), routeChanged: make(chan struct{}),
 	}, nil
 }
+
+// Public reports whether this relay accepts publishers without a credential.
+func (s *Server) Public() bool { return len(s.config.Key) == 0 }
 
 func withDefaults(cfg Config) Config {
 	if cfg.SetupTimeout <= 0 {
@@ -222,7 +235,7 @@ func (s *Server) handle(conn net.Conn) {
 	switch first[0] {
 	case 19:
 		s.handleConsumer(conn, first[0], &setup, host)
-	case publisherMagic[0]:
+	case tlsRecordHandshake:
 		s.handlePublisher(conn, first[0], &setup, host)
 	default:
 	}
@@ -240,8 +253,11 @@ func (s *Server) releaseSetup(host string) {
 }
 
 func (s *Server) handlePublisher(conn net.Conn, first byte, setup *bool, host string) {
-	prefixed := &prefixedConn{Conn: conn, prefix: []byte{first}}
-	if err := serverAuthenticate(prefixed, s.config.Key); err != nil {
+	secure, err := acceptPublisherTransport(conn, s.transport, first)
+	if err != nil {
+		return
+	}
+	if err := serverAuthenticate(secure, s.config.Key); err != nil {
 		return
 	}
 	s.releaseSetup(host)
@@ -249,8 +265,8 @@ func (s *Server) handlePublisher(conn net.Conn, first byte, setup *bool, host st
 	s.mu.Lock()
 	s.publisherSessions++
 	s.mu.Unlock()
-	_ = conn.SetDeadline(time.Time{})
-	session, err := yamux.Server(conn, multiplexConfig(s.config.SetupTimeout, s.config.MaxIdlePerPublisher))
+	_ = secure.SetDeadline(time.Time{})
+	session, err := yamux.Server(secure, multiplexConfig(s.config.SetupTimeout, s.config.MaxIdlePerPublisher))
 	if err != nil {
 		return
 	}

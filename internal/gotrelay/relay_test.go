@@ -4,12 +4,16 @@
 package gotrelay
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"errors"
 	"io"
 	"net"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -79,6 +83,27 @@ func dialTestPublisher(t *testing.T, server *Server, key []byte) *Publisher {
 	}
 	t.Cleanup(func() { _ = publisher.Close() })
 	return publisher
+}
+
+// testPublisherConn dials the publisher port and completes the encrypted
+// transport handshake, which is what any test that speaks the control protocol
+// itself has to do before the magic and challenge exchange.
+func testPublisherConn(t *testing.T, addr string) net.Conn {
+	t.Helper()
+	conn, err := net.DialTimeout("tcp", addr, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	secure, err := dialPublisherTransport(context.Background(), conn)
+	if err != nil {
+		_ = conn.Close()
+		t.Fatalf("publisher transport: %v", err)
+	}
+	t.Cleanup(func() { _ = secure.Close() })
+	return secure
 }
 
 func registerTestHash(t *testing.T, publisher *Publisher, hash [20]byte) {
@@ -154,10 +179,7 @@ func TestPublisherRejectsWrongKey(t *testing.T) {
 func TestPublisherRejectsReplayedProof(t *testing.T) {
 	key := testKey(t)
 	server := startTestServer(t, Config{Key: key})
-	first, err := net.DialTimeout("tcp", server.Addr().String(), time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
+	first := testPublisherConn(t, server.Addr().String())
 	challenge, proof := exchangePublisherProof(t, first, key)
 	if len(challenge) != 32 || len(proof) != 32 {
 		t.Fatalf("challenge/proof lengths = %d/%d", len(challenge), len(proof))
@@ -165,10 +187,7 @@ func TestPublisherRejectsReplayedProof(t *testing.T) {
 	requirePublisherStatus(t, first, 1)
 	_ = first.Close()
 
-	second, err := net.DialTimeout("tcp", server.Addr().String(), time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
+	second := testPublisherConn(t, server.Addr().String())
 	defer second.Close()
 	if _, err := second.Write(publisherMagic[:]); err != nil {
 		t.Fatal(err)
@@ -242,5 +261,206 @@ func TestConsumerRejectsMissingRouteAndWrongProtocol(t *testing.T) {
 	}
 	if _, err := conn.Read(make([]byte, 1)); err == nil {
 		t.Fatal("invalid BitTorrent protocol remained open")
+	}
+}
+
+// TestPublicRelayRoutesAKeylessPublisher covers the default relay: no key file
+// and no publisher credential, while the route still carries a real consumer
+// handshake back to the publisher.
+func TestPublicRelayRoutesAKeylessPublisher(t *testing.T) {
+	server := startTestServer(t, Config{})
+	if !server.Public() {
+		t.Fatal("a relay configured without a key did not run public")
+	}
+	publisher := dialTestPublisher(t, server, nil)
+	hash := [20]byte{7, 7, 7, 1}
+	registerTestHash(t, publisher, hash)
+	consumer := dialConsumer(t, server.Addr().String(), hash)
+	defer consumer.Close()
+	accepted, err := publisher.Accept()
+	if err != nil {
+		t.Fatalf("accept: %v", err)
+	}
+	defer accepted.Close()
+	replayed := make([]byte, btHandshakeSize)
+	if _, err := io.ReadFull(accepted, replayed); err != nil {
+		t.Fatalf("read replayed handshake: %v", err)
+	}
+	if !hmac.Equal(replayed, peerHandshake(hash, 1)) {
+		t.Fatal("public relay altered the consumer handshake")
+	}
+	if _, err := accepted.Write([]byte("payload through a public relay")); err != nil {
+		t.Fatalf("publisher write: %v", err)
+	}
+	got := make([]byte, len("payload through a public relay"))
+	if _, err := io.ReadFull(consumer, got); err != nil {
+		t.Fatalf("consumer read: %v", err)
+	}
+	if string(got) != "payload through a public relay" {
+		t.Fatalf("consumer payload = %q", got)
+	}
+}
+
+// TestPublicRelayAcceptsAKeyedPublisher proves an operator that keeps a key
+// file while dialling a public relay still connects: a public relay authorizes
+// nobody and therefore refuses nobody.
+func TestPublicRelayAcceptsAKeyedPublisher(t *testing.T) {
+	server := startTestServer(t, Config{})
+	_ = dialTestPublisher(t, server, testKey(t))
+}
+
+// TestPrivateRelayRefusesAKeylessPublisher keeps the two modes apart: a private
+// relay's key stays a credential, and the error names the missing flag instead
+// of reporting a bare refusal.
+func TestPrivateRelayRefusesAKeylessPublisher(t *testing.T) {
+	server := startTestServer(t, Config{Key: testKey(t)})
+	if server.Public() {
+		t.Fatal("a relay configured with a key reported itself public")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	publisher, err := DialPublisher(ctx, server.Addr().String(), nil)
+	if err == nil {
+		publisher.Close()
+		t.Fatal("a private relay accepted a publisher with no key")
+	}
+	if !errors.Is(err, errRefused) || !strings.Contains(err.Error(), "--relay-key-file") {
+		t.Fatalf("keyless refusal = %v, want a refusal naming --relay-key-file", err)
+	}
+}
+
+// TestPublisherLegIsEncrypted captures raw bytes between a publisher and the
+// relay and asserts the infohash and the consumer handshake never appear in
+// them: the publisher leg is what crosses a network that blocks the publisher,
+// so its confidentiality is the property this test protects.
+func TestPublisherLegIsEncrypted(t *testing.T) {
+	server := startTestServer(t, Config{})
+	proxy, captured := startCapturingProxy(t, server.Addr().String())
+	publisher, err := DialPublisher(context.Background(), proxy, nil)
+	if err != nil {
+		t.Fatalf("dial publisher through capture: %v", err)
+	}
+	defer publisher.Close()
+	hash := [20]byte{4, 3, 2, 1}
+	registerTestHash(t, publisher, hash)
+	consumer := dialConsumer(t, server.Addr().String(), hash)
+	defer consumer.Close()
+	accepted, err := publisher.Accept()
+	if err != nil {
+		t.Fatalf("accept: %v", err)
+	}
+	defer accepted.Close()
+	if _, err := io.ReadFull(accepted, make([]byte, btHandshakeSize)); err != nil {
+		t.Fatalf("read replayed handshake: %v", err)
+	}
+	if _, err := accepted.Write([]byte("secret-ish piece bytes")); err != nil {
+		t.Fatalf("publisher write: %v", err)
+	}
+	if _, err := io.ReadFull(consumer, make([]byte, len("secret-ish piece bytes"))); err != nil {
+		t.Fatalf("consumer read: %v", err)
+	}
+
+	capture := captured()
+	if len(capture) == 0 {
+		t.Fatal("captured no publisher bytes")
+	}
+	if capture[0] != tlsRecordHandshake {
+		t.Fatalf("first publisher byte = %#x, want a TLS handshake record", capture[0])
+	}
+	for _, forbidden := range [][]byte{
+		hash[:], []byte("BitTorrent protocol"), []byte("GOTPX"), []byte("secret-ish piece bytes"),
+	} {
+		if bytes.Contains(capture, forbidden) {
+			t.Fatalf("publisher leg leaked %q in the clear", forbidden)
+		}
+	}
+}
+
+// TestRelayRefusesALegacyPlaintextPublisher checks the transport version gate:
+// a build that speaks the old plaintext publisher handshake is closed instead
+// of being relayed in the clear.
+func TestRelayRefusesALegacyPlaintextPublisher(t *testing.T) {
+	server := startTestServer(t, Config{})
+	conn, err := net.DialTimeout("tcp", server.Addr().String(), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	legacy := []byte{'G', 'O', 'T', 'P', 'X', 0, 0, 1}
+	if _, err := conn.Write(legacy); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.SetReadDeadline(time.Now().Add(2 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Read(make([]byte, 1)); err == nil {
+		t.Fatal("a plaintext publisher handshake remained open")
+	}
+}
+
+// startCapturingProxy forwards publisher traffic to addr and returns every byte
+// the publisher sent, so a test can assert what a passive observer would see.
+func startCapturingProxy(t *testing.T, addr string) (string, func() []byte) {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	capture := &byteCapture{}
+	go proxyPublisherTraffic(listener, addr, capture)
+	return listener.Addr().String(), capture.bytes
+}
+
+// byteCapture collects the publisher's bytes while the proxy keeps forwarding.
+type byteCapture struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (c *byteCapture) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.buf.Write(p)
+}
+
+func (c *byteCapture) bytes() []byte {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]byte(nil), c.buf.Bytes()...)
+}
+
+func proxyPublisherTraffic(listener net.Listener, addr string, capture *byteCapture) {
+	client, err := listener.Accept()
+	if err != nil {
+		return
+	}
+	defer client.Close()
+	upstream, err := net.DialTimeout("tcp", addr, 2*time.Second)
+	if err != nil {
+		return
+	}
+	defer upstream.Close()
+	go copyStream(upstream, client, capture)
+	copyStream(client, upstream, nil)
+}
+
+// copyStream forwards one direction until either side ends. A nil capture makes
+// it a plain forwarder; otherwise the bytes are recorded as they pass.
+func copyStream(dst io.Writer, src io.Reader, capture io.Writer) {
+	buffer := make([]byte, 32*1024)
+	for {
+		n, readErr := src.Read(buffer)
+		if n > 0 {
+			if capture != nil {
+				_, _ = capture.Write(buffer[:n])
+			}
+			if _, err := dst.Write(buffer[:n]); err != nil {
+				return
+			}
+		}
+		if readErr != nil {
+			return
+		}
 	}
 }

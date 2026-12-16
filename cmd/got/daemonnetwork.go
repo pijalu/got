@@ -59,8 +59,8 @@ func (f *networkFlags) register(fs *flag.FlagSet) {
 		"seed as a BEP 16 initial seeder (default off; or GOT_SUPER_SEED=1): each peer is offered one piece at a time, so one publisher uploads each piece about once; slower in a small swarm, where consumers wait their turn")
 	fs.StringVar(&f.advertise, "advertise", "",
 		"announce this address instead of the automatic one (default GOT_ADVERTISE): your static public IP when the router forward is configured by hand")
-	fs.StringVar(&f.relay, "relay", "", "authenticated got-relay endpoint for outbound publisher reachability (default GOT_RELAY; explicit --relay= disables saved relay configuration)")
-	fs.StringVar(&f.relayKey, "relay-key-file", "", "32-byte got-relay publisher key file (default GOT_RELAY_KEY_FILE; contents are never logged)")
+	fs.StringVar(&f.relay, "relay", "", "got-relay endpoint for outbound publisher reachability (default GOT_RELAY; explicit --relay= disables saved relay configuration)")
+	fs.StringVar(&f.relayKey, "relay-key-file", "", "32-byte got-relay publisher key file for a private relay (default GOT_RELAY_KEY_FILE; contents are never logged)")
 	fs.StringVar(&f.webseedListen, "webseed-listen", "",
 		"serve the staged artifacts over HTTP at this host:port (default off, or GOT_WEBSEED_LISTEN): an explicit host is required and a wildcard is refused, because a webseed publishes artifacts to whoever can reach the address; explicit --webseed-listen= turns a saved origin off")
 	fs.StringVar(&f.metricsListen, "metrics-listen", "",

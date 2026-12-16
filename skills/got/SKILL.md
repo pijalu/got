@@ -117,15 +117,19 @@ publications without creating a sequence; share its fresh `packed` locator if ad
 ### Optional public exit versus persistent seedbox
 
 Direct public binding or router mapping remains the default. If the publisher cannot accept inbound
-connections, provision a key with `got-relay -keygen PRIVATE_PATH`, run `got-relay -listen :7443
--key-file PRIVATE_PATH` on a genuinely public TCP host, and start the publisher with `got daemon
-start --relay HOST:PORT --relay-key-file PRIVATE_PATH`. `GOT_RELAY` and `GOT_RELAY_KEY_FILE` are the
-environment forms. Never print or commit the 32-byte key; Unix rejects group/world access. Do not
+connections, run `got-relay -listen :7443` on a genuinely public TCP host — a relay is public by
+default and takes no key — and start the publisher with `got daemon start --relay HOST:PORT`.
+`GOT_RELAY` is the environment form. For a relay that admits only known publishers, provision a key
+with `got-relay -keygen PRIVATE_PATH`, run the relay with `-key-file PRIVATE_PATH`, and add
+`--relay-key-file PRIVATE_PATH` (or `GOT_RELAY_KEY_FILE`) on the publisher. Never print or commit
+the 32-byte key; Unix rejects group/world access. The publisher leg is always encrypted by a
+handshake key, so no flag enables encryption. Do not
 combine relay configuration with `--advertise`. To disable a persisted daemon relay, stop the daemon and
 start it with the explicitly empty `--relay=`; this clears both saved fields, while omission preserves them.
 
-The relay stores **no repository payload or metadata**. It authenticates publisher registration,
-then relays ordinary BitTorrent packets by exact 20-byte route over one outbound publisher TCP session.
+The relay stores **no repository payload or metadata**. It accepts publisher registration — demanding
+a key only when it runs private — and relays ordinary BitTorrent packets by exact 20-byte route over one
+outbound publisher TCP session.
 A hybrid artifact registers both its legacy route and truncated-v2 route as one initially atomic group;
 two hybrid artifacts therefore mean four routes, not four TCP sessions. Capacity, key, timeout, and
 ambiguous-route failures never justify direct dialing through the relay. Consumers use the same
@@ -318,7 +322,8 @@ and dropped. The alt-speed window (`GOT_ALT_SPEED_UPLOAD`, `GOT_ALT_SPEED_DOWNLO
 `GOT_ALT_SPEED_START`, `GOT_ALT_SPEED_END`) reduces both caps between two local times and wraps over
 midnight when the end is at or before the start; it is refused unless a reduced cap and both times are
 given. These limits do not weaken content verification. Publish/serve/seed also
-accept the publisher-only `--relay HOST:PORT` and `--relay-key-file PATH` pair; consumers reject
+accept the publisher-only `--relay HOST:PORT` and `--relay-key-file PATH` flags (`--relay-key-file`
+only for a private relay); consumers reject
 those flags.
 
 ### Local Git operations without a `git` executable
@@ -342,7 +347,7 @@ Normal init/clone/pull/publish/serve/seed operations automatically start or reus
 idle shutdown.
 
 ```text
-got daemon start [--foreground] [--relay HOST:PORT --relay-key-file PATH]
+got daemon start [--foreground] [--relay HOST:PORT [--relay-key-file PATH]]
 got daemon start [--metrics-listen HOST:PORT|PORT]
 got daemon start [--encryption MODE]
 got daemon start [--max-upload RATE --max-download RATE --alt-speed-start HH:MM ...]
@@ -501,8 +506,8 @@ configuration through the environment because canonical Git cannot pass CLI flag
 | `GOT_METRICS_LISTEN` | Bind the Prometheus text-format scrape endpoint at `/metrics` (`--metrics-listen`): a port or `:port` binds loopback, a wildcard host is refused. Unset/off; an empty value clears a saved endpoint. |
 | `GOT_ENCRYPTION` | BitTorrent header obfuscation posture (`--encryption`): `prefer` (default, obfuscate first, still serve plaintext peers), `require` (refuse a peer whose handshake is not obfuscated), or `disable` (plaintext first, never require obfuscation). Unset means `prefer`; a mistyped value is refused. |
 | `GOT_PEERS` | Comma-separated direct peer hints merged with discovered peers for both snapshot and chunk transfers; `--peer` sets it. No version-specific consumer setting exists; default none. |
-| `GOT_RELAY` | Publisher-only authenticated got-relay endpoint `HOST:PORT`; unset/direct. |
-| `GOT_RELAY_KEY_FILE` | Owner-only 32-byte publisher key path paired with `GOT_RELAY`; never a consumer setting or logged value. |
+| `GOT_RELAY` | Publisher-only got-relay endpoint `HOST:PORT`; unset/direct. |
+| `GOT_RELAY_KEY_FILE` | Owner-only 32-byte publisher key path for a private relay, paired with `GOT_RELAY`; never a consumer setting or logged value. |
 | `GOT_NO_GIT` | `1` forbids canonical Git subprocesses and forces built-in engine/clone/push paths; Git-only operations refuse. Set it on each existing daemon that must also avoid Git. |
 | `GOT_NO_TRACKER` | `1` disables all configured and carried trackers; unset. |
 | `GOT_TRACKERS`, `GOT_TRACKER_LIST` | Explicit announce tiers or a tracker-list file/URL; refreshed public default. |
@@ -591,7 +596,7 @@ re-run its gates, stamp binaries, package archives, and publish checksums.
 | Pull refused: tag points inside another remote's history | Two beacons published one tag name with different targets. Keep the current tag or drop it with `got tag -d NAME` and pull again; no ref was written. |
 | `got remote add` refuses the name | Same rules as git: not empty, `.`, `..`, a leading `-`, or an invalid ref namespace. `got pull NAME` refuses such a hand-edited name before resolving anything. |
 | Key requires mode `0600` | On Unix, restrict `.git/got/keys/repository.mldsa87.pem` or the configured got-relay key file with `chmod 600`; never weaken key handling. |
-| Relay endpoint/key pair is refused | Set both `--relay` and `--relay-key-file`, use a dialable `HOST:PORT`, and remove `--advertise`. Check key permissions and `got daemon status`; never pass relay credentials to a consumer. |
+| Relay endpoint/key pair is refused | Give `--relay` a dialable `HOST:PORT` and remove `--advertise`. Add `--relay-key-file` only when that relay is private; a key path without `--relay` is refused. Check key permissions and `got daemon status`; never pass relay credentials to a consumer. |
 | Push needs a running/registered daemon | Run `got daemon start`, inspect `got daemon repo list`, and use the daemon host holding the signing key. `GOT_NO_DAEMON=1` intentionally disables this path. |
 | Remote is read-only | Expected for a stranger or a daemon without the writable registration/key. Publish a separate fork identity instead of bypassing authentication. |
 | Push needs the repository's own pointer | Set `origin` to `got::/absolute/path/pointer.json`; a `follow:` origin is for reading. |

@@ -10,7 +10,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func TestKeygenCommandDoesNotPrintKey(t *testing.T) {
@@ -29,8 +31,55 @@ func TestKeygenCommandDoesNotPrintKey(t *testing.T) {
 	if err := run(context.Background(), []string{"-keygen", path}, &output); err == nil {
 		t.Fatal("keygen overwrote an existing file")
 	}
-	if err := run(context.Background(), nil, &output); err == nil || !strings.Contains(err.Error(), "key-file") {
-		t.Fatalf("missing key error = %v", err)
+}
+
+// TestPublicRelayNeedsNoKeyFile keeps the default honest: no key file, no
+// refusal, and the listener still reports the address a publisher dials.
+func TestPublicRelayNeedsNoKeyFile(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	output := &syncBuffer{}
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, []string{"-listen", "127.0.0.1:0"}, output) }()
+	waitForListenerLine(t, output)
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("public relay returned %v", err)
+	}
+}
+
+// syncBuffer collects a relay run's output from the serving goroutine while the
+// test reads it.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// waitForListenerLine blocks until the relay reports its bound address, which
+// is the signal that the service is up.
+func waitForListenerLine(t *testing.T, output *syncBuffer) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if strings.Contains(output.String(), "listening on ") {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("relay never reported a listen address: %q", output.String())
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

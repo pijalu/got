@@ -28,8 +28,10 @@ Project site: <https://pijalu.github.io/got/>
 `got` is the main CLI; `git-remote-got` is the helper for Git-backed `got clone`, `got push`, and
 plain Git operations on `got::` remotes. Got-only workflows and clones without Git need only `got`;
 plain Git needs Git and `git-remote-got`, not the `got` CLI. The optional `got-relay` addon gives a
-blocked publisher an authenticated public packet exit; it stores no repository data and consumers
-never install or configure it. A full remote Got daemon is the different, persistent-seedbox option.
+blocked publisher a public packet exit that runs public by default and demands a key only when it is
+private; the publisher's leg is encrypted by a handshake key, the relay stores no repository data,
+and consumers never install or configure it. A full remote Got daemon is the different,
+persistent-seedbox option.
 BitTorrent v1 remains the publication default. `got publish --torrent-version=hybrid` adds full v2
 SHA-256 identities while retaining v1 compatibility; consumers keep the same beacon and need no new
 flags. See [Hybrid BitTorrent publications](docs/bittorrent-v2.md). Set `GOT_NO_GIT=1` to force got's
@@ -195,8 +197,9 @@ Run `got serve` in the publisher checkout to re-seed recorded publications witho
 sequence. `got daemon stop` deliberately stops daemon seeding. Explicit repository, pointer,
 listener, discovery, tracker, and daemon overrides belong to the
 [publishing guide](docs/seeding.md) and [command reference](docs/reference.md), not the ordinary path.
-If inbound connections are blocked, configure the publisher with `--relay HOST:PORT` and
-`--relay-key-file PATH`; direct public seeding remains the default. Alternatively, a remote daemon
+If inbound connections are blocked, configure the publisher with `--relay HOST:PORT`, adding
+`--relay-key-file PATH` only when that relay is private; direct public seeding remains the default.
+Alternatively, a remote daemon
 can retain and reseed its own verified copy. The [relay and seedbox guide](docs/relay.md) explains the
 boundary: the relay forwards packets and stores nothing, while the remote daemon stores verified data.
 
@@ -285,7 +288,7 @@ also contain it.
 | re-seed every recorded publication | `got serve` |
 | serve everything this cache holds | `got seed` |
 | keep seeding after ctrl-c | the daemon does it — check with `got daemon status` · `got daemon statistics`, stop with `got daemon stop`, run one explicitly with `got daemon start` |
-| give a blocked publisher a public exit | `got daemon start --relay HOST:PORT --relay-key-file PATH`; no relay credential or flag on consumers |
+| give a blocked publisher a public exit | `got daemon start --relay HOST:PORT` (add `--relay-key-file PATH` only for a private relay); no relay credential or flag on consumers |
 | keep a persistent community seedbox | Run a full remote Got daemon and submit a verified remote clone/pull; this is not `got-relay` |
 | push a commit into the swarm | `got push origin main` (drives `git push`; the publisher's daemon holds the key) |
 | share it with someone | send the stable `beacon got1…` line; use `packed gotp1:…` only for an immutable/offline pin |
