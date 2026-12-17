@@ -169,6 +169,31 @@ func TestCLIStartStatusStop(t *testing.T) {
 	}
 }
 
+// TestCLIStopWaitsForProcessExit pins the stop contract: when `got daemon
+// stop` returns, the daemon process is gone — not merely unreachable. The
+// control endpoint stops answering while the child is still draining, so a
+// caller that removes the state directory (a test TempDir, an operator's
+// rm -rf) or starts a fresh daemon right after stop races a live process.
+func TestCLIStopWaitsForProcessExit(t *testing.T) {
+	bin := buildGot(t)
+	stateDir := stateDirForTest(t)
+	stopDaemon(t, bin, stateDir)
+
+	if out, err := runGot(t, bin, stateDir, "daemon", "start"); err != nil {
+		t.Fatalf("daemon start: %v\n%s", err, out)
+	}
+	pid, err := ReadPID(stateDir)
+	if err != nil {
+		t.Fatalf("read daemon pid: %v", err)
+	}
+	if out, err := runGot(t, bin, stateDir, "daemon", "stop"); err != nil {
+		t.Fatalf("daemon stop: %v\n%s", err, out)
+	}
+	if pidAlive(pid) {
+		t.Fatalf("daemon pid %d is still alive after `got daemon stop` returned", pid)
+	}
+}
+
 func TestCLIRepeatedStartStopCycles(t *testing.T) {
 	bin := buildGot(t)
 	stateDir := stateDirForTest(t)

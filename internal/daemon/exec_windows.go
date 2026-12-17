@@ -25,6 +25,22 @@ func detachedSysProcAttr() *syscall.SysProcAttr {
 // parentDeathSignal is unix-only; Windows has no equivalent and needs none.
 func parentDeathSignal() {}
 
+// processAlive reports whether pid still names a live process. Windows has no
+// signal 0: a handle whose exit code is still STILL_ACTIVE (259) is the
+// equivalent, and a handle that cannot be opened names no live process.
+func processAlive(pid int) bool {
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		return false
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	var code uint32
+	if err := windows.GetExitCodeProcess(h, &code); err != nil {
+		return false
+	}
+	return code == 259
+}
+
 // sanitizeEnv drops the daemon-client environment variables: the daemon
 // process itself must never inherit the command's endpoint or bypass
 // settings, or a client's remote endpoint could retarget a freshly started
