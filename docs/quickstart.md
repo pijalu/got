@@ -12,10 +12,10 @@ $ go install github.com/pijalu/got/cmd/git-remote-got@latest
 $ go install github.com/pijalu/got/cmd/got-relay@latest
 ```
 
-Or from the release assets — linux-amd64 shown, so swap `linux`/`amd64`, `.zip` on Windows:
+Or from the release assets — newest release resolved below, linux-amd64 shown, so swap `linux`/`amd64`, `.zip` on Windows:
 
 ```console
-$ VERSION=v0.1.135
+$ VERSION=$(basename "$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/pijalu/got/releases/latest)")
 $ wget https://github.com/pijalu/got/releases/download/$VERSION/SHA256SUMS
 $ wget https://github.com/pijalu/got/releases/download/$VERSION/got-$VERSION-linux-amd64.tar.gz
 $ sha256sum -c SHA256SUMS --ignore-missing
