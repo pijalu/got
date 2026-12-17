@@ -33,8 +33,8 @@ var daemonFlagsHelp = strings.Join([]string{
 }, "\n")
 
 var relayFlagsHelp = strings.Join([]string{
-	`--relay HOST:PORT   authenticated got-relay public exit for this publisher (default $GOT_RELAY)`,
-	`--relay-key-file PATH  owner-only 32-byte publisher key (default $GOT_RELAY_KEY_FILE; never logged)`,
+	`--relay HOST:PORT   got-relay public exit for this publisher (default $GOT_RELAY)`,
+	`--relay-key-file PATH  owner-only 32-byte key for a private relay (default $GOT_RELAY_KEY_FILE; never logged)`,
 }, "\n")
 
 var trackerFlagsHelp = strings.Join([]string{
@@ -100,7 +100,7 @@ var helpTopics = map[string]helpEntry{
 		summary: "publish a snapshot of the repository and seed it",
 		usage: []string{
 			"got publish [--repo PATH] [--pointer PATH] [--listen ADDR] [--torrent PATH]",
-			"            [--torrent-version v1|hybrid] [--relay HOST:PORT --relay-key-file PATH]",
+			"            [--torrent-version v1|hybrid] [--relay HOST:PORT [--relay-key-file PATH]]",
 			"            [--bootstrap NODES] [--peer ADDRS] [--tracker URL] [--no-announce] [--offline]",
 			"            [--encryption MODE]",
 		},
@@ -154,7 +154,7 @@ var helpTopics = map[string]helpEntry{
 		summary: "re-seed every recorded publication and keep the source current",
 		usage: []string{
 			"got serve [--repo PATH] [--pointer PATH] [--listen ADDR] [--torrent PATH]",
-			"          [--relay HOST:PORT --relay-key-file PATH]",
+			"          [--relay HOST:PORT [--relay-key-file PATH]]",
 			"          [--bootstrap NODES] [--peer ADDRS] [--tracker URL] [--no-announce] [--offline]",
 		},
 		notes: []string{
@@ -185,7 +185,7 @@ var helpTopics = map[string]helpEntry{
 	"seed": {
 		summary: "serve and announce everything the cache holds (be a peer)",
 		usage: []string{
-			"got seed [--cache DIR] [--listen ADDR] [--relay HOST:PORT --relay-key-file PATH]",
+			"got seed [--cache DIR] [--listen ADDR] [--relay HOST:PORT [--relay-key-file PATH]]",
 			"         [--bootstrap NODES] [--tracker URL] [--no-announce] [--offline]",
 		},
 		notes: []string{
@@ -324,7 +324,7 @@ var helpTopics = map[string]helpEntry{
 			"got daemon start [--webseed-listen HOST:PORT]",
 			"got daemon start [--metrics-listen HOST:PORT|PORT]",
 			"got daemon start [--blocklist FILE]",
-			"got daemon start [--relay HOST:PORT --relay-key-file PATH]",
+			"got daemon start [--relay HOST:PORT [--relay-key-file PATH]]",
 			"got daemon start --remote-listen ADDR --remote-tls-cert FILE --remote-tls-key FILE",
 			"                 --remote-basic-file FILE [--remote-source-roots DIRS] [--remote-public]",
 			"got daemon start [--max-upload RATE] [--max-download RATE] [--alt-speed-start HH:MM ...]",
@@ -349,7 +349,8 @@ var helpTopics = map[string]helpEntry{
 			"administer the local host and refuse a remote endpoint. A wildcard remote bind needs",
 			"the explicit --remote-public confirmation.",
 			"",
-			"--relay and --relay-key-file select an optional stateless public publisher exit. The relay",
+			"--relay and, for a private relay, --relay-key-file select an optional stateless public publisher",
+			"exit. A relay runs public by default: it accepts any publisher and needs no key. The relay",
 			"stores no repository data; consumers need no relay flag or key. A full remote daemon used as",
 			"a seedbox is separate: it verifies and persists its own mirror and cache. Status reports",
 			"relayEndpoint, relayConnected, and relayRegisteredHashes without exposing key contents.",

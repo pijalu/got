@@ -10,10 +10,10 @@ import (
 )
 
 func validateRelayPolicy(p NetworkPolicy) error {
-	if (p.RelayEndpoint == "") != (p.RelayKeyFile == "") {
-		return fmt.Errorf("%w: got-relay requires both endpoint and key file", ErrBadNetworkPolicy)
-	}
 	if p.RelayEndpoint == "" {
+		if p.RelayKeyFile != "" {
+			return fmt.Errorf("%w: got-relay key file requires an endpoint", ErrBadNetworkPolicy)
+		}
 		return nil
 	}
 	if p.Advertise != "" {

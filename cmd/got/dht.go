@@ -51,8 +51,8 @@ func (f *dhtFlags) register(fs *flag.FlagSet, withAnnounce bool) {
 		"announce this address instead of the automatic one (default GOT_ADVERTISE): your static public IP when the router forward is configured by hand")
 	fs.BoolVar(&f.offline, "offline", false, "forbid network discovery; use only hints and the cache")
 	if withAnnounce {
-		fs.StringVar(&f.relay, "relay", "", "authenticated got-relay endpoint for outbound publisher reachability (default GOT_RELAY)")
-		fs.StringVar(&f.relayKey, "relay-key-file", "", "32-byte got-relay publisher key file (default GOT_RELAY_KEY_FILE)")
+		fs.StringVar(&f.relay, "relay", "", "got-relay endpoint for outbound publisher reachability (default GOT_RELAY)")
+		fs.StringVar(&f.relayKey, "relay-key-file", "", "32-byte got-relay publisher key file for a private relay (default GOT_RELAY_KEY_FILE)")
 		fs.BoolVar(&f.announce, "announce", true, "announce the seeded torrents to the DHT")
 		// The usage text has always spelled the off switch --no-announce, so it
 		// has to exist: --announce=false alone reads like a typo to a user who

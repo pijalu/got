@@ -53,12 +53,41 @@ Relay operators can install only the addon with `go install github.com/pijalu/go
 Go installs into `GOBIN` when set, otherwise into the `bin` directory under `GOPATH`. Add that
 directory to `PATH` if your shell cannot find either command.
 
-## Other installation methods
+## Install a prebuilt release
 
-To use a prebuilt release, download the archive for your platform and its `SHA256SUMS` file from the
-[got releases page](https://github.com/pijalu/got/releases). Verify the archive checksum, and then
-place the Got binaries you use in the same directory on `PATH`; the archive also carries `got-relay`
-for relay operators.
+Every [release](https://github.com/pijalu/got/releases) publishes one archive per platform plus a
+`SHA256SUMS` file that lists their SHA-256 digests. The archive carries `got`, `git-remote-got`,
+`got-relay`, `LICENSE`, and `README.md`. Set `VERSION` to the release you install and pick your
+platform: `linux-amd64`, `linux-arm64`, `darwin-amd64`, `darwin-arm64` (`.tar.gz`), or
+`windows-amd64`, `windows-arm64` (`.zip`).
+
+On macOS — a recorded run, so the checksum line is what you should see too:
+
+```console
+$ VERSION=v0.1.135
+$ curl -fsSLO https://github.com/pijalu/got/releases/download/$VERSION/got-$VERSION-darwin-arm64.tar.gz
+$ curl -fsSLO https://github.com/pijalu/got/releases/download/$VERSION/SHA256SUMS
+$ shasum -a 256 -c SHA256SUMS --ignore-missing
+got-v0.1.135-darwin-arm64.tar.gz: OK
+$ mkdir -p ~/.local/got
+$ tar -xzf got-$VERSION-darwin-arm64.tar.gz --strip-components=1 -C ~/.local/got
+```
+
+Linux is the same with `wget` and `sha256sum -c SHA256SUMS --ignore-missing` (the quick start shows
+that pair), then put `~/.local/got` on `PATH`. `--strip-components=1` is what makes the one command
+work for every archive: the members are `got-vX.Y.Z-<os>-<arch>/got` and friends, so the flag drops
+the leading directory rather than relying on its name.
+
+On Windows the archive is a `.zip` that unpacks into its own directory, and the binaries carry
+`.exe`:
+
+```console
+PS> Invoke-WebRequest -Uri "https://github.com/pijalu/got/releases/download/v0.1.135/got-v0.1.135-windows-amd64.zip" -OutFile got-v0.1.135-windows-amd64.zip
+PS> Expand-Archive got-v0.1.135-windows-amd64.zip -DestinationPath "$HOME\local"
+```
+
+Compare `(Get-FileHash got-v0.1.135-windows-amd64.zip).Hash` with the matching line in `SHA256SUMS`
+before you run anything, then put the unpacked `got-v0.1.135-windows-amd64` directory on `PATH`.
 
 If you already have a source checkout, run `make build` to create `./bin/got`,
 `./bin/git-remote-got`, and `./bin/got-relay`. Alternatively, run `make install` to install all three

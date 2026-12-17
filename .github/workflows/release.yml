@@ -212,7 +212,10 @@ jobs:
             (cd dist && zip -qr "${name}.zip" "${name}")
             archive="${name}.zip"
           else
-            tar -czf "dist/${name}.tar.gz" -C "$staging" .
+            # Archive the directory, not its contents: the tar must unpack
+            # the way the zip does, into one named directory, instead of
+            # scattering got and third_party/ through the reader's cwd.
+            tar -czf "dist/${name}.tar.gz" -C dist "${name}"
             archive="${name}.tar.gz"
           fi
           # macOS ships shasum, the ubuntu image ships sha256sum; both print the same

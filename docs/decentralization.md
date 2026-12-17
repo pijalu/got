@@ -109,7 +109,8 @@ The pieces, in plain language:
 - **NAT is a transport constraint.** Outbound alone is enough to consume. To accept direct inbound
 connections you need a mapped port (UPnP/PCP/NAT-PMP where available). Two isolated NATed peers
 may have no direct route. The optional `got-relay` lets a publisher connect outbound through a small
-authenticated relay; direct operation remains the default, the consumer needs no relay configuration,
+relay that runs public by default and asks for a key only when it is private; the publisher leg is
+encrypted, direct operation remains the default, the consumer needs no relay configuration,
 and content verification is unchanged. See [`Router port mapping`](router-port-mapping.md),
 the [relay and seedbox guide](relay.md), and the [`relay plan`](plan/relay.md).
 - **What a swarm address claims is checked.** Binding is not announcing: a socket that listens on

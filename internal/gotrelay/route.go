@@ -21,7 +21,11 @@ func (s *Server) claimRoute(hash [20]byte, consumer net.Conn) (*registration, er
 			s.mu.Unlock()
 			return nil, errors.New("no publisher route for infohash")
 		}
-		if len(r.idle) > 0 {
+		// A registration still waiting to acknowledge is skipped instead of
+		// claimed: the loop then waits for the signal that follows the
+		// acknowledgement, so a consumer never reaches a stream whose publisher
+		// is reading the status byte.
+		if len(r.idle) > 0 && r.idle[0].ready {
 			reg := r.idle[0]
 			r.idle[0] = nil
 			r.idle = r.idle[1:]

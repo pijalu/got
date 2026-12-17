@@ -37,6 +37,27 @@ func TestE2ECloneThroughOnlyGotRelayHint(t *testing.T) {
 	}
 }
 
+// TestE2EPublicRelayCarriesAKeylessPublisher is the default relay posture:
+// nobody holds a key, and the publication still reaches a consumer that starts
+// from the beacon and the relay endpoint alone.
+func TestE2EPublicRelayCarriesAKeylessPublisher(t *testing.T) {
+	h := newHarness(t)
+	gittest.Commit(t, h.repoDir, "proxied.txt", "proxied payload\n", "public relay publication")
+	relay := startE2EPublicRelay(t)
+	result, err := publish.Publish(context.Background(), publish.Options{
+		RepoPath: h.repoDir, PointerPath: h.pointer, ListenAddr: "127.0.0.1:0",
+		RelayEndpoint: relay.Addr().String(),
+	})
+	if err != nil {
+		t.Fatalf("publish through a public got-relay: %v", err)
+	}
+	t.Cleanup(result.Seeder.Close)
+	cloneThroughRelayOnly(t, h, relay, result)
+	if got := relay.Stats().PublisherSessions; got != 1 {
+		t.Fatalf("publisher sessions = %d, want 1", got)
+	}
+}
+
 func TestE2EDaemonSeedsTwoTorrentsThroughOneRelaySession(t *testing.T) {
 	if testing.Short() {
 		t.Skip("daemon E2E starts real subprocesses")
@@ -72,7 +93,19 @@ func startE2ERelay(t *testing.T, h *harness) (*gotrelay.Server, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	relay, err := gotrelay.Listen(gotrelay.Config{ListenAddr: "127.0.0.1:0", Key: key})
+	return startE2ERelayWithConfig(t, gotrelay.Config{ListenAddr: "127.0.0.1:0", Key: key}), keyPath
+}
+
+// startE2EPublicRelay runs the default posture: a relay with no publisher key at
+// all, which any publisher may use.
+func startE2EPublicRelay(t *testing.T) *gotrelay.Server {
+	t.Helper()
+	return startE2ERelayWithConfig(t, gotrelay.Config{ListenAddr: "127.0.0.1:0"})
+}
+
+func startE2ERelayWithConfig(t *testing.T, cfg gotrelay.Config) *gotrelay.Server {
+	t.Helper()
+	relay, err := gotrelay.Listen(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +117,7 @@ func startE2ERelay(t *testing.T, h *harness) (*gotrelay.Server, string) {
 			t.Error(err)
 		}
 	})
-	return relay, keyPath
+	return relay
 }
 
 func cloneThroughRelayOnly(t *testing.T, h *harness, relay *gotrelay.Server, result *publish.Result) {

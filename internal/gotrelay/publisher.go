@@ -18,9 +18,11 @@ import (
 	"github.com/hashicorp/yamux"
 )
 
-// Publisher is an authenticated outbound session and a torrent.Listener. One
-// TCP session carries one replaceable idle stream per held infohash plus every
-// active consumer connection.
+// Publisher is an outbound session and a torrent.Listener. One TCP session
+// carries one replaceable idle stream per held infohash plus every active
+// consumer connection. The session runs inside a TLS handshake, so the leg that
+// crosses whatever blocks the publisher is encrypted with a key neither side
+// read from a file.
 type Publisher struct {
 	endpoint string
 	key      []byte
@@ -47,11 +49,13 @@ type publisherWorker struct {
 	idle   net.Conn
 }
 
-// DialPublisher establishes and authenticates the shared outbound session.
-// Registration remains explicit so no relay traffic occurs for an idle peer.
+// DialPublisher establishes the shared outbound session. A nil or empty key
+// dials a public relay and accepts any relay that answers; a 32-byte key dials a
+// private one, where possession of the key authorizes registration. Registration
+// remains explicit so no relay traffic occurs for an idle peer.
 func DialPublisher(ctx context.Context, endpoint string, key []byte) (*Publisher, error) {
-	if len(key) != KeySize {
-		return nil, errors.New("got-relay key must be exactly 32 bytes")
+	if len(key) != 0 && len(key) != KeySize {
+		return nil, errors.New("got-relay key must be empty for a public relay or exactly 32 bytes for a private one")
 	}
 	if _, _, err := net.SplitHostPort(endpoint); err != nil {
 		return nil, fmt.Errorf("invalid got-relay endpoint: %w", err)
@@ -79,12 +83,17 @@ func (p *Publisher) connect(ctx context.Context) (*yamux.Session, error) {
 		return nil, fmt.Errorf("dial got-relay: %w", err)
 	}
 	_ = conn.SetDeadline(time.Now().Add(p.timeout))
-	if err := clientAuthenticate(conn, p.key); err != nil {
+	secure, err := dialPublisherTransport(ctx, conn)
+	if err != nil {
 		_ = conn.Close()
 		return nil, err
 	}
-	_ = conn.SetDeadline(time.Time{})
-	session, err := yamux.Client(conn, multiplexConfig(p.timeout, 256))
+	if err := clientAuthenticate(secure, p.key); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	_ = secure.SetDeadline(time.Time{})
+	session, err := yamux.Client(secure, multiplexConfig(p.timeout, 256))
 	if err != nil {
 		_ = conn.Close()
 		return nil, err
@@ -368,7 +377,7 @@ func (a endpointAddr) String() string  { return string(a) }
 // Addr implements torrent.Listener and names the configured public endpoint.
 func (p *Publisher) Addr() net.Addr { return endpointAddr(p.endpoint) }
 
-// Connected reports whether the shared authenticated session is currently live.
+// Connected reports whether the shared outbound session is currently live.
 func (p *Publisher) Connected() bool {
 	session := p.live.Load()
 	return session != nil && !session.IsClosed()

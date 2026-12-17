@@ -1,13 +1,41 @@
 # Quick start
 
-`got` turns a directory or a Git repository into a signed snapshot that anyone can clone from a single
-`beacon got1…` line. Nothing needs a server: the machine that publishes keeps seeding, so the only
-choice below is whether that machine can accept inbound connections.
+Flat-pack assembly: four steps, no server. The numbers below match the sheet.
 
-## Publish a snapshot
+<p class="assembly-sheet"><img src="../assets/quickstart-assembly.png" width="1920" height="819" alt="Assembly sheet: 1 install the tools, 2 have a repository, 3 share one beacon, 4 clone from peers"></p>
 
-Pick the setup your machine allows. Both tabs publish the same repository with the same command, and
-a consumer clones either result with the same `got clone`.
+## 1 · Install
+
+```console
+$ go install github.com/pijalu/got/cmd/got@latest
+$ go install github.com/pijalu/got/cmd/git-remote-got@latest
+$ go install github.com/pijalu/got/cmd/got-relay@latest
+```
+
+Or from the release assets — linux-amd64 shown, so swap `linux`/`amd64`, `.zip` on Windows:
+
+```console
+$ VERSION=v0.1.135
+$ wget https://github.com/pijalu/got/releases/download/$VERSION/SHA256SUMS
+$ wget https://github.com/pijalu/got/releases/download/$VERSION/got-$VERSION-linux-amd64.tar.gz
+$ sha256sum -c SHA256SUMS --ignore-missing
+$ mkdir -p ~/.local/got && tar -xzf got-$VERSION-linux-amd64.tar.gz --strip-components=1 -C ~/.local/got
+```
+
+`got` publishes and clones; `git-remote-got` serves plain Git; `got-relay` is the optional exit. Put `~/.local/got` on `PATH`; [Install](install.md) has the other platforms.
+
+## 2 · Have a repository
+
+Start one here, or run `got init` inside an existing Git checkout:
+
+```console
+$ got init myproject && cd myproject
+$ got add . && got commit -m "first commit"
+```
+
+## 3 · Share it
+
+`got publish` prints one `beacon got1…` line — that is what you send. Behind NAT, route through a [relay exit](relay.md).
 
 <!-- GOT_TABS:publish-route=Direct (default)@publisher-publish#beacon+sequence+chunks | Behind a relay@relay-publish#beacon+sequence+chunks -->
 <div class="tabs" data-tabs="publish-route"><div class="tablist" role="tablist" aria-label="publish-route"><button type="button" class="tab" id="publish-route-tab-1" role="tab" aria-selected="true" aria-controls="publish-route-panel-1" tabindex="0">Direct (default)</button><button type="button" class="tab" id="publish-route-tab-2" role="tab" aria-selected="false" aria-controls="publish-route-panel-2" tabindex="-1">Behind a relay</button></div><div class="tabpanel" id="publish-route-panel-1" role="tabpanel" aria-labelledby="publish-route-tab-1" data-tab-label="Direct (default)"><div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish sequence 1 and print its beacon</strong> · <code>publisher-publish</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
@@ -23,39 +51,20 @@ a consumer clones either result with the same `got clone`.
 </div></div>
 <!-- /GOT_TABS -->
 
-- **Direct** is the default and needs nothing extra. `got publish` announces your address and seeds
-  the snapshot while it runs; Ctrl-C hands seeding to the daemon.
-- **Behind a relay** is for a publisher behind NAT, a firewall, or a host that forbids a listener. On
-  a reachable host run `got-relay -keygen /etc/got-relay/publisher.key` once, then
-  `got-relay -listen :7443 -key-file /etc/got-relay/publisher.key`. Give that key file to the
-  publisher at an owner-only path and publish with `--relay relay.example:7443 --relay-key-file
-  /secure/publisher.key`. Consumers pass no relay flag: the relay address travels inside the
-  publication. See [relay exits and remote seedboxes](relay.md).
+## 4 · Clone it
 
-## Clone, fork, and update
+```console
+$ got clone 'got1…'
+```
 
-| Task | Guide |
-| --- | --- |
-| Clone a stable `beacon got1…` key and follow later updates | [Clone and update](quickstart/consumer.md) |
-| Publish a read-only clone under a new beacon and keep named sources | [Fork and select beacons](quickstart/consumer.md#5-turn-a-read-only-clone-into-your-own-fork) |
-| Keep using canonical `git clone`, `fetch`, and `pull` | [Git interoperability](git.md) |
+Anyone holding the beacon clones it; `got pull` follows later sequences. Publish **public repositories only** and keep `.git/got/keys/` private.
 
-## Publish from your own work
+## Go deeper
 
 | Task | Guide |
 | --- | --- |
-| Create a repository and make a first commit without Git | [Create a new repository](quickstart/new-repository.md) |
-| Share a repository you already maintain with Git | [Publish an existing Git repository](quickstart/existing-git.md) |
-| Publish updates through an authenticated `got push` | [Push from a publisher checkout](quickstart/push.md) |
-| Every publisher command on one printable page | [Cheat sheet](cheat-sheet.md) |
-
-## Before you start
-
-- Install `got` and `git-remote-got` with the [installation instructions](install.md).
-- Publish **public repositories only**. Torrents expose peer addresses and provide no access control.
-- `got` reads `user.name` and `user.email` from local or global Git config. Set an explicit identity
-  only when you need to override that configuration.
-- Keep the publisher's `.git/got/keys/` private. A `got1` repository ID is public; its signing key is not.
-
-Stuck? [Troubleshooting](troubleshooting.md) · [Command reference](reference.md) · [Recorded terminal
-examples](quickstart-transcript.md)
+| Create a repository without Git | [Create a new repository](quickstart/new-repository.md) |
+| Publish a repository you already maintain with Git | [Publish an existing Git repository](quickstart/existing-git.md) |
+| Clone, fork, and update | [Clone and update](quickstart/consumer.md) |
+| Push from an authorized checkout | [Push from a publisher checkout](quickstart/push.md) |
+| Something is stuck | [Troubleshooting](troubleshooting.md) |

@@ -210,12 +210,7 @@ func TestDropThenRegisterRestoresRoute(t *testing.T) {
 func TestRegistrationRejectsTrailingGarbage(t *testing.T) {
 	key := testKey(t)
 	server := startTestServer(t, Config{Key: key})
-	conn, err := net.DialTimeout("tcp", server.Addr().String(), time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
+	conn := testPublisherConn(t, server.Addr().String())
 	if err := clientAuthenticate(conn, key); err != nil {
 		t.Fatal(err)
 	}

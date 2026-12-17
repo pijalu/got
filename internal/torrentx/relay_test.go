@@ -77,7 +77,22 @@ func TestPeerTransfersThroughOnlyRegisteredRelayHint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := startPeerRelay(t, key)
+	requireRelayOnlyTransfer(t, startPeerRelay(t, key), keyPath, root)
+}
+
+// TestPeerTransfersThroughPublicRelayWithNoKey is the same route with the
+// publisher holding no credential: a public relay authorizes nobody, and the
+// transfer still verifies end to end.
+func TestPeerTransfersThroughPublicRelayWithNoKey(t *testing.T) {
+	requireRelayOnlyTransfer(t, startPeerRelayWithConfig(t, gotrelay.Config{ListenAddr: "127.0.0.1:0"}), "", t.TempDir())
+}
+
+// requireRelayOnlyTransfer publishes one artifact that is reachable only through
+// the relay hint and fetches it back, so the route, not a direct address, is
+// what carries every byte. An empty keyPath means the publisher presents no
+// credential, which is what a public relay expects.
+func requireRelayOnlyTransfer(t *testing.T, server *gotrelay.Server, keyPath, root string) {
+	t.Helper()
 	desc, dataDir := stageRelayArtifact(t, root)
 	publisher, err := OpenPeer(PeerConfig{
 		DataDir: dataDir, RelayEndpoint: server.Addr().String(), RelayKeyFile: keyPath,
@@ -141,7 +156,6 @@ func TestPeerRelayConfigurationAndInitialRegistrationAreAtomic(t *testing.T) {
 	root := t.TempDir()
 	keyPath := relayKeyFile(t, root)
 	for _, cfg := range []PeerConfig{
-		{DataDir: root, RelayEndpoint: "127.0.0.1:7443"},
 		{DataDir: root, RelayKeyFile: keyPath},
 		{DataDir: root, RelayEndpoint: "127.0.0.1:7443", RelayKeyFile: keyPath, Advertise: "203.0.113.1"},
 	} {

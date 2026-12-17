@@ -59,7 +59,7 @@ Read before changing anything: [`docs/feasibility.md`](docs/feasibility.md) (evi
   (`internal/swarm.Normalize`); "no peers yet" is a bounded wait when discovery exists, never a
   fatal error, and never an integrity failure.
 - **Discovery is never a trust anchor.** Anything that finds content — pointer, magnet, DHT item, PEX, peer hint — may only decide *what to request*. Nothing on a discovery path may construct an accepted snapshot, mutate the mirror, or advance client state before the verification order above completes (plan.md §9.4). Exact info-byte identity and bounded-shape checks may reject hostile metadata before that point, but they are input validation, never a signature substitute or acceptance decision. Availability failures are never reported as integrity failures, or the reverse.
-- **Direct operation never needs a server.** The default direct path must keep working without a tracker, webseed, HTTP pointer feed, official seeder, account or central index (plan.md §7, §9.1, §9.9). The explicitly requested optional `got-relay` is the sole relay exception: it must remain a small, authenticated, got-only reverse relay chosen by the publisher, never mandatory, authoritative, consumer-configured, or general-purpose. See [`docs/plan/relay.md`](docs/plan/relay.md).
+- **Direct operation never needs a server.** The default direct path must keep working without a tracker, webseed, HTTP pointer feed, official seeder, account or central index (plan.md §7, §9.1, §9.9). The explicitly requested optional `got-relay` is the sole relay exception: it must remain a small, got-only reverse relay chosen by the publisher — encrypted by a handshaked key, public unless the operator gives it a key file — never mandatory, authoritative, consumer-configured, or general-purpose. See [`docs/plan/relay.md`](docs/plan/relay.md).
 - **Refuse unsupported inputs loudly:** SHA-256 repos, shallow/partial repositories, alternates, symlinks in artifacts, thin packs, LFS payload expectations, oversized metainfo.
 
 ## SOLID and substitutable implementations
@@ -103,7 +103,7 @@ cmd/got/                CLI: init, publish/serve/seed, clone, resolve, pull, cac
                         and the local Git vocabulary: add/status/commit/log/diff/show/branch/
                         checkout/switch/tag/merge/rebase/remote — every command with its own help topic
 cmd/git-remote-got/     Git remote helper (capabilities, option, connect git-upload-pack)
-cmd/got-relay/          optional standalone authenticated reverse BitTorrent relay; no Git or torrent engine
+cmd/got-relay/          optional standalone reverse BitTorrent relay (public by default, keyed when private); no Git or torrent engine
 internal/gitops/        the engine contract: Repo/RefSet/LoggedCommit types + Ops interface, no
                         implementation, imported by both engines and by the pipeline above them
 internal/gitengine/     engine selection: canonical git when present and new enough, else go-git
@@ -122,7 +122,7 @@ internal/refs/          ref name + OID validation under the publication allowlis
 internal/snapshot/      snapshot v1 schema, canonical bytes, ML-DSA-87 sign/verify only
 internal/chunk/         content-addressed chunk plan, pack bytes, publish-side verification
 internal/artifact/      staging, sha256, v1/hybrid metainfo creation, VerifyData (piece/proof hashes)
-internal/gotrelay/      small authenticated relay wire server and outbound publisher listener; no Git/torrent imports
+internal/gotrelay/      small relay wire server and outbound publisher listener (TLS publisher leg); no Git/torrent imports
 internal/torrentx/      anacrolix/torrent client config: hybrid peer (download + serve),
                         seeder, BEP-9 metadata exchange, optional outbound relay listener
 internal/swarm/         swarm policy: peer-set merge/cap/validation, announce loop

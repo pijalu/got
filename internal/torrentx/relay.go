@@ -14,12 +14,16 @@ import (
 	"github.com/pijalu/got/internal/gotrelay"
 )
 
+// loadPeerRelayConfig resolves the optional outbound relay route. An endpoint
+// alone dials a public relay, which authorizes nobody; adding a key file dials a
+// private one. A key file without an endpoint is still a usage error: a
+// credential with no service to present it to is a mistake, never a default.
 func loadPeerRelayConfig(cfg PeerConfig) (string, []byte, error) {
 	endpoint := strings.TrimSpace(cfg.RelayEndpoint)
-	if (endpoint == "") != (cfg.RelayKeyFile == "") {
-		return "", nil, errors.New("got-relay requires both --relay and --relay-key-file")
-	}
 	if endpoint == "" {
+		if cfg.RelayKeyFile != "" {
+			return "", nil, errors.New("got-relay requires --relay when --relay-key-file is set")
+		}
 		return "", nil, nil
 	}
 	if strings.TrimSpace(cfg.Advertise) != "" {
@@ -32,6 +36,9 @@ func loadPeerRelayConfig(cfg PeerConfig) (string, []byte, error) {
 	port, err := strconv.Atoi(portText)
 	if err != nil || port <= 0 || port > 65535 {
 		return "", nil, fmt.Errorf("invalid got-relay endpoint port %q", portText)
+	}
+	if cfg.RelayKeyFile == "" {
+		return net.JoinHostPort(host, portText), nil, nil
 	}
 	key, err := gotrelay.LoadKeyFile(cfg.RelayKeyFile)
 	if err != nil {
