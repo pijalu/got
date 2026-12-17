@@ -380,13 +380,17 @@ func EnsureLocal(stateDir string, timeout time.Duration) (*HealthSnapshot, error
 }
 
 // StopLocal performs the graceful drain through the control protocol and
-// waits for the endpoint to disappear. Stopping an absent daemon succeeds:
+// waits for the daemon process to exit. Stopping an absent daemon succeeds:
 // stop is idempotent.
 func StopLocal(stateDir string, wait time.Duration) error {
 	if _, err := tryHealth(stateDir); err != nil {
 		// No live daemon: nothing to drain, and stop must be idempotent.
 		return nil
 	}
+	// The PID is recorded before the request lands: the drain clears the PID
+	// file while the process is still flushing, so afterwards the file no
+	// longer names the child that still has to exit.
+	pid, pidErr := ReadPID(stateDir)
 	ctx, cancel := context.WithTimeout(context.Background(), dialTimeout)
 	defer cancel()
 	c, err := DialLocal(ctx, stateDir)
@@ -399,16 +403,33 @@ func StopLocal(stateDir string, wait time.Duration) error {
 		return fmt.Errorf("daemon stop: %w", err)
 	}
 	c.Close()
-	// The daemon replies before it finishes draining; wait for the endpoint
-	// to disappear so a following start cannot race the exit.
+	// The daemon replies before it finishes draining, and the endpoint stops
+	// answering first: the counters flush, the engine closes, and only then
+	// does the process exit. Waiting for the endpoint alone lets a caller that
+	// removes the state directory — or starts a fresh daemon — race a live
+	// child, so the exit is the receipt stop owes its caller.
 	deadline := time.Now().Add(wait + 5*time.Second)
-	for time.Now().Before(deadline) {
-		if _, err := tryHealth(stateDir); err != nil {
-			return nil
-		}
-		time.Sleep(100 * time.Millisecond)
+	if !pollUntil(deadline, func() bool { _, err := tryHealth(stateDir); return err != nil }) {
+		return errors.New("daemon did not stop within its drain period")
 	}
-	return errors.New("daemon did not stop within its drain period")
+	if pidErr == nil && !pollUntil(deadline, func() bool { return !processAlive(pid) }) {
+		return errors.New("daemon did not stop within its drain period")
+	}
+	return nil
+}
+
+// pollUntil polls cond until it holds or the deadline passes, and reports
+// whether cond held in time.
+func pollUntil(deadline time.Time, cond func() bool) bool {
+	for {
+		if cond() {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 // StatisticsLocal reports the daemon's counters and gauges.

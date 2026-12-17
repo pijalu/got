@@ -6,6 +6,7 @@
 package daemon
 
 import (
+	"errors"
 	"os"
 	"syscall"
 )
@@ -23,6 +24,14 @@ func detachedSysProcAttr() *syscall.SysProcAttr {
 // die merely because its starter vanished; the daemon is meant to outlive its
 // starter. Parent death is not signaled on unix, so this is a no-op here.
 func parentDeathSignal() {}
+
+// processAlive reports whether pid still names a live process. Signal 0 is
+// the kernel's existence and permission check with nothing delivered: EPERM
+// means the process exists but belongs to another user, so it counts as alive.
+func processAlive(pid int) bool {
+	err := syscall.Kill(pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
 
 // sanitizeEnv drops the daemon-client environment variables: the daemon
 // process itself must never inherit the command's endpoint or bypass

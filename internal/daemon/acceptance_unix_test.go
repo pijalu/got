@@ -25,6 +25,14 @@ func killPID(t *testing.T, pid int) {
 	}
 }
 
+// pidAlive reports whether pid is a live process right now, without
+// waiting for anything: the daemon-stop contract test needs an instant
+// answer, not a poll.
+func pidAlive(pid int) bool {
+	err := syscall.Kill(pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
 // waitProcessGone polls until pid is no longer a live process.
 func waitProcessGone(t *testing.T, pid int) {
 	t.Helper()
