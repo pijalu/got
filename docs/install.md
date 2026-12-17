@@ -57,18 +57,18 @@ directory to `PATH` if your shell cannot find either command.
 
 Every [release](https://github.com/pijalu/got/releases) publishes one archive per platform plus a
 `SHA256SUMS` file that lists their SHA-256 digests. The archive carries `got`, `git-remote-got`,
-`got-relay`, `LICENSE`, and `README.md`. Set `VERSION` to the release you install and pick your
-platform: `linux-amd64`, `linux-arm64`, `darwin-amd64`, `darwin-arm64` (`.tar.gz`), or
-`windows-amd64`, `windows-arm64` (`.zip`).
+`got-relay`, `LICENSE`, and `README.md`. `VERSION` below resolves the newest release; substitute a
+tag to install an older one. Pick your platform: `linux-amd64`, `linux-arm64`, `darwin-amd64`,
+`darwin-arm64` (`.tar.gz`), or `windows-amd64`, `windows-arm64` (`.zip`).
 
-On macOS — a recorded run, so the checksum line is what you should see too:
+On macOS — a recorded run, so the checksum line is what you should see too (your own version):
 
 ```console
-$ VERSION=v0.1.135
+$ VERSION=$(basename "$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/pijalu/got/releases/latest)")
 $ curl -fsSLO https://github.com/pijalu/got/releases/download/$VERSION/got-$VERSION-darwin-arm64.tar.gz
 $ curl -fsSLO https://github.com/pijalu/got/releases/download/$VERSION/SHA256SUMS
 $ shasum -a 256 -c SHA256SUMS --ignore-missing
-got-v0.1.135-darwin-arm64.tar.gz: OK
+got-v0.1.138-darwin-arm64.tar.gz: OK
 $ mkdir -p ~/.local/got
 $ tar -xzf got-$VERSION-darwin-arm64.tar.gz --strip-components=1 -C ~/.local/got
 ```
@@ -82,12 +82,15 @@ On Windows the archive is a `.zip` that unpacks into its own directory, and the 
 `.exe`:
 
 ```console
-PS> Invoke-WebRequest -Uri "https://github.com/pijalu/got/releases/download/v0.1.135/got-v0.1.135-windows-amd64.zip" -OutFile got-v0.1.135-windows-amd64.zip
-PS> Expand-Archive got-v0.1.135-windows-amd64.zip -DestinationPath "$HOME\local"
+PS> $VERSION = (Invoke-RestMethod https://api.github.com/repos/pijalu/got/releases/latest).tag_name
+PS> Invoke-WebRequest -Uri "https://github.com/pijalu/got/releases/download/$VERSION/got-$VERSION-windows-amd64.zip" -OutFile "got-$VERSION-windows-amd64.zip"
+PS> Expand-Archive "got-$VERSION-windows-amd64.zip" -DestinationPath "$HOME\local"
 ```
 
-Compare `(Get-FileHash got-v0.1.135-windows-amd64.zip).Hash` with the matching line in `SHA256SUMS`
-before you run anything, then put the unpacked `got-v0.1.135-windows-amd64` directory on `PATH`.
+Compare `(Get-FileHash "got-$VERSION-windows-amd64.zip").Hash` with the matching line in `SHA256SUMS`
+before you run anything, then put the unpacked `got-$VERSION-windows-amd64` directory on `PATH`.
+That `Invoke-RestMethod` call is the PowerShell equivalent of the shell `VERSION=` line above: both
+resolve the newest release, and in both you set `VERSION` to a tag when you want an older one.
 
 If you already have a source checkout, run `make build` to create `./bin/got`,
 `./bin/git-remote-got`, and `./bin/got-relay`. Alternatively, run `make install` to install all three
