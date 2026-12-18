@@ -423,13 +423,13 @@ relay while its control endpoint stays behind TLS and Basic credentials:
 ```console
 $ got-relay -listen :7443
 listening on [::]:7443
-pid 47516
+pid=47516
 log file /var/lib/got/got-relay.log
 $ got daemon start --remote-listen 0.0.0.0:7073 … --relay 127.0.0.1:7443
 ```
 
-`got daemon status` then reports the two roles separately: `listening on 0.0.0.0:7073` for the
-control plane and `got-relay: 127.0.0.1:7443; connected true; registered routes 2` for the exit
+`got daemon status` then reports the two roles separately: `remote control: listening on 0.0.0.0:7073`
+for the control plane and `got-relay: 127.0.0.1:7443; connected true; registered routes 4` for the exit
 once the daemon has publications to route (`connected false; registered routes 0` until then).
 
 ### 3. Use it from another machine
