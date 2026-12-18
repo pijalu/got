@@ -332,14 +332,14 @@ The README stops at "it works, here is how to drive it". Everything else has its
 | understand how it works before trusting it | [`docs/concepts.md`](docs/concepts.md) — snapshots, chunks, cache layout, verification order, security model |
 | publish, re-seed, share and troubleshoot | [`docs/seeding.md`](docs/seeding.md) — the publisher guide, every command and error |
 | choose v1 or hybrid BitTorrent publication | [`docs/bittorrent-v2.md`](docs/bittorrent-v2.md) — explicit selection, dual magnets, fallback, relay routes, seedboxes and evidence limits |
-| keep a seed alive after you close the terminal | [`docs/seeding.md`](docs/seeding.md) — the daemon, its registry and jobs, remote daemons, authenticated push (design in [`docs/plan/daemon.md`](docs/plan/daemon.md)) |
+| keep a seed alive after you close the terminal | [`docs/seeding.md`](docs/seeding.md) — the daemon, its registry and jobs, remote daemons, authenticated push |
 | run a stateless public exit or persistent remote seedbox | [`docs/relay.md`](docs/relay.md) — three availability roles, setup, federation, security and reachability limits |
 | use the protocol with plain `git` | [`docs/git.md`](docs/git.md) — `git-remote-got`, `got::` URLs, `git clone/fetch/pull`, pushing through the daemon, env vars |
 | know why there is no server and what that costs | [`docs/decentralization.md`](docs/decentralization.md) — identity, discovery, threat model, offline behaviour |
 | run it on macOS, Linux or Windows | [`docs/platforms.md`](docs/platforms.md) — per-target test status and platform-specific code |
-| judge whether it is ready for work you depend on | [`docs/production-readiness.md`](docs/production-readiness.md) — the observed gaps, ranked, each with an issue |
+| judge whether it is ready for work you depend on | [`docs/production-readiness.md`](docs/production-readiness.md) — what holds today, and what is not proven |
 | drive `got` from an AI agent | [`skills/got/SKILL.md`](skills/got/SKILL.md) — a ready-made agent skill |
-| change the code | [`AGENTS.md`](AGENTS.md) + [`docs/plan.md`](docs/plan.md) — ground rules and normative decisions |
+| change the code | [`AGENTS.md`](AGENTS.md) + [`docs/decisions.md`](docs/decisions.md) — ground rules, normative decisions and their reasons |
 | check the dependency licenses | [`docs/licensing.md`](docs/licensing.md) — audit of every compiled module |
 
 ## Status and limits
@@ -367,9 +367,8 @@ against real `git`. These limits are deliberate scope, not bugs:
 - **Refused loudly, never half-published:** shallow or partial repositories, alternates, symlinks
   inside artifacts, LFS payloads, oversized metainfo.
 
-[`docs/production-readiness.md`](docs/production-readiness.md) lists the gaps that stand between this
-and software you rely on for work — cache growth, no resource limits on a seeder, the cost of an
-update — each ranked and tracked as an issue.
+[`docs/production-readiness.md`](docs/production-readiness.md) states the support boundaries: what
+holds today and what is not proven, so you can judge whether a deployment can depend on it.
 
 ## Platform support
 

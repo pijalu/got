@@ -112,8 +112,8 @@ private-DHT resolution, relay routing/reconnection, and persistent remote-daemon
 original publisher stops. Those tests are not evidence that a particular third-party client implements
 BEP-52 hybrid exchange, nor are they a claim of public-Internet scale.
 
-A successful loopback, LAN, or private-DHT test also does not prove that two NATed hosts can meet. The
-fresh current-main macOS-to-Segfault beacon-only public acceptance gate remains explicitly unverified
-until a mutually reachable public route exists and the recorded HEAD/content checks pass. See
+A successful loopback, LAN, or private-DHT test also does not prove that two NATed hosts can meet. A
+public macOS-to-Segfault beacon-only clone remains unmeasured until a mutually reachable public route
+exists and the recorded HEAD/content checks pass. See
 [platform readiness](platforms.md) and [production readiness](production-readiness.md) for the measured
 boundary and remedies.

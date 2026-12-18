@@ -1,11 +1,11 @@
 # AGENTS.md
 
 Project: **`got` — Git Over Torrent**. Signed, immutable snapshot distribution for public read-only Git repositories.
-Read before changing anything: [`docs/feasibility.md`](docs/feasibility.md) (evidence-backed spec) and [`docs/plan.md`](docs/plan.md) (normative decisions, milestones, contracts). Before BitTorrent v2 work, also read and follow [`docs/plan/bittorrent-v2.md`](docs/plan/bittorrent-v2.md); its committed specification and per-keystone gates precede implementation. Before relay work, read [`docs/plan/relay.md`](docs/plan/relay.md) and preserve its direct/stateless-relay/persistent-seedbox boundary.
+Read before changing anything: [`docs/decisions.md`](docs/decisions.md) — the normative decisions and the reasons behind them. The origin research and the retired plans are in `docs/archive/` for provenance only: they record the work that produced the code, not current behaviour, and are not published.
 
 ## Ground rules
 
-- **Git is optional; two engines, one contract (plan.md §3.4).** `got` is an all-in-one Git
+- **Git is optional; two engines, one contract.** `got` is an all-in-one Git
   client: `init`, `add`/`commit`/`status`/`log`/`diff`/`show`/branch/`checkout`/`swap`/`tag`/`merge`/
   `rebase`/`remote`, plus `publish`, `resolve` and `clone`, all work on a machine with **no `git` binary on
   `PATH`**. Both engines implement the `gitops.Ops` contract (`internal/gitops`), so nothing above
@@ -48,18 +48,18 @@ Read before changing anything: [`docs/feasibility.md`](docs/feasibility.md) (evi
   (`internal/gitlocal/roundtrip_test.go`, `internal/fetch/gogit_author_test.go`) are part of the gate.
 - **Never publish a live `.git` directory.** Only content-addressed chunk packs built from an explicit ref allowlist (`refs/heads/*`, `refs/tags/*`), into a staging dir.
 - **Immutability first.** Artifacts are immutable content-addressed chunk packs (one self-contained Git pack per torrent, named after the SHA-256 of its bytes) and the signed snapshot is published as its own immutable torrent; the only mutable thing is the pointer. Freshness is `sequence`, never timestamps.
-- **Reuse is a requirement, not an optimisation.** A chunk's name is its content address, so two repositories holding the same objects must derive the same torrent info-hash. Never let local state (pack layout, compression config, ordering) leak into published chunk bytes; a fork must seed the packs it shares with its upstream (plan.md §3.2d).
+- **Reuse is a requirement, not an optimisation.** A chunk's name is its content address, so two repositories holding the same objects must derive the same torrent info-hash. Never let local state (pack layout, compression config, ordering) leak into published chunk bytes; a fork must seed the packs it shares with its upstream.
 - **Verify before use, in this order:** repository/format + ML-DSA-87 key commitment → signature → sequence monotonicity → per-chunk info-hash + sha256/size → pack indexing per chunk + repository integrity check → applied refs equal the signed refs map. With git on `PATH` that is `git index-pack` + `git fsck --strict --no-dangling`; without it, `internal/gitlocal`'s `IndexPack` (self-contained pack only) and `Fsck` (every reachable object re-hashed, refs must resolve). Same order, same refusals either way.
   - **One repository-authentication protocol.** Snapshot format 1, `got1` identities and `gotp1:` links require ML-DSA-87. Ed25519 is exclusively for BEP-44 discovery. There is no Ed25519 verification fallback, migration command or legacy environment opt-in.
 - **Public, read-only.** `git push` fails with a clear message. No access-control claims.
-- **A locator is a hint.** A pointer or a magnet link only says *where* bytes are; the signature and the signed digests say *what* they are. An omitted `got clone` destination comes from the verified snapshot's signed, safe `name`, never locator text; an explicit DIRECTORY bypasses name resolution. Legacy, dual, and v2-only magnet parsing (plan.md §3.2c) must never weaken that: reject unknown/unsupported URI parameters loudly, retain every requested full identity, and never substitute a truncated v2 route for verification.
+- **A locator is a hint.** A pointer or a magnet link only says *where* bytes are; the signature and the signed digests say *what* they are. An omitted `got clone` destination comes from the verified snapshot's signed, safe `name`, never locator text; an explicit DIRECTORY bypasses name resolution. Legacy, dual, and v2-only magnet parsing must never weaken that: reject unknown/unsupported URI parameters loudly, retain every requested full identity, and never substitute a truncated v2 route for verification.
 - **Every holder announces.** A process that has verified bytes serves them and, when discovery is
   on, announces them (`internal/swarm.Announces`: immediate, 30-minute cadence, deregistration on
   exit). Peer sets are merged per artifact info-hash from every source and capped
   (`internal/swarm.Normalize`); "no peers yet" is a bounded wait when discovery exists, never a
   fatal error, and never an integrity failure.
-- **Discovery is never a trust anchor.** Anything that finds content — pointer, magnet, DHT item, PEX, peer hint — may only decide *what to request*. Nothing on a discovery path may construct an accepted snapshot, mutate the mirror, or advance client state before the verification order above completes (plan.md §9.4). Exact info-byte identity and bounded-shape checks may reject hostile metadata before that point, but they are input validation, never a signature substitute or acceptance decision. Availability failures are never reported as integrity failures, or the reverse.
-- **Direct operation never needs a server.** The default direct path must keep working without a tracker, webseed, HTTP pointer feed, official seeder, account or central index (plan.md §7, §9.1, §9.9). The explicitly requested optional `got-relay` is the sole relay exception: it must remain a small, got-only reverse relay chosen by the publisher — encrypted by a handshaked key, public unless the operator gives it a key file — never mandatory, authoritative, consumer-configured, or general-purpose. See [`docs/plan/relay.md`](docs/plan/relay.md).
+- **Discovery is never a trust anchor.** Anything that finds content — pointer, magnet, DHT item, PEX, peer hint — may only decide *what to request*. Nothing on a discovery path may construct an accepted snapshot, mutate the mirror, or advance client state before the verification order above completes. Exact info-byte identity and bounded-shape checks may reject hostile metadata before that point, but they are input validation, never a signature substitute or acceptance decision. Availability failures are never reported as integrity failures, or the reverse.
+- **Direct operation never needs a server.** The default direct path must keep working without a tracker, webseed, HTTP pointer feed, official seeder, account or central index. The explicitly requested optional `got-relay` is the sole relay exception: it must remain a small, got-only reverse relay chosen by the publisher — encrypted by a handshaked key, public unless the operator gives it a key file — never mandatory, authoritative, consumer-configured, or general-purpose. See [`docs/relay.md`](docs/relay.md).
 - **Refuse unsupported inputs loudly:** SHA-256 repos, shallow/partial repositories, alternates, symlinks in artifacts, thin packs, LFS payload expectations, oversized metainfo.
 
 ## SOLID and substitutable implementations
@@ -352,11 +352,13 @@ and cost a reader time.
   page links to the deep dive rather than half-explaining it.
 - **Locality of information.** Never send a reader somewhere else for a fact they need *now*. State
   it inline when it fits in a sentence ("the sequence must go up, so rollback is refused"), and
-  link out only for depth. A bare `§9.10` or "see plan.md" in the middle of a procedure is a bug.
+  link out only for depth. A bare section number or "see the design plan" in the middle of a
+  procedure is a bug.
 - **No internal shorthand in user-facing docs.** Milestone codes (`M7`, `M13`) and plan section
-  numbers are internal bookkeeping: they live in `docs/plan.md` and in commit messages, never in
-  README, the site, `concepts.md`, `seeding.md`, `git.md`, `platforms.md`, `decentralization.md` or
-  the agent skill. Say what is true instead ("shipped") or name the behaviour.
+  numbers are bookkeeping for the work that produced the code: they belong in commit messages and
+  archived plans, never in README, the site, `concepts.md`, `seeding.md`, `git.md`, `platforms.md`,
+  `decentralization.md` or the agent skill. Say what is true or name the behaviour. Reasons live in
+  `docs/decisions.md`, which a page may link once for depth.
 - **Separate the command from the output.** A console block starts with `$ ` before what the user
 types; output lines have no prompt. Multi-step flows show the command, then its output, then one
   line of interpretation — never a merged blob. Mark the parts that matter (a field name, a result)
@@ -395,7 +397,7 @@ document a defect away, and never leave a TODO where an issue belongs.
 
 - Tests that claim Git/torrent compatibility must run the real `git` binary and real loopback torrent transfers. No mocks of Git, no fake object stores.
 - Network determinism: loopback only, `NoDHT`, trackers/PEX/uTP disabled, explicit peers. DHT tests are separate, explicitly skipped when the environment cannot support them (`t.Skip` with a reason — never a silent pass).
-- Every security finding in spec §7 gets a test: secret exclusion, rollback/equal-sequence conflict, forged/altered signature, torrent path traversal, symlink rejection, corrupt pack, oversized metainfo, unsupported inputs.
+- Every security finding in the threat model gets a test: secret exclusion, rollback/equal-sequence conflict, forged/altered signature, torrent path traversal, symlink rejection, corrupt pack, oversized metainfo, unsupported inputs.
 - Never weaken, skip, or hard-code a test to make it pass. A passing test that does not exercise the bug is not verification.
 - Prefer table-driven unit tests for pure logic (snapshot canonicalization, ref selection, validation) and one honest end-to-end test per user-visible capability.
 
@@ -433,6 +435,5 @@ document a defect away, and never leave a TODO where an issue belongs.
   push—to merge the completed work into `main`.
 - `research/` holds feasibility evidence (`sources/`, `poc/`, `work/`). `research/sources/` and `research/poc/work|bin/` are **git-ignored** (92 MB / large binaries). `research/poc/*.go` + `go.mod` are tracked as provenance; do not "fix up" the PoC — it is a snapshot of a completed experiment.
 - Commits: imperative subject ≤ 72 chars, body explains *why*, one logical change per commit.
-  Reference the `docs/plan.md` milestone (e.g. `M3`) in the *commit message* when implementing
-  planned work; milestone codes never appear in user-facing docs (see Documentation rules).
-- Update `docs/plan.md` when a normative decision changes (schema, verification order, layout). Spec (`docs/feasibility.md`) is research output — do not rewrite it; supersede it in the plan.
+- Update `docs/decisions.md` when a normative decision changes (schema, verification order, layout).
+  The archived research evidence is provenance — do not rewrite it.

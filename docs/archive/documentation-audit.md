@@ -23,9 +23,10 @@ The audited pages are the reader-facing set: `README.md`, `skills/got/SKILL.md`,
 `docs/router-port-mapping.md`, `docs/production-readiness.md`, `docs/troubleshooting.md` and
 `docs/licensing.md`.
 
-`docs/plan.md`, `docs/plan/*.md`, `docs/feasibility.md` and `docs/bugs-archive.md` are design
-provenance: they quote decisions and measurements as they stood, so they are deliberately outside
-the flag and variable checks. The generated `docs/quickstart-transcript.md` is a rendering of the
+`docs/archive/plan.md` and `docs/archive/plan/*.md` (retired plans), `docs/feasibility.md` and
+`docs/bugs-archive.md` are design provenance: they quote decisions and measurements as they stood,
+so they are deliberately outside the flag and variable checks and are not published. The generated
+`docs/quickstart-transcript.md` is a rendering of the
 recording, not an authored page.
 
 ## Method

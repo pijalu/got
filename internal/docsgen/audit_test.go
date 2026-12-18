@@ -11,14 +11,15 @@ import (
 	"testing"
 )
 
-// The documentation audit (docs/documentation-audit.md) proves each documented
+// The documentation audit (docs/archive/documentation-audit.md) proves each documented
 // surface against this tree: every `got` flag, every GOT_* environment variable,
 // and every progress phase a reader is told to expect. These checks stay in the
 // gate so a renamed flag, a dropped variable or a reworded phase line fails the
 // build instead of leaving a page that describes a binary nobody ships.
 
 // userFacingDocuments are the pages a reader is expected to act on. Design
-// provenance (docs/plan.md, docs/feasibility.md, docs/bugs-archive.md) and the
+// provenance (docs/archive/plan.md, docs/archive/feasibility.md, docs/archive/bugs-archive.md)
+// and the
 // generated transcript are excluded: they quote history and must not be
 // rewritten to match today's flag table.
 var userFacingDocuments = []string{

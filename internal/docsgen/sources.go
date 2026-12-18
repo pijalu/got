@@ -74,6 +74,12 @@ func requireRegularSource(root, source string) error {
 }
 
 func excludedSourceDirectory(relative string) bool {
+	// docs/archive holds retired planning and design records. They are kept in
+	// the repository for provenance, not published: the manual describes how the
+	// tool behaves, and why, without the work that produced it.
+	if relative == "docs/archive" || strings.HasPrefix(relative, "docs/archive/") {
+		return true
+	}
 	if strings.Contains(relative, "/") {
 		return false
 	}
@@ -130,12 +136,8 @@ func documentTitle(source, content string) string {
 
 func documentKind(source string) string {
 	switch {
-	case source == "docs/feasibility.md":
-		return "This is historical research evidence, not the current command manual."
-	case source == "docs/plan.md":
-		return "This document records normative protocol decisions and implementation history."
-	case strings.HasPrefix(source, "docs/plan/"):
-		return "This planning document may record historical design decisions."
+	case source == "docs/decisions.md":
+		return "This is the architecture decision log: what was decided and why, not a task list."
 	case source == "AGENTS.md":
 		return "These are contributor operating instructions, not an ordinary user guide."
 	case source == "skills/got/SKILL.md":

@@ -1,9 +1,9 @@
 # Decentralised operation: direct distribution without mandatory infrastructure
 
 `got` exists so that copying a Git repository and keeping it correct does not require anyone to
-run a server for you. The normative rules are [`plan.md`](plan.md) §9; this page explains the
-model, what it promises, what it refuses to promise, and what is already shipped. An explicitly
-configured `got-relay` may later add an availability path for NAT-unreachable peers; it is not
+run a server for you. This page explains the model, what it promises and what it refuses to
+promise; the reasons behind the rules are in [`decisions.md`](decisions.md). An explicitly
+configured `got-relay` can add an availability path for NAT-unreachable peers; it is not
 required for direct operation and never decides what content is valid.
 
 ## 1. What "decentralised" means here
@@ -17,11 +17,11 @@ Three tests. A design passes only if all three hold:
 3. **No side channel.** A consumer must not need a file, a hand-delivered address, or a mutable
    record on someone's disk before the first byte can arrive.
 
-`got` passes all three today. Name-only discovery is shipped: `git clone got::<got1…>` resolves
+`got` passes all three today. Name-only discovery works: `git clone got::<got1…>` resolves
 the newest signed record out of the DHT — no pointer file, no magnet, no hand-delivered address
 ([§6](#6-sharing-from-link-to-id)). What is not yet proven is the hostile network at scale:
 carrier-grade and symmetric NAT traversal, and discovery over the real public DHT with real
-traffic ([§10](#10-status-shipped-versus-specified)).
+traffic ([§10](#10-what-is-proven-and-what-is-not)).
 
 ## 2. Your freedom is three things you own
 
@@ -51,11 +51,11 @@ take your history away from you. That is the concrete meaning of "user freedom" 
 
 ## 4. Discovery: three questions, no server
 
-| Question | Answer | Status |
-|---|---|---|
-| How do I find the newest snapshot for an ID? | a BEP-44 record in the DHT, keyed and signed by the Ed25519 discovery key | shipped |
-| Who has the bytes? | DHT peer lookup per info-hash, PEX, plus `x.pe`/`--peer` hints | shipped |
-| How do I reach any node at all? | any reachable DHT node as a bootstrap point (`--bootstrap`, `GOT_DHT_BOOTSTRAP`) | shipped |
+| Question | Answer |
+|---|---|
+| How do I find the newest snapshot for an ID? | a BEP-44 record in the DHT, keyed and signed by the Ed25519 discovery key |
+| Who has the bytes? | DHT peer lookup per info-hash, PEX, plus `x.pe`/`--peer` hints |
+| How do I reach any node at all? | any reachable DHT node as a bootstrap point (`--bootstrap`, `GOT_DHT_BOOTSTRAP`) |
 
 `got clone got1…` and `got resolve --id got1…` use all three: look up the record, verify it against
 the Ed25519 discovery key the ID encodes, ask `get_peers` for the snapshot's info-hash, fetch the snapshot
@@ -77,8 +77,8 @@ The pieces, in plain language:
 - **Peer lookup is ordinary BitTorrent.** `get_peers` for the snapshot info-hash, then for each
   chunk info-hash; `announce_peer` while seeding; PEX to learn about peers already in the swarm.
 - **Hints always work on their own.** If you have an address, `got` dials it: `--peer ADDR` (or
-  `GOT_PEERS`) with a pointer or magnet needs no DHT at all, and `TestE2EExplicitPeerAlwaysWorks`
-  clones with discovery switched off. Discovery is a convenience, never a prerequisite — two
+  `GOT_PEERS`) with a pointer or magnet needs no DHT at all, and a clone with discovery switched off
+  still completes. Discovery is a convenience, never a prerequisite — two
   nodes can always talk without a third party.
 - **You may refuse to announce.** Serving without announcing is legal; you are simply not
   findable.
@@ -91,8 +91,7 @@ The pieces, in plain language:
 - **A tracker is never a requirement, and public trackers are a replaceable default.** Got
   refreshes `ngosang/trackerslist` with cached and embedded fallbacks. `--tracker` and
   `--tracker-list` select a specific set; `--no-tracker` opts out without disabling DHT;
-  `--no-announce` silences tracker and DHT announces while preserving publication carriers
-  ([`plan/tracker.md`](plan/tracker.md)).
+  `--no-announce` silences tracker and DHT announces while preserving publication carriers.
 - **"No peer yet" is a wait, not a failure.** A transfer with a discovery source keeps asking while
   it runs, and the peer set for each chunk is merged from every source: the locator's hints, the
   DHT, and what earlier transfers learned. Two seeders holding different halves of a publication
@@ -111,8 +110,8 @@ connections you need a mapped port (UPnP/PCP/NAT-PMP where available). Two isola
 may have no direct route. The optional `got-relay` lets a publisher connect outbound through a small
 relay that runs public by default and asks for a key only when it is private; the publisher leg is
 encrypted, direct operation remains the default, the consumer needs no relay configuration,
-and content verification is unchanged. See [`Router port mapping`](router-port-mapping.md),
-the [relay and seedbox guide](relay.md), and the [`relay plan`](plan/relay.md).
+and content verification is unchanged. See [`Router port mapping`](router-port-mapping.md)
+and the [relay and seedbox guide](relay.md).
 - **What a swarm address claims is checked.** Binding is not announcing: a socket that listens on
   `0.0.0.0` announces nothing by itself. Peers are told only addresses with a dialable host and
   the real bound port — the primary outbound address, a proven router mapping, or an explicit
@@ -150,7 +149,7 @@ $ got clone --magnet 'magnet:?xt=urn:btih:...&x.pe=<publisher-address>' work
 $ got clone --pointer /tmp/p.json work
 ```
 
-Name-only discovery is shipped too — the repository-ID clone works once the publisher's daemon
+Name-only discovery works too — the repository-ID clone works once the publisher's daemon
 holds the publication (the CLI hands seeding over automatically):
 
 ```console
@@ -182,7 +181,7 @@ ML-DSA-87 snapshot verification; the ID only adds discovery.
 ## 8. What you verify, and what discovery cannot do
 
 Since discovery is unauthenticated input, it is worth being exact about the verification order
-that never changes (`plan.md` §3.1):
+that never changes:
 
 1. Repository ID, format 1 and the signed ML-DSA-87 public key's commitment match the request.
 2. ML-DSA-87 signature over canonical snapshot v1 bytes verifies with that committed key.
@@ -199,8 +198,7 @@ choose *what you request* and waste your time; it cannot choose *what you accept
 
 ## 9. Threat model
 
-Adversaries are separated by what they can do, not by where they sit. This is the user-facing
-summary of the normative table in `plan.md` §9.5.
+Adversaries are separated by what they can do, not by where they sit.
 
 ### 9.1 A malicious peer serving data
 
@@ -264,33 +262,21 @@ pin the new got1 identity.
 - **No privacy from swarm membership:** peers learn each other's addresses by participating, and
   a tracker the publication names sees the address of everyone who announces to it.
 
-## 10. Status: shipped versus specified
+## 10. What is proven, and what is not
 
-| Capability | Today | Where it lands |
-|---|---|---|
-| Self-certifying repository ID | shipped | — |
-| Signed snapshots, rollback protection, chunk digests | shipped | — |
-| Magnet link (snapshot-as-torrent) and pointer file | shipped | — |
-| Cache-only offline work, `cached true`, plain bare mirror | shipped | — |
-| Peers with real (non-loopback) addresses | shipped: every interface is bound, DHT/PEX/uTP/IPv6 are on, UPnP/PCP/NAT-PMP maps the port, and any address another machine can dial is accepted | — |
-| Resolving a repository ID to its newest snapshot | shipped (signed DHT record) | — |
-| Peer discovery for an info-hash | shipped (`get_peers`/`announce_peer` per info-hash, so two seeders with disjoint chunk sets both serve, plus PEX) | — |
-| `git clone got::<repoID>` | shipped (name resolution half) | — |
-| Announcing what a node holds | shipped (`got publish`, `got serve`, `got seed`, `got daemon`; 30-minute cadence with bounded initial/refresh retries, deregistration on exit; `statistics` separates desired announces from currently-live ones) | — |
-| Tracker discovery and announces | shipped (daily-refreshed public default with cached/embedded fallback; explicit URL/list flags; metainfo, pointer, and magnet `tr=` carriers; `--no-tracker` and `--no-announce` opt-outs) | [`plan/tracker.md`](plan/tracker.md) |
-| Persistent seeding past the terminal (`got daemon`) | shipped (auto-started by `init`/`clone`/`pull`/`publish`/`serve`/`seed`; plain JSON state, no server, no database; graceful restart and kill -9 recovery re-seed the registry and re-announce the same signed item at the same sequence; the internet network profile is the default and loopback is an explicit test profile; incompatible handoffs are refused before registration) | — |
-| Serving while downloading (client-seeder hybrid) | shipped (`internal/torrentx.Peer`, one hybrid peer per data directory) | — |
-| `GOT_DHT=off` air-gap switch | shipped (also `--offline`) | — |
+Everything on this page works today: self-certifying repository identity, signed snapshots with
+rollback protection, chunk digests, magnet and pointer locators, a bare repository ID resolved to
+its newest signed DHT record, `git clone got::<repoID>`, cache-only offline work behind a complete
+verification chain, announcing what a node holds, and a peer that serves while it downloads.
+Direct name resolution and byte transfer both need no server, so the default path is **fully
+serverless distribution with a complete verification chain**. The optional relay is an
+availability fallback, not a prerequisite or trust authority.
 
-Direct name resolution and byte transfer both need no server, so describe the default path as
-**fully serverless distribution with a complete verification chain**. The optional relay is an
-availability fallback, not a prerequisite or trust authority. What is genuinely not proven is the hostile
-network: carrier-grade or symmetric NATs, PEX at real-internet scale, and clients that speak only
-magnet/DHT. What is now proven, with transcripts in [`platforms.md`](platforms.md): traversal of a
-real NAT through a forwarded port (`make e2e-nat`), automatic port mapping over UPnP (same target),
-a mainstream third-party client fetching a publication byte for byte (`make e2e-interop`), and two
-dozen concurrent consumers served by three seeders within their peer cap. Say that plainly — the
-difference between a spec and a claim is which of those two sentences you use.
+Not proven, and therefore not claimed: the hostile network at scale — carrier-grade or symmetric
+NATs, PEX at real-internet scale, and clients that speak only magnet/DHT. What is measured, with
+transcripts in [`platforms.md`](platforms.md): traversal of a real NAT through a forwarded port,
+automatic port mapping over UPnP, a mainstream third-party client fetching a publication byte for
+byte, and two dozen concurrent consumers served by three seeders within their peer cap.
 
 ## 11. Common questions
 
@@ -312,12 +298,10 @@ private key, impersonate it — which is why the key is the whole security model
 
 ## 12. Related documents
 
-- [`plan.md`](plan.md) §9 — normative spec: identity, discovery, transport, trust, failure modes,
-  offline behaviour, threat model, acceptance gates.
+- [`decisions.md`](decisions.md) — why identity, discovery and trust are shaped this way.
 - [`seeding.md`](seeding.md) — publishing, re-seeding and sharing in practice, today's commands.
 - [`bittorrent-v2.md`](bittorrent-v2.md) — explicit hybrid selection, dual identities, discovery conflict
   rules, relay routes, persistent seedboxes, and measured compatibility limits.
-- [`feasibility.md`](feasibility.md) — the evidence behind the DHT/mutable-pointer approach.
 - [`concepts.md`](concepts.md) — how a publication is built and verified: chunks, snapshots,
   locators, cache layout, verification order, security model.
 - [`../README.md`](../README.md) — install, the command map, limits, and where to read next.
