@@ -921,8 +921,8 @@ Working-directory role: `relay host`.
 
 Working-directory role: `relay host`.
 
-<div class="terminal" data-terminal-id="relay-serve" data-expected-status="0"><div class="terminal-meta"><span><strong>Run the relay service the publisher dials out to</strong> · <code>relay-serve</code> · relay host · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for relay-serve">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal relay-serve"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got-relay -listen 127.0.0.1:0 -key-file /work/relay/publisher.key</span></span>
-<span class="terminal-line terminal-output">listening on 127.0.0.1:61624</span>
+<div class="terminal" data-terminal-id="relay-serve" data-expected-status="0"><div class="terminal-meta"><span><strong>Run the relay service the publisher dials out to</strong> · <code>relay-serve</code> · relay host · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for relay-serve">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal relay-serve"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got-relay -foreground -listen 127.0.0.1:0 -key-file /work/relay/publisher.key</span></span>
+<span class="terminal-line terminal-output">listening on 127.0.0.1:54898</span>
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 
 ### Publish through the relay

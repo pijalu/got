@@ -40,7 +40,7 @@ func TestPublicRelayNeedsNoKeyFile(t *testing.T) {
 	defer cancel()
 	output := &syncBuffer{}
 	done := make(chan error, 1)
-	go func() { done <- run(ctx, []string{"-listen", "127.0.0.1:0"}, output) }()
+	go func() { done <- run(ctx, []string{"-foreground", "-listen", "127.0.0.1:0"}, output) }()
 	waitForListenerLine(t, output)
 	cancel()
 	if err := <-done; err != nil {
@@ -88,8 +88,10 @@ func TestHelpDoesNotRequireAKeyOrReturnAnError(t *testing.T) {
 	if err := run(context.Background(), []string{"-help"}, &output); err != nil {
 		t.Fatalf("help returned an error: %v", err)
 	}
-	if !strings.Contains(output.String(), "max-active") {
-		t.Fatalf("help omitted resource limits:\n%s", output.String())
+	for _, want := range []string{"max-active", "foreground", "log-file", "got-relay.log"} {
+		if !strings.Contains(output.String(), want) {
+			t.Errorf("help omitted %q:\n%s", want, output.String())
+		}
 	}
 }
 

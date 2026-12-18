@@ -3,7 +3,8 @@
 
 // got-relay is the standalone BitTorrent route relay. It does not link Git,
 // snapshot, DHT, tracker, or torrent client implementations. It runs public by
-// default and becomes private when a publisher key file is given.
+// default and becomes private when a publisher key file is given. The service
+// detaches by default; -foreground keeps it attached to the calling terminal.
 package main
 
 import (
@@ -33,6 +34,8 @@ func main() {
 func run(ctx context.Context, args []string, stdout io.Writer) error {
 	flags := flag.NewFlagSet("got-relay", flag.ContinueOnError)
 	flags.SetOutput(stdout)
+	foreground := flags.Bool("foreground", false, "run in the foreground without detaching")
+	logFile := flags.String("log-file", "got-relay.log", "detached service log file")
 	listen := flags.String("listen", ":7443", "public TCP listen address")
 	keyFile := flags.String("key-file", "", "32-byte publisher key file: makes the relay private; without it the relay is public")
 	keygen := flags.String("keygen", "", "create a new key file without printing its contents")
@@ -60,6 +63,9 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 		}
 		_, err := fmt.Fprintf(stdout, "created private publisher key at %s (never commit or print it)\n", *keygen)
 		return err
+	}
+	if !*foreground {
+		return startDetachedRelay(ctx, args, *logFile, stdout)
 	}
 	var key []byte
 	if *keyFile != "" {

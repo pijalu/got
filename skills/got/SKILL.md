@@ -118,10 +118,12 @@ publications without creating a sequence; share its fresh `packed` locator if ad
 
 Direct public binding or router mapping remains the default. If the publisher cannot accept inbound
 connections, run `got-relay -listen :7443` on a genuinely public TCP host — a relay is public by
-default and takes no key — and start the publisher with `got daemon start --relay HOST:PORT`.
-`GOT_RELAY` is the environment form. For a relay that admits only known publishers, provision a key
-with `got-relay -keygen PRIVATE_PATH`, run the relay with `-key-file PRIVATE_PATH`, and add
-`--relay-key-file PRIVATE_PATH` (or `GOT_RELAY_KEY_FILE`) on the publisher. Never print or commit
+default and takes no key — and start the publisher with `got daemon start --relay HOST:PORT`. The
+relay detaches by default and appends `got-relay.log`; use `-foreground` for service supervisors or
+controlled tests, and `-log-file PATH` to select another detached log. Startup prints the listener,
+PID, and log path. `GOT_RELAY` is the publisher environment form. For a relay that admits only known
+publishers, provision a key with `got-relay -keygen PRIVATE_PATH`, run the relay with
+`-key-file PRIVATE_PATH`, and add `--relay-key-file PRIVATE_PATH` (or `GOT_RELAY_KEY_FILE`) on the publisher. Never print or commit
 the 32-byte key; Unix rejects group/world access. The publisher leg is always encrypted by a
 handshake key, so no flag enables encryption. Do not
 combine relay configuration with `--advertise`. To disable a persisted daemon relay, stop the daemon and
