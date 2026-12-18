@@ -43,10 +43,12 @@ func runDaemon(args []string) error {
 		return runDaemonJobs(args[1:])
 	case "limits":
 		return runDaemonLimits(args[1:])
+	case "remote":
+		return runDaemonRemote(args[1:])
 	case "help", "-h", "--help":
 		return printCommandHelp(os.Stdout, "daemon")
 	default:
-		return fmt.Errorf("unknown daemon command %q (want start, stop, status, statistics, repo, jobs, limits)", args[0])
+		return fmt.Errorf("unknown daemon command %q (want start, stop, status, statistics, repo, jobs, limits, remote)", args[0])
 	}
 }
 

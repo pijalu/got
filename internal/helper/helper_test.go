@@ -71,7 +71,7 @@ func TestRepositoryIDRemoteRejectsBadID(t *testing.T) {
 }
 
 // TestRepositoryIDRemoteObeysOffSwitch proves discovery is refused loudly with a
-// remedy when the user turned it off (plan.md §9.3, §9.7).
+// remedy when the user turned it off (archive/plan.md §9.3, §9.7).
 func TestRepositoryIDRemoteObeysOffSwitch(t *testing.T) {
 	t.Setenv("GOT_DHT", "off")
 	key, err := identity.Generate()
@@ -109,7 +109,7 @@ func TestEOFBeforeConnect(t *testing.T) {
 // TestRemoteEndpointRejectedWithRemedy pins the §7 contract: the helper
 // fetches onto the shared local verified mirror, so a remote daemon endpoint
 // in its environment is refused with a remedy when a fetch would actually
-// happen — never silently downloaded around (plan/daemon.md §7, §8).
+// happen — never silently downloaded around (archive/plan/daemon.md §7, §8).
 func TestRemoteEndpointRejectedWithRemedy(t *testing.T) {
 	t.Setenv("GOT_DAEMON_ENDPOINT", "remote.example:7073")
 	t.Setenv("GOT_NO_DAEMON", "")

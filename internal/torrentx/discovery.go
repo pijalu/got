@@ -20,7 +20,7 @@ import (
 
 // This file is the peer-refresh half of a transfer: while a torrent is being
 // fetched, discovery keeps being asked for addresses so "nobody yet" is a wait
-// rather than an error (plan.md §9.3, G10 item 2), and a failure to find anybody
+// rather than an error (archive/plan.md §9.3, G10 item 2), and a failure to find anybody
 // is reported as the availability problem it is, never as an integrity one.
 
 // discovery is the peer-refresh loop a running transfer runs: it asks the

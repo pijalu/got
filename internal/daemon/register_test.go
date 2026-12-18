@@ -13,7 +13,7 @@ import (
 )
 
 // The registration-hook tests run the real got binary: auto-start, reuse, and
-// the --no-daemon bypass are process-level behavior (plan/daemon.md §3, §8).
+// the --no-daemon bypass are process-level behavior (archive/plan/daemon.md §3, §8).
 
 // TestCLIInitAutoStartsAndRegisters proves init's registration-only hook: the
 // command auto-starts the daemon in auto mode, registers the publisher

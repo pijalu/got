@@ -66,6 +66,7 @@
       "description": "Understand identity, verification, discovery, and trust boundaries.",
       "items": [
         {"label": "Concepts", "source": "docs/concepts.md", "description": "Learn snapshots, chunks, locators, caches, and verification order."},
+        {"label": "Architecture decisions", "source": "docs/decisions.md", "description": "Read what was decided and why the design looks the way it does."},
         {"label": "Decentralization", "source": "docs/decentralization.md", "description": "Examine discovery, availability, offline behavior, and threats."},
         {"label": "Security model", "source": "docs/concepts.md", "fragment": "security-model", "description": "Review exactly what signatures and transport do and do not protect."}
       ]
@@ -80,7 +81,6 @@
         {"label": "Cheat sheet", "source": "docs/cheat-sheet.md", "description": "The essential got commands on one printable page."},
         {"label": "Recorded terminal examples", "source": "docs/quickstart-transcript.md", "description": "Inspect commands and captured output from an isolated real workflow."},
         {"label": "Licensing", "source": "docs/licensing.md", "description": "Review project and dependency license audits."},
-        {"label": "Documentation audit", "source": "docs/documentation-audit.md", "description": "Read the record of how every page was validated against the code."},
         {"label": "GPL license text", "source": "LICENSE", "description": "Read the complete GNU General Public License, version 3."}
       ],
       "topics": [
@@ -88,24 +88,12 @@
           "id": "agents",
           "title": "Agents & automation",
           "audience": "Contributors and automation",
-          "description": "Read contributor and agent instructions, design provenance, and project defect records.",
+          "description": "Read contributor and agent instructions and project defect records.",
           "contributor": true,
           "items": [
             {"label": "Contributor instructions", "source": "AGENTS.md", "description": "Follow repository ground rules, layout, testing, and toolchain policy."},
             {"label": "Agent operating manual", "source": "skills/got/SKILL.md", "description": "Operate got safely from an automation or agent context."},
-            {"label": "Protocol and implementation plan", "source": "docs/plan.md", "description": "Read normative protocol decisions and milestone history."},
-            {"label": "Daemon design", "source": "docs/plan/daemon.md", "description": "Review the control plane, registry, jobs, push, and recovery design."},
-            {"label": "Tracker design", "source": "docs/plan/tracker.md", "description": "Review tracker tiers, refresh policy, and acceptance gates."},
-            {"label": "Reverse relay design", "source": "docs/plan/relay.md", "description": "Specify the optional authenticated got-only relay and its acceptance gates."},
-            {"label": "BitTorrent v2 design", "source": "docs/plan/bittorrent-v2.md", "description": "Specify hybrid signed artifacts, dual-hash discovery, relay routing, security, and restartable implementation gates."},
-            {"label": "Library pin policy", "source": "docs/plan/anacrolix-pin.md", "description": "Fix how the BitTorrent library version is pinned, upgraded, and rolled back, and the bar for a local patch."},
-            {"label": "UDP seeding and hole punching", "source": "docs/plan/udp-seeding.md", "description": "Plan uTP seeding, BEP 55 relay eligibility, UDP port honesty, and punch gates."},
-            {"label": "Webseed design", "source": "docs/plan/webseeds.md", "description": "Plan HTTPS webseeds as a swarm-independent fallback with verified pieces."},
-            {"label": "Reachability implementation", "source": "docs/plan/reachability-implementation.md", "description": "Sequence the punch, LSD, super-seed, and webseed phases with their gates and rollbacks."},
-            {"label": "Documentation workstream", "source": "docs/plan/documentation.md", "description": "Track the documentation implementation and acceptance plan."},
-            {"label": "Documentation defects", "source": "bugs.md", "description": "Review the source requirements behind the documentation fixes."},
-            {"label": "Resolved bug archive", "source": "docs/bugs-archive.md", "description": "Find resolved defect records and the immutable original bug log."},
-            {"label": "Research evidence", "source": "docs/feasibility.md", "description": "Read historical research provenance rather than current command guidance."}
+            {"label": "Documentation defects", "source": "bugs.md", "description": "Review the source requirements behind the documentation fixes."}
           ]
         }
       ]

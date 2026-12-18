@@ -34,7 +34,7 @@ type stagedPublication struct {
 	// Chunks are the staged chunk artifacts, in plan order.
 	Chunks []artifact.Descriptor
 	// Snapshot is the staged snapshot-document artifact whose info-hash is the
-	// magnet locator (plan.md §3.2c).
+	// magnet locator (archive/plan.md §3.2c).
 	Snapshot artifact.Descriptor
 	// Reused counts the chunks that were already staged, so a publisher can
 	// report how much of a publication was deduplicated.

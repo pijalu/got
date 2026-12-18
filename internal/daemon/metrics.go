@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The daemon's Prometheus text-format endpoint (plan/daemon.md §9): a small,
+// The daemon's Prometheus text-format endpoint (archive/plan/daemon.md §9): a small,
 // read-only scrape target that renders the counters and gauges the statistics
 // reply already carries, plus per-torrent piece progress. It is a rendering of
 // state the daemon owns, never a second source of truth, and metrics are
@@ -191,7 +191,7 @@ func (s *server) metricsSnapshot(ctx context.Context) metricsSnapshot {
 		Header: &gotdv1.RequestHeader{Protocol: ProtocolVersion},
 	})
 	if err != nil {
-		// A scrape is best-effort observability (plan/daemon.md §9): a failed
+		// A scrape is best-effort observability (archive/plan/daemon.md §9): a failed
 		// read renders the zeros with the build info rather than failing the
 		// scrape and hiding the reason the daemon is up.
 		logx.Infof("metrics snapshot: statistics unavailable: %v", err)
@@ -330,7 +330,7 @@ func scalarMetrics(snapshot metricsSnapshot) []metricPoint {
 // perTorrent renders one metric name for every monitored torrent, labelled by
 // info-hash. The list is bounded by the same ceiling a status reply uses, so a
 // scrape cannot be turned into an unbounded metrics-cardinality endpoint either
-// (plan/daemon.md §9).
+// (archive/plan/daemon.md §9).
 func perTorrent(name, help, kind string, views []torrentx.TorrentView,
 	value func(torrentx.TorrentView) float64,
 ) []metricPoint {

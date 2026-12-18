@@ -11,7 +11,7 @@ import (
 )
 
 // These tests run the real got binary to prove the flag-level daemon policy
-// surface (plan/daemon.md §8, M23.2): flags must decide per invocation,
+// surface (archive/plan/daemon.md §8, M23.2): flags must decide per invocation,
 // outrank the environment, keep a running daemon untouched under the bypass,
 // never fork a local daemon for a remote endpoint, and warn loudly instead of
 // silently skipping when auto-start fails.

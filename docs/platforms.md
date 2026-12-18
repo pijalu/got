@@ -103,7 +103,7 @@ this page, cross-compilation is not a claim that Windows runtime behavior passed
 the native Windows CI job must execute it.
 
 Private-UDP beacon-only hybrid fetch, concurrent relay routes, and persistent remote-daemon hybrid
-seeding are measured. A fresh macOS-to-Segfault public beacon-only clone is still unverified because no
+seeding are measured. Not measured: a public macOS-to-Segfault beacon-only clone, because no
 mutually reachable public route has been established. Third-party v1 fallback remains the compatibility
 claim; third-party BEP-52 interoperability must be measured per client. See
 [hybrid publications](bittorrent-v2.md).
@@ -347,9 +347,9 @@ regression test using its real cache groups.
 
 These are real anacrolix torrent transfers over TCP/Yamux, but they run on loopback. No public
 `got-relay` deployment or beacon-only Internet clone has been accepted yet. A remote daemon's
-persistent seedbox behavior is separately covered by `TestE2ERemoteDaemonPullJobPersistsAndServes`:
-the submitting client exits and a fresh peer verifies content from the remote daemon's stored
-cache. Neither result is evidence of Internet-scale capacity or carrier-grade NAT traversal.
+persistent seedbox behavior is separate: the submitting client exits and a fresh peer verifies
+content from the remote daemon's stored cache. Neither result is evidence of Internet-scale
+capacity or carrier-grade NAT traversal.
 
 ## Known gaps
 

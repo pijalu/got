@@ -15,7 +15,7 @@
 // any object changes, so every publish — and every fork — republished the whole
 // repository. A chunk is addressed by its content, so a fork with extra commits
 // keeps its upstream's chunks byte-identical and therefore seeds the very same
-// torrents (plan.md §3.2d).
+// torrents (archive/plan.md §3.2d).
 package publish
 
 import (

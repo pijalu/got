@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Package magnet implements legacy, dual, and v2-only magnet links
-// (docs/plan.md §3.2c): encoding and strict parsing of the identities that
+// (docs/archive/plan.md §3.2c): encoding and strict parsing of the identities that
 // locate a published snapshot's immutable torrent, plus the resolver that turns
 // such a link into verified snapshot bytes.
 //

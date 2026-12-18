@@ -4,7 +4,7 @@
 // The observability conversion: the engine's torrent and peer views become the
 // reply messages a status or statistics call carries. It lives in its own file
 // because it is one pure translation plus the two bounds that keep it bounded —
-// plan/daemon.md §9: a status request must not become an unbounded data or
+// archive/plan/daemon.md §9: a status request must not become an unbounded data or
 // metrics-cardinality endpoint.
 
 package daemon

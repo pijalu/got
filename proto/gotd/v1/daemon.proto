@@ -136,7 +136,7 @@ message TorrentProgress {
   int64 uploaded_bytes = 10;
   // peers lists the live connections, ordered by address. The daemon bounds
   // how many it reports; peers_truncated says the bound was reached, so a
-  // caller never reads a cut list as the whole swarm (plan/daemon.md §9: a
+  // caller never reads a cut list as the whole swarm (archive/plan/daemon.md §9: a
   // status request is not an unbounded metrics-cardinality endpoint).
   repeated TorrentPeer peers = 11;
   bool peers_truncated = 12;
@@ -200,7 +200,7 @@ message StatusReply {
   // torrents reports each mounted torrent's piece progress and its live peers,
   // so one status call answers "what is seeding and who is connected". The
   // daemon bounds the list: a status request must not become an unbounded
-  // data-exfiltration or metrics-cardinality endpoint (plan/daemon.md §9), so
+  // data-exfiltration or metrics-cardinality endpoint (archive/plan/daemon.md §9), so
   // both the torrent count and each peer list have a fixed ceiling and a cut
   // peer list says so in peers_truncated.
   repeated TorrentProgress torrents = 20;
@@ -259,7 +259,7 @@ message StatisticsReply {
   int64 jobs_failed = 9;
   int32 restart_recovery_failures = 10;
   // Mounted torrents that carry at least one announce URL: the live gauge
-  // that tracker announcing is in force (plan/tracker.md §6). It counts
+  // that tracker announcing is in force (archive/plan/tracker.md §6). It counts
   // torrents, not announce requests; the announce schedule is the torrent
   // client library's.
   int64 tracker_announcing = 11;
@@ -485,7 +485,7 @@ message WatchJobRequest {
   int64 after_sequence = 3;
 }
 
-// Publisher is the authenticated receive-pack service (plan/daemon.md §12).
+// Publisher is the authenticated receive-pack service (archive/plan/daemon.md §12).
 // It is enabled only for a daemon that holds a writable publisher repository's
 // signing key, authenticated like every other remote call, and bounded by
 // frame, pack, and session limits.

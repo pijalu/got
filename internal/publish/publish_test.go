@@ -252,7 +252,7 @@ func TestInitIsIdempotent(t *testing.T) {
 	}
 }
 
-// TestRepoIDIsDerivedFromKey pins the ID encoding documented in plan.md §1.2.
+// TestRepoIDIsDerivedFromKey pins the ID encoding documented in archive/plan.md §1.2.
 func TestRepoIDEncoding(t *testing.T) {
 	f := newFixture(t)
 	if !strings.HasPrefix(f.repoID, "got1") {
@@ -463,7 +463,7 @@ func TestResumeSkipsAPublicationWhoseFilesAreGone(t *testing.T) {
 }
 
 // TestPublishCarriesTrackers covers the publish-side tracker surface of
-// plan/tracker.md §4: configured trackers land in the pointer (the consumer's
+// archive/plan/tracker.md §4: configured trackers land in the pointer (the consumer's
 // carrier), the magnet link (tr=), and the seeder announces live — while the
 // signed snapshot and every info-hash stay exactly what a trackerless
 // publish produces.

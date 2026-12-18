@@ -17,24 +17,14 @@ package e2e
 
 import (
 	"context"
-	"crypto/mldsa"
-	"crypto/rand"
-	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
-	"math/big"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"golang.org/x/crypto/scrypt"
 
 	"github.com/pijalu/got/internal/artifact"
 	"github.com/pijalu/got/internal/daemon"
@@ -127,44 +117,26 @@ func startRemoteDaemon(t *testing.T, h *harness) *remoteFixture {
 }
 
 // writeRemoteCredentials provisions the operator's Basic credential database
-// in the on-disk shape the daemon consumes (format 1, scrypt records with
-// base64 material). Provisioning is an operator act with no CLI, so the test
-// reproduces the documented file format.
+// with the shipped provisioning command, so the test consumes the same file an
+// operator's daemon reads rather than a hand-written copy of its format. The
+// passwords arrive on stdin: that is the documented automation channel, and it
+// keeps them out of the process table.
 func writeRemoteCredentials(t *testing.T, path string) string {
 	t.Helper()
-	records := make([]map[string]any, 0, 2)
 	for _, c := range []struct {
 		user, password string
 		admin          bool
 	}{{remoteAdminUser, remoteAdminPassword, true},
 		{remoteClientUser, remoteClientPassword, false}} {
-		salt := make([]byte, 32)
-		if _, err := rand.Read(salt); err != nil {
-			t.Fatal(err)
+		args := []string{"daemon", "remote", "user", "--file", path, "--user", c.user}
+		if c.admin {
+			args = append(args, "--admin")
 		}
-		// The KDF parameters mirror the provisioning defaults in
-		// internal/daemon/auth.go; the verifier refuses weaker records.
-		hash, err := scrypt.Key([]byte(c.password), salt, 32768, 8, 1, 32)
-		if err != nil {
-			t.Fatalf("derive credential: %v", err)
+		cmd := exec.Command(filepath.Join(binaries, "got"), args...)
+		cmd.Stdin = strings.NewReader(c.password + "\n")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("provision remote credential %s: %v\n%s", c.user, err, out)
 		}
-		records = append(records, map[string]any{
-			"user":    c.user,
-			"enabled": true,
-			"admin":   c.admin,
-			"n":       32768,
-			"r":       8,
-			"p":       1,
-			"salt":    base64.StdEncoding.EncodeToString(salt),
-			"hash":    base64.StdEncoding.EncodeToString(hash),
-		})
-	}
-	data, err := json.MarshalIndent(map[string]any{"format": 1, "users": records}, "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
 	}
 	return path
 }
@@ -249,29 +221,26 @@ func assertRemoteClientSeesDaemon(t *testing.T, f *remoteFixture, clientEnv []st
 	}
 }
 
-// submitRemotePull submits the named repository job through the client
-// library over the authenticated TLS channel — the same call the CLI's
-// job-facing commands wrap.
+// submitRemotePull submits the pull job with the client CLI over the
+// authenticated TLS channel: `got daemon jobs submit pull` is the command a
+// remote client or mirror runs, and the job id it reports names the work the
+// daemon scheduled — the submitting process is gone a moment later.
 func submitRemotePull(t *testing.T, f *remoteFixture, locator string) string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	c, err := daemon.DialRemote(ctx, daemon.RemoteTarget{
-		Addr: f.listen, CACert: f.cert,
-		User: remoteClientUser, Password: remoteClientPassword,
-	})
+	out, err := runGot(t, remoteClientEnv(f), "daemon", "jobs", "submit", "pull", locator, "--json")
 	if err != nil {
-		t.Fatalf("dial remote daemon: %v", err)
+		t.Fatalf("submit pull job: %v\n%s", err, out)
 	}
-	defer func() { _ = c.Close() }()
-	job, err := c.Pull(ctx, locator)
-	if err != nil {
-		t.Fatalf("submit pull job: %v", err)
+	var reply struct {
+		JobID string `json:"job_id"`
 	}
-	if job.GetJobId() == "" {
-		t.Fatalf("pull job reply carries no job id: %+v", job)
+	if err := json.Unmarshal([]byte(out), &reply); err != nil {
+		t.Fatalf("parse submit reply %q: %v", out, err)
 	}
-	return job.GetJobId()
+	if reply.JobID == "" {
+		t.Fatalf("pull job reply carries no job id: %s", out)
+	}
+	return reply.JobID
 }
 
 // assertWatchReportsCompletion follows the job with the real CLI watcher and
@@ -365,47 +334,20 @@ func assertRemotePublicationFiles(t *testing.T, f *remoteFixture, result *publis
 	}
 }
 
-// writeLoopbackCertificate writes a self-signed loopback TLS pair, the same
-// provisioning shape the operator's real material takes.
+// writeLoopbackCertificate provisions the operator's TLS pair with the shipped
+// provisioning command: the E2E proves the CLI an operator runs, and the
+// certificate it writes is its own trust anchor for the loopback names.
 func writeLoopbackCertificate(t *testing.T, prefix string) (certPath, keyPath string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(prefix), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	key, err := mldsa.GenerateKey(mldsa.MLDSA87())
-	if err != nil {
-		t.Fatalf("generate test key: %v", err)
-	}
-	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
-	if err != nil {
-		t.Fatalf("generate test serial: %v", err)
-	}
-	tmpl := x509.Certificate{
-		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "127.0.0.1"},
-		NotBefore:             time.Now().Add(-time.Hour),
-		NotAfter:              time.Now().Add(24 * time.Hour),
-		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
-		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		BasicConstraintsValid: true,
-		IsCA:                  true,
-		DNSNames:              []string{"localhost"},
-		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")},
-	}
-	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, key.PublicKey(), key)
-	if err != nil {
-		t.Fatalf("generate test certificate: %v", err)
-	}
-	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
-	if err != nil {
-		t.Fatalf("marshal test key: %v", err)
-	}
 	certPath, keyPath = prefix+".crt", prefix+".key"
-	if err := os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
-		t.Fatal(err)
+	cmd := exec.Command(filepath.Join(binaries, "got"), "daemon", "remote", "cert",
+		"--cert", certPath, "--key", keyPath,
+		"--host", "127.0.0.1", "--host", "localhost", "--host", "::1")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("provision loopback certificate: %v\n%s", err, out)
 	}
 	return certPath, keyPath
 }

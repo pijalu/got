@@ -23,7 +23,7 @@ import (
 
 // itemRepublishInterval is how often a live publisher refreshes its mutable item.
 // BEP-44 items expire after about two hours, so 45 minutes leaves room for one
-// missed round (plan.md §9.3). Torrent announces share swarm.AnnounceInterval so
+// missed round (archive/plan.md §9.3). Torrent announces share swarm.AnnounceInterval so
 // one constant and one doc sentence define the cadence.
 const (
 	itemRepublishInterval = 45 * time.Minute

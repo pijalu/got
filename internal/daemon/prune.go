@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// This file owns coordinated cache pruning (plan/daemon.md §9): prune is the
+// This file owns coordinated cache pruning (archive/plan/daemon.md §9): prune is the
 // one cache-wide destructive pass and takes the cache root's exclusive lock,
 // while seeding holds shared interest in the same directory for its whole
 // life. The daemon therefore mediates: quiesce the torrents bound to the

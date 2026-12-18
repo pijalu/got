@@ -6,7 +6,7 @@
 //
 //   - A seed registered on the engine outlives any fetch lease taken against
 //     it: closing a lease neither drops the torrent nor stops the shared peer,
-//     which is the daemon's reason to exist (plan/daemon.md §4).
+//     which is the daemon's reason to exist (archive/plan/daemon.md §4).
 //   - One engine serves several repositories out of several roots at once.
 //   - Unseed is refcounted: the last registration release drops the torrent,
 //     and a dropped torrent can be seeded again from the same root.

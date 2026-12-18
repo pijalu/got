@@ -18,7 +18,7 @@ import (
 
 // incompatibleDaemon is a live control endpoint that answers health with a
 // protocol this build does not speak: exactly what a daemon left running by
-// an older or newer got binary looks like (plan/daemon.md §10).
+// an older or newer got binary looks like (archive/plan/daemon.md §10).
 type incompatibleDaemon struct {
 	server *grpc.Server
 }

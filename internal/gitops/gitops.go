@@ -13,7 +13,7 @@
 //
 // The interface exists because "git is optional" is only true if the code that
 // packs, indexes and verifies a repository can be satisfied by something other
-// than a `git` binary. See plan.md §3.4 and milestone M18.
+// than a `git` binary. See archive/plan.md §3.4 and milestone M18.
 package gitops
 
 import (

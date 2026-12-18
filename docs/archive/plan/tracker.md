@@ -252,6 +252,6 @@ document; each proof reads the tracker side, never just the client's word:
 - ngosang/trackerslist `trackers_best.txt` at commit
   `71e1b74deb6fbf3ed20cf8e37c39c3d90e2da24e` — embedded default and the two
   upstream-advertised mirrors; provenance and license are in
-  [`../licensing.md`](../licensing.md).
+  [`../../licensing.md`](../../licensing.md).
 - BEP 3 (tracker protocol), BEP 12 (multitracker tiers), BEP 15 (UDP),
   BEP 48 (scrape) — client-library scope.

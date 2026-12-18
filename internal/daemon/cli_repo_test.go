@@ -23,7 +23,7 @@ func ingestArtifactChecked(t *testing.T, dir, name string, size int) error {
 
 // TestCLIRepoCommands drives the real binary through the registry surface:
 // start, add, list, show, rescan, remove, stop. It is the process-level proof
-// of plan/daemon.md §3's CLI contract.
+// of archive/plan/daemon.md §3's CLI contract.
 func TestCLIRepoCommands(t *testing.T) {
 	bin := buildGot(t)
 	root := stateDirForTest(t)

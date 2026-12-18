@@ -10,7 +10,7 @@ Research updated 2026-12-10. This document separates what current router softwar
 - **PCP is the standards-track successor to NAT-PMP.** Adding PCP gives compatible gateways a modern atomic mapping request and explicit acknowledgement; it does not make a nonresponsive gateway compatible.
 - **STUN is not port forwarding.** It can observe an outbound mapping but does not ask a router to permit unsolicited inbound traffic.
 - **BEP 55 is coordinated uTP hole punching, not a magic two-peer solution.** It needs an already-connected relay peer shared by the initiator and target.
-- **When neither endpoint has usable inbound reachability and no third peer can introduce them, an outbound relay such as optional `got-relay` is the dependable fallback.** See [`plan/relay.md`](plan/relay.md) for its scope and acceptance gates.
+- **When neither endpoint has usable inbound reachability and no third peer can introduce them, an outbound relay such as optional `got-relay` is the dependable fallback.** See [`relay.md`](relay.md) for its scope and authentication model.
 
 ## Protocols on current routers
 

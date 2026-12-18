@@ -4,7 +4,7 @@
 package main
 
 // `got daemon jobs` is the operator's window into the daemon scheduler
-// (plan/daemon.md §9): list, inspect, cancel, and follow daemon work. The
+// (docs/archive/plan/daemon.md §9): list, inspect, cancel, and follow daemon work. The
 // rendering stays actionable: a non-terminal job names the command that
 // follows it, and a failed job repeats the daemon's own cause.
 
@@ -20,10 +20,13 @@ import (
 	gotdv1 "github.com/pijalu/got/internal/gotd/v1"
 )
 
+// jobsUsage is the one-line reminder both argument errors print.
+const jobsUsage = "usage: got daemon jobs list|show ID|cancel ID|watch ID|submit pull LOCATOR|submit publish REPOSITORY\n"
+
 // runDaemonJobs dispatches `got daemon jobs ...` against the daemon.
 func runDaemonJobs(args []string) error {
 	if len(args) == 0 {
-		fmt.Fprint(os.Stderr, "usage: got daemon jobs list|show ID|cancel ID|watch ID\n")
+		fmt.Fprint(os.Stderr, jobsUsage)
 		return errors.New("no jobs command given")
 	}
 	fs := newFlagSet("daemon jobs")
@@ -33,7 +36,7 @@ func runDaemonJobs(args []string) error {
 	}
 	rest := fs.Args()
 	if len(rest) == 0 {
-		fmt.Fprint(os.Stderr, "usage: got daemon jobs list|show ID|cancel ID|watch ID\n")
+		fmt.Fprint(os.Stderr, jobsUsage)
 		return errors.New("no jobs command given")
 	}
 	settings, err := daemon.Resolve(daemon.Options{})
@@ -58,8 +61,10 @@ func runDaemonJobs(args []string) error {
 		return runDaemonJobsCancel(ctx, c, subArgs)
 	case "watch":
 		return runDaemonJobsWatch(ctx, c, subArgs)
+	case "submit":
+		return runDaemonJobsSubmit(ctx, c, subArgs)
 	default:
-		return fmt.Errorf("unknown jobs command %q (want list, show, cancel, watch)", sub)
+		return fmt.Errorf("unknown jobs command %q (want list, show, cancel, watch, submit)", sub)
 	}
 }
 
@@ -140,6 +145,57 @@ func runDaemonJobsCancel(ctx context.Context, c *daemon.Client, args []string) e
 		fmt.Printf("%s is %s\n", job.GetJobId(), jobStateWord(job.GetState()))
 	}
 	return nil
+}
+
+// runDaemonJobsSubmit asks the daemon to do the work rather than describing it:
+// `pull LOCATOR` resolves, fetches, verifies, and retains one publication for
+// seeding on the daemon's own host, and `publish REPOSITORY` stages and resumes
+// publication of a repository already registered there. This is how a client on
+// another machine makes a seedbox daemon seed without a checkout of its own,
+// and it is the only CLI path to a remote Pull or Publish job.
+func runDaemonJobsSubmit(ctx context.Context, c *daemon.Client, args []string) error {
+	if len(args) == 0 {
+		return errors.New("usage: got daemon jobs submit pull LOCATOR | publish REPOSITORY")
+	}
+	kind, rest := args[0], args[1:]
+	fs := newFlagSet("daemon jobs submit")
+	asJSON := fs.Bool("json", false, "print machine-readable JSON")
+	// The kind is already peeled off, so `submit pull --json LOCATOR` and
+	// `submit pull LOCATOR --json` have to mean the same thing.
+	if err := fs.Parse(flagsBeforeArgs(fs, rest)); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return fmt.Errorf("usage: got daemon jobs submit %s TARGET", kind)
+	}
+	reply, err := submitDaemonJob(ctx, c, kind, fs.Arg(0))
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(reply)
+	}
+	fmt.Printf("submitted %s job %s (%s)\n", kind, reply.GetJobId(), jobStateWord(reply.GetState()))
+	if !daemon.JobIsTerminal(reply.GetState()) {
+		fmt.Printf("  follow: got daemon jobs watch %s\n", reply.GetJobId())
+	}
+	return nil
+}
+
+// submitDaemonJob maps the two submit kinds onto the daemon RPCs. pointerOut
+// stays empty for publish: regenerating a pointer belongs to `got publish` in
+// the publisher's checkout, never to a job submitted from elsewhere.
+func submitDaemonJob(ctx context.Context, c *daemon.Client, kind, target string) (*gotdv1.JobReply, error) {
+	switch kind {
+	case "pull":
+		return c.Pull(ctx, target)
+	case "publish":
+		return c.Publish(ctx, target, "")
+	default:
+		return nil, fmt.Errorf("unknown submit kind %q (want pull, publish)", kind)
+	}
 }
 
 func runDaemonJobsWatch(ctx context.Context, c *daemon.Client, args []string) error {

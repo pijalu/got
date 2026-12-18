@@ -210,7 +210,7 @@ func ClearPID(root string) error {
 }
 
 // CheckRemoteConfigMatches refuses a `got daemon start` whose remote
-// configuration disagrees with the daemon already answering (plan/daemon.md
+// configuration disagrees with the daemon already answering (archive/plan/daemon.md
 // §10): a second start must never silently accept flags the running process
 // does not honor. An absent daemon state matches any request.
 func CheckRemoteConfigMatches(root string, wantsRemote bool) error {
@@ -239,7 +239,7 @@ func CheckRemoteConfigMatches(root string, wantsRemote bool) error {
 
 // CheckTrackersMatch refuses a `got daemon start` whose tracker set
 // disagrees with the daemon already answering: trackers are process-wide
-// configuration (plan/tracker.md §3), and a second start must never leave
+// configuration (archive/plan/tracker.md §3), and a second start must never leave
 // the operator announcing to a set they did not request — the same
 // never-silently-accept rule CheckRemoteConfigMatches applies to the remote
 // plane. An absent daemon state matches any request.

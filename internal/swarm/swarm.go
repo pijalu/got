@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Package swarm keeps a got node a good peer: it decides which addresses a node
-// dials and keeps every torrent the node holds advertised (plan.md §9.3, §9.6).
+// dials and keeps every torrent the node holds advertised (archive/plan.md §9.3, §9.6).
 //
 // Both halves are policy, not verification. A peer address decides who to ask
 // for bytes, and an announcement decides who can ask us; neither may influence

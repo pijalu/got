@@ -5,7 +5,7 @@
 // that seeds every repository the daemon knows, from wherever its bytes live,
 // and that fetches on behalf of client commands without ever letting those
 // commands own — or stop — the swarm participation the daemon is for
-// (plan/daemon.md §4).
+// (archive/plan/daemon.md §4).
 //
 // The ownership inversion from direct mode is the package's reason to exist.
 // A direct fetch result owns its serving peer and closes it; the engine owns

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// This file owns automatic registration (plan/daemon.md §3): successful got
+// This file owns automatic registration (archive/plan/daemon.md §3): successful got
 // init, clone, pull, and publish register their repository with the daemon
 // when daemon mode is enabled. init registers only — it never signs or
 // publishes an ordinary Git repository. Under --no-daemon the hook is a

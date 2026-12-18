@@ -10,7 +10,7 @@ lint:
     - STANDARD
   except:
     # `service Daemon` and the shared *Reply message names match the committed
-    # specification in docs/plan/daemon.md; the repository intentionally keeps
+    # specification in docs/archive/plan/daemon.md; the repository intentionally keeps
     # the spec's naming instead of buf's one-response-per-RPC convention.
     - SERVICE_SUFFIX
     - RPC_REQUEST_RESPONSE_UNIQUE

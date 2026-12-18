@@ -44,7 +44,7 @@ func (s *server) Statistics(ctx context.Context, req *gotdv1.StatisticsRequest) 
 	reply.AnnouncesLive = s.engine.AnnouncesLive()
 	// The tracker gauge answers "is tracker announcing live here": mounted
 	// torrents that carry announce URLs. The announce schedule itself is the
-	// client library's (plan/tracker.md §6).
+	// client library's (archive/plan/tracker.md §6).
 	reply.TrackerAnnouncing = s.engine.TrackerAnnouncing()
 	// The holepunch counters are the library's own, read live from the client:
 	// they are client-wide gauges, so one set answers for the whole process.

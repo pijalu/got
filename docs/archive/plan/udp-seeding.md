@@ -1,7 +1,7 @@
 # UDP seeding and hole punching plan
 
 Status: proposed. Extends [`../plan.md`](../plan.md),
-[`relay.md`](relay.md), and [`../router-port-mapping.md`](../router-port-mapping.md).
+[`relay.md`](relay.md), and [`../../router-port-mapping.md`](../../router-port-mapping.md).
 **MUST**, **MUST NOT**, **SHOULD**, **MAY** keep their RFC 2119 meanings.
 
 ## 1. What already exists
@@ -100,7 +100,7 @@ relay describes the address it observes. Order of preference in the announce lad
 proven PCP/UPnP/NAT-PMP UDP mapping, then operator `--advertise` / `GOT_ADVERTISE`,
 then explicitly labeled private hints. Advertising a UDP port that was never mapped
 MUST stay out of the public slot — the existing rule in
-[`../router-port-mapping.md`](../router-port-mapping.md) already says this for TCP and
+[`../../router-port-mapping.md`](../../router-port-mapping.md) already says this for TCP and
 applies verbatim to UDP.
 
 Gate: with mapping refused by the gateway (the recorded publisher gateway behavior),
@@ -127,7 +127,7 @@ a measurement shows exhaustion.
 
 - TCP simultaneous open: the library has it (`TestTcpSimultaneousOpen`); got does
   not select it and this plan does not add a knob for it.
-- UPnP/PCP/NAT-PMP behaviour changes: [`../router-port-mapping.md`](../router-port-mapping.md)
+- UPnP/PCP/NAT-PMP behaviour changes: [`../../router-port-mapping.md`](../../router-port-mapping.md)
   owns that decision.
 - Claiming punchability from a successful outbound connection alone: an observed
   address is not an inbound path, the same rule that already forbids advertising an

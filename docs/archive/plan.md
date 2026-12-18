@@ -48,7 +48,7 @@
   run over loopback UDP nodes, never dialling the public routers. Since then NAT traversal, UPnP
   port mapping, third-party client interop and two-dozen-consumer concurrency were measured and are
   asserted by `make e2e-nat`, `make e2e-interop` and `make e2e`; the remaining risk is real-internet
-  scale and carrier-grade NAT. See [`platforms.md`](platforms.md).
+  scale and carrier-grade NAT. See [`platforms.md`](../platforms.md).
 - Public torrents leak peer IPs and provide no access control (spec §7 High). Documented in README; no mitigation in MVP.
 - `got` name collides with Game of Trees (spec §7 Medium). `git-remote-got` is the unique helper name; install path never overwrites an existing `got`.
 
@@ -474,7 +474,7 @@ MVP = M0–M6. DHT (M7) is implemented behind `pointer.Resolver`/`fetch.Source` 
 - **Helper e2e:** build `got` + `git-remote-got` into `t.TempDir()/bin`, prepend to `PATH`, run real `git clone/fetch/pull`.
 - **Interop is tested in both directions** (§3.4): go-git-written repositories are checked with real `git` (`fsck --strict`, `rev-parse`, `log`), and canonical-git-written repositories are read through `internal/gitlocal`.
 - **No weakening:** a test that cannot run (missing binary, no network) is skipped explicitly with `t.Skip` and a reason, never silently passed.
-- **Every target must keep compiling** ([`docs/platforms.md`](platforms.md)): `make cross`
+- **Every target must keep compiling** ([`docs/platforms.md`](../platforms.md)): `make cross`
   compiles darwin/linux/windows on amd64+arm64 with `CGO_ENABLED=0` and vets the Windows test files
   (`go vet`, `e2e` tag included), so a POSIX-only syscall fails the gate on any host. Platform code
   is build-tagged (`_unix.go`/`_windows.go`), a test that needs unix-only facilities lives in a

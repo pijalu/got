@@ -3,7 +3,7 @@
 
 package daemon
 
-// M25 operational acceptance (plan/daemon.md §11 M25.1–M25.2): the
+// M25 operational acceptance (archive/plan/daemon.md §11 M25.1–M25.2): the
 // service-wrapper foreground unit drains on its termination signal, a killed
 // daemon's state is recovered by the next start (soaked over repeated
 // cycles), an unwritable state root fails startup cleanly instead of leaving

@@ -359,7 +359,7 @@ client drives `git push`, and the daemon receiving the pack runs `git receive-pa
 ([`git.md`](git.md) §Push). `got clone` and `got pull` have no such requirement.
 
 A repository `got` writes is an ordinary repository: canonical `git` opens it without repair and
-`git fsck --strict` stays clean, which is a gate in the test suite rather than a claim.
+`git fsck --strict` stays clean, which the test suite checks rather than asserts.
 
 ## Being a good peer
 

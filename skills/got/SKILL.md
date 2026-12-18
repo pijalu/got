@@ -622,8 +622,7 @@ re-run its gates, stamp binaries, package archives, and publish checksums.
 - [Plain Git and push guide](../../docs/git.md)
 - [Platform support](../../docs/platforms.md)
 - [Production readiness](../../docs/production-readiness.md)
-- [Daemon design](../../docs/plan/daemon.md)
-- [Normative protocol decisions](../../docs/plan.md)
+- [Architecture decisions](../../docs/decisions.md)
 
-Planning and research pages can record historical design decisions. Follow the current binary help and
-protocol-v1 rules above, never a superseded authentication or locator design.
+Retired plans live in the repository's `docs/archive/` for provenance. Follow the current binary help
+and the rules above, never a superseded authentication or locator design.

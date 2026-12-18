@@ -158,7 +158,7 @@ func parseSpecMetainfo(spec FetchSpec) (fetchTarget, error) {
 // asking" mode (G10 item 2); without one it is a caller error and says so with
 // the remedy instead of waiting for a peer that cannot arrive. A tracker is
 // such a source: announcing on and announce URLs on this torrent mean the
-// library's announce schedule can introduce peers on its own (plan/tracker.md
+// library's announce schedule can introduce peers on its own (archive/plan/tracker.md
 // gate 3). Under --no-announce the refusal stands, because the process has
 // silenced every announce and no peer can arrive.
 func (p *Peer) validatePeers(spec FetchSpec) ([]torrent.PeerInfo, error) {

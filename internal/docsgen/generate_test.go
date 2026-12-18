@@ -19,7 +19,7 @@ func TestSourcesIncludesEveryProjectOwnedMarkdownFile(t *testing.T) {
 	root := t.TempDir()
 	included := []string{
 		"README.md", "AGENTS.md", "bugs.md", "docs/guide.md",
-		"docs/plan/documentation.md", "internal/example/README.md", "skills/got/SKILL.md",
+		"internal/example/README.md", "skills/got/SKILL.md",
 	}
 	for _, name := range append(included, "LICENSE") {
 		writeTestFile(t, filepath.Join(root, filepath.FromSlash(name)), "# "+name+"\n")
@@ -27,6 +27,8 @@ func TestSourcesIncludesEveryProjectOwnedMarkdownFile(t *testing.T) {
 	for _, name := range []string{
 		".git/README.md", ".goa/session.md", "research/vendor/README.md",
 		"bin/generated.md", "dist/site/generated.md", "third_party/vendor/README.md",
+		// Retired planning records stay in the repository, unpublished.
+		"docs/archive/plan.md", "docs/archive/plan/documentation.md",
 	} {
 		writeTestFile(t, filepath.Join(root, filepath.FromSlash(name)), "not project documentation\n")
 	}
@@ -163,7 +165,7 @@ func assertTopicNavigation(t *testing.T, text string) {
 		}
 	}
 	navigation := generatedNavigationRoute("README.html", text)
-	if strings.Contains(navigation, ">AGENTS.md<") || strings.Contains(navigation, ">docs/plan.md<") {
+	if strings.Contains(navigation, ">AGENTS.md<") || strings.Contains(navigation, ">docs/archive/plan.md<") {
 		t.Fatalf("primary topic navigation still exposes filenames as its structure:\n%s", navigation)
 	}
 }
@@ -447,7 +449,7 @@ func projectDocuments(t *testing.T, root string) []string {
 		}
 		rel = filepath.ToSlash(rel)
 		if entry.IsDir() {
-			if !strings.Contains(rel, "/") && excluded[rel] {
+			if (!strings.Contains(rel, "/") && excluded[rel]) || rel == "docs/archive" {
 				return fs.SkipDir
 			}
 			return nil

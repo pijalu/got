@@ -31,7 +31,7 @@ import (
 
 // ErrNoPeers reports a torrent nobody offered to serve: discovery was given its
 // time and returned nobody, or the caller supplied no addresses at all. It is an
-// availability failure, never an integrity one (plan.md §9.5, §9.7).
+// availability failure, never an integrity one (archive/plan.md §9.5, §9.7).
 var ErrNoPeers = errors.New("no peers available for torrent")
 
 // peerRefresh is how often a running transfer asks discovery for more peers. It
@@ -62,7 +62,7 @@ type PeerConfig struct {
 	Limits Limits
 	// Storage replaces the peer's default data-directory storage when set: the
 	// daemon transfer engine routes each torrent to the directory that owns its
-	// bytes (plan/daemon.md §4). Zero value keeps the plain per-directory
+	// bytes (archive/plan/daemon.md §4). Zero value keeps the plain per-directory
 	// storage every direct-mode caller uses.
 	Storage storage.ClientImpl
 	// Trackers are announce URL tiers (BEP 12) merged into every torrent this
@@ -118,7 +118,7 @@ type PeerConfig struct {
 	// client turns it on, and it never turns itself on from a metainfo alone —
 	// the url-list of a document that arrives with a torrent is dropped in
 	// register, so the only origins this peer ever dials are the ones an
-	// operator passed in (plan/reachability-implementation.md §5).
+	// operator passed in (archive/plan/reachability-implementation.md §5).
 	Webseeds bool
 	// IPBlocklist is the operator's refusal list (torrentx.LoadBlocklist): an
 	// address inside a listed range is never dialled or accepted. Nil keeps the
@@ -137,7 +137,7 @@ type PeerConfig struct {
 // Peer is one torrent client on one data directory. Unlike a throwaway download
 // client it is a hybrid: it uploads every torrent it holds while it downloads
 // the ones it still needs, which is what makes a verified cache servable and the
-// network self-sustaining (plan.md §9.6, G10 item 4).
+// network self-sustaining (archive/plan.md §9.6, G10 item 4).
 type Peer struct {
 	client   *torrent.Client
 	dataDir  string
@@ -568,7 +568,7 @@ func (p *Peer) Hold(ctx context.Context, miBytes []byte) (artifact.Info, error) 
 
 // HoldIn is Hold for bytes that live outside the peer's own data directory,
 // which is how the transfer engine seeds a repository in place from the
-// directory that owns it (plan/daemon.md §4).
+// directory that owns it (archive/plan/daemon.md §4).
 func (p *Peer) HoldIn(ctx context.Context, dir string, miBytes []byte) (artifact.Info, error) {
 	// Holding is a serving decision, not a fetching one: the bytes are validated
 	// here and dialled by nobody. A url-list is therefore tolerated so a

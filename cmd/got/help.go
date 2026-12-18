@@ -23,7 +23,7 @@ type helpEntry struct {
 }
 
 // daemonFlagsHelp is the shared flag block for the daemon policy that
-// plan/daemon.md §8 gives every transfer/publication command plus
+// archive/plan/daemon.md §8 gives every transfer/publication command plus
 // registration-only init. One variable keeps the six topics consistent.
 var daemonFlagsHelp = strings.Join([]string{
 	`--daemon MODE        daemon policy: auto, off, local, or remote (default "auto")`,
@@ -328,6 +328,8 @@ var helpTopics = map[string]helpEntry{
 			"got daemon start --remote-listen ADDR --remote-tls-cert FILE --remote-tls-key FILE",
 			"                 --remote-basic-file FILE [--remote-source-roots DIRS] [--remote-public]",
 			"got daemon start [--max-upload RATE] [--max-download RATE] [--alt-speed-start HH:MM ...]",
+			"got daemon remote cert --cert FILE --key FILE --host NAME|IP [--host NAME|IP] [--days N]",
+			"got daemon remote user --file FILE --user NAME [--admin]",
 			"got daemon stop",
 			"got daemon status [--json]",
 			"got daemon statistics [--json]",
@@ -336,6 +338,7 @@ var helpTopics = map[string]helpEntry{
 			"got daemon repo add PATH | list | show BEACON | remove BEACON",
 			"got daemon repo rescan [BEACON]",
 			"got daemon jobs list | show JOB_ID | cancel JOB_ID | watch JOB_ID",
+			"got daemon jobs submit pull LOCATOR | publish REPOSITORY",
 		},
 		notes: []string{
 			"The daemon seeds every repository got knows, survives the CLI that started it, and",
@@ -348,6 +351,25 @@ var helpTopics = map[string]helpEntry{
 			"password from $GOT_DAEMON_PASSWORD or an echo-free terminal prompt. start/stop always",
 			"administer the local host and refuse a remote endpoint. A wildcard remote bind needs",
 			"the explicit --remote-public confirmation.",
+			"",
+			"`got daemon remote cert` and `got daemon remote user` provision the artifacts that",
+			"listener needs, so remote access can be set up from the CLI alone. cert writes an",
+			"ML-DSA-87 certificate and its owner-only private key for the names and addresses",
+			"clients dial (`--host`, repeatable); the certificate is its own trust anchor, so the",
+			"client pins that same PEM as --remote-ca-file/$GOT_REMOTE_CA. user writes one Basic",
+			"credential record into the credential database (`--remote-basic-file`): the password is",
+			"read without echo from a terminal, or as one stdin line from a protected file, and is",
+			"stored only as a salted scrypt authenticator. Neither command contacts a daemon, both",
+			"refuse to overwrite an existing certificate, key, or user, and provisioning alone",
+			"exposes nothing until `got daemon start` names the listener and every artifact.",
+			"",
+			"`got daemon jobs submit pull LOCATOR` asks the daemon to resolve, fetch, verify, and retain",
+			"one publication for seeding on its own host; `submit publish REPOSITORY` re-stages a",
+			"repository already registered there. Those are the commands a client on another machine",
+			"runs to make a seedbox daemon seed with no checkout of its own. The reply names the job",
+			"that `got daemon jobs watch JOB_ID` follows, and the job keeps running after the",
+			"submitting command exits. A pointer locator is a path on the daemon host, so give a",
+			"magnet, a gotp1 link, a repository id, or a pointer path that host can read.",
 			"",
 			"--relay and, for a private relay, --relay-key-file select an optional stateless public publisher",
 			"exit. A relay runs public by default: it accepts any publisher and needs no key. The relay",
@@ -444,7 +466,7 @@ var helpTopics = map[string]helpEntry{
 			`--repository BEACON  apply the caps to one repository instead of the whole daemon (limits only)`,
 			relayFlagsHelp,
 			trackerFlagsHelp,
-			`--json               machine-readable output (status, statistics, repo list/show, jobs list/show)`,
+			`--json               machine-readable output (status, statistics, repo list/show, jobs list/show/submit)`,
 			`--remote-listen ADDR  opt-in remote control listener, host:port (requires the other remote flags)`,
 			`--remote-tls-cert FILE  TLS server certificate PEM for the remote listener`,
 			`--remote-tls-key FILE  TLS server private key PEM for the remote listener`,
@@ -453,6 +475,13 @@ var helpTopics = map[string]helpEntry{
 			`--remote-public      confirm a wildcard remote bind (0.0.0.0 or [::]) exposed beyond loopback`,
 			`--remote-ca-file F   CA PEM used to authenticate a remote daemon (default $GOT_REMOTE_CA, else system roots)`,
 			`--remote-basic-user U  Basic auth user for a remote daemon (default $GOT_REMOTE_USER)`,
+			`--cert FILE          ML-DSA-87 certificate PEM to write (daemon remote cert)`,
+			`--key FILE           ML-DSA-87 private key PEM to write, owner-only (daemon remote cert)`,
+			`--host NAME|IP       DNS name or IP a client dials; repeat or comma-separate (daemon remote cert)`,
+			`--days N             certificate lifetime in days, default one year (daemon remote cert)`,
+			`--file FILE          credential database to create or extend (daemon remote user)`,
+			`--user NAME          identity a client authenticates as, no spaces (daemon remote user)`,
+			`--admin              grant administrator rights: register repositories and push (daemon remote user)`,
 		},
 	},
 	"pull": {
@@ -537,7 +566,7 @@ var helpTopics = map[string]helpEntry{
 			"A push needs the daemon that holds the signing key: the local one for the repository,",
 			"or a remote daemon with administrator credentials (GOT_REMOTE_CA, GOT_REMOTE_USER,",
 			"GOT_DAEMON_PASSWORD). Deletes, non-fast-forward updates and unpublished refs are denied",
-			"by the default push policy (plan/daemon.md §12).",
+			"by the default push policy (archive/plan/daemon.md §12).",
 		},
 		flags: []string{
 			`--repo PATH          path inside the repository (built-in engine, default ".")`,

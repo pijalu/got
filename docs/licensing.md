@@ -175,7 +175,7 @@ shipping their source (they are unmodified upstream modules, pinned in `go.mod`/
 > (GitHub license API: `spdx_id: MPL-2.0`), so it is recorded as MPL-2.0. This is the only
 > build dependency whose license could not be read from the module cache.
 
-### The go-git backend pin (plan.md §3.4)
+### The go-git backend pin
 
 `github.com/go-git/go-git/v6 v6.0.0-beta.1` is a **pre-release** pin and the only one in the
 build: v5 is the last GA line, but v6 is where upstream development lives, so pinning v5 would
@@ -184,7 +184,7 @@ project depends on. The backend itself only uses the core API (`PlainInit`, `Pla
 `Worktree`, `Repository.Log`), which is the part of v6 least likely to move.
 The pin is exact (no `@latest`, no branch), `go.sum` fixes the bytes, and bumping it is an audit
 event like any other dependency change: re-read `COMPATIBILITY.md` for the porcelain the backend
-uses, re-run `make check`/`make e2e`, and update this file and plan.md §3.4 in the same commit.
+uses, re-run `make check`/`make e2e`, and update this file in the same commit.
 The beta is a licence-audit non-event: go-git and go-billy/v6 are Apache-2.0, GPLv3-compatible,
 unmodified, and carry no field-of-use or additional-restriction terms. The rest of the tree
 (`go-crypto`, `gcfg/v2`, `circl`, `gods`, `ssh_config`, `go-diff`, `sha1cd`, and the Windows-only
@@ -196,7 +196,7 @@ and is now also a direct dependency of the local daemon client (`internal/daemon
 audited from the module cache. It stays out of the linux/darwin binaries the release workflow
 publishes (build-tagged imports only).
 
-### The daemon control-protocol stack (plan/daemon.md §7)
+### The daemon control-protocol stack
 
 `google.golang.org/grpc` (Apache-2.0) and `google.golang.org/protobuf` (Go BSD-3-Clause) are
 the daemon's typed control channel; `google.golang.org/genproto/googleapis/rpc` (Apache-2.0)
