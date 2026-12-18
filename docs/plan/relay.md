@@ -60,7 +60,7 @@ Non-goals:
 
 ## 3. Component layout and dependency rule
 
-- `cmd/got-relay`: flags, key-file loading, signal handling, and serving.
+- `cmd/got-relay`: flags, key-file loading, cross-platform detached-process lifecycle, append-only service logging, signal handling, and serving.
 - `internal/gotrelay`: wire authentication, relay server, multiplexing, publisher listener, copying, and limits. It uses byte-level infohashes and must not import got's Git, snapshot, torrent, DHT, or daemon packages.
 - `internal/torrentx`: installs the publisher listener with `anacrolix/torrent`'s public `Client.AddListener(torrent.Listener)` hook, registers held hashes, removes dropped hashes, and includes the relay peer hint.
 - `internal/transfer`, `internal/seed`, and `internal/daemon`: pass explicit configuration and own lifecycle.
@@ -128,6 +128,8 @@ The relay runs **public by default**: no key file, and any publisher may registe
 - `got-relay -keygen /etc/got/relay.key`
 - `got-relay -listen :7443` (public, the default)
 - `got-relay -listen :7443 -key-file /etc/got/relay.key` (private: publishers need that key)
+
+A normal service invocation detaches by default and returns after the child reports its bound listener. The parent prints the listener, child PID, and log path. Output is appended to `got-relay.log` in the caller's working directory; `-log-file PATH` selects another file. `-foreground` disables detachment, keeps stdout/stderr attached to the caller, and creates no service log. Unix children use a new session; Windows children use a detached process and a new process group. Startup errors remain nonzero and include the child diagnostic. This lifecycle adds no repository state or storage to the relay.
 
 Key generation refuses to overwrite an existing file and creates it with mode `0600`. Loading requires exactly 32 bytes and rejects group/world-accessible files on platforms that expose the needed permission checks. The same file is provisioned to the publisher through an operator-chosen secure channel; got does not invent a key-distribution service. The key is a registration credential, not a consumer credential and not repository trust.
 

@@ -473,7 +473,7 @@ func (r *terminalRecorder) startRelayService() (*recordedProcess, string, error)
 		return nil, "", err
 	}
 	server, err := r.start(r.pubEnv, CapturePrivateDHT, "relay-serve",
-		"Run the relay service the publisher dials out to", "relay host", relay, r.relay(), "-listen", "127.0.0.1:0", "-key-file", keyFile)
+		"Run the relay service the publisher dials out to", "relay host", relay, r.relay(), "-foreground", "-listen", "127.0.0.1:0", "-key-file", keyFile)
 	if err != nil {
 		return nil, "", err
 	}

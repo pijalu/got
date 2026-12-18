@@ -1118,6 +1118,7 @@
       "directory": "relay host",
       "argv": [
         "got-relay",
+        "-foreground",
         "-listen",
         "127.0.0.1:0",
         "-key-file",
@@ -1125,11 +1126,11 @@
       ],
       "exit_status": 0,
       "expected_status": 0,
-      "stdout": "listening on 127.0.0.1:61624\n",
+      "stdout": "listening on 127.0.0.1:54898\n",
       "stderr": "",
-      "output": "listening on 127.0.0.1:61624\n",
+      "output": "listening on 127.0.0.1:54898\n",
       "capture": "private DHT + private tracker",
-      "fingerprint": "9b776d8115cf1340f57a900b05106dde84032b575a66f74ce378a53a2c96c5f0"
+      "fingerprint": "df41a016712e928dd486ec934dcd2d2f097803ea2d63237cf0396dc3e88f302a"
     },
     {
       "id": "relay-publish",

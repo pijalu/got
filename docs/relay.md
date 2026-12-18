@@ -48,6 +48,18 @@ $ go install github.com/pijalu/got/cmd/got-relay@latest
 $ got-relay -listen :7443
 ```
 
+The command returns after the listener is ready and leaves the relay running in the background. It
+appends output to `got-relay.log` in the current working directory and prints the bound address,
+process ID, and log path. Use `-log-file PATH` to select a different detached log; existing logs are
+appended rather than truncated, and new files use owner-only permissions where the platform exposes
+them.
+
+Use `-foreground` when a service manager or supervised terminal owns the process. Foreground mode
+keeps output on stdout/stderr and does not create a log file; `-log-file` applies only to detached
+mode. Startup failure returns a nonzero status with the child log's diagnostic. Foreground Ctrl+C and
+SIGTERM shut down cleanly. To stop a detached relay, send its reported process ID a termination
+request through the host's service-management or process tools.
+
 Any publisher that names this endpoint may register routes. Open the selected public TCP port. No
 UDP listener, tracker, DHT node, Git installation, repository checkout, or Got identity is needed on
 the relay host.
