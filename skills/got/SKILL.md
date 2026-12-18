@@ -23,6 +23,14 @@ Never send `.git/got/keys/`, an ML-DSA-87 private key, a got-relay key file, or 
 Back up the publisher's
 key privately; losing it means a new repository identity.
 
+For prebuilt installation, macOS/Linux users can run
+`curl -fsSL https://raw.githubusercontent.com/pijalu/got/main/install.sh | bash`; Windows users can
+run `irm https://raw.githubusercontent.com/pijalu/got/main/install.ps1 | iex`. Both installers
+verify `SHA256SUMS` and install all three programs for the current user without sudo/admin. Pin a
+release with `GOT_VERSION`; customize `GOT_INSTALL_DIR` and `GOT_DATA_DIR`. Windows updates the user
+PATH unless `GOT_NO_PATH_UPDATE=1` or `-NoPathUpdate` is set. See `docs/install.md` for the manual
+checksum/archive path and security boundary.
+
 Start with `got version`, `got help`, and `got help COMMAND`. Install matching versions of both
 programs for complete Git interoperability. However, got-only local, publish, serve, pull, push, and no-Git clone operations
 need only `got`; `got push` without git uses the built-in engine. Git-backed `got clone`, `got push`, and plain Git
