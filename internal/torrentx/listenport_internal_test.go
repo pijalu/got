@@ -218,6 +218,28 @@ func TestProvenListenPortSkipsUnusableHost(t *testing.T) {
 	}
 }
 
+// TestBindConflictRecognizesARealPortCollision drives the OS rather than a
+// synthetic errno: a second listen on a port this process holds must count as a
+// repairable conflict everywhere, Windows included. Windows reports Winsock
+// codes that Go's invented syscall.EADDRINUSE never matches, so without the
+// platform check startClient's retry never ran there and one unlucky loopback
+// consumer failed the whole peer budget.
+func TestBindConflictRecognizesARealPortCollision(t *testing.T) {
+	first, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer func() { _ = first.Close() }()
+	second, err := net.Listen("tcp4", first.Addr().String())
+	if err == nil {
+		_ = second.Close()
+		t.Fatal("a second listen on a taken port succeeded")
+	}
+	if !bindConflict(fmt.Errorf("first listen: %w", err)) {
+		t.Fatalf("bindConflict(%v) = false, want a repairable conflict", err)
+	}
+}
+
 // TestListenNetworksMirrorLibrarySwitches pins the mirror against the switches
 // got actually sets: an IPv4 literal bind drops IPv6, and the loopback config
 // drops UDP only because it disables uTP and the DHT together.
