@@ -20,7 +20,7 @@ import (
 	"github.com/pijalu/got/internal/testtracker"
 )
 
-// This file is the tracker gates of docs/plan/tracker.md, driven end to end
+// This file is the tracker gates of docs/archive/plan/tracker.md, driven end to end
 // through real announces against a real (loopback) tracker:
 //
 //	gate 2 — a publisher configured with --tracker announces started for

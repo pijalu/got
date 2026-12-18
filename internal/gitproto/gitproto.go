@@ -5,7 +5,7 @@
 // hexadecimal length prefix, the flush-pkt marker, and the side-band channel
 // wrapper used by receive-pack. The daemon's receive-pack service and its
 // tests share this package, so the wire bytes match what canonical Git
-// speaks (plan/daemon.md §12.2).
+// speaks (archive/plan/daemon.md §12.2).
 package gitproto
 
 import (

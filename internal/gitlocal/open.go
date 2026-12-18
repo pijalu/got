@@ -41,7 +41,7 @@ type openOptions struct {
 // repository that contains it. Bare and worktree repositories both open.
 //
 // It refuses, loudly and by name, the three shapes got cannot serve: SHA-256
-// object format, alternates, and shallow history (plan.md §6).
+// object format, alternates, and shallow history (archive/plan.md §6).
 func Open(path string) (*Repo, error) {
 	return open(path, openOptions{Detect: true})
 }

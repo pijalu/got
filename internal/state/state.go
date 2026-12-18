@@ -64,7 +64,7 @@ type Publisher struct {
 	// SnapshotName is the file and torrent name of the snapshot document.
 	SnapshotName string `json:"snapshotName"`
 	// SnapshotInfoHash is the info-hash of the snapshot document's own torrent,
-	// which is what a magnet link carries (plan.md §3.2c).
+	// which is what a magnet link carries (archive/plan.md §3.2c).
 	SnapshotInfoHash string `json:"snapshotInfoHash"`
 	// SnapshotTorrent is that torrent's metainfo path relative to the state dir.
 	SnapshotTorrent string            `json:"snapshotTorrent"`
@@ -75,7 +75,7 @@ type Publisher struct {
 	// PointerPath is where the signed pointer for the newest sequence lives.
 	// Empty means the default <git-dir>/got/pointer.json. Every later push
 	// rewrites the pointer at this recorded location, so the copy consumers
-	// hold advances with each sequence (plan/daemon.md §12.3).
+	// hold advances with each sequence (archive/plan/daemon.md §12.3).
 	PointerPath string `json:"pointerPath,omitempty"`
 }
 

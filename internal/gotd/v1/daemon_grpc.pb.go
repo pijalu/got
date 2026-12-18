@@ -40,7 +40,7 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// Publisher is the authenticated receive-pack service (plan/daemon.md §12).
+// Publisher is the authenticated receive-pack service (archive/plan/daemon.md §12).
 // It is enabled only for a daemon that holds a writable publisher repository's
 // signing key, authenticated like every other remote call, and bounded by
 // frame, pack, and session limits.
@@ -77,7 +77,7 @@ type Publisher_ReceivePackClient = grpc.BidiStreamingClient[ReceiveFrame, Receiv
 // All implementations must embed UnimplementedPublisherServer
 // for forward compatibility.
 //
-// Publisher is the authenticated receive-pack service (plan/daemon.md §12).
+// Publisher is the authenticated receive-pack service (archive/plan/daemon.md §12).
 // It is enabled only for a daemon that holds a writable publisher repository's
 // signing key, authenticated like every other remote call, and bounded by
 // frame, pack, and session limits.

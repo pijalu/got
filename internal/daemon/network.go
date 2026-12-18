@@ -149,7 +149,7 @@ type NetworkPolicy struct {
 	RelayEndpoint string `json:"relayEndpoint,omitempty"`
 	RelayKeyFile  string `json:"relayKeyFile,omitempty"`
 	// WebseedListen is the opt-in publisher webseed origin: host:port the
-	// daemon serves staged artifacts on (plan/reachability-implementation.md
+	// daemon serves staged artifacts on (archive/plan/reachability-implementation.md
 	// §6). Empty is the default and means no listener at all. The host must be
 	// explicit — a wildcard bind would publish every staged artifact on every
 	// interface, so it is refused rather than assumed.

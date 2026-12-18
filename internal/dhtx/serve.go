@@ -20,7 +20,7 @@ import (
 // per-info-hash peer lookups the fetch side asks for. It is deliberately apart
 // from resolve.go, which owns the item and snapshot verification path, because the
 // two have opposite failure rules: an unverified item is fatal, an unannounced
-// torrent is merely unreachable (plan.md §9.4, §9.7).
+// torrent is merely unreachable (archive/plan.md §9.4, §9.7).
 
 // peerHint is one cached peer lookup: which addresses were announced for an
 // info-hash, and when that answer was still believed. A transfer polls discovery

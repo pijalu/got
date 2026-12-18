@@ -33,7 +33,7 @@ import (
 // <git-dir>/got/data, the shared chunk store, or a cache's artifact directory.
 // Every write is atomic (temporary file plus rename) under one exclusive lock
 // per directory, because a live publisher and the daemon that takes its seed
-// over can hold the same directory (plan/daemon.md §4).
+// over can hold the same directory (archive/plan/daemon.md §4).
 const (
 	// verifiedFile is the index name inside a data directory. The leading dot
 	// keeps it out of the artifact namespace: got's own scans read <name> and

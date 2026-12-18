@@ -351,7 +351,7 @@ type HealthSnapshot struct {
 }
 
 // EnsureLocal returns a healthy local daemon, starting one when none is
-// answering (plan/daemon.md §5). Reuse is the fast path: a compatible daemon
+// answering (archive/plan/daemon.md §5). Reuse is the fast path: a compatible daemon
 // is left exactly as it is, so start is idempotent and concurrent starters
 // share one process through the single-starter lock inside StartDetached.
 // An unreachable or failed auto-start is the caller's error to surface; it

@@ -12,7 +12,7 @@ import (
 
 // AnnounceInterval is how often a node re-announces the torrents it holds.
 // BEP-5 peer entries expire, so a live node refreshes well inside that window;
-// plan.md §9.3 fixes the cadence at 30 minutes and every command shares it here
+// archive/plan.md §9.3 fixes the cadence at 30 minutes and every command shares it here
 // so a doc and a constant cannot drift apart.
 const AnnounceInterval = 30 * time.Minute
 

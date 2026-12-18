@@ -16,7 +16,7 @@ import (
 	"github.com/pijalu/got/internal/trackerlist"
 )
 
-// The job RPCs (plan/daemon.md §9): Pull and Publish are scheduled daemon
+// The job RPCs (archive/plan/daemon.md §9): Pull and Publish are scheduled daemon
 // work with bounded concurrency; Get/List/Cancel/Watch observe and steer it.
 // Terminal job states are immutable, and watch streams end at the terminal
 // event so clients never guess when a job finished.

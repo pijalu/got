@@ -268,7 +268,7 @@ func TestE2EMagnetRejectsHostileLinks(t *testing.T) {
 	}{
 		{name: "v2 magnet", uri: "magnet:?xt=urn:btmh:1220" + head + "&x.pe=127.0.0.1:1", want: "not a"},
 		// tr= stopped being a refusal the moment trackers arrived
-		// (plan/tracker.md gate 5): the hint is a carrier now, covered end to
+		// (archive/plan/tracker.md gate 5): the hint is a carrier now, covered end to
 		// end by TestE2ETrackerMagnet. Every other unknown parameter keeps
 		// its exact refusal.
 		{name: "webseed hint", uri: "magnet:?xt=urn:btih:" + head + "&ws=http://w.example/f&x.pe=127.0.0.1:1",

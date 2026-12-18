@@ -77,7 +77,7 @@ var mappedPunchGauges = []holepunchGauge{
 }
 
 // TestPunchGaugesCoverLibraryOnly is the drift guard behind P6's precondition
-// (docs/plan/reachability-implementation.md §7): the counters P1 surfaces are all
+// (docs/archive/plan/reachability-implementation.md §7): the counters P1 surfaces are all
 // — and only — the holepunch gauges the pinned library has. If the library grows
 // a gauge, this fails and the P6 question (do misses of the no-eligible-relay
 // class ever get counted) has to be asked again against that gauge, rather than
@@ -100,7 +100,7 @@ func TestPunchGaugesCoverLibraryOnly(t *testing.T) {
 		}
 		seen[name] = true
 		if !want[name] {
-			t.Errorf("library gauge %s is not reported by PunchStats; re-check the P6 precondition in docs/plan/reachability-implementation.md §7", field.Name)
+			t.Errorf("library gauge %s is not reported by PunchStats; re-check the P6 precondition in docs/archive/plan/reachability-implementation.md §7", field.Name)
 		}
 	}
 	for _, name := range mappedPunchGauges {
@@ -126,7 +126,7 @@ func TestPunchNoRendezvousEligibilityGauge(t *testing.T) {
 		name := strings.ToLower(field.Name)
 		for _, forbidden := range []string{"rendezvous", "relay"} {
 			if strings.Contains(name, forbidden) {
-				t.Fatalf("ClientStats now has %s: the no-eligible-relay class may be countable, so re-run P6's precondition (docs/plan/reachability-implementation.md §7) against it", field.Name)
+				t.Fatalf("ClientStats now has %s: the no-eligible-relay class may be countable, so re-run P6's precondition (docs/archive/plan/reachability-implementation.md §7) against it", field.Name)
 			}
 		}
 	}

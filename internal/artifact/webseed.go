@@ -14,7 +14,7 @@ package artifact
 // Even then the list is a hint about transport, never about content: bytes
 // fetched over HTTP are hashed against the same piece hashes as a peer's, which
 // is why accepting the list cannot make a fetch accept the wrong bytes
-// (plan/reachability-implementation.md §5, plan/webseeds.md §3 W1).
+// (archive/plan/reachability-implementation.md §5, archive/plan/webseeds.md §3 W1).
 
 import (
 	"bytes"

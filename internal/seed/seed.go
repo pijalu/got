@@ -3,7 +3,7 @@
 
 // Package seed turns a client cache into a peer: every torrent the cache holds —
 // the chunks it downloaded and the snapshot documents it resolved — is served and
-// announced (plan.md §9.3, §9.6, G10 item 1).
+// announced (archive/plan.md §9.3, §9.6, G10 item 1).
 //
 // This is the half that makes the network self-sustaining. A node that verified
 // bytes holds a content address, so those bytes are useful to anyone asking for
@@ -55,7 +55,7 @@ type Options struct {
 	Announce swarm.Announcer
 	// Trackers are announce URL tiers merged into every mounted torrent
 	// (--tracker, GOT_TRACKERS): the operator points the whole seed at its
-	// tracker (plan/tracker.md §3 explicit configuration).
+	// tracker (archive/plan/tracker.md §3 explicit configuration).
 	Trackers [][]string
 	// NoTrackers is --no-tracker: it suppresses every tracker carrier while
 	// leaving DHT announces under the independent Announce/NoAnnounce controls.

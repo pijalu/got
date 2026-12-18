@@ -32,7 +32,7 @@ import (
 // ErrRemoteEndpoint reports a helper invocation that carries a remote daemon
 // endpoint: the helper's ordinary fetch works on the shared local verified
 // mirror, so remote-state administration is refused with a remedy instead of
-// silently downloading around it (plan/daemon.md §7).
+// silently downloading around it (archive/plan/daemon.md §7).
 var ErrRemoteEndpoint = errors.New("git-remote-got works on the local verified mirror")
 
 // ErrUnsupportedCommand reports a helper command this build does not implement.
@@ -98,7 +98,7 @@ func handleCommand(ctx context.Context, url, line string, in *bufio.Reader, out 
 	case line == "connect git-upload-pack":
 		// The helper's ordinary fetch works on the shared local verified
 		// mirror, so a remote daemon endpoint is refused with the remedy
-		// instead of silently downloading around it (plan/daemon.md §7).
+		// instead of silently downloading around it (archive/plan/daemon.md §7).
 		if endpoint, bypassed := daemon.RemoteEndpointRequest(); endpoint != "" && !bypassed {
 			return true, fmt.Errorf("%w: GOT_DAEMON_ENDPOINT=%s names a remote daemon; unset the endpoint or set GOT_NO_DAEMON=1 to fetch locally", ErrRemoteEndpoint, endpoint)
 		}

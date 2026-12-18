@@ -20,7 +20,7 @@ const goGitModule = "github.com/go-git/go-git/v6"
 // packages that are supposed to go through the engine selector.
 const modulePath = "github.com/pijalu/got"
 
-// TestGoGitStaysBehindTheBoundary enforces plan.md §3.4 (as amended by M18) the
+// TestGoGitStaysBehindTheBoundary enforces archive/plan.md §3.4 (as amended by M18) the
 // way a rule that matters has to be enforced: by failing the build, not by
 // being remembered. Every Git operation got needs is one engine or the other
 // behind the gitops.Ops contract; go-git is reachable only through this package,

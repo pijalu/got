@@ -13,7 +13,7 @@ import (
 )
 
 // peerLifetime bounds how long an announced peer is handed out. A seeder
-// re-announces every 30 minutes (plan.md §9.3), so an hour tolerates one missed
+// re-announces every 30 minutes (archive/plan.md §9.3), so an hour tolerates one missed
 // round without advertising a peer that has been gone for a long time.
 const peerLifetime = time.Hour
 

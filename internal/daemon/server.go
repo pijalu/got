@@ -9,7 +9,7 @@
 //
 // The local server is started automatically (detached re-execution of the
 // same binary) and has no idle shutdown; a remote server is always started
-// explicitly by its operator with the normal CLI. See docs/plan/daemon.md.
+// explicitly by its operator with the normal CLI. See docs/archive/plan/daemon.md.
 package daemon
 
 import (
@@ -401,7 +401,7 @@ type serveOpts struct {
 // ServeOption adjusts one daemon startup.
 type ServeOption func(*serveOpts)
 
-// WithRemote enables the remote TLS listener (plan/daemon.md §6). The
+// WithRemote enables the remote TLS listener (archive/plan/daemon.md §6). The
 // configuration must be complete; Serve refuses to start a partial one.
 func WithRemote(cfg RemoteAccess) ServeOption {
 	return func(o *serveOpts) { o.remote = &cfg }

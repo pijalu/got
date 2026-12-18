@@ -103,7 +103,7 @@ func Resolve(opts Options) (Settings, error) {
 	// The bypass applies from the environment only when the command line
 	// chose no policy at all: an explicit --daemon flag outranks an exported
 	// GOT_NO_DAEMON=1, and an explicit --no-daemon outranks an exported
-	// GOT_DAEMON (plan/daemon.md §7). Credentials have no flag by design, so
+	// GOT_DAEMON (docs/archive/plan/daemon.md §7). Credentials have no flag by design, so
 	// their variables always travel untouched.
 	noDaemon := opts.NoDaemon
 	if opts.Mode == "" && !opts.NoDaemon {
@@ -204,7 +204,7 @@ func envBool(name string) bool {
 // it. The Git remote helper consumes it to refuse remote-state
 // administration: its ordinary fetch needs the shared local verified mirror,
 // so a remote endpoint is the operator's configuration error to fix
-// (plan/daemon.md §7).
+// (docs/archive/plan/daemon.md §7).
 func RemoteEndpointRequest() (endpoint string, bypassed bool) {
 	return os.Getenv(EnvEndpoint), envBool(EnvNoDaemon)
 }

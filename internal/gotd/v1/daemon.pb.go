@@ -657,7 +657,7 @@ type TorrentProgress struct {
 	UploadedBytes   int64 `protobuf:"varint,10,opt,name=uploaded_bytes,json=uploadedBytes,proto3" json:"uploaded_bytes,omitempty"`
 	// peers lists the live connections, ordered by address. The daemon bounds
 	// how many it reports; peers_truncated says the bound was reached, so a
-	// caller never reads a cut list as the whole swarm (plan/daemon.md §9: a
+	// caller never reads a cut list as the whole swarm (archive/plan/daemon.md §9: a
 	// status request is not an unbounded metrics-cardinality endpoint).
 	Peers          []*TorrentPeer `protobuf:"bytes,11,rep,name=peers,proto3" json:"peers,omitempty"`
 	PeersTruncated bool           `protobuf:"varint,12,opt,name=peers_truncated,json=peersTruncated,proto3" json:"peers_truncated,omitempty"`
@@ -838,7 +838,7 @@ type StatusReply struct {
 	// torrents reports each mounted torrent's piece progress and its live peers,
 	// so one status call answers "what is seeding and who is connected". The
 	// daemon bounds the list: a status request must not become an unbounded
-	// data-exfiltration or metrics-cardinality endpoint (plan/daemon.md §9), so
+	// data-exfiltration or metrics-cardinality endpoint (archive/plan/daemon.md §9), so
 	// both the torrent count and each peer list have a fixed ceiling and a cut
 	// peer list says so in peers_truncated.
 	Torrents []*TorrentProgress `protobuf:"bytes,20,rep,name=torrents,proto3" json:"torrents,omitempty"`
@@ -1269,7 +1269,7 @@ type StatisticsReply struct {
 	JobsFailed              int64                  `protobuf:"varint,9,opt,name=jobs_failed,json=jobsFailed,proto3" json:"jobs_failed,omitempty"`
 	RestartRecoveryFailures int32                  `protobuf:"varint,10,opt,name=restart_recovery_failures,json=restartRecoveryFailures,proto3" json:"restart_recovery_failures,omitempty"`
 	// Mounted torrents that carry at least one announce URL: the live gauge
-	// that tracker announcing is in force (plan/tracker.md §6). It counts
+	// that tracker announcing is in force (archive/plan/tracker.md §6). It counts
 	// torrents, not announce requests; the announce schedule is the torrent
 	// client library's.
 	TrackerAnnouncing int64 `protobuf:"varint,11,opt,name=tracker_announcing,json=trackerAnnouncing,proto3" json:"tracker_announcing,omitempty"`
