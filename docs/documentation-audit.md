@@ -16,7 +16,7 @@ depends on a human reading a diff.
 | every console block on a published page | the checked-in terminal recording (`docs/terminal-recording.json`) | `make terminals-check`, `internal/docsgen` replay tests |
 | every local link and fragment in the built site | the generated HTML in `dist/site` | `make site` |
 
-The audited pages are the reader-facing set: `README.md`, `skills/got/SKILL.md`, `docs/index.html`,
+The audited pages are the reader-facing set: `README.md`, `skills/got/SKILL.md`, `docs/hero.html`,
 `docs/install.md`, `docs/quickstart.md` with its four focused guides, `docs/reference.md`,
 `docs/cheat-sheet.md`, `docs/seeding.md`, `docs/git.md`, `docs/concepts.md`,
 `docs/decentralization.md`, `docs/platforms.md`, `docs/bittorrent-v2.md`, `docs/relay.md`,
@@ -54,7 +54,7 @@ The single-dash `got-relay` flags were checked by hand against `got-relay -help`
 
 | Page | Stale claim | Corrected to |
 | --- | --- | --- |
-| `README.md`, `docs/index.html` | slow publish/serve "can print `still preparing publication: resolving trackers or packing repository`", and a slow clone `still resolving repository or fetching snapshot`, after 250 ms | the phases the binary actually reports: `preparing publication`, `resolving trackers`, `packing repository`, `verifying staged chunks`, `publication ready`, and for a clone `preparing clone`, `downloading artifact <name> (<bytes>/<total>) peers=<n>`, `verifying artifact <name>`, `clone complete`. Phase lines print when the step starts; repeated transfer updates are throttled to one every 200 ms |
+| `README.md`, `docs/quickstart.md` | slow publish/serve "can print `still preparing publication: resolving trackers or packing repository`", and a slow clone `still resolving repository or fetching snapshot`, after 250 ms | the phases the binary actually reports: `preparing publication`, `resolving trackers`, `packing repository`, `verifying staged chunks`, `publication ready`, and for a clone `preparing clone`, `downloading artifact <name> (<bytes>/<total>) peers=<n>`, `verifying artifact <name>`, `clone complete`. Phase lines print when the step starts; repeated transfer updates are throttled to one every 200 ms |
 | `docs/seeding.md` | a consumer that never uploads is "a `--no-seed` download" | no such flag exists; a consumer that stops when its download finishes is a one-shot `got clone --no-daemon`, which exits instead of staying seeded |
 | `internal/docsgen/terminal.go` | comparison normalizations that erased the two non-existent "still …" lines, with a comment describing a slow-activity reporter the CLI does not have | removed, together with the test that only proved those lines were erased |
 

@@ -100,6 +100,81 @@ func TestRenderTabsMarkupAccessibility(t *testing.T) {
 	}
 }
 
+// A variant may carry its own command for steps no recording can produce: the
+// one-line installers download a release, which the hermetic recorder must not
+// do. The panel renders the command a reader types, with the prompt they type
+// it at, and no output.
+func TestTabsLiteralCommandVariant(t *testing.T) {
+	spec := `installer=macOS and Linux@=$ curl -fsSL https://example.test/install.sh \| bash | Windows@=PS> irm https://example.test/install.ps1 \| iex`
+	variants, id, err := parseTabsSpec(spec)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if id != "installer" || len(variants) != 2 {
+		t.Fatalf("got id %q with %d variants", id, len(variants))
+	}
+	if variants[0].command != "$ curl -fsSL https://example.test/install.sh | bash" {
+		t.Errorf("first variant command = %q", variants[0].command)
+	}
+	if variants[1].command != "PS> irm https://example.test/install.ps1 | iex" {
+		t.Errorf("second variant command = %q", variants[1].command)
+	}
+	rendered, err := renderTabs(spec, sampleTabsRecording())
+	if err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	for _, want := range []string{
+		`<div class="tabs" data-tabs="installer">`,
+		`>macOS and Linux</button>`,
+		`>Windows</button>`,
+		`<span class="terminal-prompt" aria-hidden="true">$</span> <span class="terminal-command-text">curl -fsSL https://example.test/install.sh | bash</span>`,
+		`<span class="terminal-prompt" aria-hidden="true">PS&gt;</span> <span class="terminal-command-text">irm https://example.test/install.ps1 | iex</span>`,
+		`<!-- /GOT_TABS -->`,
+	} {
+		if !strings.Contains(rendered, want) {
+			t.Errorf("rendered literal tabs miss %q:\n%s", want, rendered)
+		}
+	}
+	if strings.Contains(rendered, `terminal-output`) {
+		t.Error("a literal command variant invented output lines")
+	}
+}
+
+// The spec is written back verbatim, so regeneration keeps the escaped pipes the
+// source uses instead of a pipe that would split the variant.
+func TestTabsLiteralCommandRegeneration(t *testing.T) {
+	spec := `installer=macOS and Linux@=$ curl -fsSL https://example.test/install.sh \| bash | Windows@=PS> irm https://example.test/install.ps1 \| iex`
+	block := "<!-- GOT_TABS:" + spec + " -->\n<!-- /GOT_TABS -->\n"
+	once, err := regenerateTabsDocument(block, sampleTabsRecording())
+	if err != nil {
+		t.Fatalf("regenerate: %v", err)
+	}
+	twice, err := regenerateTabsDocument(once, sampleTabsRecording())
+	if err != nil {
+		t.Fatalf("regenerate twice: %v", err)
+	}
+	if once != twice {
+		t.Error("literal tabs regeneration is not idempotent")
+	}
+	if !strings.Contains(once, spec) {
+		t.Error("regeneration lost the literal spec")
+	}
+}
+
+// A literal variant cannot express a pipe in its label or an HTML comment's
+// double dash in its command, and an empty command is not a variant at all.
+func TestTabsLiteralCommandRejects(t *testing.T) {
+	for name, bad := range map[string]string{
+		"empty command":              "installer=macOS@= | Windows@=PS> irm https://example.test/install.ps1",
+		"pipe in the label":          "installer=mac|OS@=$ curl https://example.test \\| bash | Windows@=PS> iex",
+		"double dash in the command": "installer=macOS@=$ curl --fail https://example.test \\| bash | Windows@=PS> iex",
+	} {
+		if _, _, err := parseTabsSpec(bad); err == nil {
+			t.Errorf("%s: expected rejection of %q", name, bad)
+		}
+	}
+}
+
 func TestTabsRegenerationIsIdempotentAndFillsEmptyMarkers(t *testing.T) {
 	recording := sampleTabsRecording()
 	block := "<!-- GOT_TABS:" + sampleTabsSpec + " -->\n<!-- /GOT_TABS -->\n"

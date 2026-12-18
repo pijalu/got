@@ -63,17 +63,13 @@ tag to install an older one. Pick your platform: `linux-amd64`, `linux-arm64`, `
 
 ### One-line installer
 
-Install the latest release on macOS or Linux with Bash:
-
-```console
-$ curl -fsSL https://raw.githubusercontent.com/pijalu/got/main/install.sh | bash
-```
-
-On Windows, run the PowerShell installer:
-
-```console
-PS> irm https://raw.githubusercontent.com/pijalu/got/main/install.ps1 | iex
-```
+<!-- GOT_TABS:installer=macOS and Linux@=$ curl -fsSL https://raw.githubusercontent.com/pijalu/got/main/install.sh \| bash | Windows@=PS> irm https://raw.githubusercontent.com/pijalu/got/main/install.ps1 \| iex -->
+<div class="tabs" data-tabs="installer"><div class="tablist" role="tablist" aria-label="installer"><button type="button" class="tab" id="installer-tab-1" role="tab" aria-selected="true" aria-controls="installer-panel-1" tabindex="0">macOS and Linux</button><button type="button" class="tab" id="installer-tab-2" role="tab" aria-selected="false" aria-controls="installer-panel-2" tabindex="-1">Windows</button></div><div class="tabpanel" id="installer-panel-1" role="tabpanel" aria-labelledby="installer-tab-1" data-tab-label="macOS and Linux"><div class="terminal historical"><div class="terminal-meta"><span>Terminal command example</span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy commands from terminal example">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Terminal command example"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">$</span> <span class="terminal-command-text">curl -fsSL https://raw.githubusercontent.com/pijalu/got/main/install.sh | bash</span></span>
+</code></pre><p class="terminal-status"><span class="terminal-copy-status" aria-live="polite"></span></p></div>
+</div><div class="tabpanel" id="installer-panel-2" role="tabpanel" aria-labelledby="installer-tab-2" data-tab-label="Windows"><div class="terminal historical"><div class="terminal-meta"><span>Terminal command example</span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy commands from terminal example">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Terminal command example"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">PS&gt;</span> <span class="terminal-command-text">irm https://raw.githubusercontent.com/pijalu/got/main/install.ps1 | iex</span></span>
+</code></pre><p class="terminal-status"><span class="terminal-copy-status" aria-live="polite"></span></p></div>
+</div></div>
+<!-- /GOT_TABS -->
 
 Both installers select the host's amd64/arm64 architecture, download the release archive and
 `SHA256SUMS`, refuse a checksum mismatch before executing anything from the archive, install all

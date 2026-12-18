@@ -19,7 +19,7 @@ type basicWorkflowPage struct {
 
 func TestDocumentationLeadsWithBasicWorkflows(t *testing.T) {
 	tests := []basicWorkflowPage{
-		{name: "docs/index.html", primary: `data-terminal-id="publisher-publish"`},
+		{name: "docs/quickstart.md", primary: `data-terminal-id="publisher-publish"`},
 		{name: "README.md", primary: "$ got publish", advanced: "### Push, recovery, and advanced controls", advancedWant: []string{"--repo", "--user", "got commit --author"}},
 		{name: "skills/got/SKILL.md", primary: "$ got publish", advanced: "## Advanced repository and identity overrides", advancedWant: []string{"--repo", "--user"}},
 		{name: "docs/quickstart/new-repository.md", primary: `data-terminal-id="publisher-publish"`, advanced: "## Advanced: repository and identity overrides", advancedWant: []string{"--repo", "--user", `data-terminal-id="publisher-publish-outside"`}},

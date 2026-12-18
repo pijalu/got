@@ -15,13 +15,13 @@ import (
 
 const projectGitHubPrefix = "/pijalu/got/"
 
-func rewritePageLinks(page []byte, source, output string, documents map[string]document) ([]byte, error) {
+func rewritePageLinks(page []byte, source, output string, documents map[string]document, exists func(string) bool) ([]byte, error) {
 	root, err := html.Parse(strings.NewReader(string(page)))
 	if err != nil {
 		return nil, fmt.Errorf("parse %s: %w", output, err)
 	}
 	err = walkHTMLNodes(root, func(node *html.Node) error {
-		return rewriteElementLinks(node, source, output, documents)
+		return rewriteElementLinks(node, source, output, documents, exists)
 	})
 	if err != nil {
 		return nil, err
@@ -45,23 +45,23 @@ func walkHTMLNodes(root *html.Node, visit func(*html.Node) error) error {
 	return nil
 }
 
-func rewriteElementLinks(node *html.Node, source, output string, documents map[string]document) error {
+func rewriteElementLinks(node *html.Node, source, output string, documents map[string]document, exists func(string) bool) error {
 	if node.Type != html.ElementNode {
 		return nil
 	}
 	for i := range node.Attr {
-		if err := rewriteAttribute(&node.Attr[i], source, output, documents); err != nil {
+		if err := rewriteAttribute(&node.Attr[i], source, output, documents, exists); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func rewriteAttribute(attr *html.Attribute, source, output string, documents map[string]document) error {
+func rewriteAttribute(attr *html.Attribute, source, output string, documents map[string]document, exists func(string) bool) error {
 	if attr.Key != "href" && attr.Key != "src" {
 		return nil
 	}
-	value, err := rewriteLink(attr.Val, source, output, documents)
+	value, err := rewriteLink(attr.Val, source, output, documents, exists)
 	if err != nil {
 		return err
 	}
@@ -69,7 +69,7 @@ func rewriteAttribute(attr *html.Attribute, source, output string, documents map
 	return nil
 }
 
-func rewriteLink(raw, source, output string, documents map[string]document) (string, error) {
+func rewriteLink(raw, source, output string, documents map[string]document, exists func(string) bool) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return "", fmt.Errorf("link %q in %s: %w", raw, source, err)
@@ -91,11 +91,19 @@ func rewriteLink(raw, source, output string, documents map[string]document) (str
 		return raw, nil
 	}
 	candidate := path.Clean(path.Join(path.Dir(source), u.Path))
-	doc, ok := documents[candidate]
-	if !ok {
-		return raw, nil
+	if doc, ok := documents[candidate]; ok {
+		return localDocumentURL(output, doc.Output, u), nil
 	}
-	return localDocumentURL(output, doc.Output, u), nil
+	// A local file that is not a page — an asset, a license text — is
+	// re-expressed only when it exists where the source's directory says it is.
+	// The landing renders the Quick start from docs/, so its
+	// "../assets/quickstart-assembly.png" has to become an asset at the site
+	// root, while the hero band's "assets/raven.svg" is already written for that
+	// root and names nothing under docs/.
+	if exists != nil && exists(candidate) {
+		return localDocumentURL(output, candidate, u), nil
+	}
+	return raw, nil
 }
 
 func localDocumentURL(fromOutput, toOutput string, original *url.URL) string {

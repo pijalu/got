@@ -16,7 +16,7 @@ func TestTerminalMarkerSelectsRealOutputFields(t *testing.T) {
 			"seeders [192.168.0.137:65343]\ntracker http://127.0.0.1:65339/announce\n",
 	}}}
 	source := "<!-- GOT_TERMINAL:publisher-publish#beacon+sequence -->\n<!-- /GOT_TERMINAL -->"
-	rendered, err := regenerateTerminalDocument("docs/index.html", source, recording)
+	rendered, err := regenerateTerminalDocument("docs/quickstart.md", source, recording)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestTerminalMarkerRejectsMissingExcerptField(t *testing.T) {
 		ID: "publisher-publish", Argv: []string{"got", "publish"}, Output: "beacon got1abc\n",
 	}}}
 	source := "<!-- GOT_TERMINAL:publisher-publish#beacon+sequence -->\n<!-- /GOT_TERMINAL -->"
-	if _, err := regenerateTerminalDocument("docs/index.html", source, recording); err == nil || !strings.Contains(err.Error(), "sequence") {
+	if _, err := regenerateTerminalDocument("docs/quickstart.md", source, recording); err == nil || !strings.Contains(err.Error(), "sequence") {
 		t.Fatalf("missing excerpt field error = %v", err)
 	}
 }

@@ -24,7 +24,17 @@ import (
 // selector a GOT_TERMINAL marker uses, so a compact panel quotes whole recorded
 // lines instead of inventing a summary.
 //
-// HTML comments cannot contain "--", so labels and tab IDs must not use it.
+// A variant may instead carry the command itself, written `label@=$ command` or
+// `label@=PS> command`: that form is for steps no recording can produce, because
+// the hermetic recorder must not reach the network — the one-line installers
+// download a release. It renders through the same command-example component as
+// an ordinary console fence, and it obeys the same rule as every other command on
+// the site: what it shows is the command a reader types, with no invented output.
+// A literal command containing a pipe writes it as \| (the pipe separates
+// variants); regeneration keeps the spec verbatim, so the source stays readable.
+//
+// HTML comments cannot contain "--", so labels, tab IDs and literal commands must
+// not use it.
 // Panels embed the recorded terminals verbatim, which keeps command-only
 // copy, capture disclosure, and expected-failure styling per variant. The
 // generated markup ships every panel visible: without JavaScript all
@@ -39,6 +49,7 @@ type tabVariant struct {
 	label      string
 	terminalID string
 	excerpt    string
+	command    string
 	rendered   string
 }
 
@@ -55,7 +66,7 @@ func parseTabsSpec(spec string) ([]tabVariant, string, error) {
 		return nil, "", fmt.Errorf("tabs spec %q contains --, which HTML comments cannot carry", spec)
 	}
 	var variants []tabVariant
-	for _, part := range strings.Split(spec[equals+1:], "|") {
+	for _, part := range splitTabsVariants(spec[equals+1:]) {
 		variant, err := parseTabsVariant(part)
 		if err != nil {
 			return nil, "", err
@@ -68,7 +79,36 @@ func parseTabsSpec(spec string) ([]tabVariant, string, error) {
 	return variants, id, nil
 }
 
-// parseTabsVariant reads one label@terminal-id[#field+field] panel entry.
+// splitTabsVariants cuts a variant list on its unescaped separators. A command
+// contains pipes of its own (`curl … | bash`), so a literal variant escapes them
+// and only a bare pipe splits.
+func splitTabsVariants(list string) []string {
+	var parts []string
+	var current strings.Builder
+	escaped := false
+	for _, r := range list {
+		switch {
+		case escaped:
+			current.WriteRune('\\')
+			current.WriteRune(r)
+			escaped = false
+		case r == '\\':
+			escaped = true
+		case r == '|':
+			parts = append(parts, current.String())
+			current.Reset()
+		default:
+			current.WriteRune(r)
+		}
+	}
+	if escaped {
+		current.WriteRune('\\')
+	}
+	return append(parts, current.String())
+}
+
+// parseTabsVariant reads one label@terminal-id[#field+field] panel entry, or one
+// label@=command entry that carries its own command.
 func parseTabsVariant(part string) (tabVariant, error) {
 	at := strings.LastIndex(part, "@")
 	if at < 0 {
@@ -76,8 +116,18 @@ func parseTabsVariant(part string) (tabVariant, error) {
 	}
 	label := strings.TrimSpace(part[:at])
 	reference := strings.TrimSpace(part[at+1:])
+	if label == "" || strings.ContainsAny(label, "@|") {
+		return tabVariant{}, fmt.Errorf("tabs variant %q needs a label", strings.TrimSpace(part))
+	}
+	if command, literal := strings.CutPrefix(reference, "="); literal {
+		command = strings.TrimSpace(strings.ReplaceAll(command, `\|`, "|"))
+		if command == "" || strings.Contains(command, "@") {
+			return tabVariant{}, fmt.Errorf("tabs variant %q needs a command after @=", strings.TrimSpace(part))
+		}
+		return tabVariant{label: label, command: command}, nil
+	}
 	terminalID, excerpt, _ := strings.Cut(reference, "#")
-	if label == "" || terminalID == "" || strings.ContainsAny(label, "@|") {
+	if terminalID == "" {
 		return tabVariant{}, fmt.Errorf("tabs variant %q needs a label and a terminal id", strings.TrimSpace(part))
 	}
 	if strings.Contains(excerpt, "#") || excerpt == "#" {
@@ -116,6 +166,10 @@ func renderTabs(spec string, recording TerminalRecording) (string, error) {
 		return "", err
 	}
 	for i := range variants {
+		if variants[i].command != "" {
+			variants[i].rendered = renderConsoleExample(variants[i].command) + "\n"
+			continue
+		}
 		reference := variants[i].terminalID
 		if variants[i].excerpt != "" {
 			reference += "#" + variants[i].excerpt

@@ -345,13 +345,18 @@ func TestCurrentDirectoryQuickstartAcceptsCRLF(t *testing.T) {
 	assertCurrentDirectoryQuickstart(t, "CRLF checkout", "```console\r\n$ got init\r\n$ got add .\r\n```\r\n")
 }
 
+// TestQuickstartIsAConciseTaskIndex keeps the Quick start an index instead of
+// a manual. The budget covers the two parts the landing page renders from it
+// as well — the assembly sheet with its caption, and "What is got" with the
+// recording note — so a procedure that belongs in a focused guide still fails
+// here: those run to dozens of lines each.
 func TestQuickstartIsAConciseTaskIndex(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "docs", "quickstart.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	text := string(data)
-	if lines := strings.Count(text, "\n"); lines > 70 {
+	if lines := strings.Count(text, "\n"); lines > 80 {
 		t.Errorf("quickstart index has %d lines; focused procedures leaked back into the index", lines)
 	}
 	for _, destination := range []string{
@@ -395,7 +400,7 @@ func TestGenerateRewritesRelativeLinksAndChecksFragments(t *testing.T) {
 	writeTestFile(t, filepath.Join(root, "docs/guide.md"), "# Guide\n\n[Home](../README.md#project-title)\n\n## Second heading\n")
 	writeTestFile(t, filepath.Join(root, "docs/concepts.md"), "# Concepts\n\n## Security model\n")
 	writeTestFile(t, filepath.Join(root, "docs/production-readiness.md"), "# Production readiness\n")
-	writeTestFile(t, filepath.Join(root, "docs/index.html"), `<a href="https://github.com/pijalu/got/blob/main/docs/guide.md#second-heading">Guide</a><!-- GOT_TOPIC_NAVIGATION -->`)
+	writeTestFile(t, filepath.Join(root, "docs/hero.html"), `<a href="https://github.com/pijalu/got/blob/main/docs/guide.md#second-heading">Guide</a>`)
 	writeTestFile(t, filepath.Join(root, "docs/hugo.yml"), "baseURL: https://pijalu.github.io/got/\ndisablePathToLower: true\nrelativeURLs: true\nuglyURLs: true\ndisableKinds: [RSS, taxonomy, term, section]\nmarkup:\n  goldmark:\n    renderer:\n      unsafe: true\n  highlight:\n    codeFences: false\n")
 	writeTestFile(t, filepath.Join(root, "docs/layouts/_default/baseof.html"), `<!doctype html><html><body>{{ block "main" . }}{{ end }}</body></html>`)
 	writeTestFile(t, filepath.Join(root, "docs/layouts/_default/single.html"), `{{ define "main" }}{{ .Content }}{{ end }}`)
