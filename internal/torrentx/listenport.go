@@ -189,10 +189,15 @@ func listenPortOf(socket listenSocket) int {
 
 // bindConflict reports a start failure the probe can repair: the port was
 // refused (a reserved range, the Windows symptom) or taken between the probe
-// and the bind. Every other start failure is the caller's to see.
+// and the bind. Every other start failure is the caller's to see. The platform
+// half exists because Windows reports Winsock codes that Go's invented
+// syscall.EADDRINUSE/EACCES never match.
 func bindConflict(err error) bool {
-	return errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, syscall.EACCES) ||
-		errors.Is(err, syscall.EPERM) || os.IsPermission(err)
+	if errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, syscall.EACCES) ||
+		errors.Is(err, syscall.EPERM) || os.IsPermission(err) {
+		return true
+	}
+	return bindConflictPlatform(err)
 }
 
 // startClient opens the peer's sockets. A dynamic port is proven for every
