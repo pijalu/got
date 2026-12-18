@@ -18,7 +18,7 @@ import (
 	"golang.org/x/crypto/scrypt"
 )
 
-// Remote Basic authentication (plan/daemon.md §6): an operator-provisioned
+// Remote Basic authentication (archive/plan/daemon.md §6): an operator-provisioned
 // credential file whose records hold a salted, memory-hard (scrypt) password
 // hash, verified by constant-time comparison, with per-user/source throttling
 // on repeated failures. Credentials authorize daemon operations only; they
@@ -159,8 +159,11 @@ func NewCredentialStore(records []CredentialRecord) *CredentialStore {
 	return store
 }
 
-// LoadCredentialStore reads and validates an operator-provisioned file.
-func LoadCredentialStore(path string) (*CredentialStore, error) {
+// ReadCredentialRecords parses and validates an operator-provisioned file. It
+// is the one reader every provisioning path and the serving daemon share, so a
+// file `got daemon remote user` wrote is exactly what `got daemon start
+// --remote-basic-file` accepts.
+func ReadCredentialRecords(path string) ([]CredentialRecord, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -175,17 +178,26 @@ func LoadCredentialStore(path string) (*CredentialStore, error) {
 	if len(file.Users) == 0 {
 		return nil, fmt.Errorf("%w: %s: no users", ErrBadCredentialFile, path)
 	}
-	store := &CredentialStore{byUser: make(map[string]CredentialRecord, len(file.Users))}
+	seen := make(map[string]bool, len(file.Users))
 	for _, rec := range file.Users {
 		if rec.User == "" {
 			return nil, fmt.Errorf("%w: %s: empty user name", ErrBadCredentialFile, path)
 		}
-		if _, dup := store.byUser[rec.User]; dup {
+		if seen[rec.User] {
 			return nil, fmt.Errorf("%w: %s: duplicate user %q", ErrBadCredentialFile, path, rec.User)
 		}
-		store.byUser[rec.User] = rec
+		seen[rec.User] = true
 	}
-	return store, nil
+	return file.Users, nil
+}
+
+// LoadCredentialStore reads and validates an operator-provisioned file.
+func LoadCredentialStore(path string) (*CredentialStore, error) {
+	records, err := ReadCredentialRecords(path)
+	if err != nil {
+		return nil, err
+	}
+	return NewCredentialStore(records), nil
 }
 
 // Lookup returns the record for one user.

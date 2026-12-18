@@ -76,6 +76,7 @@ Usage:
               stop | status [--json] | statistics [--json]
               repo add/list/show/remove/rescan     manage what the daemon seeds
               jobs list/show/cancel/watch          follow the daemon's work
+              remote cert|user                     provision an ML-DSA-87 TLS pair and a Basic credential for a remote endpoint
   got version                                     print the build version
 
 Daemon policy flags (--daemon, --no-daemon, --daemon-endpoint,
@@ -433,7 +434,7 @@ func reportPublishResult(result *publish.Result, trackerList []string) {
 	}
 	// One line per tracker the publication names, parseable like every other
 	// `key value` line — a publisher confirms at a glance where the swarm
-	// also lives (plan/tracker.md §5).
+	// also lives (archive/plan/tracker.md §5).
 	for _, url := range trackerList {
 		fmt.Printf("tracker %s\n", url)
 	}
@@ -774,7 +775,7 @@ func helperEnv(helperDir, cacheRoot string, flags *dhtFlags, webseeds *webseedFl
 		env = append(env, value)
 	}
 	// git-remote-got is a child process, so its daemon policy travels in its
-	// environment too (plan/daemon.md §8).
+	// environment too (archive/plan/daemon.md §8).
 	return applyDaemonFlagsToEnv(env, daemonPolicy)
 }
 

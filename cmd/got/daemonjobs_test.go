@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -66,6 +67,37 @@ func TestJobEventLineCarriesProgress(t *testing.T) {
 	plain := jobEventLine(&gotdv1.JobEvent{Sequence: 1, State: gotdv1.JobState_JOB_STATE_RESOLVING})
 	if plain != "[1] resolving" {
 		t.Fatalf("plain event line = %q, want \"[1] resolving\"", plain)
+	}
+}
+
+// TestSubmitRejectsBadRequestsWithoutTouchingTheDaemon keeps the argument
+// contract of `got daemon jobs submit` honest: a missing kind, a missing
+// target, and an unknown kind are all errors, and none of them needs a daemon
+// to answer. The success path is proved over a real remote listener in
+// internal/e2e/remote_test.go.
+func TestSubmitRejectsBadRequestsWithoutTouchingTheDaemon(t *testing.T) {
+	if err := runDaemonJobsSubmit(context.Background(), nil, nil); err == nil {
+		t.Fatal("submit with no kind succeeded")
+	}
+	for _, args := range [][]string{
+		{"pull"},
+		{"pull", "two", "targets"},
+		{"publish"},
+	} {
+		if err := runDaemonJobsSubmit(context.Background(), nil, args); err == nil {
+			t.Fatalf("submit %v succeeded", args)
+		}
+	}
+	if _, err := submitDaemonJob(context.Background(), nil, "rebase", "x"); err == nil {
+		t.Fatal("unknown submit kind accepted")
+	}
+}
+
+func TestJobsUsageNamesEveryVerb(t *testing.T) {
+	for _, verb := range []string{"list", "show", "cancel", "watch", "submit"} {
+		if !strings.Contains(jobsUsage, verb) {
+			t.Fatalf("jobs usage %q omits %q", jobsUsage, verb)
+		}
 	}
 }
 
