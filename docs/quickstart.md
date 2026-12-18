@@ -2,7 +2,7 @@
 
 Flat-pack assembly: four steps, no server. The numbers below match the sheet.
 
-<p class="assembly-sheet"><img src="../assets/quickstart-assembly.png" width="1920" height="819" alt="Assembly sheet: 1 install the tools, 2 have a repository, 3 share one beacon, 4 clone from peers"></p>
+<p class="assembly-sheet"><img src="../assets/quickstart-assembly.png" width="1920" height="819" alt="Assembly sheet: 1 a git folder and an open box with the got raven logo, 2 put the folder in the box and take its dangling key-shaped got1 beacon tag, 3 transmit the public beacon, 4 computers exchange the beacon over peer-to-peer arrows"></p>
 
 ## 1 · Install
 
