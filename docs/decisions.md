@@ -39,15 +39,16 @@ forked itself, and neither can be repaired by picking a winner.
 and unknown fields are refused. A tolerant decoder would let two implementations disagree about what
 was signed.
 
-**Chunks are deltas, not whole snapshots.** Publishing diffs against the previous snapshot and
-describes each change as a git pack, so update cost tracks what changed and a fork costs only what
-differs. Chunks are thin packs that reference nothing outside themselves — index-pack refusal of a
-thin pack is what keeps a chunk self-verifying, so it can be cached, served, and exchanged by hash
-with no ordering or context.
+**A chunk is a self-contained pack named after its own bytes.** Publishing slices the reachable
+objects into size-bounded git packs and names each one `chunk-<sha256>.pack`, so an update that adds
+commits reuses every chunk whose bytes did not change and stages only the new ones. There is no
+delta artifact: content addressing already makes an update incremental, while keeping every chunk
+independently verifiable — index-pack refuses a thin pack, which is what keeps a chunk
+self-verifying, so it can be cached, served, and exchanged by hash with no ordering or context.
 
-**A chunk's name is its content address.** Third-party BitTorrent clients holding the same bytes
-seed the exact torrent another repository needs, and a consumer that verified a chunk can serve it
-immediately. Content-addressing is what makes sharing free and safe at the same time.
+**Content addressing is what makes sharing free and safe at once.** A third-party BitTorrent client
+holding the same bytes seeds the exact torrent another repository needs, and a consumer that has
+verified a chunk can serve it immediately.
 
 **Beacon and packed locator answer different questions.** A beacon follows the newest signed
 publication under a stable key; a packed locator pins one exact snapshot. Publishing a pin cannot be
@@ -60,10 +61,13 @@ snapshot — are the part BitTorrent does not provide.
 
 ## Boundaries with Git
 
-**Canonical `git` owns object storage and packs.** `got` shells out for `pack-objects`, `index-pack`,
-`fsck`, and `upload-pack`, because pack interchange, hashing, and object graph validation are git's
-contract and a second implementation would be a second source of truth. The go-git backend is used
-only for local read-only conveniences and never for the half that decides what a repository contains.
+**Two Git engines behind one contract; canonical `git` is the reference.** `internal/gitx` runs
+canonical `git` — packing, indexing, `fsck` — whenever a usable binary is on `PATH`, and
+`internal/gitlocal` answers the same `gitops.Ops` contract on go-git when it is absent or below the
+supported floor, so `got` works on a machine with no git installed. Nothing above the engines
+branches on which one it got, and a repository either engine writes must be readable by the other,
+which the suite checks both ways. The one operation that stays canonical-only is `upload-pack`:
+serving `git clone got://…` means answering Git itself, and that client is not a `got` dependency.
 
 **`got` never rewrites history.** It publishes the refs it was told to publish and a consumer's
 applied refs must equal the signed map exactly. Anything else would mean the signature describes
@@ -85,8 +89,8 @@ payload out of the control channel.
 operator-provisioned: a self-signed ML-DSA-87 certificate the client pins as its own authority, and
 credentials stored as salted, memory-hard (scrypt) records. A remote endpoint never falls back to a
 local daemon, because a script that meant to talk to a seedbox and instead drove the local machine is
-a silent wrong action. There is no password flag; a password belongs in the environment or a prompt,
-not in a process listing.
+a silent wrong action. There is no password flag: a password is supplied through the environment or
+a prompt, because flags are visible in a process listing.
 
 **Ordinary clients may submit work; only administrators change the node.** Pull and job submission are
 what a remote client exists to do, so they are allowed for any authenticated client. Adding or
@@ -111,9 +115,10 @@ they are separate listeners with separate trust domains: the relay carries route
 whoever authenticated to it, while the daemon's control plane is TLS-pinned and credentialed. Sharing
 a host shares neither identity nor authority.
 
-**DHT first, trackers opt-in.** Discovery works through the public DHT, and a publisher-chosen tracker
-is an addition it can decline (`--no-announce`). A tracker that a consumer cannot avoid would be
-mandatory infrastructure, and mandatory infrastructure makes the decentralised claim false.
+**Trackers are an addition, never a requirement.** A refreshed public tracker list is the default
+announce carrier, `--no-tracker` and `--no-announce` decline it, and discovery keeps working with no
+tracker at all: the DHT alone resolves an ID and finds peers. A tracker a consumer cannot avoid
+would be mandatory infrastructure, and mandatory infrastructure makes the decentralised claim false.
 
 **Webseeds are an optional verified fallback.** An HTTPS mirror is fetched like any other source and
 must pass the same chunk verification, so it can improve availability without becoming a trust
