@@ -61,6 +61,41 @@ Every [release](https://github.com/pijalu/got/releases) publishes one archive pe
 tag to install an older one. Pick your platform: `linux-amd64`, `linux-arm64`, `darwin-amd64`,
 `darwin-arm64` (`.tar.gz`), or `windows-amd64`, `windows-arm64` (`.zip`).
 
+### One-line installer
+
+Install the latest release on macOS or Linux with Bash:
+
+```console
+$ curl -fsSL https://raw.githubusercontent.com/pijalu/got/main/install.sh | bash
+```
+
+On Windows, run the PowerShell installer:
+
+```console
+PS> irm https://raw.githubusercontent.com/pijalu/got/main/install.ps1 | iex
+```
+
+Both installers select the host's amd64/arm64 architecture, download the release archive and
+`SHA256SUMS`, refuse a checksum mismatch before executing anything from the archive, install all
+three programs, and verify the installed `got version`. Neither needs sudo or an administrator
+shell.
+
+The Bash installer puts programs in `~/.local/bin` and license notices in `~/.local/share/got`. It
+prints an `export PATH=...` line when that binary directory is not already on `PATH`. The PowerShell
+installer uses `%LOCALAPPDATA%\Programs\got\bin` and `%LOCALAPPDATA%\Programs\got\share`, and adds
+the binary directory to the current and persistent user `PATH` when absent.
+
+Set `GOT_VERSION` to a release tag to pin that version, or `GOT_INSTALL_DIR` and `GOT_DATA_DIR` to
+change the destinations. PowerShell also accepts `-Version`, `-InstallDir`, and `-DataDir` when run
+as a downloaded script. Set `GOT_NO_PATH_UPDATE=1`, or pass `-NoPathUpdate`, to leave the Windows
+`PATH` unchanged. The Bash installer never modifies shell profiles or the persistent `PATH`.
+
+Download and inspect the script first instead of piping it if your security policy requires review.
+The checksum check proves that the archive matches the release's `SHA256SUMS`; it is not an
+independent signature or a substitute for reviewing a downloaded installer.
+
+### Manual archive installation
+
 On macOS — a recorded run, so the checksum line is what you should see too (your own version):
 
 ```console
@@ -73,8 +108,8 @@ $ mkdir -p ~/.local/got
 $ tar -xzf got-$VERSION-darwin-arm64.tar.gz --strip-components=1 -C ~/.local/got
 ```
 
-Linux is the same with `wget` and `sha256sum -c SHA256SUMS --ignore-missing` (the quick start shows
-that pair), then put `~/.local/got` on `PATH`. `--strip-components=1` is what makes the one command
+Linux is the same with `wget` and `sha256sum -c SHA256SUMS --ignore-missing`, then put
+`~/.local/got` on `PATH`. `--strip-components=1` is what makes the one command
 work for every archive: the members are `got-vX.Y.Z-<os>-<arch>/got` and friends, so the flag drops
 the leading directory rather than relying on its name.
 

@@ -6,23 +6,23 @@ Flat-pack assembly: four steps, no server. The numbers below match the sheet.
 
 ## 1 · Install
 
-```console
-$ go install github.com/pijalu/got/cmd/got@latest
-$ go install github.com/pijalu/got/cmd/git-remote-got@latest
-$ go install github.com/pijalu/got/cmd/got-relay@latest
-```
-
-Or from the release assets — newest release resolved below, linux-amd64 shown, so swap `linux`/`amd64`, `.zip` on Windows:
+Install the latest release on macOS/Linux:
 
 ```console
-$ VERSION=$(basename "$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/pijalu/got/releases/latest)")
-$ wget https://github.com/pijalu/got/releases/download/$VERSION/SHA256SUMS
-$ wget https://github.com/pijalu/got/releases/download/$VERSION/got-$VERSION-linux-amd64.tar.gz
-$ sha256sum -c SHA256SUMS --ignore-missing
-$ mkdir -p ~/.local/got && tar -xzf got-$VERSION-linux-amd64.tar.gz --strip-components=1 -C ~/.local/got
+$ curl -fsSL https://raw.githubusercontent.com/pijalu/got/main/install.sh | bash
 ```
 
-`got` publishes and clones; `git-remote-got` serves plain Git; `got-relay` is the optional exit. Put `~/.local/got` on `PATH`; [Install](install.md) has the other platforms.
+On Windows PowerShell:
+
+```console
+PS> irm https://raw.githubusercontent.com/pijalu/got/main/install.ps1 | iex
+```
+
+Both installers verify `SHA256SUMS` before installing `got`, `git-remote-got`, and `got-relay` for the
+current user. Follow the printed PATH guidance.
+
+`got` publishes and clones; `git-remote-got` serves plain Git; `got-relay` is the optional exit.
+[Install](install.md) covers pinned versions, destinations, Go installation, and manual archive verification.
 
 ## 2 · Have a repository
 

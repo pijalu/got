@@ -256,6 +256,21 @@ available for library debug logging when no explicit level is selected. See the
 ## Install
 
 See the [focused installation guide](docs/install.md) for releases, verification, and next steps.
+Install the latest prebuilt suite on macOS/Linux:
+
+```console
+$ curl -fsSL https://raw.githubusercontent.com/pijalu/got/main/install.sh | bash
+```
+
+On Windows PowerShell:
+
+```console
+PS> irm https://raw.githubusercontent.com/pijalu/got/main/install.ps1 | iex
+```
+
+Both installers verify the release archive against `SHA256SUMS` and install `got`, `git-remote-got`,
+and `got-relay` for the current user. The guide covers install locations, pinned versions, and PATH
+behavior.
 
 Installing from source requires **Go 1.27 or newer** for ML-DSA-87 signing and TLS. Apple platforms
 require **macOS 13 or newer**. The `got` binary does not need Git for ordinary workflows, but the

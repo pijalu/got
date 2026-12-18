@@ -158,16 +158,34 @@ func TestDocumentedEnvironmentVariablesExist(t *testing.T) {
 			declared[name[1]] = true
 		}
 	}
+	// Installer variables are consumed by executable first-party scripts rather
+	// than a got binary. Read those scripts directly so documentation still
+	// fails when an advertised override has no implementation behind it.
+	environmentPattern := regexp.MustCompile(`\bGOT_[A-Z][A-Z0-9_]*\b`)
+	declareInstallerEnvironment(t, root, declared, environmentPattern)
 	for _, name := range userFacingDocuments {
 		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
-		for _, env := range regexp.MustCompile(`\bGOT_[A-Z][A-Z0-9_]*\b`).FindAllString(string(data), -1) {
+		for _, env := range environmentPattern.FindAllString(string(data), -1) {
 			if docsgenMarkers[env] || declared[env] || declaresPrefix(declared, env) {
 				continue
 			}
-			t.Errorf("%s documents %s, which no got source reads", name, env)
+			t.Errorf("%s documents %s, which no got source or installer reads", name, env)
+		}
+	}
+}
+
+func declareInstallerEnvironment(t *testing.T, root string, declared map[string]bool, pattern *regexp.Regexp) {
+	t.Helper()
+	for _, name := range []string{"install.sh", "install.ps1"} {
+		data, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+		for _, env := range pattern.FindAllString(string(data), -1) {
+			declared[env] = true
 		}
 	}
 }
