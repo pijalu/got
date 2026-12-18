@@ -271,7 +271,7 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 	if cfg.Webseeds {
 		peer.captureWebseedWarnings(clientCfg)
 	}
-	client, err := torrent.NewClient(clientCfg)
+	client, err := startClient(clientCfg)
 	if err != nil {
 		return nil, fmt.Errorf("start torrent peer: %w", err)
 	}
