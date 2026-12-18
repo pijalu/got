@@ -145,6 +145,43 @@ func TestDocumentationSidebarLinksLandingPage(t *testing.T) {
 	}
 }
 
+// TestSidebarTableOfContentsPutsEachPageOnItsOwnLine proves the sidebar table
+// of contents is readable: the per-topic page links are bare anchors, so
+// without a block-level rule for them every page of a topic ran together on a
+// single line ("InstallQuick startCreate a new repository…").
+func TestSidebarTableOfContentsPutsEachPageOnItsOwnLine(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := os.ReadFile(filepath.Join(root, "docs", "assets", "site.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stylesheet := string(css)
+	rule := regexp.MustCompile(`(?m)^\.nav-topic a\.nav-child \{[^}]*display: block;`)
+	if !rule.MatchString(stylesheet) {
+		t.Error("site.css has no block-level rule for sidebar table-of-contents children; the pages of one topic render on a single line")
+	}
+	// The generated sidebar must keep the class the rule targets, and must not
+	// separate its children with run-together inline markup.
+	out := filepath.Join(t.TempDir(), "site")
+	if _, err := Generate(root, out); err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	page := readGeneratedPage(t, out, "docs/quickstart.html")
+	aside := betweenTestMarkup(t, page, `<aside class="document-index" id="documentation-sidebar"`, `</aside>`)
+	children := regexp.MustCompile(`<a class="nav-child" href="[^"]+">([^<]+)</a>`).FindAllStringSubmatch(aside, -1)
+	if len(children) < 2 {
+		t.Fatalf("sidebar carries %d page links, want at least the ones of the Get started topic", len(children))
+	}
+	for _, child := range children {
+		if strings.TrimSpace(child[1]) == "" {
+			t.Errorf("sidebar page link %q has no label", child[0])
+		}
+	}
+}
+
 func TestAgentDocumentsAreConfinedToContributorRoutes(t *testing.T) {
 	root, _, sections := loadProjectNavigation(t)
 	agentTopic, ok := findTestTopic(sections, "agents")

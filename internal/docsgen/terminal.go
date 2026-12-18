@@ -279,6 +279,23 @@ func renderTerminalOutput(out *strings.Builder, output string) {
 	}
 }
 
+// consolePromptCommand reports a line written with a prompt other than the
+// POSIX shell one: a PowerShell step. A recorded excerpt never carries those
+// prompts, so only console fences and command examples reach it.
+func consolePromptCommand(line string) bool {
+	for _, prompt := range consolePrompts[1:] {
+		if strings.HasPrefix(line, prompt.written) {
+			return true
+		}
+	}
+	return false
+}
+
+func renderPromptedCommand(out *strings.Builder, line string) {
+	prompt, command := splitConsolePrompt(line)
+	out.WriteString(`<span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">` + template.HTMLEscapeString(prompt) + `</span> <span class="terminal-command-text">` + template.HTMLEscapeString(command) + `</span></span>` + "\n")
+}
+
 func shellCommand(argv []string) string {
 	quoted := make([]string, len(argv))
 	for i, argument := range argv {
@@ -303,6 +320,42 @@ func shellQuote(argument string) string {
 	return "'" + strings.ReplaceAll(argument, "'", `'"'"'`) + "'"
 }
 
+// consolePrompts are the prompt markers a console fence or a literal command
+// example may use: a POSIX shell and PowerShell, the two shells got documents.
+var consolePrompts = []struct{ written, shown string }{
+	{"$ ", "$"},
+	{"PS> ", "PS>"},
+}
+
+// renderConsoleExample renders one literal command as the command-example
+// component an ordinary console fence produces. Tabs use it for steps no
+// recording can include — the one-line installers download a release, which the
+// hermetic recorder must not do — so the panel still shows a copyable command
+// and never invents output for it.
+func renderConsoleExample(line string) string {
+	prompt, command := splitConsolePrompt(line)
+	var out strings.Builder
+	out.WriteString(`<div class="terminal historical"><div class="terminal-meta"><span>Terminal command example</span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy commands from terminal example">Copy command</button></div>`)
+	out.WriteString(`<pre class="terminal-screen" tabindex="0" aria-label="Terminal command example"><code>`)
+	out.WriteString(`<span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">` + template.HTMLEscapeString(prompt) + `</span> <span class="terminal-command-text">` + template.HTMLEscapeString(command) + `</span></span>` + "\n")
+	out.WriteString(`</code></pre><p class="terminal-status"><span class="terminal-copy-status" aria-live="polite"></span></p></div>`)
+	return out.String()
+}
+
+// splitConsolePrompt separates the prompt an author wrote ahead of a command
+// from the command itself, so a PowerShell step shows PS> rather than a shell
+// prompt a Windows reader does not type. A line without a written prompt gets
+// the ordinary shell prompt.
+func splitConsolePrompt(line string) (string, string) {
+	trimmed := strings.TrimSpace(line)
+	for _, prompt := range consolePrompts {
+		if rest, ok := strings.CutPrefix(trimmed, prompt.written); ok {
+			return prompt.shown, strings.TrimSpace(rest)
+		}
+	}
+	return "$", trimmed
+}
+
 func renderLegacyConsole(console string) string {
 	var out strings.Builder
 	out.WriteString(`<div class="terminal historical"><div class="terminal-meta"><span>Terminal command example</span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy commands from terminal example">Copy command</button></div>`)
@@ -312,6 +365,9 @@ func renderLegacyConsole(console string) string {
 		switch {
 		case strings.HasPrefix(line, "$ "):
 			renderTerminalCommand(&out, strings.TrimPrefix(line, "$ "))
+			continuation = strings.HasSuffix(line, `\`)
+		case consolePromptCommand(line):
+			renderPromptedCommand(&out, line)
 			continuation = strings.HasSuffix(line, `\`)
 		case continuation:
 			out.WriteString(`<span class="terminal-line terminal-command terminal-continuation"><span class="terminal-command-text">` + template.HTMLEscapeString(line) + `</span></span>` + "\n")

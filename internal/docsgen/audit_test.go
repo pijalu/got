@@ -24,7 +24,7 @@ import (
 var userFacingDocuments = []string{
 	"README.md",
 	"skills/got/SKILL.md",
-	"docs/index.html",
+	"docs/hero.html",
 	"docs/install.md",
 	"docs/quickstart.md",
 	"docs/quickstart/new-repository.md",
@@ -228,7 +228,7 @@ func documentedPhases(t *testing.T) {
 	t.Helper()
 	root := filepath.Clean("../..")
 	phases := progressPhases(goSources(t))
-	for _, name := range []string{"README.md", "docs/index.html", "docs/reference.md", "docs/troubleshooting.md", "skills/got/SKILL.md"} {
+	for _, name := range []string{"README.md", "docs/quickstart.md", "docs/reference.md", "docs/troubleshooting.md", "skills/got/SKILL.md"} {
 		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)

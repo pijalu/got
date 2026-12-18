@@ -311,6 +311,11 @@ footer.site a { color: var(--muted); text-decoration: underline; }
 .nav-topic h2 { margin: 0; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; }
 .nav-topic p { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.75rem; }
 .nav-landing { display: block; padding: 0.35rem 0 0.7rem; font-weight: 600; }
+/* Sidebar children are anchors with no wrapper list, so they need their own
+   block context: inline, every page of one topic ran together on a single
+   line and the table of contents read as one long entry. */
+.nav-topic a.nav-child { display: block; padding: 0.15rem 0 0.15rem 0.6rem; line-height: 1.35; }
+.nav-topic a.nav-child[aria-current="location"] { color: var(--accent); font-weight: 600; }
 
 .topic-audience { color: var(--accent); font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
 .topic-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.45rem 1.5rem; list-style: none; padding: 0; }

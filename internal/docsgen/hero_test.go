@@ -20,7 +20,7 @@ func TestHeroRavenHasOwnGridColumn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	landing := readGeneratedPage(t, root, "docs/index.html")
+	landing := readGeneratedPage(t, root, "docs/hero.html")
 	assertHeroGridMarkup(t, landing)
 	css, err := os.ReadFile(filepath.Join(root, "docs", "assets", "site.css"))
 	if err != nil {

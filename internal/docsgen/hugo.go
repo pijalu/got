@@ -4,7 +4,6 @@
 package docsgen
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -91,23 +90,65 @@ func writeHugoDocuments(root, stage string, documents []document, navigation []n
 	return nil
 }
 
+// landingHeroSource is the brand band the landing page opens with. It carries
+// the page's h1 and the raven, and nothing else: everything a reader acts on
+// comes from the Quick start, which the landing renders in full.
+const landingHeroSource = "docs/hero.html"
+
+// landingQuickstartSource is the page the site lands on. Quick start is the
+// landing because a got reader arrives with a repository and wants the four
+// steps: install, have a repository, share one beacon, clone it.
+const landingQuickstartSource = "docs/quickstart.md"
+
+// writeHugoLanding assembles the landing page from its two sources instead of
+// keeping a second copy of the steps in a landing-only file: the hero band,
+// then the Quick start body without its own h1 (the hero carries the page
+// title), then the topic index a reader uses to go deeper. Both fragments live
+// under docs/, so the landing's relative links resolve against the same base
+// directory and postProcessHugoSite rewrites them for the site root.
 func writeHugoLanding(root, stage string) error {
-	fragment, err := os.ReadFile(filepath.Join(root, "docs", "index.html"))
+	hero, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(landingHeroSource)))
 	if err != nil {
-		return fmt.Errorf("read landing page: %w", err)
+		return fmt.Errorf("read landing hero: %w", err)
 	}
-	marker := []byte("<!-- GOT_TOPIC_NAVIGATION -->")
-	if bytes.Count(fragment, marker) != 1 {
-		return fmt.Errorf("landing page must contain exactly one GOT_TOPIC_NAVIGATION marker")
+	quickstart, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(landingQuickstartSource)))
+	if err != nil {
+		return fmt.Errorf("read landing quickstart: %w", err)
 	}
-	body := bytes.Replace(fragment, marker, []byte("{{< topic-index >}}"), 1)
+	body := landingBody(string(hero), stripFrontMatter(string(quickstart)))
 	doc := document{
-		Source: "docs/index.html", Output: "index.html", Title: "got — Git Over Torrent",
+		Source: landingHeroSource, Output: "index.html", Title: "got — Git Over Torrent",
 		Kind: "Project landing page",
 	}
 	fields := hugoPageFields(doc)
 	fields["description"] = "Publish public Git repositories as signed snapshots and distribute them through a peer-to-peer swarm."
-	return writeHugoContent(stage, "_index.md", string(body), fields)
+	return writeHugoContent(stage, "_index.md", body, fields)
+}
+
+// landingBody joins the hero band and the quick start, then points at the topic
+// index. The quick start's own h1 is dropped: the hero already set the page
+// title, and two h1s on one page make the outline claim two subjects.
+func landingBody(hero, quickstart string) string {
+	var body strings.Builder
+	body.WriteString(strings.TrimSpace(hero))
+	body.WriteString("\n\n")
+	body.WriteString(dropLeadingH1(quickstart))
+	body.WriteString("\n{{< topic-index >}}\n")
+	return body.String()
+}
+
+// dropLeadingH1 removes the Quick start title line the landing does not use.
+// Only a leading heading is dropped: a later h1 in the body is an authoring
+// mistake the other page checks already report, not something to hide here.
+func dropLeadingH1(markdown string) string {
+	trimmed := strings.TrimLeft(markdown, "\r\n")
+	if !strings.HasPrefix(strings.TrimSpace(trimmed), "# ") {
+		return trimmed
+	}
+	if _, rest, found := strings.Cut(trimmed, "\n"); found {
+		return strings.TrimLeft(rest, "\r\n")
+	}
+	return ""
 }
 
 func writeHugoTopics(stage string, topics, roots []navigationSection) error {
@@ -232,7 +273,7 @@ func postProcessHugoSite(out string, bySource map[string]document) error {
 			return err
 		}
 		rendered := renderLegacyConsoleBlocks(string(data))
-		page, err := rewritePageLinks([]byte(rendered), doc.Source, output, bySource)
+		page, err := rewritePageLinks([]byte(rendered), doc.Source, output, bySource, publishedIn(out))
 		if err != nil {
 			return fmt.Errorf("post-process Hugo page %s: %w", output, err)
 		}
@@ -240,10 +281,23 @@ func postProcessHugoSite(out string, bySource map[string]document) error {
 	})
 }
 
+// publishedIn reports whether a path exists in the finished site, so link
+// rewriting can tell an asset the source really points at from a path that is
+// already written for the page's own output directory.
+func publishedIn(out string) func(string) bool {
+	return func(name string) bool {
+		_, err := os.Stat(filepath.Join(out, filepath.FromSlash(name)))
+		return err == nil
+	}
+}
+
 func generatedHugoDocument(output string) document {
 	doc := document{Source: "docs/navigation.json", Output: output, Title: output}
 	if output == "index.html" {
-		doc.Source = "docs/index.html"
+		// The landing's links come from the hero band and the Quick start
+		// body, both written relative to docs/; the hero is the same base
+		// directory and carries the page's title, so it names the source.
+		doc.Source = landingHeroSource
 	}
 	return doc
 }
