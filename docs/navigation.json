@@ -4,45 +4,26 @@
       "id": "getting-started",
       "title": "Get started",
       "audience": "New users",
-      "description": "Install got and choose a first task without learning the repository layout.",
+      "description": "Install got, publish a first snapshot, and share it — directly or through a relay.",
       "items": [
-        {"label": "Install", "source": "docs/install.md", "description": "Install got and git-remote-got on a supported platform."},
+        {"label": "Install", "source": "docs/install.md", "description": "Install got, git-remote-got, and got-relay on a supported platform."},
         {"label": "Quick start", "source": "docs/quickstart.md", "description": "Install, add a repository, share one beacon, and clone it in four steps."},
-        {"label": "Create a new repository", "source": "docs/quickstart/new-repository.md", "description": "Initialise, commit, publish, and share with got alone."},
+        {"label": "Share through a relay", "source": "docs/quickstart/relay.md", "description": "Give a publisher that peers cannot dial a public exit, and publish as usual."},
+        {"label": "Advanced quick start", "source": "docs/quickstart/remote-daemon.md", "description": "Host the daemon on a dedicated system, authenticate it, and use it from every machine."},
         {"label": "Troubleshooting", "source": "docs/troubleshooting.md", "description": "Resolve identity, locator, transfer, divergence, and daemon problems."},
         {"label": "Project overview", "source": "README.md", "description": "Read the complete project overview and everyday command summary."}
       ]
     },
     {
-      "id": "publishing",
-      "title": "Publish & seed",
-      "audience": "Repository maintainers",
-      "description": "Publish signed snapshots and keep them available to consumers.",
+      "id": "guides",
+      "title": "Guides",
+      "audience": "Repository owners and readers",
+      "description": "Follow one workflow end to end: create, publish, clone, fork, push.",
       "items": [
-        {"label": "Publishing and seeding guide", "source": "docs/seeding.md", "description": "Understand publication, pointers, serving, discovery, and recovery."},
-        {"label": "Hybrid BitTorrent publications", "source": "docs/bittorrent-v2.md", "description": "Choose v1 or hybrid metainfo, understand dual magnets and fallback, and operate relay routes or persistent seedboxes."},
-        {"label": "Publish a first snapshot", "source": "docs/quickstart/new-repository.md", "fragment": "3-publish-and-share", "secondary": true, "description": "Create sequence 1 and share its packed locator."},
-        {"label": "Authenticated push", "source": "docs/quickstart/push.md", "description": "Publish from an authorized second checkout through the keyed daemon."}
-      ]
-    },
-    {
-      "id": "consuming",
-      "title": "Consume",
-      "audience": "Readers and mirror operators",
-      "description": "Clone a signed publication, follow updates, and re-seed verified content.",
-      "items": [
-        {"label": "Clone and update", "source": "docs/quickstart/consumer.md", "description": "Use a repository beacon, infer the clone directory, and pull later sequences."},
-        {"label": "Fork and retain named beacons", "source": "docs/quickstart/consumer.md", "fragment": "5-turn-a-read-only-clone-into-your-own-fork", "description": "Publish a read-only clone under a new beacon and select named sources."},
-        {"label": "Monitor and re-seed a clone", "source": "docs/quickstart/consumer.md", "fragment": "7-monitor-or-re-seed-verified-content", "description": "Inspect daemon health and serve the verified cache."}
-      ]
-    },
-    {
-      "id": "using-git",
-      "title": "Use with Git",
-      "audience": "Existing Git users",
-      "description": "Add distribution without replacing familiar Git commands or repository state.",
-      "items": [
+        {"label": "Create a new repository", "source": "docs/quickstart/new-repository.md", "description": "Initialise, commit, publish, and share with got alone."},
         {"label": "Publish an existing Git repository", "source": "docs/quickstart/existing-git.md", "description": "Add got idempotently, keep committing with Git, and publish."},
+        {"label": "Clone, fork, and update", "source": "docs/quickstart/consumer.md", "description": "Use a beacon, infer the clone directory, pull later sequences, and re-seed."},
+        {"label": "Push from a publisher checkout", "source": "docs/quickstart/push.md", "description": "Publish from an authorized second checkout through the keyed daemon."},
         {"label": "Git interoperability", "source": "docs/git.md", "description": "Use got:: remotes with canonical clone, fetch, pull, and push."}
       ]
     },
@@ -50,13 +31,14 @@
       "id": "operations",
       "title": "Operate",
       "audience": "Operators",
-      "description": "Run daemons, inspect caches, and understand platform and support boundaries.",
+      "description": "Run daemons and relays, publish updates, and know the support boundary.",
       "items": [
-        {"label": "Daemon and cache operations", "source": "docs/seeding.md", "fragment": "advanced-the-seeding-daemon", "secondary": true, "description": "Manage persistent seeding, registered sources, jobs, and retention."},
+        {"label": "Publishing and seeding guide", "source": "docs/seeding.md", "description": "Understand publication, pointers, serving, discovery, and recovery."},
+        {"label": "Relay exits and remote seedboxes", "source": "docs/relay.md", "description": "Run a stateless got-relay service or a persistent remote Got daemon."},
+        {"label": "Hybrid BitTorrent publications", "source": "docs/bittorrent-v2.md", "description": "Choose v1 or hybrid metainfo and understand dual magnets and fallback."},
+        {"label": "Router port mapping", "source": "docs/router-port-mapping.md", "description": "Compare UPnP, NAT-PMP, PCP, hole punching, and relay fallback."},
         {"label": "Platform support", "source": "docs/platforms.md", "description": "Check supported targets and measured network interoperability."},
-        {"label": "Production readiness", "source": "docs/production-readiness.md", "description": "Review operational limits before depending on a deployment."},
-        {"label": "Router port mapping", "source": "docs/router-port-mapping.md", "description": "Compare UPnP, NAT-PMP, PCP, hole punching, and optional relay fallback."},
-        {"label": "Relay exits and remote seedboxes", "source": "docs/relay.md", "description": "Run an optional stateless got-relay service or a persistent remote Got daemon for community availability."}
+        {"label": "Production readiness", "source": "docs/production-readiness.md", "description": "Review operational limits before depending on a deployment."}
       ]
     },
     {
@@ -67,8 +49,7 @@
       "items": [
         {"label": "Concepts", "source": "docs/concepts.md", "description": "Learn snapshots, chunks, locators, caches, and verification order."},
         {"label": "Architecture decisions", "source": "docs/decisions.md", "description": "Read what was decided and why the design looks the way it does."},
-        {"label": "Decentralization", "source": "docs/decentralization.md", "description": "Examine discovery, availability, offline behavior, and threats."},
-        {"label": "Security model", "source": "docs/concepts.md", "fragment": "security-model", "description": "Review exactly what signatures and transport do and do not protect."}
+        {"label": "Decentralization", "source": "docs/decentralization.md", "description": "Examine discovery, availability, offline behavior, and threats."}
       ]
     },
     {

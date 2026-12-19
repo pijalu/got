@@ -40,6 +40,9 @@ func (f *fakeDiscoveryNode) Put(ctx context.Context, key *identity.Key, item dht
 	if f.puts == nil {
 		return nil
 	}
+	if err := f.puts.awaitGate(ctx); err != nil {
+		return err
+	}
 	f.puts.record(key, item.Sequence, item.InfoHash)
 	return f.puts.putError()
 }

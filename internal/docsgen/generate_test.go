@@ -157,8 +157,7 @@ func TestGeneratedSiteUsesTopicLedNavigation(t *testing.T) {
 func assertTopicNavigation(t *testing.T, text string) {
 	t.Helper()
 	for _, want := range []string{
-		"Get started", "Publish &amp; seed", "Consume", "Use with Git", "Operate",
-		"Concepts &amp; security", "Reference",
+		"Get started", "Guides", "Operate", "Concepts &amp; security", "Reference",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("topic navigation lacks %q", want)
@@ -173,7 +172,7 @@ func assertTopicNavigation(t *testing.T, text string) {
 func assertLandingTasks(t *testing.T, landing string) {
 	t.Helper()
 	for _, want := range []string{
-		`data-topic="getting-started"`, `data-topic="publishing"`, `data-topic="using-git"`,
+		`data-topic="getting-started"`, `data-topic="guides"`, `data-topic="operations"`,
 		"docs/quickstart/new-repository.html", "docs/quickstart/existing-git.html",
 		"docs/quickstart/consumer.html", "docs/reference.html", "topics/agents.html",
 	} {
