@@ -105,6 +105,26 @@ func waitForPuts(t *testing.T, r *putRecorder, n int) []putCall {
 	}
 }
 
+// waitForPutAt polls until the recorder holds a put of one sequence, returning
+// every call it saw: a republish is a network write that lands after the call
+// that asked for it, so a count of puts cannot say which one arrived last.
+func waitForPutAt(t *testing.T, r *putRecorder, sequence int64) []putCall {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		calls := r.snapshot()
+		for _, call := range calls {
+			if call.sequence == sequence {
+				return calls
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("name item was never put at sequence %d; calls: %+v", sequence, calls)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 // waitUntilPutsQuiet polls until the recorder stops growing across a full
 // quiet window, returning the count: a refresh must actually stop, not
 // merely slow. The window is sampled twice so an attempt landing inside it
@@ -283,9 +303,9 @@ func TestRestartReconcilesTheNameItemWithoutNewPublication(t *testing.T) {
 
 	puts.setErr(nil)
 	start()
-	waitForPuts(t, puts, 2)
+	calls := waitForPutAt(t, puts, newSequence)
 	found := false
-	for _, call := range puts.snapshot() {
+	for _, call := range calls {
 		if call.repoID != repoID {
 			t.Fatalf("put names repo %s, want %s", call.repoID, repoID)
 		}
