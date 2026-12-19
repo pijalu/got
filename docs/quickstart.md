@@ -36,7 +36,7 @@ $ got add . && got commit -m "first commit"
 
 ## 3 · Share it
 
-`got publish` prints one `beacon got1…` line — that is what you send. Behind NAT, route through a [relay exit](relay.md).
+`got publish` prints one `beacon got1…` line — that is what you send. Peers fetch it from you directly when they can dial your machine; when they cannot, start a relay on any host with a public TCP port (`got-relay -listen :7443`), point the daemon that seeds your repository at it (`got daemon stop`, then `got daemon start --relay HOST:7443`), and publish — the beacon does not change, and `got daemon status` then reports `got-relay: HOST:7443; connected true; registered routes 2`. [Share through a relay](quickstart/relay.md) has the complete recipe, private relays included.
 
 <!-- GOT_TABS:publish-route=Direct (default)@publisher-publish#beacon+sequence+chunks | Behind a relay@relay-publish#beacon+sequence+chunks -->
 <div class="tabs" data-tabs="publish-route"><div class="tablist" role="tablist" aria-label="publish-route"><button type="button" class="tab" id="publish-route-tab-1" role="tab" aria-selected="true" aria-controls="publish-route-panel-1" tabindex="0">Direct (default)</button><button type="button" class="tab" id="publish-route-tab-2" role="tab" aria-selected="false" aria-controls="publish-route-panel-2" tabindex="-1">Behind a relay</button></div><div class="tabpanel" id="publish-route-panel-1" role="tabpanel" aria-labelledby="publish-route-tab-1" data-tab-label="Direct (default)"><div class="terminal" data-terminal-id="publisher-publish" data-expected-status="0"><div class="terminal-meta"><span><strong>Publish sequence 1 and print its beacon</strong> · <code>publisher-publish</code> · publisher · <span class="terminal-capture">capture: private DHT + private tracker</span></span><button class="terminal-copy" type="button" data-terminal-copy aria-label="Copy command for publisher-publish">Copy command</button></div><pre class="terminal-screen" tabindex="0" aria-label="Recorded terminal publisher-publish"><code><span class="terminal-line terminal-command"><span class="terminal-prompt" aria-hidden="true">jon@thewall:~/myproject $</span> <span class="terminal-command-text">got publish</span></span>
@@ -73,4 +73,6 @@ Anyone holding the beacon clones it; `got pull` follows later sequences. Publish
 | Publish a repository you already maintain with Git | [Publish an existing Git repository](quickstart/existing-git.md) |
 | Clone, fork, and update | [Clone and update](quickstart/consumer.md) |
 | Push from an authorized checkout | [Push from a publisher checkout](quickstart/push.md) |
+| Share from behind NAT | [Share through a relay](quickstart/relay.md) |
+| Seed from an always-on host you control | [A daemon on a dedicated host](quickstart/remote-daemon.md) |
 | Something is stuck | [Troubleshooting](troubleshooting.md) |

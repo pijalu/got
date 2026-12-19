@@ -366,135 +366,33 @@ the checkout on your machine is still yours.
 ## Remote daemon as a seedbox
 
 A Got daemon on a well-connected host can be a persistent seedbox without holding the
-repository's signing keys. Setting one up takes three commands on the seedbox host and two on the
-machine that wants it to seed.
+repository's signing keys: a client on another machine asks it to fetch and keep a
+publication, and the daemon verifies and seeds that mirror on its own host. Provisioning the
+endpoint, starting the protected listener, submitting the job, and adding a relay exit is
+[Advanced quick start: a daemon on a dedicated host](quickstart/remote-daemon.md).
 
-### 1. Provision the endpoint (seedbox host)
-
-Remote access is opt-in and has no default credentials. Two provisioning commands write the
-material the remote listener needs; neither contacts a daemon, and both refuse to overwrite an
-existing certificate, key, or user:
-
-```console
-$ got daemon remote cert --cert /etc/got/remote.crt --key /etc/got/remote.key \
-    --host seedbox.example --host 203.0.113.7
-wrote ML-DSA-87 certificate /etc/got/remote.crt (hosts: seedbox.example, 203.0.113.7, valid 365 days)
-wrote owner-only private key /etc/got/remote.key
-serve it with --remote-tls-cert /etc/got/remote.crt --remote-tls-key /etc/got/remote.key
-client trust: --remote-ca-file /etc/got/remote.crt (or GOT_REMOTE_CA)
-
-$ got daemon remote user --file /etc/got/credentials.json --user mirror --admin
-Password for mirror:
-Repeat password for mirror:
-added mirror (admin) to /etc/got/credentials.json
-serve it with --remote-basic-file /etc/got/credentials.json
-```
-
-`--host` is every name and address a client dials (repeat it, or comma-separate several): a
-certificate issued for a DNS name does not verify a connection made to an address. The
-certificate is self-signed and is its own trust anchor, so clients pin that same PEM.
-`--user` reads the password without echo from a terminal, or as one stdin line when a protected
-file or secret store supplies it (`printf '%s\n' "$PW" | got daemon remote user …`) — there is no
-password flag, because flags are visible in the process table. The file stores salted scrypt
-authenticators, never the password.
-
-A record is either an ordinary client (status, statistics, and submitting pull jobs) or, with
-`--admin`, an administrator (also registering repositories, publishing, and pushing).
-
-### 2. Start the protected listener (seedbox host)
-
-```console
-$ got daemon start --remote-listen 0.0.0.0:7073 \
-    --remote-tls-cert /etc/got/remote.crt --remote-tls-key /etc/got/remote.key \
-    --remote-basic-file /etc/got/credentials.json --remote-source-roots /srv \
-    --remote-public
-daemon started: pid 47902, version v0.1.144, protocol 1, state /var/lib/got
-```
-
-`--remote-source-roots` bounds where repositories may be registered from, and `--remote-public` is
-the explicit confirmation for a bind beyond loopback: a wildcard address without it is refused.
-The default daemon has no TCP control listener at all, so provisioning exposes nothing until this
-command names the listener and every artifact.
-
-The same host can run a public [`got-relay`](relay.md) beside the protected daemon — separate
-processes, separate ports — so publications the seedbox itself owns reach the internet through the
-relay while its control endpoint stays behind TLS and Basic credentials:
-
-```console
-$ got-relay -listen :7443
-listening on [::]:7443
-pid=47516
-log file /var/lib/got/got-relay.log
-$ got daemon start --remote-listen 0.0.0.0:7073 … --relay 127.0.0.1:7443
-```
-
-`got daemon status` then reports the two roles separately: `remote control: listening on 0.0.0.0:7073`
-for the control plane and `got-relay: 127.0.0.1:7443; connected true; registered routes 4` for the exit
-once the daemon has publications to route (`connected false; registered routes 0` until then).
-
-### 3. Use it from another machine
-
-Point the client at the endpoint, pin the certificate, and name the identity. The password comes
-from `GOT_DAEMON_PASSWORD` for automation or from an echo-free prompt on a terminal:
-
-```console
-$ export GOT_DAEMON_ENDPOINT=seedbox.example:7073
-$ export GOT_REMOTE_CA=remote.crt GOT_REMOTE_USER=mirror
-$ got daemon status
-Remote daemon password for mirror:
-remote daemon at seedbox.example:7073: pid 47902, version v0.1.144, protocol 1, uptime 5s
-listening on 0.0.0.0:7073
-```
-
-Ask the seedbox to fetch and keep a publication. The job runs on the daemon host and survives the
-command that submitted it:
-
-```console
-$ got daemon jobs submit pull magnet:?xt=urn:btih:65a665b31a289f67aa79769390cbc2d111687c77\&dn=…
-submitted pull job job-00000001 (queued)
-  follow: got daemon jobs watch job-00000001
-$ got daemon jobs watch job-00000001
-[1] resolving: resolving locator
-[2] materializing: registering verified cache
-[3] done
-$ got daemon jobs show job-00000001
-job job-00000001
-  state:   done
-  code:    ERROR_CODE_OK
-```
-
-`got daemon jobs submit pull LOCATOR` accepts what the daemon host can resolve: a magnet, a
-`gotp1` link, a repository id, or a pointer path that exists on that host (a pointer path on your
-laptop names nothing there). `got daemon jobs submit publish REPOSITORY` re-stages a repository
-already registered on the daemon; registering one (`got daemon repo add PATH`) and pushing are
-administrator actions. Both submit verbs print the job id and `--json` prints the reply.
-
-A client that cannot reach the endpoint gets a plain connection error; a wrong password, unknown
-user, or missing credential gets one generic authentication refusal, and none of them leaks the
-password or the credential file. `got daemon start`/`stop` always administer the local host and
-refuse a remote endpoint, and no remote failure ever starts a local daemon instead.
-
-The remote daemon resolves the source, fetches the torrents, verifies the signed snapshot, content
+The host resolves the source, fetches the torrents, verifies the signed snapshot, content
 digests, Git objects, refs, and HEAD, and stores the resulting bare mirror, packs/chunks,
-metainfo, and ordinary cache state on the remote host. It keeps that verified data mounted and
-available to later peers according to the daemon's registry and retention policy; a later restart
-reseeds it rather than discarding it. For a hybrid publication this includes both exact
-snapshot/chunk metainfo and both discovery/peer identities. The real pull-job test stops the
-original publisher and completes a fresh magnet clone from the daemon; that persistence proof says
-nothing about a public macOS-to-Segfault clone, which remains unmeasured.
+metainfo, and ordinary cache state. It keeps that verified data mounted and available to
+later peers according to the daemon's registry and retention policy; a later restart reseeds
+it rather than discarding it. For a hybrid publication this includes both exact
+snapshot/chunk metainfo and both discovery/peer identities. That persistence proof comes
+from the real pull-job tests; it says nothing about a public macOS-to-Segfault clone, which
+remains unmeasured.
 
-This is different from [`got-relay`](relay.md). A remote Got daemon is a full verified peer and
-**does store repository data**. `got-relay` stores no repository payload or metadata and only
-passes live network packets for a publisher that cannot accept inbound connections. A seedbox
-can use direct public binding or router mapping; if its own publisher connectivity needs it, it
-can also use a relay exit — including a relay on the same host.
+This is different from [`got-relay`](relay.md). A remote Got daemon is a full verified peer
+and **does store repository data**. `got-relay` stores no repository payload or metadata and
+only passes live network packets for a publisher that cannot accept inbound connections. A
+seedbox can use direct public binding or router mapping; if its own publisher connectivity
+needs it, it can also use a relay exit — including a relay on the same host.
 
-Independent community operators can run seedboxes for publications they choose to mirror. Their
-TLS login authorizes control of their own daemon, not repository publication. They cannot forge a
-snapshot or change what other consumers accept without the repository signing key. Conversely,
-their refusal or shutdown can reduce availability but cannot invalidate bytes another peer has
-already verified. Consumers still need only the normal beacon or locator and the same verification
-chain; no seedbox account or relay credential enters the BitTorrent data path.
+Independent community operators can run seedboxes for publications they choose to mirror.
+Their TLS login authorizes control of their own daemon, not repository publication. They
+cannot forge a snapshot or change what other consumers accept without the repository signing
+key. Conversely, their refusal or shutdown can reduce availability but cannot invalidate
+bytes another peer has already verified. Consumers still need only the normal beacon or
+locator and the same verification chain; no seedbox account or relay credential enters the
+BitTorrent data path.
 
 ---
 

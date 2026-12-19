@@ -29,6 +29,9 @@ type putRecorder struct {
 	mu    sync.Mutex
 	calls []putCall
 	err   error
+	// gate, when set, holds every Put until the test closes it or the caller's
+	// context ends: a DHT write that outlives the daemon's start budget.
+	gate chan struct{}
 }
 
 type putCall struct {
@@ -60,6 +63,30 @@ func (r *putRecorder) snapshot() []putCall {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return append([]putCall{}, r.calls...)
+}
+
+// blockPuts makes every later Put wait for gate: how a real DHT write behaves
+// when its replies are slow, bounded only by the caller's context.
+func (r *putRecorder) blockPuts(gate chan struct{}) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.gate = gate
+}
+
+// awaitGate waits for the configured gate, if any.
+func (r *putRecorder) awaitGate(ctx context.Context) error {
+	r.mu.Lock()
+	gate := r.gate
+	r.mu.Unlock()
+	if gate == nil {
+		return nil
+	}
+	select {
+	case <-gate:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // waitForPuts polls until the recorder holds at least n calls, returning them.
@@ -272,6 +299,34 @@ func TestRestartReconcilesTheNameItemWithoutNewPublication(t *testing.T) {
 	if !found {
 		t.Fatalf("restart never reconciled sequence %d; calls: %+v", newSequence, puts.snapshot())
 	}
+}
+
+// TestRestartIsReadyWhileTheNamePutIsStillInFlight proves a restart does not owe
+// its readiness to the DHT: `got daemon start` has a bounded start budget, and a
+// durable signed-name republish whose replies are slow must not exhaust it and
+// report a failure for a daemon that is in fact serving.
+func TestRestartIsReadyWhileTheNamePutIsStillInFlight(t *testing.T) {
+	probe, puts := itemNodeFor()
+	root := t.TempDir()
+	serveStateRoot(t, root, WithCacheRoot(root+"/cache"),
+		WithNetworkPolicy(internetPolicyWithBootstrap("relay.example:6881")),
+		WithDiscoveryOpener(probe.open), WithItemRefreshInterval(shortItemRefresh))
+	gitDir, _ := pushFixture(t, root, "slow-name")
+	addPublisherSource(t, dialForTest(t, root), gitDir)
+	waitForPuts(t, puts, 1)
+	stopDaemonLocal(t, root)
+
+	// The restart faces a name put that does not answer while the daemon starts.
+	gate := make(chan struct{})
+	slowProbe, slowPuts := itemNodeFor()
+	slowPuts.blockPuts(gate)
+	serveStateRoot(t, root, WithCacheRoot(root+"/cache"),
+		WithNetworkPolicy(internetPolicyWithBootstrap("relay.example:6881")),
+		WithDiscoveryOpener(slowProbe.open), WithItemRefreshInterval(shortItemRefresh))
+
+	// Readiness happened; the signed name is still wanted once the write lands.
+	close(gate)
+	waitForPuts(t, slowPuts, 1)
 }
 
 // TestRemovedPublisherStopsRefreshing proves an unregistered publisher stops

@@ -32,6 +32,8 @@ var userFacingDocuments = []string{
 	"docs/quickstart/existing-git.md",
 	"docs/quickstart/push.md",
 	"docs/quickstart/consumer.md",
+	"docs/quickstart/relay.md",
+	"docs/quickstart/remote-daemon.md",
 	"docs/reference.md",
 	"docs/cheat-sheet.md",
 	"docs/seeding.md",

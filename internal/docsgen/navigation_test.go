@@ -74,8 +74,7 @@ func TestGeneratedTopicPagesAndBreadcrumbs(t *testing.T) {
 		t.Fatalf("Generate: %v", err)
 	}
 	for _, id := range []string{
-		"getting-started", "publishing", "consuming", "using-git",
-		"operations", "concepts-security", "reference", "agents",
+		"getting-started", "guides", "operations", "concepts-security", "reference", "agents",
 	} {
 		page, err := os.ReadFile(filepath.Join(out, "topics", id+".html"))
 		if err != nil {
@@ -314,7 +313,7 @@ func TestNavigationTopicIDsAreStable(t *testing.T) {
 	for _, section := range sections {
 		ids = append(ids, section.ID)
 	}
-	want := []string{"getting-started", "publishing", "consuming", "using-git", "operations", "concepts-security", "reference"}
+	want := []string{"getting-started", "guides", "operations", "concepts-security", "reference"}
 	if !slices.Equal(ids, want) {
 		t.Fatalf("primary topics = %q, want %q", ids, want)
 	}

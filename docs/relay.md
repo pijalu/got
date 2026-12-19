@@ -26,7 +26,7 @@ encrypted TCP session. Consumers use the ordinary identities and need no relay s
 Direct seeding remains the default. The relay is only a remedy for the second case; it is never
 required by a consumer or silently enabled. A remote daemon is a full Got seedbox, not a `got-relay`:
 remote clone/pull verifies and stores content on that remote host and continues seeding after the
-client disconnects. See [Remote daemon as a seedbox](seeding.md#remote-daemon-as-a-seedbox).
+client disconnects. See [Remote daemon as a seedbox](quickstart/remote-daemon.md).
 
 Independent operators can run either kind of availability service for a community or federation.
 Neither role can sign a publication, assign its identity, rewrite its refs, or replace DHT/discovery.
@@ -160,19 +160,17 @@ about the public exit widens the daemon's control endpoint:
 ```console
 $ got-relay -listen :7443
 listening on [::]:7443
-pid=47516
-log file /var/lib/got/got-relay.log
-$ got daemon start --remote-listen 0.0.0.0:7073 \
-    --remote-tls-cert /etc/got/remote.crt --remote-tls-key /etc/got/remote.key \
-    --remote-basic-file /etc/got/credentials.json --remote-source-roots /srv \
-    --remote-public --relay 127.0.0.1:7443
+pid=90659
+log file got-relay.log
+$ got daemon start --remote-listen 0.0.0.0:7073 … --relay 127.0.0.1:7443
 ```
 
-`got daemon status` then reports the two roles separately: `remote control: listening on 0.0.0.0:7073`
-for the control plane, and `got-relay: 127.0.0.1:7443; connected true; registered routes 4` once the
-daemon has publications to route (`connected false; registered routes 0` until then). The protected
-seedbox side — provisioning the certificate and credential file, and using it from another machine —
-is in [Remote daemon as a seedbox](seeding.md#remote-daemon-as-a-seedbox).
+`got daemon status` then reports the two roles separately: `remote control: listening on
+[::]:7073` for the control plane and `got-relay: 127.0.0.1:7443; connected true; registered
+routes 32` for the exit once the daemon has publications to route (`connected false;
+registered routes 0` until then). [Advanced quick start: a daemon on a dedicated
+host](quickstart/remote-daemon.md) provisions the certificate and credential file, starts
+both, and drives them from another machine.
 
 ## Failure and abuse boundary
 

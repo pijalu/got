@@ -239,6 +239,9 @@ func startWorkers(srv *server, ctx context.Context) func() {
 	// with everything else and a dark DHT never delays shutdown (§8.6).
 	if srv.names != nil {
 		go srv.names.run(jobCtx)
+		// Recovery leaves the durable signed names to be republished here, so a
+		// slow DHT put delays the names, never the control plane's readiness.
+		go srv.reconcileNamesContext(jobCtx)
 	}
 	return func() {
 		stopJobs()

@@ -44,9 +44,9 @@ func (s *server) recoverState() error {
 	for _, rec := range reg.List() {
 		s.recoverRecord(&rec)
 	}
-	// Recovery reconciles the signed names too: the durable publisher state
-	// is the truth a restart republishes, with no new publication (§8.5).
-	s.reconcileNames()
+	// Recovery leaves the signed names to the workers: the durable publisher
+	// state is the truth a restart republishes, with no new publication (§8.5),
+	// but a put is a network write and readiness must not wait for one.
 	return nil
 }
 
