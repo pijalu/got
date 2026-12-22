@@ -54,6 +54,12 @@ type terminalRecorder struct {
 	tracker    *testtracker.Recorder
 	trackerURL string
 	trackerCtx context.CancelFunc
+
+	mu              sync.Mutex
+	daemonStateDirs map[string]bool
+	cleanupOnce     sync.Once
+	cleanupErr      error
+	netCloseOnce    sync.Once
 }
 
 type terminalBuffer struct {
@@ -105,7 +111,7 @@ func newTerminalRecorder(workDir, binDir string) (*terminalRecorder, error) {
 		root: root, bin: bin, home: filepath.Join(root, "home"), global: filepath.Join(root, "gitconfig"),
 		publisher: filepath.Join(root, "publisher"), author: filepath.Join(root, "publisher-checkout"),
 		consumer: filepath.Join(root, "consumer-root"), existing: filepath.Join(root, "existing"),
-		running: make(map[*recordedProcess]bool),
+		running: make(map[*recordedProcess]bool), daemonStateDirs: make(map[string]bool),
 	}
 	for _, directory := range []string{r.home, r.publisher, r.consumer, r.existing} {
 		if err := os.MkdirAll(directory, 0o755); err != nil {
@@ -162,12 +168,14 @@ func (r *terminalRecorder) startPrivateNetwork() error {
 }
 
 func (r *terminalRecorder) closePrivateNetwork() {
-	if r.trackerCtx != nil {
-		r.trackerCtx()
-	}
-	if r.dhtNode != nil {
-		_ = r.dhtNode.Close()
-	}
+	r.netCloseOnce.Do(func() {
+		if r.trackerCtx != nil {
+			r.trackerCtx()
+		}
+		if r.dhtNode != nil {
+			_ = r.dhtNode.Close()
+		}
+	})
 }
 
 // disclosedEnvironment is the environment disclosure recorded alongside the
@@ -214,7 +222,7 @@ func (r *terminalRecorder) localLoopbackEnvironment(prefix string) []string {
 // baseRecordingEnvironment drops the host's identity and got configuration so
 // every recorded command starts from the documented defaults.
 func baseRecordingEnvironment(bin, global, home string) []string {
-	drop := []string{"GIT_AUTHOR_NAME=", "GIT_AUTHOR_EMAIL=", "GIT_COMMITTER_NAME=", "GIT_COMMITTER_EMAIL=", "GIT_CONFIG_GLOBAL=", "GIT_CONFIG_SYSTEM=", "HOME=", "GOT_CACHE=", "GOT_DAEMON_STATE_DIR=", "GOT_NO_GIT=", "GOT_DHT=", "GOT_DHT_BOOTSTRAP=", "GOT_TRACKERS=", "GOT_NO_TRACKER=", "GOT_DAEMON_PROFILE=", "GOT_ADVERTISE="}
+	drop := []string{"GIT_AUTHOR_NAME=", "GIT_AUTHOR_EMAIL=", "GIT_COMMITTER_NAME=", "GIT_COMMITTER_EMAIL=", "GIT_CONFIG_GLOBAL=", "GIT_CONFIG_SYSTEM=", "HOME=", "GOT_CACHE=", "GOT_DAEMON_STATE_DIR=", "GOT_NO_GIT=", "GOT_DHT=", "GOT_DHT_BOOTSTRAP=", "GOT_TRACKERS=", "GOT_NO_TRACKER=", "GOT_DAEMON_PROFILE=", "GOT_ADVERTISE=", "GOT_DAEMON_ENDPOINT=", "GOT_DAEMON=", "GOT_NO_DAEMON="}
 	var base []string
 	for _, entry := range os.Environ() {
 		replaced := false
@@ -264,6 +272,7 @@ func executableName(name string) string {
 func (r *terminalRecorder) run(env []string, capture, id, title, role, directory string, expected int, name string, args ...string) error {
 	argv := r.normalizeArgv(append([]string{executableBase(name)}, args...))
 	event := TerminalEvent{ID: id, Title: title, Directory: role, Argv: argv, ExpectedStatus: expected, Capture: capture}
+	r.trackEnvDaemonState(env)
 	command := exec.Command(name, args...)
 	command.Dir = directory
 	command.Env = env
@@ -295,6 +304,7 @@ func (r *terminalRecorder) start(env []string, capture, id, title, role, directo
 		event:    TerminalEvent{ID: id, Title: title, Directory: role, Argv: r.normalizeArgv(append([]string{executableBase(name)}, args...)), Capture: capture},
 		stdout:   &terminalBuffer{}, stderr: &terminalBuffer{}, output: &terminalBuffer{}, done: make(chan error, 1),
 	}
+	r.trackEnvDaemonState(env)
 	p.command = exec.Command(name, args...)
 	p.command.Dir = directory
 	p.command.Env = env
@@ -305,7 +315,9 @@ func (r *terminalRecorder) start(env []string, capture, id, title, role, directo
 	}
 	p.index = len(r.events)
 	r.events = append(r.events, TerminalEvent{})
+	r.mu.Lock()
 	r.running[p] = true
+	r.mu.Unlock()
 	go func() { p.done <- p.command.Wait() }()
 	return p, nil
 }
@@ -381,7 +393,9 @@ func (p *recordedProcess) finish(expected int, interrupt bool) error {
 		timedOut = true
 	}
 	p.finished = true
+	p.recorder.mu.Lock()
 	delete(p.recorder.running, p)
+	p.recorder.mu.Unlock()
 	p.event.ExitStatus = p.command.ProcessState.ExitCode()
 	p.event.ExpectedStatus = expected
 	p.event.Stdout = p.recorder.normalizePaths(p.stdout.String())
@@ -441,20 +455,6 @@ func (r *terminalRecorder) waitForAnnounces(env []string) error {
 		time.Sleep(500 * time.Millisecond)
 	}
 	return fmt.Errorf("daemon never reported a nonzero announce count")
-}
-
-func (r *terminalRecorder) cleanup() {
-	for p := range r.running {
-		_ = p.command.Process.Kill()
-		p.finished = true
-	}
-	for _, env := range [][]string{r.pubEnv, r.conEnv, r.localEnv} {
-		command := exec.Command(r.got(), "daemon", "stop")
-		command.Dir = r.root
-		command.Env = env
-		_, _ = command.CombinedOutput()
-	}
-	r.closePrivateNetwork()
 }
 
 func (r *terminalRecorder) normalizeArgv(argv []string) []string {

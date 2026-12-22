@@ -4,6 +4,7 @@
 package docsgen
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,12 +19,17 @@ import (
 // private DHT and tracker substitutions; the local workflow records the
 // deterministic loopback/offline variant under an explicit label. Every
 // displayed command and its output come from the same recorded process.
-func RecordTerminals(workDir, binDir string) (TerminalRecording, error) {
+func RecordTerminals(workDir, binDir string) (rec TerminalRecording, err error) {
 	r, err := newTerminalRecorder(workDir, binDir)
 	if err != nil {
 		return TerminalRecording{}, err
 	}
-	defer r.cleanup()
+	defer func() {
+		if cerr := r.cleanup(); cerr != nil {
+			err = errors.Join(err, cerr)
+			rec = TerminalRecording{}
+		}
+	}()
 	if err := r.recordInitialWorkflow(); err != nil {
 		return TerminalRecording{}, err
 	}
