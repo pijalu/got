@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pijalu/got/internal/artifact"
 	"github.com/pijalu/got/internal/gotrelay"
@@ -62,4 +63,65 @@ func TestPeerSecondPublisherRouteConflictOnPublicRelay(t *testing.T) {
 		t.Fatal("refused second publisher reported relay connected")
 	}
 	waitForRelayIdleRoutes(t, server, 2)
+}
+
+func TestPeerRelayRouteConflictsGaugeTracksConflictedWorkers(t *testing.T) {
+	server := startPeerRelayWithConfig(t, gotrelay.Config{ListenAddr: "127.0.0.1:0"})
+	endpoint := server.Addr().String()
+	ctx := context.Background()
+
+	victim, err := gotrelay.DialPublisher(ctx, endpoint, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer victim.Close()
+	conflictHash := [20]byte{0x71, 1}
+	if err := victim.Register(ctx, conflictHash); err != nil {
+		t.Fatal(err)
+	}
+
+	pub, err := gotrelay.DialPublisher(ctx, endpoint, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pub.Close()
+	healthyHash := [20]byte{0x72, 2}
+	if err := pub.Register(ctx, healthyHash); err != nil {
+		t.Fatal(err)
+	}
+	if err := pub.Register(ctx, conflictHash); !gotrelay.IsRouteConflict(err) {
+		t.Fatalf("conflicted registration error = %v, want route conflict", err)
+	}
+
+	peer := &Peer{relayEndpoint: endpoint}
+	peer.liveRelay.Store(pub)
+	if got := peer.RelayRouteConflicts(); got != 1 {
+		t.Fatalf("Peer.RelayRouteConflicts = %d, want 1", got)
+	}
+	gotEndpoint, connected, registered := peer.RelayState()
+	if gotEndpoint != endpoint || !connected || registered != 1 {
+		t.Fatalf("conflicted sibling route degraded healthy relay session: %q %t %d", gotEndpoint, connected, registered)
+	}
+
+	victim.Close()
+	waitPeerReclaimRoute(t, ctx, pub, conflictHash)
+	if got := peer.RelayRouteConflicts(); got != 0 {
+		t.Fatalf("Peer.RelayRouteConflicts after recovery = %d, want 0", got)
+	}
+}
+
+func waitPeerReclaimRoute(t *testing.T, ctx context.Context, pub *gotrelay.Publisher, hash [20]byte) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		err := pub.Register(ctx, hash)
+		if err == nil {
+			return
+		}
+		if !gotrelay.IsRouteConflict(err) {
+			t.Fatalf("registration after victim close = %v", err)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatal("route was not released after victim close")
 }

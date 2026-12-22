@@ -88,10 +88,29 @@ func TestHelpDoesNotRequireAKeyOrReturnAnError(t *testing.T) {
 	if err := run(context.Background(), []string{"-help"}, &output); err != nil {
 		t.Fatalf("help returned an error: %v", err)
 	}
-	for _, want := range []string{"max-active", "foreground", "log-file", "got-relay.log"} {
+	for _, want := range []string{
+		"max-active", "foreground", "log-file", "got-relay.log",
+		"allow-shared-routes", "max-active-per-ip", "max-publishers",
+		"max-publishers-per-ip", "consumer-idle-timeout",
+	} {
 		if !strings.Contains(output.String(), want) {
 			t.Errorf("help omitted %q:\n%s", want, output.String())
 		}
+	}
+}
+
+func TestAllowSharedRoutesFlagStartsRelay(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	output := &syncBuffer{}
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, []string{"-foreground", "-allow-shared-routes", "-listen", "127.0.0.1:0"}, output)
+	}()
+	waitForListenerLine(t, output)
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("relay with -allow-shared-routes returned %v", err)
 	}
 }
 

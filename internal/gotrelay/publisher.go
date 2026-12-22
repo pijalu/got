@@ -39,8 +39,10 @@ type Publisher struct {
 	live       atomic.Pointer[yamux.Session]
 	registered atomic.Int64
 
-	workersMu sync.Mutex
-	workers   map[[20]byte]*publisherWorker
+	workersMu  sync.Mutex
+	workers    map[[20]byte]*publisherWorker
+	conflictMu sync.Mutex
+	conflicts  map[[20]byte]struct{}
 }
 
 type publisherWorker struct {
@@ -65,6 +67,7 @@ func DialPublisher(ctx context.Context, endpoint string, key []byte) (*Publisher
 		endpoint: endpoint, key: append([]byte(nil), key...), timeout: DefaultSetupLimit,
 		accepts: make(chan net.Conn, 128), ctx: clientCtx, cancel: cancel,
 		done: make(chan struct{}), workers: make(map[[20]byte]*publisherWorker),
+		conflicts: make(map[[20]byte]struct{}),
 	}
 	session, err := publisher.connect(ctx)
 	if err != nil {
@@ -218,11 +221,19 @@ func (p *Publisher) openRegistration(ctx context.Context, hash [20]byte) (net.Co
 	}
 	if err := readStatus(stream, "infohash registration"); err != nil {
 		_ = stream.Close()
-		if !errors.Is(err, errRefused) {
-			p.invalidate(session)
+		if errors.Is(err, errRouteConflict) {
+			// Another publisher session owns this infohash: keep the shared
+			// session alive for other hashes and retry with backoff instead.
+			p.noteConflict(hash, true)
+		} else {
+			p.noteConflict(hash, false)
+			if !errors.Is(err, errRefused) {
+				p.invalidate(session)
+			}
 		}
 		return nil, err
 	}
+	p.noteConflict(hash, false)
 	_ = stream.SetDeadline(time.Time{})
 	return stream, nil
 }
@@ -256,6 +267,9 @@ func (p *Publisher) deliver(ctx context.Context, conn net.Conn) bool {
 	}
 }
 
+// replenish retries a lost idle stream with exponential backoff from 1s up to
+// 30s. Route conflicts back off the same way (never a 0ms loop) and never
+// invalidate the shared TCP session carrying other healthy routes.
 func (p *Publisher) replenish(ctx context.Context, hash [20]byte, failed bool) net.Conn {
 	backoff := time.Second
 	if failed && !waitReconnect(ctx, backoff) {
@@ -334,6 +348,22 @@ func (w *publisherWorker) stop() {
 	w.mu.Unlock()
 }
 
+func (p *Publisher) noteConflict(hash [20]byte, conflict bool) {
+	p.conflictMu.Lock()
+	defer p.conflictMu.Unlock()
+	if p.conflicts == nil {
+		if !conflict {
+			return
+		}
+		p.conflicts = make(map[[20]byte]struct{})
+	}
+	if conflict {
+		p.conflicts[hash] = struct{}{}
+	} else {
+		delete(p.conflicts, hash)
+	}
+}
+
 // Drop cancels registration and replenishment for hash. Already accepted peer
 // connections remain owned by the torrent engine.
 func (p *Publisher) Drop(hash [20]byte) {
@@ -341,6 +371,7 @@ func (p *Publisher) Drop(hash [20]byte) {
 	worker := p.workers[hash]
 	delete(p.workers, hash)
 	p.workersMu.Unlock()
+	p.noteConflict(hash, false)
 	if worker != nil {
 		p.decrementRegistered()
 		worker.stop()
@@ -359,8 +390,13 @@ func (p *Publisher) decrementRegistered() {
 // Registered reports currently held hash workers without waiting on setup.
 func (p *Publisher) Registered() int { return int(p.registered.Load()) }
 
-// RouteConflicts reports routes currently refused by the relay as held by another publisher.
-func (p *Publisher) RouteConflicts() int { return 0 }
+// RouteConflicts reports how many of this publisher's hash routes are currently
+// refused with route conflict because another publisher session holds them.
+func (p *Publisher) RouteConflicts() int {
+	p.conflictMu.Lock()
+	defer p.conflictMu.Unlock()
+	return len(p.conflicts)
+}
 
 // Accept implements torrent.Listener.
 func (p *Publisher) Accept() (net.Conn, error) {
@@ -401,6 +437,9 @@ func (p *Publisher) Close() error {
 		close(p.done)
 		p.cancel()
 		p.registered.Store(0)
+		p.conflictMu.Lock()
+		clear(p.conflicts)
+		p.conflictMu.Unlock()
 		p.workersMu.Lock()
 		for _, worker := range p.workers {
 			worker.stop()

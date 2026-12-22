@@ -164,6 +164,17 @@ func (p *Peer) RelayState() (endpoint string, connected bool, registered int) {
 	return p.relayEndpoint, publisher.Connected(), publisher.Registered()
 }
 
+// RelayRouteConflicts is the non-blocking count of held hash routes the relay
+// currently refuses with route conflict because another publisher session
+// holds the infohash. Initial Register failures also carry this in their error.
+func (p *Peer) RelayRouteConflicts() int {
+	publisher := p.liveRelay.Load()
+	if publisher == nil {
+		return 0
+	}
+	return publisher.RouteConflicts()
+}
+
 func (p *Peer) appendRelayAddr(addrs []string) []string {
 	host, port := p.relayAddr()
 	if host == "" {

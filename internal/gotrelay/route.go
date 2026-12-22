@@ -29,8 +29,7 @@ func (s *Server) claimRoute(hash [20]byte, consumer net.Conn) (*registration, er
 			reg := r.idle[0]
 			r.idle[0] = nil
 			r.idle = r.idle[1:]
-			s.idle--
-			reg.publisher.idle--
+			s.decrementIdleLocked(reg)
 			reg.mu.Lock()
 			if reg.closed || reg.consumer != nil {
 				reg.mu.Unlock()
@@ -80,15 +79,16 @@ func (s *Server) removeRegistrationLocked(reg *registration, idleFailure bool) {
 		for i, candidate := range r.idle {
 			if candidate == reg {
 				r.idle = append(r.idle[:i], r.idle[i+1:]...)
-				s.idle--
-				reg.publisher.idle--
+				s.decrementIdleLocked(reg)
 				break
 			}
 		}
 	}
 	delete(reg.publisher.regs, reg)
+	// Always prune holders: route ownership covers active claimed streams too
+	// and ends as soon as the publisher's last stream for this hash closes.
+	s.pruneRouteLocked(reg.hash, reg.publisher)
 	if idleFailure {
-		s.pruneRouteLocked(reg.hash, reg.publisher)
 		_ = reg.stream.Close()
 	}
 	s.signalRoutesLocked()
