@@ -55,6 +55,17 @@ type RemoteAccess struct {
 	TLSKey      string   // --remote-tls-key
 	BasicFile   string   // --remote-basic-file
 	SourceRoots []string // --remote-source-roots (§10): allowed remote add paths
+	// handshakeTimeout overrides remoteHandshakeTimeout when positive.
+	// Unexported so tests shorten it without a CLI flag or global state.
+	handshakeTimeout time.Duration
+}
+
+// effectiveHandshakeTimeout returns the per-connection TLS handshake bound.
+func (r RemoteAccess) effectiveHandshakeTimeout() time.Duration {
+	if r.handshakeTimeout > 0 {
+		return r.handshakeTimeout
+	}
+	return remoteHandshakeTimeout
 }
 
 // Validate refuses incomplete configurations: plaintext remote TCP or a
@@ -408,18 +419,9 @@ func openRemoteListener(cfg RemoteAccess, srv *server) (*grpc.Server, net.Listen
 		return nil, nil, "", nil, fmt.Errorf("bind remote listener: %w", err)
 	}
 	ln := newTLSListener(raw, tlsCfg)
+	ln.handshake = cfg.effectiveHandshakeTimeout()
 	replays := newReplayCache(remoteReplayCapacity)
-	gs := grpc.NewServer(
-		grpc.MaxRecvMsgSize(maxRecvMsgBytes),
-		grpc.MaxConcurrentStreams(maxConcurrentStreams),
-		grpc.ChainUnaryInterceptor(
-			RemoteAuthUnaryInterceptor(verifier),
-			remoteReplayUnaryInterceptor(replays),
-			remotePathScrubUnaryInterceptor(),
-			remoteSourceRootUnaryInterceptor(cfg.SourceRoots),
-		),
-		grpc.ChainStreamInterceptor(RemoteAuthStreamInterceptor(verifier)),
-	)
+	gs := grpc.NewServer(remoteGRPCServerOptions(cfg, verifier, replays)...)
 	gotdv1.RegisterDaemonServer(gs, srv)
 	// The publisher endpoint rides the same TLS + Basic-auth security
 	// properties as the control plane (§12.1): only the interceptor chain is
