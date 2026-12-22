@@ -15,11 +15,13 @@ BIN := bin
 STATICCHECK_MOD := honnef.co/go/tools
 GOCCOGNIT_MOD := github.com/uudashr/gocognit
 GOCYCLO_MOD := github.com/fzipp/gocyclo
+ACTIONLINT_MOD := github.com/rhysd/actionlint
 HUGO_MOD := github.com/gohugoio/hugo
 
 STATICCHECK_VERSION ?= v0.8.2
 GOCCOGNIT_VERSION ?= v1.3.0
 GOCYCLO_VERSION ?= v0.6.0
+ACTIONLINT_VERSION ?= v1.7.12
 # Matches the Hugo version pinned by the git-scm.com baseline.
 HUGO_VERSION ?= v0.161.1
 
@@ -49,6 +51,7 @@ endif
 STATICCHECK := $(GOBIN)/staticcheck
 GOCCOGNIT := $(GOBIN)/gocognit
 GOCYCLO := $(GOBIN)/gocyclo
+ACTIONLINT := $(GOBIN)/actionlint
 HUGO := $(GOBIN)/hugo
 
 BUF := $(GOBIN)/buf
@@ -62,7 +65,7 @@ PROTOC_GEN_GO_GRPC := $(GOBIN)/protoc-gen-go-grpc
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo devel)
 LDFLAGS := -X github.com/pijalu/got/internal/version.stamped=$(VERSION)
 
-.PHONY: all build cross install hooks tools hugo test release-tag-test check vet lint license loc proto site terminals terminals-check record-terminals record-terminals-check e2e clean
+.PHONY: all build cross install hooks tools hugo test release-tag-test check vet lint license loc proto site terminals terminals-check record-terminals record-terminals-check e2e e2e-network e2e-nat e2e-interop clean
 
 all: check
 
@@ -141,7 +144,7 @@ record-terminals-check: build
 # pinned one (go install honours no lock file for module@version installs, so
 # the check is not redundant). Skipping already-current binaries keeps a
 # cached GOBIN — CI caches the directory keyed on this Makefile — a fast
-# no-op instead of six module downloads and compiles per run.
+# no-op instead of re-downloading and compiling every pinned tool per run.
 #
 # Each spec is BIN MODULE CMD VERSION: BIN is where the binary lives, MODULE
 # the module path `go version -m` must report, CMD the package `go install`
@@ -151,6 +154,7 @@ tools: hugo
 		"$(STATICCHECK) $(STATICCHECK_MOD) $(STATICCHECK_MOD)/cmd/staticcheck $(STATICCHECK_VERSION)" \
 		"$(GOCCOGNIT) $(GOCCOGNIT_MOD) $(GOCCOGNIT_MOD)/cmd/gocognit $(GOCCOGNIT_VERSION)" \
 		"$(GOCYCLO) $(GOCYCLO_MOD) $(GOCYCLO_MOD)/cmd/gocyclo $(GOCYCLO_VERSION)" \
+		"$(ACTIONLINT) $(ACTIONLINT_MOD) $(ACTIONLINT_MOD)/cmd/actionlint $(ACTIONLINT_VERSION)" \
 		"$(BUF) $(BUF_MOD) $(BUF_MOD)/cmd/buf $(BUF_VERSION)" \
 		"$(PROTOC_GEN_GO) google.golang.org/protobuf $(PROTOC_GEN_GO_MOD) $(PROTOC_GEN_GO_VERSION)" \
 		"$(PROTOC_GEN_GO_GRPC) $(PROTOC_GEN_GO_GRPC_MOD) $(PROTOC_GEN_GO_GRPC_MOD) $(PROTOC_GEN_GO_GRPC_VERSION)"; do \
@@ -166,7 +170,8 @@ tools: hugo
 	@set -e; for spec in \
 		"$(STATICCHECK) $(STATICCHECK_MOD) $(STATICCHECK_VERSION)" \
 		"$(GOCCOGNIT) $(GOCCOGNIT_MOD) $(GOCCOGNIT_VERSION)" \
-		"$(GOCYCLO) $(GOCYCLO_MOD) $(GOCYCLO_VERSION)"; do \
+		"$(GOCYCLO) $(GOCYCLO_MOD) $(GOCYCLO_VERSION)" \
+		"$(ACTIONLINT) $(ACTIONLINT_MOD) $(ACTIONLINT_VERSION)"; do \
 		set -- $$spec; \
 		$(GO) version -m "$$1" | awk -v bin="$$1" -v mod="$$2" -v ver="$$3" \
 			'$$1=="mod" && $$2==mod && $$3==ver {found=1} END {if (!found) {print "tool mismatch: " bin " (want " mod " " ver ")"; exit 1}}'; \
@@ -186,13 +191,14 @@ vet:
 	$(GO) vet -tags e2e ./...
 
 lint: loc
-	@for tool in $(STATICCHECK) $(GOCCOGNIT) $(GOCYCLO); do \
+	@for tool in $(STATICCHECK) $(GOCCOGNIT) $(GOCYCLO) $(ACTIONLINT); do \
 		test -x "$$tool" || { echo "$$tool missing or not executable — run 'make tools'"; exit 1; }; \
 	done
 	$(STATICCHECK) ./...
 	$(STATICCHECK) -tags e2e ./...
 	$(GOCCOGNIT) -over 15 -exact-recursion $(wildcard internal cmd)
 	$(GOCYCLO) -over 12 $(wildcard internal cmd)
+	$(ACTIONLINT)
 
 # loc enforces the file-size budget: 500 lines is the target, 1000 the hard cap.
 # research/ is provenance and is exempt.
@@ -230,11 +236,21 @@ e2e: record-terminals-check
 	# are slower; go's default 10m test timeout cuts it off mid-suite.
 	$(GO) test -tags e2e ./... -count=1 -run 'E2E' -v -timeout 25m
 
+# Container images for the docker-backed network proofs default to AWS Public
+# ECR's mirror of Docker Official Images (public.ecr.aws/docker/library/*) so CI
+# runners and anonymous local pulls do not hit Docker Hub's 429 rate limits on
+# anonymous token requests. Override to plain Docker Hub (or another registry)
+# with `make e2e-nat NAT_BOX_IMAGE=alpine:3.20`, or set GOT_E2E_IMAGE in the
+# environment for all three scripts at once.
+NAT_BOX_IMAGE ?= $(if $(GOT_E2E_IMAGE),$(GOT_E2E_IMAGE),public.ecr.aws/docker/library/alpine:3.20)
+INTEROP_BOX_IMAGE ?= $(if $(GOT_E2E_IMAGE),$(GOT_E2E_IMAGE),public.ecr.aws/docker/library/alpine:3.20)
+NETWORK_BOX_IMAGE ?= $(if $(GOT_E2E_IMAGE),$(GOT_E2E_IMAGE),public.ecr.aws/docker/library/golang:1.27)
+
 # e2e-network proves the tool on a real network rather than loopback: it publishes this
 # repository, then clones it from a Linux container that dials the host's LAN address,
 # with a separate cache. Needs docker; takes about half a minute.
 e2e-network:
-	@sh scripts/e2e-network.sh
+	@GOT_E2E_NETWORK_IMAGE="$(NETWORK_BOX_IMAGE)" sh scripts/e2e-network.sh
 
 # e2e-nat proves the tool across a real NAT rather than a directly-connected LAN: a
 # publisher behind a masquerading router that forwards one port and does not hairpin, a
@@ -242,13 +258,13 @@ e2e-network:
 # test-only UPnP gateway that installs the mapping, so the consumer needs only the share
 # string. Needs docker (privileged, for network namespaces); about twenty seconds.
 e2e-nat:
-	@sh scripts/e2e-nat.sh
+	@GOT_E2E_NAT_IMAGE="$(NAT_BOX_IMAGE)" sh scripts/e2e-nat.sh
 
 # e2e-interop hands a got publication to a client this project does not own: aria2c, a
 # mainstream C++ BitTorrent client, downloads the seeder's chunk packs through a minimal
 # tracker, and every file is compared byte for byte. Needs docker; about half a minute.
 e2e-interop:
-	@sh scripts/e2e-interop.sh
+	@GOT_E2E_INTEROP_IMAGE="$(INTEROP_BOX_IMAGE)" sh scripts/e2e-interop.sh
 
 clean:
 	rm -rf $(BIN)

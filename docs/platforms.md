@@ -18,7 +18,7 @@ torrents); **vet** = `go vet` including the `e2e`-tagged sources.
 | darwin/amd64 | green | green | not run | not run | cross-compiled only; no runner in CI |
 | linux/amd64 | green | green | green | green | CI `ubuntu-latest`, `make check` / `make e2e` |
 | linux/arm64 | green | green | green | green | `golang:1.27` linux/arm64 container (docker on Apple silicon), loopback-only |
-| windows/amd64 | green | green | green | not run | CI `windows-latest` job (`go build`, `go vet`, `go test`) |
+| windows/amd64 | green | green | green | not run | CI `windows-latest` job (`go build`, `go vet`, `staticcheck`, `go test`) |
 | windows/arm64 | green | green | not run | not run | cross-compiled only; no runner in CI |
 
 "Not run" is honest status, not a claim. A `GOOS`/`GOARCH` that differs from the host is normally
@@ -112,8 +112,8 @@ claim; third-party BEP-52 interoperability must be measured per client. See
 
 ```console
 $ make cross        # compiles darwin/linux/windows on amd64+arm64, then vets windows (tests included)
-$ make check        # vet + lint + license + unit tests + cross (the gate)
-$ make e2e          # real git over local torrents (CI runs it on macOS, Ubuntu and Windows)
+$ make check        # vet + lint + license + test + release-tag-test + cross + terminals-check + site
+$ make e2e          # real git over local torrents (CI runs it on macOS and Ubuntu)
 $ make e2e-network  # real network: publish here, clone from a Linux container over the LAN
 ```
 

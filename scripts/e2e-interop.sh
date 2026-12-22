@@ -23,11 +23,14 @@
 #   REPO_PATH  repository to publish (default: the repository holding this script)
 #
 # Requirements: go, git, docker, network access for the container image.
+# Default image is AWS Public ECR's mirror of Docker Official Images to avoid
+# Docker Hub anonymous 429 rate limits; override with GOT_E2E_INTEROP_IMAGE
+# (or GOT_E2E_IMAGE for all e2e docker scripts), e.g. alpine:3.20 for Docker Hub.
 
 set -eu
 
 REPO_PATH=${1:-$(cd "$(dirname "$0")/.." && pwd)}
-IMAGE=${GOT_E2E_IMAGE:-alpine:3.20}
+IMAGE=${GOT_E2E_INTEROP_IMAGE:-${GOT_E2E_IMAGE:-public.ecr.aws/docker/library/alpine:3.20}}
 WORK=${GOT_E2E_WORK:-$(mktemp -d "${TMPDIR:-/tmp}/got-interop.XXXXXX")}
 
 note() { printf 'interop: %s\n' "$*" >&2; }

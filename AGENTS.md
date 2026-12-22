@@ -168,16 +168,16 @@ Dependency direction: `cmd` → `internal/{helper,publish,fetch}` → shared pac
 ```console
 $ make build       # build ./bin/got, ./bin/git-remote-got and ./bin/got-relay (version stamped)
 $ make install     # go install all three CLIs into GOBIN (default GOPATH/bin), version stamped
-$ make tools       # install pinned lint/protobuf tools and Hugo into GOBIN
+$ make tools       # install pinned lint/actionlint/protobuf tools and Hugo into GOBIN
 $ make hugo        # install or verify the pinned Hugo documentation renderer
 $ make site        # stage canonical docs, render with Hugo, and validate dist/site
 $ make test        # go test ./... -count=1 with pinned Hugo
 $ make hooks        # install the versioned hooks: refuse direct commits/pushes to main (#75)
-$ make release-tag-test  # main release trigger + automatic patch version allocation
-$ make lint        # staticcheck + gocognit/gocyclo + file-size budget
+$ make release-tag-test  # main release tag allocation + release provenance assertions
+$ make lint        # staticcheck (default+e2e tags) + gocognit/gocyclo + actionlint + file-size budget
 $ make loc         # file-size budget: warn > 500 lines, fail > 1000
 $ make license     # GPLv3 LICENSE text + SPDX headers on tracked non-research Go files
-$ make check       # vet + lint + license + tests + cross (must be green before commit)
+$ make check       # vet + lint + license + test + release-tag-test + cross + terminals-check + site
 $ make cross       # cross-compile darwin/linux/windows on amd64+arm64, then vet windows (tests too)
 $ make e2e         # end-to-end clone/fetch/pull tests against real git (loopback torrents),
                    # including the ID-only multi-seeder clone over a private DHT
@@ -195,6 +195,27 @@ code goes in `_unix.go` / `_windows.go` files behind `//go:build` tags — never
 around a syscall — and the shared half stays in the untagged file. A test that needs a unix-only
 facility lives in a `_unix_test.go` file or skips with `t.Skipf` naming the platform reason. Execution
 on Windows is gated by the `windows-latest` CI job, not by the unix gate, which can only compile it.
+
+CI jobs in `.github/workflows/ci.yml` by platform and commands (accurate per job, not identical everywhere):
+
+- `check` (`check (ubuntu-latest)`, `check (macos-latest)`): runs `make tools` then `make check`, which
+  expands to `vet lint license test release-tag-test cross terminals-check site` (`lint` runs `loc`,
+  `staticcheck` on default and `e2e` tags, `gocognit -over 15 -exact-recursion`, `gocyclo -over 12`, and
+  pinned `actionlint` on `.github/workflows/` plus embedded shellcheck).
+- `e2e` (`e2e (ubuntu-latest)`, `e2e (macos-latest)`): runs `make e2e` (`record-terminals-check` then
+  the tagged `E2E` suite against real git over loopback torrents). E2E is not run on Windows.
+- `network` (`network proofs (docker)` on `ubuntu-latest`): runs `make e2e-nat` and `make e2e-interop`
+  inside privileged Linux network namespaces on docker. Container images default to AWS Public ECR's
+  mirror of Docker Official Images (`public.ecr.aws/docker/library/*` via Makefile `NAT_BOX_IMAGE`,
+  `INTEROP_BOX_IMAGE`, and `NETWORK_BOX_IMAGE`); override a variable (for example
+  `make e2e-nat NAT_BOX_IMAGE=alpine:3.20`) to pull from Docker Hub instead. CI optionally logs in to
+  Docker Hub with a SHA-pinned `docker/login-action` only when repository secrets
+  `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` are non-empty, so forks without secrets use the mirror.
+- `windows` (`windows (build, vet, staticcheck, unit tests)` on `windows-latest`): runs PowerShell
+  commands directly, not `make` — `go build ./...`, `go vet` on default and `e2e` tags, pinned
+  `staticcheck` (read from Makefile `STATICCHECK_VERSION`) on default and `e2e` tags, and
+  `go test ./... -count=1` with pinned `GOT_HUGO` and short temp paths. gocognit, gocyclo, actionlint,
+  license, release-tag-test, terminals, and site checks stay on unix `make check`.
 
 **Run the slow gates locally, keep CI fast.** `make check` and `make e2e` run locally before
 push — CI exists to confirm on the platforms a developer does not have (a real Windows kernel,
@@ -215,15 +236,17 @@ deliberate exception: they hold their peer for as long as they run.
 
 The lint and documentation gates are only meaningful if they are the *same* gates locally and in
 CI, so tool versions live in the Makefile and nowhere else. Unix workflows run `make tools`, and
-`make lint` invokes the installed binaries by absolute `$(GOBIN)` path so a `staticcheck` earlier on
-`PATH` cannot satisfy the gate. Windows unit-test jobs cannot use the POSIX Makefile; they read the
-same `HUGO_VERSION` pin from it and set `GOT_HUGO` to the resulting binary.
+`make lint` invokes the installed binaries by absolute `$(GOBIN)` path so a `staticcheck` or
+`actionlint` earlier on `PATH` cannot satisfy the gate. Windows jobs cannot use the POSIX Makefile;
+they read the `STATICCHECK_VERSION` and `HUGO_VERSION` pins from it (running `staticcheck` directly
+by absolute `GOPATH/bin` path on default and `e2e` tags) and set `GOT_HUGO` to the resulting Hugo binary.
 
 | tool | pinned version | source of truth | installed as |
 | --- | --- | --- | --- |
 | `staticcheck` | `v0.8.2` | `https://github.com/dominikh/go-tools` tag `v0.8.2` | `honnef.co/go/tools/cmd/staticcheck@v0.8.2` |
 | `gocognit` | `v1.3.0` | `https://github.com/uudashr/gocognit` | `github.com/uudashr/gocognit/cmd/gocognit@v1.3.0` |
 | `gocyclo` | `v0.6.0` | `https://github.com/fzipp/gocyclo` | `github.com/fzipp/gocyclo/cmd/gocyclo@v0.6.0` |
+| `actionlint` | `v1.7.12` | `https://github.com/rhysd/actionlint` tag `v1.7.12` | `github.com/rhysd/actionlint/cmd/actionlint@v1.7.12` |
 | `hugo` | `v0.161.1` | `https://github.com/gohugoio/hugo` | `github.com/gohugoio/hugo@v0.161.1` |
 
 Rules:
@@ -239,8 +262,9 @@ Rules:
   which never edits `go.mod`/`go.sum`, so they stay out of the GPL dependency audit in
   [`docs/licensing.md`](docs/licensing.md).
 - Bumping a pin is one commit touching the Makefile version pair only; CI follows automatically.
-- Workflow syntax is validated with actionlint before pushing:
-  `go run github.com/rhysd/actionlint/cmd/actionlint@latest -color` (must exit 0).
+- Workflow syntax and embedded shell scripts are validated by the pinned `actionlint` inside
+  `make lint` (and `make check`): run `make tools && make lint`, or run `$(go env GOPATH)/bin/actionlint`
+  from the repository root (must exit 0). Local shellcheck lets it lint every workflow `run:` block.
 
 ## Install & release
 
@@ -278,19 +302,30 @@ Release procedure (`.github/workflows/release.yml` runs on every push to `main`)
    pending runs. The job pushes an annotated `vX.Y.Z` tag, or reuses a stable tag already on the
    triggering commit. Every push gets its own tag; no manual version bump or release PR is needed.
    An explicit `v*` tag push still uses the same pipeline for minor/major releases.
-3. The workflow runs the gates on `ubuntu-latest` and `macos-latest` plus a native
-   `windows-latest` gate (build, vet, unit tests), cross-builds `got`/`git-remote-got`/`got-relay` for linux,
-   darwin and windows on amd64 and arm64 with the tag stamped in, publishes
-   `got-vX.Y.Z-<os>-<arch>.tar.gz` (`.zip` with `.exe` binaries for windows) plus a `SHA256SUMS`
-   file, and creates the GitHub release with generated notes. A red gate publishes nothing.
+3. The workflow runs the gates on `ubuntu-latest` and `macos-latest` (`make check` / `make e2e`) plus a
+   native `windows-latest` gate (build, `go vet` on default and `e2e` tags, pinned `staticcheck` on
+   default and `e2e` tags, unit tests), cross-builds `got`/`git-remote-got`/`got-relay` for linux,
+   darwin and windows on amd64 and arm64 with the tag stamped in, concatenates the final `SHA256SUMS`
+   once and leaves it unmodified, attests SLSA build provenance for every archive listed in it with
+   `actions/attest-build-provenance` (pinned to a full commit SHA, `subject-checksums: dist/SHA256SUMS`,
+   `id-token: write` and `attestations: write` granted only on the `publish` job), and creates the
+   GitHub release with `got-vX.Y.Z-<os>-<arch>.tar.gz` (`.zip` with `.exe` binaries for windows),
+   `SHA256SUMS`, and generated notes. A red gate publishes nothing. Do not enable GPG/SSH tag signing
+   without a configured signing key; Sigstore keyless OIDC provenance is the trust anchor and
+   `SHA256SUMS` stays for offline/installer verification.
 4. To recover publication for an existing immutable tag, dispatch the `release` workflow with
    that tag. Recovery checks out the tag everywhere; never move a published tag to another commit.
-5. Verify the module proxy picked the tag up:
+5. Verify build provenance for a downloaded release archive with GitHub CLI (`gh auth login` first,
+   network access to GitHub and Sigstore required), and verify the module proxy picked the tag up:
 
    ```console
+   $ gh attestation verify got-vX.Y.Z-darwin-arm64.tar.gz --repo pijalu/got
    $ curl -fsS https://proxy.golang.org/github.com/pijalu/got/@latest   # {"Version":"vX.Y.Z",...}
    $ GOBIN=$(mktemp -d) GOMODCACHE=$(mktemp -d) go install github.com/pijalu/got/cmd/got@latest
    ```
+
+   `gh attestation verify` proves the archive digest was attested by this repository's GitHub Actions
+   release workflow via SLSA provenance signed into Sigstore, not merely checksummed beside the binary.
 
    The relay resolves a new tag within minutes. Caveat: querying `@latest` before the first tag
    caches a *not found* for that path, and the relay keeps serving it for several minutes after

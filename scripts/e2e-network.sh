@@ -15,13 +15,15 @@
 # Usage: scripts/e2e-network.sh [REPO_PATH]
 #   REPO_PATH  repository to publish (default: the repository holding this script)
 #
-# Requirements: go, git, docker (any Linux image; defaults to golang:1.27).
+# Requirements: go, git, docker (any Linux image; defaults to the AWS Public ECR
+# mirror of golang:1.27 to avoid Docker Hub anonymous pull rate limits; override
+# with GOT_E2E_NETWORK_IMAGE or GOT_E2E_IMAGE).
 # The publisher and the cloner use separate caches, so the download cannot be a cache hit.
 
 set -eu
 
 REPO_PATH=${1:-$(cd "$(dirname "$0")/.." && pwd)}
-IMAGE=${GOT_E2E_IMAGE:-golang:1.27}
+IMAGE=${GOT_E2E_NETWORK_IMAGE:-${GOT_E2E_IMAGE:-public.ecr.aws/docker/library/golang:1.27}}
 WORK=${GOT_E2E_WORK:-$(mktemp -d "${TMPDIR:-/tmp}/got-e2e.XXXXXX")}
 GOARCH_TARGET=$(go env GOARCH)
 

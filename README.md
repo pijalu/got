@@ -286,8 +286,36 @@ PS> irm https://raw.githubusercontent.com/pijalu/got/main/install.ps1 | iex
 ```
 
 Both installers verify the release archive against `SHA256SUMS` and install `got`, `git-remote-got`,
-and `got-relay` for the current user. The guide covers install locations, pinned versions, and PATH
-behavior.
+and `got-relay` for the current user. Those one-liners fetch the mutable `main` branch script while
+installing a release, so they carry version skew risk; to pin both script and binary to the same tag
+and review before running:
+
+```console
+$ TAG=v0.1.145
+$ curl -fsSLO "https://raw.githubusercontent.com/pijalu/got/$TAG/install.sh"
+$ less install.sh
+$ GOT_VERSION="$TAG" bash install.sh
+```
+
+On Windows PowerShell (pinning the script URL and `GOT_VERSION`, or passing `-Version $Tag` when running
+the downloaded file directly):
+
+```console
+PS> $Tag = "v0.1.145"
+PS> Invoke-WebRequest -Uri "https://raw.githubusercontent.com/pijalu/got/$Tag/install.ps1" -OutFile "install.ps1"
+PS> Get-Content .\install.ps1
+PS> $env:GOT_VERSION = $Tag
+PS> powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+`SHA256SUMS` alone is not an independent signature because it is hosted next to the binaries. Releases
+that include build provenance also attest every archive digest listed in `SHA256SUMS` via SLSA / Sigstore
+keyless OIDC. Verify a downloaded archive independently with GitHub CLI (`gh auth login` first, network
+to GitHub and Sigstore required; installers themselves keep working offline against `SHA256SUMS`),
+run `gh attestation verify got-vX.Y.Z-darwin-arm64.tar.gz --repo pijalu/got` on macOS/Linux or
+`gh attestation verify got-vX.Y.Z-windows-amd64.zip --repo pijalu/got` on Windows PowerShell against
+the downloaded archive.
+The guide covers install locations, pinned versions, provenance verification, and PATH behavior.
 
 Installing from source requires **Go 1.27 or newer** for ML-DSA-87 signing and TLS. Apple platforms
 require **macOS 13 or newer**. The `got` binary does not need Git for ordinary workflows, but the
@@ -404,16 +432,27 @@ the two behaviours behind build tags and the per-target test matrix:
 Read `AGENTS.md` first, then:
 
 ```console
-$ make tools    # pinned lint toolchain
-$ make check    # vet + lint + license + unit tests + cross-build + site validation
+$ make tools    # pinned lint toolchain (staticcheck, gocognit, gocyclo, actionlint, buf, protoc plugins, Hugo)
+$ make check    # vet + lint + license + test + release-tag-test + cross + terminals-check + site
 $ make e2e      # clone/fetch/pull against real git over torrent
 $ make site     # render every document and crawl the local GitHub Pages artifact
 ```
 
-Both must be green before a commit is proposed; CI runs exactly those commands on
-`ubuntu-latest`, `macos-latest` and `windows-latest`. Complexity and file size are enforced, every
-Go file needs an SPDX header, and dependency changes require updating
-[`docs/licensing.md`](docs/licensing.md) in the same commit.
+Both `make check` and `make e2e` must be green before a commit is proposed. `lint` inside `make check`
+runs `loc` (file-size budget), `staticcheck` (default and `e2e` tags), `gocognit -over 15 -exact-recursion`,
+`gocyclo -over 12`, and pinned `actionlint` (workflow syntax plus shellcheck on embedded shell).
+
+CI (`.github/workflows/ci.yml`) runs those gates per platform, not identical `make` commands everywhere:
+
+- `check (ubuntu-latest)` and `check (macos-latest)` run `make tools` and `make check`.
+- `e2e (ubuntu-latest)` and `e2e (macos-latest)` run `make e2e`.
+- `network proofs (docker)` on `ubuntu-latest` runs `make e2e-nat` and `make e2e-interop`.
+- `windows (build, vet, staticcheck, unit tests)` on `windows-latest` does not use GNU make; it runs
+  PowerShell `go build ./...`, `go vet` (default and `e2e` tags), pinned `staticcheck` (default and
+  `e2e` tags), and `go test ./... -count=1` with short temp paths.
+
+Complexity and file size are enforced, every Go file needs an SPDX header, and dependency changes
+require updating [`docs/licensing.md`](docs/licensing.md) in the same commit.
 
 ## License
 

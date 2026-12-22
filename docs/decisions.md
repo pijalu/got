@@ -647,6 +647,53 @@ still verify SHA-256 chunk hashes and ML-DSA-87 snapshot signatures.
 back, and a local patch stays minimal and upstreamable, because swarm behaviour is the one part of
 this design that other implementations also have to agree with.
 
+**Workflow lint is a pinned Makefile tool, never a floating `@latest` run.** `actionlint` `v1.7.12`
+is installed and module-verified by `make tools` into `GOBIN` and executed by absolute path inside
+`make lint` (and therefore `make check`), exactly like `staticcheck`, `gocognit`, and `gocyclo`. A
+workflow gate that runs `actionlint` or any other linter from `@latest` can turn green locally and
+red tomorrow on unchanged code. Local shellcheck also lets `actionlint` check embedded `run:`
+shell blocks on developer machines. `make check` stays the single source of lint truth on unix.
+
+**Windows CI matches unix static analysis honestly rather than calling itself `make check`.** The
+`windows-latest` job runs natively through PowerShell (a Windows runner has neither GNU make nor the
+POSIX shell the Makefile assumes): `go build ./...`, `go vet` on default and `e2e` tags, pinned
+`staticcheck` (read from Makefile `STATICCHECK_VERSION`) on default and `e2e` tags, and `go test`
+with pinned `GOT_HUGO`. Staticcheck found three real Windows-only defects that `GOOS` cross-vet
+never reported — unreachable-loop SA4008 from unreachable Windows `t.Skipf` SIGKILL stubs and
+unused Windows IPC helpers (`U1000`) — so the SIGKILL soak test moved to `acceptance_unix_test.go`
+(`//go:build !windows`) beside its unix helpers and the dead Windows IPC stubs were deleted, rather
+than disabling checks. Makefile-only gates (`gocognit`, `gocyclo`, `actionlint`, license,
+`release-tag-test`, terminal and site checks) and the tagged E2E suite remain on unix CI jobs, and
+README/AGENTS.md state that platform split explicitly.
+
+**Docker-backed network proofs pull from a public ECR mirror by default and run in CI.** Hosted
+runners previously died before any `got` code ran when Docker Hub answered anonymous image pulls
+with `429 Too Many Requests` (`authentication required` on retry). Both scripts and the Makefile
+now default to AWS Public ECR's Docker Official Images mirror (`public.ecr.aws/docker/library/...`),
+which allows anonymous pulls without Docker Hub's shared runner-IP rate limit. Makefile variables
+`NAT_BOX_IMAGE`, `INTEROP_BOX_IMAGE`, and `NETWORK_BOX_IMAGE` (and the scripts' image environment
+overrides) remain overridable to plain Docker Hub, and CI runs a full-commit-SHA-pinned
+`docker/login-action` only when `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` repository secrets are
+non-empty, so forks and secretless pull requests still work via the mirror. Re-enabling the
+`network proofs (docker)` job (`make e2e-nat` and `make e2e-interop` on `ubuntu-latest`) turns the NAT/UPnP and
+third-party-client interop claims into continuously verified CI evidence.
+
+**Release provenance uses keyless Sigstore SLSA attestation over final `SHA256SUMS`, not GPG keys.**
+`release.yml` generates `SHA256SUMS` once by concatenating and sorting the per-archive checksums and
+never modifies it afterwards. A subsequent `Attest build provenance` step runs
+`actions/attest-build-provenance` pinned to a dereferenced 40-character commit SHA (not a movable
+tag) with `subject-checksums: dist/SHA256SUMS` — an input confirmed in the pinned `action.yml` —
+attesting every archive digest the release uploads (`dist/*.tar.gz`, `dist/*.zip`), and only then
+creates the GitHub release from those exact files. `id-token: write` (Sigstore OIDC) and
+`attestations: write` are granted on the `publish` job alone alongside its existing
+`contents: write`; top-level `permissions` stays `contents: read` and build/gate jobs never get
+OIDC or attestation write scope. Annotated tags stay unsigned because no signing key is configured
+(`git tag -s` without a key breaks releases). Consumers and installers keep verifying `SHA256SUMS`
+offline (unchanged `install.sh`/`install.ps1` behavior, tested by `scripts/installer_test.go`), while
+maintainers and users who want independent provenance run
+`gh attestation verify <file> --repo pijalu/got`. Install docs show pinning both the installer script URL and `GOT_VERSION` to the same
+release tag because piping a mutable `main` script can skew script and binary versions.
+
 **User documentation describes behaviour; this page records reasons.** Plans, milestone tables, and
 status narration are archived under `docs/archive/` and stay out of the published manual: they age
 into statements that contradict the code, while a decision and its reason can be re-argued.

@@ -11,6 +11,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"syscall"
 	"testing"
@@ -22,6 +23,73 @@ func killPID(t *testing.T, pid int) {
 	t.Helper()
 	if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
 		t.Fatalf("SIGKILL %d: %v", pid, err)
+	}
+}
+
+// TestCrashRecoverySoakAfterSigkill soaks the §10 crash contract: a daemon
+// killed without any drain leaves socket and PID debris behind, and the next
+// start recovers — registry intact, seeds re-verified and re-registered —
+// over repeated cycles, not just one lucky restart.
+func TestCrashRecoverySoakAfterSigkill(t *testing.T) {
+	if testing.Short() {
+		t.Skip("crash soak needs the real binary")
+	}
+	bin := buildGot(t)
+	root := stateDirForTest(t)
+	waitDaemonExitAt(t, root)
+
+	gitDir := publisherFixture(t, root, "repo", "demo")
+	dataDir := publishDataDir(gitDir)
+	ingestArtifact(t, dataDir, "soak.pack", 8192)
+
+	const cycles = 3
+	for cycle := 1; cycle <= cycles; cycle++ {
+		if out, err := runGot(t, bin, root, "daemon", "start"); err != nil {
+			t.Fatalf("cycle %d: daemon start: %v\n%s", cycle, err, out)
+		}
+		c := dialForTest(t, root)
+		if cycle == 1 {
+			mustAddRepository(t, c, gitDir)
+		}
+		awaitTorrents(t, c, 1)
+		st, err := c.Status(context.Background())
+		if err != nil {
+			t.Fatalf("cycle %d: status: %v", cycle, err)
+		}
+		_ = c.Close()
+		if st.Registry.Repositories != 1 {
+			t.Fatalf("cycle %d: registry shows %d repositories, want 1", cycle, st.Registry.Repositories)
+		}
+
+		// The crash: no stop, no drain, SIGKILL to the detached process.
+		pid, err := ReadPID(root)
+		if err != nil {
+			t.Fatalf("cycle %d: ReadPID before crash: %v", cycle, err)
+		}
+		killPID(t, pid)
+		waitProcessGone(t, pid)
+		assertCrashDebrisPresent(t, root)
+
+		// The restart must recover everything without human cleanup.
+		if out, err := runGot(t, bin, root, "daemon", "start"); err != nil {
+			t.Fatalf("cycle %d: restart after crash: %v\n%s", cycle, err, out)
+		}
+		c2 := dialForTest(t, root)
+		awaitTorrents(t, c2, 1)
+		_ = c2.Close()
+	}
+
+	// Cleanup runs the graceful drain over the recovered state.
+	stopDaemon(t, bin, root)
+}
+
+// assertCrashDebrisPresent proves the crash was real: the debris a crash
+// leaves behind is exactly what the next start must clean up.
+func assertCrashDebrisPresent(t *testing.T, root string) {
+	t.Helper()
+	l := NewLayout(root)
+	if _, err := os.Stat(l.PID); err != nil {
+		t.Fatalf("crash left no PID debris: %v", err)
 	}
 }
 
