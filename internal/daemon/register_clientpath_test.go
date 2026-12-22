@@ -103,6 +103,7 @@ func TestCLIInitRegistersTheWorktreeGitDir(t *testing.T) {
 // test can put the client and the daemon in different directories.
 func runGotIn(t *testing.T, bin, dir, stateDir string, args ...string) (string, error) {
 	t.Helper()
+	trackCommandStateDirs(t, stateDir, nil, args)
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOT_DAEMON_STATE_DIR="+stateDir, "GOT_DHT=off")

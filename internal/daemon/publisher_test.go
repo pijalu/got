@@ -467,8 +467,8 @@ func verifyFreshCloneHead(t *testing.T, root, gitDir, wantOID string) string {
 // the e2e harness does: git runs remote helpers from PATH, and a machine
 // without a global install must still be able to clone got:: remotes.
 var cloneTools = sync.OnceValues(func() (string, error) {
-	dir, err := os.MkdirTemp("", "got-daemon-clone-bin-*")
-	if err != nil {
+	dir := filepath.Join(testBinRoot, "clone-tools")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
 	name := "git-remote-got"
@@ -478,7 +478,6 @@ var cloneTools = sync.OnceValues(func() (string, error) {
 	build := exec.Command("go", "build", "-o", filepath.Join(dir, name), "./cmd/git-remote-got")
 	build.Dir = "../.."
 	if out, err := build.CombinedOutput(); err != nil {
-		_ = os.RemoveAll(dir)
 		return "", errors.New(strings.TrimSpace(string(out)) + ": " + err.Error())
 	}
 	return dir, nil

@@ -76,6 +76,9 @@ func startForegroundRemote(t *testing.T, bin, stateDir string, args []string, ex
 
 func execCommandEnv(t *testing.T, bin string, args []string, baseEnv, extraEnv map[string]string) *exec.Cmd {
 	t.Helper()
+	trackDaemonStateDir(t, baseEnv[EnvStateDir])
+	trackDaemonStateDir(t, extraEnv[EnvStateDir])
+	trackCommandStateDirs(t, "", nil, args)
 	cmd := exec.Command(bin, args...)
 	env := append([]string{}, os.Environ()...)
 	for k, v := range baseEnv {

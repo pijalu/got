@@ -66,10 +66,16 @@ func TestForegroundSignalDrainReleasesState(t *testing.T) {
 	}
 	waitDaemonExitAt(t, root)
 
-	// The drained state must be startable again without human cleanup.
+	// The drained state must be startable again without human cleanup. Stop it
+	// before returning so no replacement daemon outlives the test; stateDirForTest
+	// also tracks root so a failure above still stops the replacement.
 	if out, err := runGot(t, bin, root, "daemon", "start"); err != nil {
 		t.Fatalf("restart after foreground drain: %v\n%s", err, out)
 	}
+	if err := StopLocal(root, 10*time.Second); err != nil {
+		t.Fatalf("stop restarted daemon: %v", err)
+	}
+	waitDaemonExitAt(t, root)
 }
 
 // TestCrashRecoverySoakAfterSigkill soaks the §10 crash contract: a daemon
