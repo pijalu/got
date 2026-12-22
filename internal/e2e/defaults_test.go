@@ -49,18 +49,20 @@ func testDefaultCurrentDirectoryWorkflow(t *testing.T, withoutGit bool) {
 		path = binaries
 	}
 	base := defaultWorkflowEnv(root, global, path)
+	pubDaemon := filepath.Join(root, "publisher-daemon")
+	conDaemon := filepath.Join(root, "consumer-daemon")
+	trackDaemonDir(t, pubDaemon)
+	trackDaemonDir(t, conDaemon)
 	publisherEnv := envWith(base,
 		"GOT_CACHE="+filepath.Join(root, "publisher-cache"),
-		"GOT_DAEMON_STATE_DIR="+filepath.Join(root, "publisher-daemon"),
+		"GOT_DAEMON_STATE_DIR="+pubDaemon,
+		"GOT_DAEMON_ENDPOINT=",
 	)
 	consumerEnv := envWith(base,
 		"GOT_CACHE="+filepath.Join(root, "consumer-cache"),
-		"GOT_DAEMON_STATE_DIR="+filepath.Join(root, "consumer-daemon"),
+		"GOT_DAEMON_STATE_DIR="+conDaemon,
+		"GOT_DAEMON_ENDPOINT=",
 	)
-	t.Cleanup(func() {
-		_, _ = runGot(t, publisherEnv, "daemon", "stop")
-		_, _ = runGot(t, consumerEnv, "daemon", "stop")
-	})
 
 	initialized := mustDefaultGot(t, publisherEnv, publisher, "init")
 	beacon := defaultOutputValue(initialized, "beacon ")

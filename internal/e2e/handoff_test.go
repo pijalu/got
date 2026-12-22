@@ -72,8 +72,10 @@ func primaryRoutableHost() string {
 // cache settings (the sanitizer only drops daemon-client variables), so the
 // handoff contract under test is the one the environment describes.
 func handoffPublisherEnv(h *harness, relay, stateDir string) []string {
+	trackDaemonDir(h.t, stateDir)
 	return envWith(h.gitEnv(),
 		"GOT_NO_DAEMON=",
+		"GOT_DAEMON_ENDPOINT=",
 		"GOT_DHT=on",
 		"GOT_DHT_BOOTSTRAP="+relay,
 		"GOT_DAEMON_STATE_DIR="+stateDir,
@@ -84,7 +86,7 @@ func handoffPublisherEnv(h *harness, relay, stateDir string) []string {
 // daemonEnv is the client environment for `got daemon …` against the state
 // dir the publisher's handoff started.
 func daemonEnv(h *harness, stateDir string) []string {
-	return envWith(h.gitEnv(), "GOT_DAEMON_STATE_DIR="+stateDir)
+	return envWith(h.gitEnv(), "GOT_DAEMON_STATE_DIR="+stateDir, "GOT_DAEMON_ENDPOINT=")
 }
 
 // daemonStatusDoc mirrors the fields of `got daemon status --json` this file
@@ -97,6 +99,7 @@ type daemonStatusDoc struct {
 // runDaemonJSON runs one daemon subcommand that prints JSON and decodes it.
 func runDaemonJSON(t *testing.T, env []string, args ...string) ([]byte, error) {
 	t.Helper()
+	trackDaemonEnv(t, env, args...)
 	cmd := exec.Command(filepath.Join(binaries, "got"), args...)
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()

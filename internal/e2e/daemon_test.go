@@ -43,8 +43,10 @@ type daemonProc struct {
 // unconfigured production default the internet profile (bugs.md §8.2).
 func startDaemon(t *testing.T, bin, stateDir string, extra ...string) *daemonProc {
 	t.Helper()
+	trackDaemonDir(t, stateDir)
 	env := envWith(os.Environ(),
 		"GOT_DAEMON_STATE_DIR="+stateDir,
+		"GOT_DAEMON_ENDPOINT=",
 		"GOT_DAEMON_PROFILE=loopback",
 		"GOT_DHT=off",
 	)

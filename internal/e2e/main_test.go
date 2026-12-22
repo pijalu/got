@@ -46,7 +46,12 @@ func TestMain(m *testing.M) {
 	}
 	binaries = dir
 	code := m.Run()
-	os.RemoveAll(dir)
+	if err := os.RemoveAll(dir); err != nil {
+		fmt.Fprintf(os.Stderr, "remove e2e binary directory %s: %v\n", dir, err)
+		if code == 0 {
+			code = 1
+		}
+	}
 	os.Exit(code)
 }
 
@@ -229,6 +234,7 @@ func startProcess(t *testing.T, env []string, name string, args ...string) *proc
 
 func startProcessDir(t *testing.T, env []string, dir, name string, args ...string) *process {
 	t.Helper()
+	trackDaemonEnv(t, env, args...)
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
 	if cmd.Dir == "" {

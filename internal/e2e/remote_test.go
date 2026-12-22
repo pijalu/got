@@ -145,7 +145,8 @@ func writeRemoteCredentials(t *testing.T, path string) string {
 // extra command-line arguments (the remote flags the operator passes).
 func startDaemonArgs(t *testing.T, bin, stateDir, envPair string, args ...string) *daemonProc {
 	t.Helper()
-	env := envWith(os.Environ(), "GOT_DAEMON_STATE_DIR="+stateDir, "GOT_DHT=off", envPair)
+	trackDaemonDir(t, stateDir)
+	env := envWith(os.Environ(), "GOT_DAEMON_STATE_DIR="+stateDir, "GOT_DAEMON_ENDPOINT=", "GOT_DHT=off", envPair)
 	d := &daemonProc{t: t, bin: bin, stateDir: stateDir, env: env}
 	cmd := exec.Command(bin, args...)
 	cmd.Env = env
