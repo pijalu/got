@@ -184,20 +184,27 @@ func TestSidebarTableOfContentsPutsEachPageOnItsOwnLine(t *testing.T) {
 func TestAgentDocumentsAreConfinedToContributorRoutes(t *testing.T) {
 	root, _, sections := loadProjectNavigation(t)
 	agentTopic, ok := findTestTopic(sections, "agents")
-	if !ok {
+	if !ok || !agentTopic.Contributor {
 		t.Fatal("navigation has no contributor/agent topic")
 	}
-	allowed := map[string]bool{agentTopic.Output: true}
-	for _, item := range agentTopic.Items {
-		allowed[item.Output] = true
+	allowed := contributorRouteOutputs(sections)
+	for _, want := range []string{agentTopic.Output, "AGENTS.html", "skills/got/SKILL.html", "bugs.html"} {
+		if !allowed[want] {
+			t.Fatalf("contributor route set %v lacks expected output %q", allowed, want)
+		}
 	}
 	out := filepath.Join(t.TempDir(), "site")
 	if _, err := Generate(root, out); err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
-	links := regexp.MustCompile(`href="[^"]*(?:AGENTS|SKILL)\.html[^"]*"`)
+	hub := readGeneratedPage(t, out, agentTopic.Output)
+	for _, item := range agentTopic.Items {
+		if len(pageHrefsResolvingTo(t, out, agentTopic.Output, hub, item.Output)) == 0 {
+			t.Errorf("contributor hub %s does not link its own contributor item %s", agentTopic.Output, item.Output)
+		}
+	}
 	err := filepath.WalkDir(out, func(path string, entry fs.DirEntry, err error) error {
-		return checkAgentRoute(t, out, allowed, links, path, entry, err)
+		return checkAgentRoute(t, out, allowed, path, entry, err)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -233,24 +240,18 @@ func TestNavigationRejectsInvalidOrIncompleteRoutes(t *testing.T) {
 	}
 }
 
-func checkAgentRoute(t *testing.T, out string, allowed map[string]bool, links *regexp.Regexp, path string, entry fs.DirEntry, walkErr error) error {
+func checkAgentRoute(t *testing.T, out string, allowed map[string]bool, file string, entry fs.DirEntry, walkErr error) error {
 	t.Helper()
-	if walkErr != nil || entry.IsDir() || filepath.Ext(path) != ".html" {
+	if walkErr != nil || entry.IsDir() || filepath.Ext(file) != ".html" {
 		return walkErr
 	}
-	rel, err := filepath.Rel(out, path)
+	rel, err := filepath.Rel(out, file)
 	if err != nil {
 		return err
 	}
 	rel = filepath.ToSlash(rel)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	route := generatedNavigationRoute(rel, string(data))
-	if match := links.FindString(route); match != "" && !allowed[rel] {
-		t.Errorf("ordinary route %s exposes contributor/agent document: %s", rel, match)
-	}
+	page := readGeneratedPage(t, out, rel)
+	assertRouteConfined(t, out, rel, page, allowed)
 	return nil
 }
 
