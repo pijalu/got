@@ -116,7 +116,7 @@ original publisher stops. Those tests are not evidence that a particular third-p
 BEP-52 hybrid exchange, nor are they a claim of public-Internet scale.
 
 A successful loopback, LAN, or private-DHT test also does not prove that two NATed hosts can meet. A
-public macOS-to-Segfault beacon-only clone remains unmeasured until a mutually reachable public route
+public beacon-only clone from a macOS host to an external NATted test host remains unmeasured until a mutually reachable public route
 exists and the recorded HEAD/content checks pass. See
 [platform readiness](platforms.md) and [production readiness](production-readiness.md) for the measured
 boundary and remedies.

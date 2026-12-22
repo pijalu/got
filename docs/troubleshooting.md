@@ -85,8 +85,10 @@ path is the one that works without a `git` binary.
 ## Push is refused
 
 A read-only refusal is expected for a consumer without the publisher's ML-DSA-87 private key.
-Authenticated push requires Git 2.40+ on both ends and a running publisher daemon registered with the
-key-holding source. Follow the [authenticated push guide](quickstart/push.md); do not run `got init`
+Authenticated push requires canonical Git 2.40+ on the publisher daemon host and a running publisher
+daemon registered with the key-holding source. On the pushing client, `got push` works without Git via
+its built-in receive-pack engine (plain `git push` to `got::` needs Git 2.40+ and `git-remote-got` on
+the client). Follow the [authenticated push guide](quickstart/push.md); do not run `got init`
 in a consumer to bypass authentication, because that creates a different repository identity.
 
 A `follow:` origin is for reading. An authorized second publisher checkout needs the repository's

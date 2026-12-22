@@ -85,8 +85,8 @@ Keep the service's default bounds or set `-setup-timeout`, `-max-setup`, `-max-s
 `-max-idle`, `-max-idle-per-publisher`, `-max-active`, `-max-active-per-ip`, `-max-publishers`,
 `-max-publishers-per-ip`, `-consumer-idle-timeout`, and `-allow-shared-routes` (the exact defaults are
 listed under Route ownership and quotas below). `got-relay -help` prints the current defaults. The
-measured macOS arm64 development build is 7,424,690 bytes (7.08 MiB): the TLS publisher leg costs
-about 3.4 MiB over the 3.82 MiB a plaintext relay used to be. It does not link Got's repository
+binary is ~7.5 MB (exact size varies by Go toolchain and ldflags): the TLS publisher leg
+accounts for a few MiB of that. It does not link Got's repository
 engines or the anacrolix torrent client. Successful and in-progress registrations each have bounded
 global and per-source-IP slots; slow setup also has a hard deadline.
 
@@ -381,5 +381,5 @@ drop/re-hold, and clean shutdown. Two hybrid artifacts hold **four routes on one
 relay tests also assert that no repository payload or metainfo files appear in the relay home. The
 remote-daemon seedbox E2E covers v1 and hybrid, persists exact snapshot/chunk metainfo, and clones
 after the original publisher stops. These are precise local measurements, not an Internet capacity
-claim. Public-cloud reachability, fresh beacon-only Segfault acceptance, and Internet-scale behavior
+claim. Public-cloud reachability, fresh beacon-only clone acceptance from an external test host once a mutually reachable public route exists, and Internet-scale behavior
 must still be measured for the chosen deployment.

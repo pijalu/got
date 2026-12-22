@@ -13,8 +13,10 @@ for operators of a public publisher-exit service; consumers never need it.
 - Use **Go 1.27 or newer** when installing from source with `go install`.
 - Use **macOS 13 or newer** on Apple platforms. Release archives are also available for Linux and
   Windows on amd64 and arm64.
-- Canonical **Git 2.40 or newer** is optional for got-only workflows. You need Git to run the test
-  suite, use plain Git with `got::` URLs, or follow the authenticated-push workflow.
+- Canonical **Git 2.40 or newer** is optional for got-only workflows, including `got push` on a
+  pushing client without Git. You need Git to run the test suite, use plain Git with `got::` URLs,
+  or drive `git push` through the helper — and on the publisher daemon host, whose `receive-pack`
+  always needs canonical Git 2.40+.
 
 ### Workflow requirements
 
@@ -23,7 +25,8 @@ for operators of a public publisher-exit service; consumers never need it.
 | Got-only local commands, `got publish`, `got serve`, `got seed`, `got resolve`, and `got pull` | `got` only; these commands use the built-in repository and transfer engines |
 | `got clone` with no `git` on `PATH` | `got` only; its built-in engine verifies the transfer and creates the checkout |
 | `got clone` when `git` is available | `got`; it uses Git 2.40+ and a usable `git-remote-got` when present, otherwise its built-in engine |
-| `got push` | `got`, Git 2.40 or newer, and `git-remote-got`; the publisher daemon and key requirements are in the [push guide](quickstart/push.md) |
+| `got push` | Client: `got` only by default (built-in receive-pack engine without `git`); client needs Git 2.40+ and `git-remote-got` only when `got push` drives Git's `git push`. Publisher daemon host: `got`, canonical Git 2.40+, and the daemon holding the signing key ([push guide](quickstart/push.md)) |
+| Plain `git push` to a `got::` remote | Client: Git 2.40 or newer and `git-remote-got` on `PATH`; publisher daemon host: `got`, canonical Git 2.40+, and the daemon holding the signing key |
 | Plain `git clone`, `fetch`, `pull`, or `ls-remote` with a `got::` URL | Git 2.40 or newer and `git-remote-got`; `got` is optional for this client |
 | Run a community publisher-exit endpoint | `got-relay` only; no Git, repository engine, or consumer credentials on the relay host |
 

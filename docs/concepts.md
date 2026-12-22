@@ -404,9 +404,9 @@ equal with a different digest, is refused before any artifact is touched (`Check
 `--allow-stale` never relaxes that guard: beacon rollback opt-in serves this already-verified
 cached snapshot rather than applying an older one.
 
-That layout only grows, by design: a verified snapshot stays so the clone keeps working offline and
-so the guard keeps its evidence. A subscriber to an active repository therefore ends up holding every
-publication it ever saw, one cumulative chunk pack each. `got cache info` shows what is there:
+That layout grows with every verified snapshot by default: without pruning, a verified snapshot
+stays so the clone keeps working offline and so the guard keeps its evidence. A subscriber to an
+active repository therefore accumulates snapshots until it runs `got cache prune`. `got cache info` shows what is there:
 
 ```console
 $ got cache info
@@ -425,14 +425,15 @@ deleted pack's torrent document. It never touches `state.json`, the mirror of th
 snapshot, or the torrent database, so the guard still refuses an older sequence and offline work
 still answers afterwards. A prune also waits for you: it takes the cache's exclusive lock, so it
 will not start while a clone, fetch, `got seed` or `got serve` is using the cache, and the
-serving commands hold that same lock so prune cannot delete a pack they have open. One resident
-is invisible to that lock today: the daemon. `got daemon` seeds cache roots without holding the
-cache lock — and a plain `got clone` with default daemon policy registers its own cache root as
-a side effect — so a prune can delete packs the daemon is serving: the daemon's statistics keep
-counting the deleted torrent and a consumer that asks for it starves
-([#38](https://github.com/pijalu/got/issues/38)).
-Until that is fixed, coordinate by hand: `got daemon stop`, prune, then `got daemon start` —
-the restart rescans the roots, so what the daemon serves matches what the prune left behind.
+serving commands hold that same lock so prune cannot delete a pack they have open. A running local
+daemon is coordinated with as well: by default `got cache prune` asks it to quiesce its cache-root
+seeds, run the prune under the exclusive cache lock, and rescan and resume surviving seeds (publisher
+seeds in their own directories keep serving throughout). When no local daemon is running, prune
+falls back to pruning directly; once a daemon answers or another daemon probe error occurs, that
+error is reported rather than falling back to an uncoordinated direct prune. `--no-daemon` (or
+`--daemon off` / `GOT_NO_DAEMON=1`) bypasses the daemon and prunes directly (reporting a lock
+conflict if another process holds the cache). A remote `--daemon-endpoint` is refused: `cache prune`
+is a local operation (`cache prune is a local operation; unset the remote daemon endpoint and retry`).
 
 ## Git is optional
 
@@ -442,15 +443,19 @@ the restart rescans the roots, so what the daemon serves matches what the prune 
 `git` binary on `PATH`. If git is installed it is used, because it is the reference implementation
 and the authoritative path; on a machine without git the built-in
 [go-git](https://github.com/go-git/go-git) engine answers the same questions — pack assembly, pack
-indexing, ref reconciliation and a re-hash-based integrity check, in the same verification order,
+indexing, ref reconciliation and strict fsck parity (object re-hash, ref-root resolution and
+reachability, plus `git fsck --strict`-parity content checks on tree modes/sort order/duplicate and
+invalid names and commit/tag headers and identity-date grammar, in `internal/gitlocal/fsck_strict.go`), in the same verification order,
 with the same refusals.
 
-Two operations still need canonical git. Serving `git clone got::<locator>` (canonical) or
+Two server-side wire operations still need canonical git. Serving `git clone got::<locator>` (canonical) or
 `git clone got://<locator>` (alias) to a third party needs
 it because that client *is* git — the helper serves the verified mirror through `git upload-pack`.
-And a push (`got push`, or `git push` against a `got::` remote) needs it **on both ends**: the
-client drives `git push`, and the daemon receiving the pack runs `git receive-pack` plumbing
-([`git.md`](git.md) §Push). `got clone` and `got pull` have no such requirement.
+And the publisher daemon receiving a push needs canonical git ≥ 2.40 on its host to run `git receive-pack`
+plumbing. On the pushing client, by contrast, `got push` works without `git` through its built-in
+receive-pack client and drives `git push` (which needs canonical git ≥ 2.40 and the helper on the
+client) only when canonical git is installed; plain `git push` against a `got::` remote always needs
+canonical git and the helper on the client ([`git.md`](git.md#push)). `got clone` and `got pull` have no such requirement.
 
 A repository `got` writes is an ordinary repository: canonical `git` opens it without repair and
 `git fsck --strict` stays clean, which the test suite checks rather than asserts.

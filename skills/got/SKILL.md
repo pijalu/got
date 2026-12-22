@@ -67,7 +67,9 @@ Commits use the existing Git identity configuration. If no identity is configure
 resulting actionable error; never invent an identity or output.
 
 For an existing Git checkout, `got init` is additive and idempotent. Preserve its history, refs,
-remotes, config, and worktree; continue using familiar Git commands before publication:
+remotes, config, and worktree. By default `got init` also
+auto-starts (or reuses) the local daemon and registers the git dir with it — pass `--no-daemon` to skip
+daemon contact and registration. Continue using familiar Git commands before publication:
 
 ```console
 $ cd existing-checkout
@@ -86,8 +88,13 @@ the consumer uses the untruncated beacon as the locator. The same beacon clones 
 publication and remains the origin for later pulls. Registered daemons automatically publish changed
 commits, branches, and tags; a foreground `--no-daemon` publisher does so while it keeps running. The
 `packed gotp1:…` diagnostic remains available when an immutable publication pin or an offline locator
-is needed. The default pointer is `.git/got/pointer.json`; do not send it as an off-machine address
-because it contains local paths.
+is needed. The default pointer is `.git/got/pointer.json`. Its `snapshot` and artifact `torrent`
+fields hold paths **relative** to the pointer file (such as `snapshots/<sequence>.json` and
+`data/<hash>.torrent`), resolved against the pointer's directory with `..` escapes refused; absolute
+paths are used only when explicitly present in a custom pointer. Do not hand a bare pointer file to
+an off-machine peer without those referenced files — share the `got1…` beacon, magnet, or `gotp1:` link
+for remote fetch, and pass a pointer path or `got::` pointer URL when the consumer can read that
+pointer and its sibling state files.
 
 Publication defaults to v1. For an explicitly hybrid sequence, run
 `got publish --torrent-version=hybrid` (reapply it on each explicit hybrid update). This retains the v1
@@ -221,8 +228,10 @@ prove a public deployment; final acceptance uses a fresh consumer HOME/cache, on
 matching HEAD/content.
 
 For authenticated push, use the focused [publisher push guide](../../docs/quickstart/push.md). It
-requires Git 2.40+ on the client and daemon host, a running publisher daemon, and the signing key in
-its registered source. From the second publisher checkout:
+requires a running publisher daemon holding the signing key in its registered source and Git 2.40+
+on that daemon host for receive-pack. On the pushing client, `got push` needs only `got` without git
+(built-in receive-pack engine) and uses `git push` when Git 2.40+ is installed; plain `git push` to
+`got::` needs Git 2.40+ and `git-remote-got` on the client. From the second publisher checkout:
 
 ```console
 $ got push origin main
@@ -383,7 +392,7 @@ caller cancellation (`context.Canceled`) never falls back.
 
 | Goal | Command and important controls |
 | --- | --- |
-| Create a repository/key pair | `got init [--repo PATH] [--branch main] [--bare] [--user "Name <email>"]`; additive on an existing repository and reuses its key. |
+| Create a repository/key pair | `got init [--repo PATH] [--branch main] [--bare] [--user "Name <email>"]`; additive on an existing repository and reuses its key. By default auto-starts (or reuses) the local daemon and registers the git dir with it (warns without failing init if registration fails); `--no-daemon` or `GOT_NO_DAEMON=1` skips daemon contact/registration. Does not sign or publish a snapshot. |
 | Publish and seed | `got publish [--repo PATH] [--pointer P.json] [--listen ADDR] [--torrent OUT.torrent] [--torrent-version v1|hybrid] [--allow-lfs-pointers]`; every run mints the next sequence. Default v1; hybrid keeps v1 and adds full v2; v2-only is refused. Returns after verified daemon handoff unless foreground/no-daemon mode is selected. Refuses committed Git LFS pointer blobs by default; `--allow-lfs-pointers` publishes pointer stubs with a stderr warning. |
 | Re-seed recorded publications | `got serve [--repo PATH] [--pointer P.json] [--listen ADDR]`; does not pack or increment the sequence. |
 | Seed a whole cache | `got seed [--cache DIR] [--listen ADDR]`; no checkout required. |
@@ -736,7 +745,7 @@ re-run its gates, stamp binaries, package archives, and publish checksums.
 | Push needs a running/registered daemon | Run `got daemon start`, inspect `got daemon repo list`, and use the daemon host holding the signing key. `GOT_NO_DAEMON=1` intentionally disables this path. |
 | Remote is read-only | Expected for a stranger or a daemon without the writable registration/key. Publish a separate fork identity instead of bypassing authentication. |
 | Push needs the repository's own pointer | Set `origin` to `got::/absolute/path/pointer.json`; a `follow:` origin is for reading. |
-| Receive-pack requires canonical Git | Install Git 2.40+ on both push client and publisher daemon host. Other local operations can remain Git-free. |
+| `receive-pack requires canonical git; this host has only the built-in engine` | The publisher daemon host lacks usable canonical Git 2.40+ (missing, too old, or `GOT_NO_GIT=1` on the daemon). Install/upgrade Git 2.40+ on the daemon host and restart that daemon without `GOT_NO_GIT`. The `got push` client does not need Git — it uses its built-in receive-pack client when git is absent; only plain `git push` needs git on the client too. |
 | Daemon repo add rejects a path | Register only a repository with `got` records or a cache source. Check existing registrations with `got daemon repo list`. |
 | Windows cannot access `.torrent.db` | Another `got` process still holds the cache. Let it exit; do not delete the database. |
 

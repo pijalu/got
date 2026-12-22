@@ -23,8 +23,12 @@ Read before changing anything: [`docs/decisions.md`](docs/decisions.md) — the 
   bytes are published". The trust anchor never depended on the publisher owning a git binary: the
   snapshot signs the digests of the chunks that were actually produced, and the consumer checks
   signature → digest → rebuilt refs regardless of who packed them. What canonical git still owns
-  is the *reference* answer, and one operation it alone can perform: `upload-pack`, i.e. serving
-  `git clone got::…` (canonical) or `git clone got://…` (alias) to a canonical client (that client is git, so it is not a got dependency).
+  is the *reference* answer, and the server-side wire operations it alone can perform: `upload-pack`,
+  serving `git clone got::<locator>` (canonical) or `git clone got://<locator>` (alias) to a canonical
+  Git client, and the publisher daemon's `receive-pack` plumbing, which requires canonical Git ≥
+  `MinVersion` (`2.40.0`) on the daemon host (`internal/daemon/publisher_env.go`). Client-side
+  `got push` needs no `git` on `PATH`: with canonical Git it drives `git push` through
+  `git-remote-got`, and without it the built-in receive-pack client speaks the push itself.
   Byte-identity caveat: pack bytes are deterministic per engine, not across engines, so two
   publishers of the same objects on different engines derive different chunk names. Both
   publications are valid and self-verifying; a fork still seeds the chunks its upstream published
@@ -49,9 +53,9 @@ Read before changing anything: [`docs/decisions.md`](docs/decisions.md) — the 
 - **Never publish a live `.git` directory.** Only content-addressed chunk packs built from an explicit ref allowlist (`refs/heads/*`, `refs/tags/*`), into a staging dir.
 - **Immutability first.** Artifacts are immutable content-addressed chunk packs (one self-contained Git pack per torrent, named after the SHA-256 of its bytes) and the signed snapshot is published as its own immutable torrent; the only mutable thing is the pointer. Freshness is `sequence`, never timestamps.
 - **Reuse is a requirement, not an optimisation.** A chunk's name is its content address, so two repositories holding the same objects must derive the same torrent info-hash. Never let local state (pack layout, compression config, ordering) leak into published chunk bytes; a fork must seed the packs it shares with its upstream.
-- **Verify before use, in this order:** repository/format + ML-DSA-87 key commitment → signature → sequence monotonicity → per-chunk info-hash + sha256/size → pack indexing per chunk + repository integrity check → applied refs equal the signed refs map. With git on `PATH` that is `git index-pack` + `git fsck --strict --no-dangling`; without it, `internal/gitlocal`'s `IndexPack` (self-contained pack only) and `Fsck` (every reachable object re-hashed, refs must resolve). Same order, same refusals either way.
+- **Verify before use, in this order:** repository/format + ML-DSA-87 key commitment → signature → sequence monotonicity → per-chunk info-hash + sha256/size → pack indexing per chunk + repository integrity check → applied refs equal the signed refs map. With git on `PATH` that is `git index-pack` + `git fsck --strict --no-dangling`; without it, `internal/gitlocal`'s `IndexPack` (self-contained pack only) and `Fsck` (resolves every ref root including `HEAD` and walks all reachable objects, re-hashing each against its OID, requiring every linked object to resolve, and applying `internal/gitlocal/fsck_strict.go` `git fsck --strict`-parity content checks on tree modes/sort order/duplicate and invalid names and commit/tag headers and identity-date grammar). Same order, same refusals either way.
   - **One repository-authentication protocol.** Snapshot format 2 (RFC 8785 JCS canonical bytes), `got1` identities and `gotp1:` links require ML-DSA-87. Ed25519 is exclusively for BEP-44 discovery. There is no Ed25519 or pre-JCS format-1 verification fallback, migration command or legacy environment opt-in.
-- **Public, read-only.** `git push` fails with a clear message. No access-control claims.
+- **Public, read-only for unauthenticated readers; writes are keyed.** Plain `git push` to an ordinary published `got::` remote — with no daemon registered for the repository or a daemon that does not hold its signing key — fails with a clear read-only / needs-a-daemon message and leaves refs unchanged. Explicit authenticated `got push` or `git push got::…` against a writable publisher daemon holding the signing key (admin/push authorization) is the separate keyed publisher workflow and publishes the next sequence (`got push` works gitless on the client via its built-in receive-pack client). Still no anonymous write path and no confidentiality claim.
 - **A locator is a hint.** A pointer or a magnet link only says *where* bytes are; the signature and the signed digests say *what* they are. An omitted `got clone` destination comes from the verified snapshot's signed, safe `name`, never locator text; an explicit DIRECTORY bypasses name resolution. Legacy, dual, and v2-only magnet parsing must never weaken that: reject unknown/unsupported URI parameters loudly, retain every requested full identity, and never substitute a truncated v2 route for verification.
 - **Every holder announces.** A process that has verified bytes serves them and, when discovery is
   on, announces them (`internal/swarm.Announces`: immediate, 30-minute cadence, deregistration on
@@ -115,7 +119,7 @@ internal/gitlocal/      go-git engine: the local repository vocabulary (discover
                         fast-forward is impossible; conflicts refused), rebase (replay onto an
                         upstream tip), tag, remote, local clone, identity) and the same Ops
                         pack/index/refs/fsck operations, used when
-                        git is absent; no wire protocol (upload-pack stays canonical)
+                        git is absent; no wire protocol (upload-pack and daemon receive-pack stay canonical)
 internal/identity/      ML-DSA-87 authentication + Ed25519 BEP-44 discovery keys; got1 IDs
 internal/refs/          ref name + OID validation under the publication allowlist (syntactic;
                         canonical git check-ref-format stays the authority)

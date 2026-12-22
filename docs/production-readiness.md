@@ -42,6 +42,10 @@ deployment can depend on it.
 - **Carrier-grade or symmetric NATs**: direct traversal is proven through a forwarding router and
   UPnP, not by making a CGNAT listener publicly reachable. Use a genuinely public `got-relay` or a
   persistent remote-daemon seedbox; those improve availability, never repository authority.
+- **Webseed fallback at Internet scale**: explicit webseeds are implemented on both sides
+  (`--webseed` / `GOT_WEBSEED` on consumers, `--webseed-listen` on publishers) with local test
+  coverage for piece-hash and signed-snapshot verification, not proven against public HTTP
+  mirrors at Internet scale.
 - **Magnet/DHT-only clients in a public swarm**: third-party clients are proven over the tracker path,
   not by discovering the seeder through the DHT alone.
 
@@ -50,8 +54,13 @@ deployment can depend on it.
 Two things are scope rather than defects: **anonymous writes** (writes exist and are keyed — `got push`
 authenticates with the repository's signing key, [`git.md`](git.md) — so what stays out is a write that
 needs no key) and **private repositories** (BitTorrent has no access control; publishing is public,
-which [`seeding.md`](seeding.md#advanced-read-only-guarantees-and-the-security-model) states). Webseeds
-stay out for the same reason: nobody has to run one. A tracker is supported rather than mandatory: a
+which [`seeding.md`](seeding.md#advanced-read-only-guarantees-and-the-security-model) states).
+Webseeds are implemented as an optional verified fallback, not out of scope — nobody has to run one,
+but an operator can pass HTTP(S) origins to `got clone` via `--webseed URL` (or `GOT_WEBSEED`) or serve
+artifacts with `got daemon start --webseed-listen HOST:PORT`. Only origins the operator names are
+dialled (`url-list` in peer-supplied metainfo and `ws=` magnet parameters are not trusted as origins),
+and every webseed piece is hash-checked against metainfo before the signed snapshot decides
+acceptance. A tracker is supported rather than mandatory: a
 refreshed public list is the default, explicit lists and `--no-tracker` are supported, and nobody has
 to run a tracker server.
 

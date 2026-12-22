@@ -366,10 +366,13 @@ registered source: it prints a warning on stderr and clones receive pointer file
 payloads. Neither daemon auto-publish nor push accepts LFS pointers implicitly, so later
 updates containing pointers also need an explicit `got publish --allow-lfs-pointers`.
 
-Push needs canonical git ≥ 2.40 on both ends — the pushing machine (`got push` drives
-`git push` through `git-remote-got`) and the daemon host (receive-pack runs git's
-plumbing; the refusal is explicit). Everything else in `got`, the daemon included, works
-with no git on `PATH`. Each refusal names its remedy:
+A push needs canonical git ≥ 2.40 on the publisher daemon host (receive-pack runs git's plumbing
+and refuses with `receive-pack requires canonical git; this host has only the built-in engine`
+when the daemon engine is not canonical git), but not on the pushing client for `got push`:
+`got push` drives `git push` through `git-remote-got` when git ≥ 2.40 is on `PATH` and uses its
+built-in receive-pack client when git is absent (or `GOT_NO_GIT=1`). Plain `git push` to a `got::`
+remote needs git ≥ 2.40 and `git-remote-got` on `PATH` on the client. Everything else in `got`,
+the daemon included, works with no git on `PATH`. Each refusal names its remedy:
 
 - push to a `follow:` pin → `git remote set-url origin got::<git-dir>/got/pointer.json`;
 - no daemon → `got daemon start` + `got daemon repo add <git-dir>` (init/publish/serve
@@ -408,7 +411,7 @@ metainfo, and ordinary cache state. It keeps that verified data mounted and avai
 later peers according to the daemon's registry and retention policy; a later restart reseeds
 it rather than discarding it. For a hybrid publication this includes both exact
 snapshot/chunk metainfo and both discovery/peer identities. That persistence proof comes
-from the real pull-job tests; it says nothing about a public macOS-to-Segfault clone, which
+from the real pull-job tests; it says nothing about a public beacon-only clone from a macOS host to an external NATted test host, which
 remains unmeasured.
 
 This is different from [`got-relay`](relay.md). A remote Got daemon is a full verified peer
@@ -905,16 +908,17 @@ Consequences for you as a publisher:
 | `git push needs the repository's own pointer file: got::<git-dir>/got/pointer.json` | The origin pins a publication (`follow:…`) or names something else entirely. Pushes read the pointer file: `git remote set-url origin got::<path>/pointer.json`, then push. |
 | `git push needs a running daemon with the repository registered` | No daemon answered at the state root: start one (`got daemon start`) and make sure the repository is registered — `init`, `publish` and `serve` register automatically, or `got daemon repo add <git-dir>`. |
 | `remote is read-only: the daemon serving this pointer does not accept pushes` | The daemon you reached does not hold this repository's writable registration with the signing key. Push through the daemon on the machine that holds the key, or register the publisher source there (`got daemon repo add`; remote administrators do it over TLS). |
-| `got push needs a canonical git on PATH` / `receive-pack requires canonical git; this host has only the built-in engine` | Push is the one `got` flow that needs git: install git ≥ 2.40 on the pushing machine and on the daemon host that receives. Everything else, the daemon included, runs without it. |
+| `receive-pack requires canonical git; this host has only the built-in engine` | The publisher daemon host's engine is not canonical git — git is missing, older than 2.40, or disabled with `GOT_NO_GIT=1` on that host (git too old makes `gitx` selection fail with `git <version> is too old; got requires >= 2.40.0` and fall back to the built-in engine). Install or upgrade git ≥ 2.40 on the daemon host, unset `GOT_NO_GIT` there, and restart the daemon (`got daemon stop`, then `got daemon start`). `got push` itself works without git on the pushing client via its built-in engine. |
+| Shell `git: command not found` (or `command not found: git`) on `git push` | Plain `git push` always runs `git`: install git ≥ 2.40 and put `git-remote-got` on `PATH`, or run `got push` with `GOT_NO_GIT=1` (or with no `git` on `PATH`) to use got's built-in receive-pack client without git. |
 | Consumer says `Already up to date.` | The signed artifact digests, mirror refs, and `git fsck --strict --no-dangling` object check were all verified again for that exact snapshot. Commit a source change and let the publisher publish it to advance. A missing or corrupt cache/mirror warns, refetches damaged artifacts as needed, and rebuilds instead of printing false success. |
 | `dht discovery is disabled: the locator names no peers and discovery is off …` | A magnet with no `x.pe` needs discovery to find its swarm: set `GOT_DHT=on` (and `GOT_DHT_BOOTSTRAP` for a private swarm), pass `--peer <addr>`, or use the `packed` line `got publish`/`got serve` printed, which carries the publisher's address. |
 | `magnet could not be resolved and nothing is cached` | The publisher is gone and this cache never verified that info-hash: restart it (`got serve`) and use the `packed` line it prints. |
 | `got resolve --magnet` prints `cached true` | The publisher was unreachable; the descriptor came from the local cache. It is a cache hit, not proof the publication is still being served. |
 | Publishing a small change re-sends too much | Chunks are the unit of transfer, so `--chunk-bytes 256k` (or `GOT_CHUNK_BYTES`) splits the history further and bounds what an update costs. The default is 512k; the trade is more torrents for a smaller update, measured in [`concepts.md`](concepts.md#what-an-update-costs-and-the-knob-that-decides-it). |
 | The seeder saturates the link | Cap it: `got serve --max-upload 500k --max-total-peers 40`, or set `GOT_MAX_UPLOAD`/`GOT_MAX_DOWNLOAD`/`GOT_MAX_TOTAL_PEERS` once in the service unit. The header then reports `limits upload 500k/s, peers 40 total`; an absent flag means unlimited. `--max-peers N` caps one torrent, and since one chunk is one torrent here, `--max-total-peers` is the flag that bounds the process. A capped seeder queues the consumers it cannot admit: they keep retrying until a slot frees, so a cap slows a crowd instead of locking it out. |
-| The cache keeps growing | It does, by design: every verified snapshot stays. Bound it with `got cache prune --keep 2` (see [`concepts.md`](concepts.md#the-consumer-cache)); `got cache info` shows what is there first, `--dry-run` shows what would go. |
+| The cache keeps growing | Every verified snapshot stays by default until pruned. Bound it with `got cache prune --keep 2` — coordinated automatically with a running local daemon so it never deletes packs that daemon is seeding (see [`concepts.md`](concepts.md#the-consumer-cache)); `got cache info` shows what is there first, `--dry-run` shows what would go. |
 | Output is noisier than expected, or you want the libraries' own detail in a bug report | Run the same command with `GOT_DEBUG=1`. The torrent libraries are silent by default, so anything they print then is theirs, not `got`'s. |
-| `parameter "ws" is not supported in magnet v1` | This build honours `tr=` (trackers, [Advanced: trackers](#advanced-trackers)) but has no webseed or discovery service; remove `ws`/`as`/`xs` rather than expecting them to be ignored. |
+| `parameter "ws" is not supported in magnet v1` | This build's strict magnet parser accepts `tr=` (trackers — see [Advanced: trackers](#advanced-trackers)) but refuses `ws`/`as`/`xs` magnet parameters rather than ignoring them. Webseeds are configured explicitly with `--webseed URL` (or `GOT_WEBSEED`), never taken from link parameters or peer-supplied `url-list`; remove `ws`/`as`/`xs` from the link. |
 | `got clone 'magnet:…'` / `got clone 'gotp1:…'` printed an "invalid magnet/packed link" refusal | Locator parsing is strict on purpose — unknown parameters and malformed links are rejected with a reason instead of being half-honoured. Check the link for typos; see [concepts.md](concepts.md#locators-packed-link-pointer-magnet-torrent-file-name) for what each form accepts. |
 | `got clone` warns that the remote helper is missing or unavailable | Expected fallback: the command continues through its built-in verified checkout. Install a matching `git-remote-got` beside `got` or on `PATH` if you also need plain-Git `got::` commands or Git-backed push; the helper remains mandatory for those routes. |
 

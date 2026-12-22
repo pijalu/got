@@ -234,9 +234,10 @@ canonical `git` — packing, indexing, `fsck` — whenever a usable binary is on
 `internal/gitlocal` answers the same `gitops.Ops` contract on go-git when it is absent or below the
 supported floor, so `got` works on a machine with no git installed. Nothing above the engines
 branches on which one it got, and a repository either engine writes must be readable by the other,
-which the suite checks both ways. The one operation that stays canonical-only is `upload-pack`:
-serving `git clone got::<locator>` (or its `got://<locator>` alias) means answering Git itself, and
-that client is not a `got` dependency.
+which the suite checks both ways. The server-side wire operations that stay canonical-only are
+`upload-pack` — serving `git clone got::<locator>` (or its `got://<locator>` alias) to canonical Git,
+where that client is not a `got` dependency — and the publisher daemon's `receive-pack` plumbing,
+which drives Git's quarantine, `index-pack` and ref transactions and refuses with `receive-pack requires canonical git; this host has only the built-in engine` when canonical Git ≥ 2.40 is unavailable on the daemon host. Client-side `got push` is not canonical-only: it drives `git push` through `git-remote-got` when canonical Git is on `PATH` and runs its built-in receive-pack client when Git is absent or `GOT_NO_GIT=1`.
 
 **`got::` is the canonical remote prefix, `got://` an explicit alias, and `file:` URIs are parsed by
 `net/url`, never string trimming.** Git strips `scheme::` before passing `argv[2]` to a remote helper

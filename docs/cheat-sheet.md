@@ -12,7 +12,7 @@ peer addresses and have no access control. Print this page (Ctrl/Cmd+P) for a pa
 | `got version` | Print the build version. |
 | `got help` / `got help COMMAND` | Every command, or one command with all flags. |
 
-Git ≥ 2.40 is needed only for plain-git interop and `got push`; everything else runs without Git.
+Git ≥ 2.40 is needed for plain-git interop and on the publisher daemon host receiving pushes; `got push` itself runs without Git on the client via its built-in engine.
 
 ## Create and publish
 
@@ -101,7 +101,7 @@ Closing the terminal does not stop daemon seeding; `got publish` returns after t
 | `git remote set-url origin 'got::<pointer>.json'` | Point the push remote at the publisher's pointer (once). |
 | `got push origin main` | Commit through the daemon: it verifies, signs the next sequence, seeds. |
 
-Needs Git ≥ 2.40 on both ends and the daemon holding the signing key. Refusals and remedies:
+Needs the daemon holding the signing key and Git ≥ 2.40 on that daemon host; `got push` runs without client Git via its built-in engine (plain `git push` to `got::` needs Git ≥ 2.40 and `git-remote-got` on the client). Refusals and remedies:
 [push guide](quickstart/push.md).
 
 ## Environment variables

@@ -106,7 +106,9 @@ The other publication fields are an immutable `packed gotp1:…` pin, total/new/
 [command reference](docs/reference.md#normal-output-and-slow-work-activity) explains every result field.
 
 For an existing checkout, got adds publication state without replacing Git history, refs, remotes,
-config, or the worktree:
+config, or the worktree. By default `got init` also auto-starts (or reuses) the local daemon and
+registers the repository's git dir with it — the daemon listens for swarm peers per its network
+defaults — while `--no-daemon` (or `--daemon off`) skips all daemon contact and registration:
 
 ```console
 $ cd existing-checkout
@@ -185,7 +187,10 @@ After local commits, a divergent pull records the new origin tip without discard
 ### Push, recovery, and advanced controls
 
 `got push origin main` is an optional keyed-publisher workflow, not a requirement for publication.
-It needs Git 2.40+ on the client and daemon host and the writable publisher daemon holding the key.
+It needs the writable publisher daemon holding the key and canonical Git 2.40+ on that daemon host
+(for `receive-pack` plumbing). On the client, `got push` needs no Git: without `git` on `PATH` it uses
+its built-in receive-pack engine; with canonical Git 2.40+ installed it drives `git push` through
+`git-remote-got`. Plain `git push` to a `got::` remote always needs Git 2.40+ and the helper on the client.
 Follow the [authenticated push guide](docs/quickstart/push.md). A consumer without that key receives
 a read-only refusal; running `got init` there creates a separate fork identity while preserving the
 upstream `origin`. The consumer can commit and publish under its new beacon without the upstream
@@ -240,8 +245,11 @@ available for library debug logging when no explicit level is selected. See the
    format 2 (RFC 8785 JCS canonical bytes) always requires ML-DSA-87; there is no legacy
    repository-authentication mode.
 2. **Content, not copies.** A publication is split into Git pack **chunks** named after the
-   SHA-256 of their bytes, so identical objects are always the same torrent. A fork republishes
-   only the chunks it added, and a peer holding only the upstream's chunks helps its clone.
+   SHA-256 of their bytes. Within the same Git engine and chunk layout, identical objects produce
+   the same chunk torrent, so a fork publishes only the chunks it added and a peer holding only
+   the upstream's chunks helps its clone. Pack bytes are deterministic per engine, not across
+   engines: canonical `git` and built-in `go-git` pack bytes differ, so cross-engine forks re-pack
+   and share upstream chunks only when packed with the same engine.
 3. **Freshness is a number, with three failure classes.** Each publication signs a snapshot with
    a `sequence` — timestamps never decide anything. Integrity failures (equivocation, unsigned
    items, bad signatures or key commitments, equal-sequence different-digest conflicts) are always
@@ -257,9 +265,10 @@ available for library debug logging when no explicit level is selected. See the
    signature decides what is accepted.
 5. **Git is optional.** `got` is an all-in-one client: `init`, `add`, `commit`, `log`, `diff`,
    `branch`, `merge`, `rebase`, `tag`, `publish`, `clone`, `pull`, `daemon` work with **no `git`
-   binary on `PATH`**. When git is installed, `got` uses it as the authoritative engine. The one
-   flow that needs git on both ends is a push: `got push` drives canonical `git push` on the
-   client, and the receiving daemon runs git's receive-pack.
+   binary on `PATH`**. When git is installed, `got` uses it as the authoritative engine. For a
+   push, the receiving publisher daemon host always needs canonical Git 2.40+ for its receive-pack
+   plumbing, while on the client `got push` drives `git push` when canonical Git is installed and
+   falls back to its built-in receive-pack client when it is not.
 
 ## Install
 
@@ -306,7 +315,7 @@ also contain it.
 
 | you want to… | command |
 | --- | --- |
-| start a repository (and its signing key pair) | `got init` (uses your Git identity; `--user` is an optional local override) |
+| start a repository (and its signing key pair) | `got init` (uses your Git identity; `--user` is an optional local override; auto-starts and registers with the local daemon unless `--no-daemon`) |
 | work as usual | `got add .` · `got commit -m "msg"` · `got status` · `got log --oneline` · `got diff` |
 | branch, merge, tag, remotes | `got branch topic` · `got checkout topic` · `got merge topic` · `got tag -m "release" v1` · `got remote add origin URL` |
 | publish and automatically follow source changes | `got publish` (then the registered daemon keeps publishing; `--no-daemon` watches in the foreground) |
@@ -317,7 +326,7 @@ also contain it.
 | keep seeding after ctrl-c | the daemon does it — check with `got daemon status` · `got daemon statistics`, stop with `got daemon stop`, run one explicitly with `got daemon start` |
 | give a blocked publisher a public exit | `got daemon start --relay HOST:PORT` (add `--relay-key-file PATH` only for a private relay, `--relay-cert-pin HEX` to pin its TLS certificate); no relay credential or flag on consumers |
 | keep a persistent community seedbox | Run a full remote Got daemon and submit a verified remote clone/pull; this is not `got-relay` |
-| push a commit into the swarm | `got push origin main` (drives `git push`; the publisher's daemon holds the key) |
+| push a commit into the swarm | `got push origin main` (drives `git push` when Git is installed, built-in receive-pack client otherwise; the publisher's daemon holding the key runs canonical Git receive-pack) |
 | share it with someone | send the stable `beacon got1…` line; use `packed gotp1:…` only for an immutable/offline pin |
 | clone from a key, link, pointer, or torrent file | `got clone got1…` · `got clone gotp1:…` · `got clone --pointer p.json` · `got clone 'magnet:?xt=…'` · `got clone --torrent repo.torrent` (append a directory to override the inferred destination) |
 | update a clone | `got pull` (in the clone; add `--merge` when it diverged, or `got rebase`) · `git pull` when git is installed |
@@ -352,13 +361,14 @@ The README stops at "it works, here is how to drive it". Everything else has its
 
 ## Status and limits
 
-Early (`v0.1.2`) but honest: the whole vertical slice is implemented and tested end to end
+Pre-1.0 but honest: the whole vertical slice is implemented and tested end to end
 against real `git`. These limits are deliberate scope, not bugs:
 
 - **Read-only swarm; writes are keyed, not anonymous.** Peers without the signing key can only
   read. `got push`/`git push` into a `got::` remote publishes the next sequence through the daemon
-  that holds the key (canonical git required on both ends); with no daemon, it refuses with an
-  explicit error.
+  that holds the key (canonical Git 2.40+ always required on that daemon host; `git push` also needs
+  Git 2.40+ on the client, whereas `got push` works without client Git via its built-in engine);
+  with no daemon, it refuses with an explicit error.
 - **SHA-1 repositories only.** SHA-256 repositories are refused at init and at publish.
 - **Networking works, and the proof has widened.** `got` listens on every interface by default,
   advertises a routable address (a bound host, the host's outbound address, or the router's

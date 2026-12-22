@@ -26,7 +26,10 @@ $ got init
 
 `got init` creates an ordinary `.git` repository and got's signing keys. Its `beacon got1…`
 line is the stable, unique, public key identifying this repository. The private key stays under
-`.git/got/keys/`; back it up privately and never commit or share it.
+`.git/got/keys/`; back it up privately and never commit or share it. By default `got init` also
+auto-starts (or reuses) the local daemon and registers the repository's git dir with it — the daemon
+listens for swarm peers on all interfaces on an OS-assigned port by default (`:0`), or on its saved or
+configured `--listen` address. Pass `--no-daemon` (or `--daemon off`) to skip daemon contact and registration.
 
 A commit uses `user.name` and `user.email` from repository-local or global Git config. If Git has
 never been configured on this machine, set your normal global identity once:
