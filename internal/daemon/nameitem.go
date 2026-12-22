@@ -88,7 +88,7 @@ type namePublisher struct {
 	timer     *time.Timer
 	wake      chan struct{}
 	node      discoveryNode
-	peerHints func() []string
+	peerHints func(string) []string
 	refresh   time.Duration
 	warn      func(string)
 }
@@ -217,7 +217,7 @@ func (n *namePublisher) putPeerHints(ctx context.Context, spec nameItemSpec) err
 	if n.peerHints == nil {
 		return nil
 	}
-	peers := n.peerHints()
+	peers := n.peerHints(spec.infoHash)
 	if len(peers) == 0 {
 		return nil
 	}
@@ -360,7 +360,7 @@ func (n *namePublisher) run(ctx context.Context) {
 // a node there is nothing to publish against, and an offline daemon keeps
 // that silence. A zero interval keeps the default, or GOT_DHT_ITEM_REFRESH
 // when the operator set one.
-func newNamePublisherFor(disc *discovery, optionInterval time.Duration, peerHints func() []string) *namePublisher {
+func newNamePublisherFor(disc *discovery, optionInterval time.Duration, peerHints func(string) []string) *namePublisher {
 	if disc == nil || disc.node == nil {
 		return nil
 	}

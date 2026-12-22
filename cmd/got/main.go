@@ -482,6 +482,7 @@ func publishSeedOptions(opts publish.Options, handoffToDaemon bool) publish.Opti
 	if handoffToDaemon {
 		opts.RelayEndpoint = ""
 		opts.RelayKeyFile = ""
+		opts.RelayCertPin = ""
 	}
 	return opts
 }
@@ -489,11 +490,11 @@ func publishSeedOptions(opts publish.Options, handoffToDaemon bool) publish.Opti
 // restoreForegroundRelayFallback reattaches the relay listener to the
 // foreground seeder when local daemon handoff failed so fallback serving still
 // includes the relay route.
-func restoreForegroundRelayFallback(ctx context.Context, result *publish.Result, endpoint, keyFile string, handoff, registered bool) {
+func restoreForegroundRelayFallback(ctx context.Context, result *publish.Result, endpoint, keyFile, certPin string, handoff, registered bool) {
 	if !handoff || registered || endpoint == "" || result == nil || result.Seeder == nil {
 		return
 	}
-	if err := result.Seeder.AttachRelay(ctx, endpoint, keyFile); err != nil {
+	if err := result.Seeder.AttachRelay(ctx, endpoint, keyFile, certPin); err != nil {
 		warnf("foreground relay fallback could not attach got-relay: %v", err)
 	}
 }
@@ -544,6 +545,7 @@ func runSeedCommand(args []string, command string, run func(context.Context, pub
 	}
 
 	relayEndpoint, relayKeyFile := relayFromDHTFlags(&flags.dht)
+	relayCertPin := relayCertPinFromDHTFlags(&flags.dht)
 	opts := publish.Options{
 		RepoPath:       flags.repo,
 		PointerPath:    flags.pointer,
@@ -559,6 +561,7 @@ func runSeedCommand(args []string, command string, run func(context.Context, pub
 		Advertise:      advertiseFromDHTFlags(&flags.dht),
 		RelayEndpoint:  relayEndpoint,
 		RelayKeyFile:   relayKeyFile,
+		RelayCertPin:   relayCertPin,
 		Warn:           warn,
 	}
 	handoffToDaemon := publishHandsOffToLocalDaemon(command, daemonSettings)
@@ -575,7 +578,7 @@ func runSeedCommand(args []string, command string, run func(context.Context, pub
 	// The daemon registers the git dir — where the staged bytes live — not
 	// the working-copy path the command was given.
 	registered := registerPublication(ctx, command, daemonSettings, result, &flags)
-	restoreForegroundRelayFallback(ctx, result, relayEndpoint, relayKeyFile, handoffToDaemon, registered)
+	restoreForegroundRelayFallback(ctx, result, relayEndpoint, relayKeyFile, relayCertPin, handoffToDaemon, registered)
 	reportPublishResult(result, trackerList)
 	// A resume that revived more than the newest publication says so: each of
 	// these sequences answers the pinned links that name it.

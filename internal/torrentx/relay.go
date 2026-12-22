@@ -18,7 +18,21 @@ import (
 // alone dials a public relay, which authorizes nobody; adding a key file dials a
 // private one. A key file without an endpoint is still a usage error: a
 // credential with no service to present it to is a mistake, never a default.
+func validatePeerRelayPin(cfg PeerConfig) error {
+	pin := strings.TrimSpace(cfg.RelayCertPin)
+	if _, err := gotrelay.ParseCertPins(pin); err != nil {
+		return err
+	}
+	if pin != "" && strings.TrimSpace(cfg.RelayEndpoint) == "" {
+		return errors.New("got-relay requires --relay when --relay-cert-pin is set")
+	}
+	return nil
+}
+
 func loadPeerRelayConfig(cfg PeerConfig) (string, []byte, error) {
+	if err := validatePeerRelayPin(cfg); err != nil {
+		return "", nil, err
+	}
 	endpoint := strings.TrimSpace(cfg.RelayEndpoint)
 	if endpoint == "" {
 		if cfg.RelayKeyFile != "" {
@@ -63,7 +77,7 @@ func (p *Peer) registerRelay(ctx context.Context, identity Identity) error {
 	publisher := p.relay
 	initial := publisher == nil
 	if initial {
-		publisher, err = gotrelay.DialPublisher(ctx, p.relayEndpoint, p.relayKey)
+		publisher, err = gotrelay.DialPublisher(ctx, p.relayEndpoint, p.relayKey, gotrelay.PublisherOptions{CertPin: p.relayCertPin})
 		if err != nil {
 			return fmt.Errorf("connect got-relay publisher: %w", err)
 		}
@@ -143,16 +157,20 @@ func (p *Peer) closeRelay() {
 	clear(p.relayRoutes)
 }
 
-// relayAddr is non-blocking: connection setup never runs in an advertisement
-// or status view. A disconnected session or any active route conflict
-// contributes no relay hint, so a consumer for a conflicted infohash is never
-// sent to a relay route owned by another publisher session.
+// relayAddr is the session-wide unscoped relay hint (pointer files, status
+// views). It is non-blocking and present only while the session is live, no
+// route conflict is active, and at least one route is held ready. Per-infohash
+// hints use relayAddrFor.
 func (p *Peer) relayAddr() (string, int) {
 	publisher := p.liveRelay.Load()
-	if publisher == nil || !publisher.Connected() || publisher.RouteConflicts() > 0 {
+	if publisher == nil || !publisher.Connected() || publisher.ReadyRoutes() == 0 || publisher.RouteConflicts() > 0 {
 		return "", 0
 	}
-	host, portText, err := net.SplitHostPort(p.relayEndpoint)
+	return splitRelayHostPort(p.relayEndpoint)
+}
+
+func splitRelayHostPort(endpoint string) (string, int) {
+	host, portText, err := net.SplitHostPort(endpoint)
 	if err != nil {
 		return "", 0
 	}
@@ -161,6 +179,45 @@ func (p *Peer) relayAddr() (string, int) {
 		return "", 0
 	}
 	return host, port
+}
+
+// relayAddrFor names the relay endpoint for one wire route only while this
+// publisher holds a live ACKed idle route for that route on a connected session.
+func (p *Peer) relayAddrFor(hash [20]byte) (string, int) {
+	publisher := p.liveRelay.Load()
+	if publisher == nil || !publisher.Connected() || !publisher.RouteReady(hash) {
+		return "", 0
+	}
+	return splitRelayHostPort(p.relayEndpoint)
+}
+
+func (p *Peer) withoutRelayAddr(addrs []string) []string {
+	host, port := splitRelayHostPort(p.relayEndpoint)
+	relayHint := ""
+	if host != "" && port > 0 {
+		relayHint = net.JoinHostPort(host, strconv.Itoa(port))
+	}
+	out := make([]string, 0, len(addrs))
+	for _, addr := range addrs {
+		if relayHint != "" && addr == relayHint {
+			continue
+		}
+		out = append(out, addr)
+	}
+	return out
+}
+
+func appendRelayEndpoint(addrs []string, host string, port int) []string {
+	if host == "" || port <= 0 {
+		return addrs
+	}
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	for _, existing := range addrs {
+		if existing == addr {
+			return addrs
+		}
+	}
+	return append(addrs, addr)
 }
 
 // RelayState is the non-blocking publisher relay view for status responses.
@@ -201,12 +258,16 @@ func (p *Peer) appendRelayAddr(addrs []string) []string {
 // started without relay routes (the local daemon handoff path) after daemon
 // handoff failed, so foreground fallback still serves over the relay. It is
 // idempotent for the same endpoint.
-func (s *Seeder) AttachRelay(ctx context.Context, endpoint, keyFile string) error {
-	relayEndpoint, relayKey, err := loadPeerRelayConfig(PeerConfig{RelayEndpoint: endpoint, RelayKeyFile: keyFile})
+func (s *Seeder) AttachRelay(ctx context.Context, endpoint, keyFile string, certPin ...string) error {
+	pin := ""
+	if len(certPin) > 0 {
+		pin = certPin[0]
+	}
+	relayEndpoint, relayKey, err := loadPeerRelayConfig(PeerConfig{RelayEndpoint: endpoint, RelayKeyFile: keyFile, RelayCertPin: pin})
 	if err != nil || relayEndpoint == "" {
 		return err
 	}
-	if !s.setRelayTarget(relayEndpoint, relayKey) {
+	if !s.setRelayTarget(relayEndpoint, relayKey, pin) {
 		return nil
 	}
 	keys := s.peer.heldHashKeys()
@@ -219,15 +280,16 @@ func (s *Seeder) AttachRelay(ctx context.Context, endpoint, keyFile string) erro
 	return nil
 }
 
-func (s *Seeder) setRelayTarget(endpoint string, key []byte) bool {
+func (s *Seeder) setRelayTarget(endpoint string, key []byte, certPin string) bool {
 	p := s.peer
 	p.relayMu.Lock()
 	defer p.relayMu.Unlock()
-	if p.relayEndpoint == endpoint && (p.relay != nil || p.relayKey != nil) {
+	if p.relayEndpoint == endpoint && p.relayCertPin == certPin && (p.relay != nil || p.relayKey != nil) {
 		return false
 	}
 	p.relayEndpoint = endpoint
 	p.relayKey = key
+	p.relayCertPin = certPin
 	s.announcedAt = nil
 	return true
 }
@@ -267,17 +329,30 @@ func (p *Peer) addRelayAddr(set *addrSet) {
 	set.add(host, port)
 }
 
-func (p *Peer) relayAddrFor(hash [20]byte) (string, int) {
-	_ = hash
-	return p.relayAddr()
-}
-
+// AdvertiseAddrsFor returns the peer's advertise addresses with the relay hint
+// included only when infoHash's wire route is currently ready.
 func (p *Peer) AdvertiseAddrsFor(infoHash string) []string {
-	_ = infoHash
-	return p.AdvertiseAddrs()
+	addrs := p.withoutRelayAddr(p.AdvertiseAddrs())
+	route, err := ParseRouteInfoHash(strings.TrimSpace(infoHash))
+	if err != nil {
+		return addrs
+	}
+	host, port := p.relayAddrFor([20]byte(route))
+	return appendRelayEndpoint(addrs, host, port)
 }
 
+func (s *Seeder) refreshRelayAddrs(cached []string) []string {
+	host, port := s.peer.relayAddr()
+	return appendRelayEndpoint(s.peer.withoutRelayAddr(cached), host, port)
+}
+
+// AddrsFor is Addrs with the relay hint gated on infoHash's route readiness.
 func (s *Seeder) AddrsFor(infoHash string) []string {
-	_ = infoHash
-	return s.Addrs()
+	addrs := s.peer.withoutRelayAddr(s.Addrs())
+	route, err := ParseRouteInfoHash(strings.TrimSpace(infoHash))
+	if err != nil {
+		return addrs
+	}
+	host, port := s.peer.relayAddrFor([20]byte(route))
+	return appendRelayEndpoint(addrs, host, port)
 }

@@ -210,7 +210,7 @@ func Serve(ctx context.Context, opts Options) (*Server, error) {
 		Limits: opts.Limits, Trackers: opts.Trackers, NoTrackers: opts.NoTrackers, NoAnnounce: opts.NoAnnounce,
 		Encryption: opts.Encryption,
 		Announcer:  opts.Announce, AnnounceInterval: opts.Interval, Advertise: opts.Advertise,
-		RelayEndpoint: opts.RelayEndpoint, RelayKeyFile: opts.RelayKeyFile, Warn: opts.Warn,
+		RelayEndpoint: opts.RelayEndpoint, RelayKeyFile: opts.RelayKeyFile, RelayCertPin: opts.RelayCertPin, Warn: opts.Warn,
 	})
 	if err != nil {
 		release()

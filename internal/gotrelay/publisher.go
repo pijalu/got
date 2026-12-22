@@ -26,6 +26,7 @@ import (
 type Publisher struct {
 	endpoint string
 	key      []byte
+	certPins [][32]byte
 	timeout  time.Duration
 	accepts  chan net.Conn
 	ctx      context.Context
@@ -39,6 +40,8 @@ type Publisher struct {
 	live       atomic.Pointer[yamux.Session]
 	registered atomic.Int64
 
+	readyMu    sync.Mutex
+	ready      map[[20]byte]int
 	workersMu  sync.Mutex
 	workers    map[[20]byte]*publisherWorker
 	conflictMu sync.Mutex
@@ -47,9 +50,24 @@ type Publisher struct {
 
 type publisherWorker struct {
 	cancel  context.CancelFunc
-	counted atomic.Bool
 	mu      sync.Mutex
-	idle    net.Conn
+	idle    *heldRoute
+	stopped bool
+}
+
+// heldRoute is one acknowledged registration stream currently held idle on the
+// publisher. markUnready runs unready at most once, whether the stream is
+// claimed by a consumer, closed on error, or stopped by Drop/Close.
+type heldRoute struct {
+	stream  net.Conn
+	once    sync.Once
+	unready func()
+}
+
+func (h *heldRoute) markUnready() {
+	if h != nil {
+		h.once.Do(h.unready)
+	}
 }
 
 // DialPublisher establishes the shared outbound session. A nil or empty key
@@ -57,6 +75,17 @@ type publisherWorker struct {
 // private one, where possession of the key authorizes registration. Registration
 // remains explicit so no relay traffic occurs for an idle peer.
 func DialPublisher(ctx context.Context, endpoint string, key []byte, opts ...PublisherOptions) (*Publisher, error) {
+	if len(opts) > 1 {
+		return nil, errors.New("got-relay accepts at most one PublisherOptions value")
+	}
+	var pins [][32]byte
+	if len(opts) == 1 {
+		var err error
+		pins, err = ParseCertPins(opts[0].CertPin)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if len(key) != 0 && len(key) != KeySize {
 		return nil, errors.New("got-relay key must be empty for a public relay or exactly 32 bytes for a private one")
 	}
@@ -65,10 +94,10 @@ func DialPublisher(ctx context.Context, endpoint string, key []byte, opts ...Pub
 	}
 	clientCtx, cancel := context.WithCancel(context.Background())
 	publisher := &Publisher{
-		endpoint: endpoint, key: append([]byte(nil), key...), timeout: DefaultSetupLimit,
+		endpoint: endpoint, key: append([]byte(nil), key...), certPins: pins, timeout: DefaultSetupLimit,
 		accepts: make(chan net.Conn, 128), ctx: clientCtx, cancel: cancel,
 		done: make(chan struct{}), workers: make(map[[20]byte]*publisherWorker),
-		conflicts: make(map[[20]byte]struct{}),
+		ready: make(map[[20]byte]int), conflicts: make(map[[20]byte]struct{}),
 	}
 	session, err := publisher.connect(ctx)
 	if err != nil {
@@ -87,7 +116,7 @@ func (p *Publisher) connect(ctx context.Context) (*yamux.Session, error) {
 		return nil, fmt.Errorf("dial got-relay: %w", err)
 	}
 	_ = conn.SetDeadline(time.Now().Add(p.timeout))
-	secure, err := dialPublisherTransport(ctx, conn)
+	secure, err := dialPublisherTransport(ctx, conn, p.certPins...)
 	if err != nil {
 		_ = conn.Close()
 		return nil, err
@@ -223,9 +252,12 @@ func closeRouteGroup(registrations []routeRegistration) {
 func (p *Publisher) startWorker(hash [20]byte, stream net.Conn) {
 	workerCtx, cancel := context.WithCancel(p.ctx)
 	worker := &publisherWorker{cancel: cancel}
-	worker.setIdle(stream)
+	if !worker.holdIdle(p, hash, stream) {
+		cancel()
+		_ = stream.Close()
+		return
+	}
 	p.workers[hash] = worker
-	p.setWorkerCounted(worker, true)
 	p.wg.Add(1)
 	go p.runWorker(workerCtx, worker, hash, stream)
 }
@@ -241,19 +273,29 @@ func (p *Publisher) startConflictWorker(hash [20]byte) {
 	go p.runConflictWorker(workerCtx, worker, hash)
 }
 
-// setWorkerCounted keeps the registered-route gauge equal to the number of
-// workers with an established route, using CAS so concurrent stop/exit paths
-// never double-decrement.
-func (p *Publisher) setWorkerCounted(worker *publisherWorker, counted bool) {
-	if worker.counted.CompareAndSwap(!counted, counted) {
-		if counted {
-			p.registered.Add(1)
-		} else {
-			p.decrementRegistered()
-		}
-	}
+// addReady and removeReady maintain readyRoutes[hash] and the registered gauge
+// together so status and hints always describe currently held idle streams.
+func (p *Publisher) addReady(hash [20]byte) {
+	p.readyMu.Lock()
+	p.ready[hash]++
+	p.registered.Add(1)
+	p.readyMu.Unlock()
 }
 
+func (p *Publisher) removeReady(hash [20]byte) {
+	p.readyMu.Lock()
+	if p.ready[hash] <= 1 {
+		delete(p.ready, hash)
+	} else {
+		p.ready[hash]--
+	}
+	p.registered.Add(-1)
+	p.readyMu.Unlock()
+}
+
+// openRegistration fails only the registration stream it opened unless the
+// shared yamux session itself is closed. One refused, dropped, or timed-out route
+// never tears down sibling routes sharing a healthy session.
 func (p *Publisher) openRegistration(ctx context.Context, hash [20]byte) (net.Conn, error) {
 	session, err := p.getSession(ctx)
 	if err != nil {
@@ -261,7 +303,9 @@ func (p *Publisher) openRegistration(ctx context.Context, hash [20]byte) (net.Co
 	}
 	stream, err := session.OpenStream()
 	if err != nil {
-		p.invalidate(session)
+		if session.IsClosed() {
+			p.invalidate(session)
+		}
 		return nil, fmt.Errorf("open got-relay registration: %w", err)
 	}
 	_ = stream.SetDeadline(time.Now().Add(p.timeout))
@@ -270,20 +314,16 @@ func (p *Publisher) openRegistration(ctx context.Context, hash [20]byte) (net.Co
 	copy(frame[1:], hash[:])
 	if _, err := stream.Write(frame); err != nil {
 		_ = stream.Close()
-		p.invalidate(session)
+		if session.IsClosed() {
+			p.invalidate(session)
+		}
 		return nil, fmt.Errorf("write got-relay registration: %w", err)
 	}
 	if err := readStatus(stream, "infohash registration"); err != nil {
 		_ = stream.Close()
-		if errors.Is(err, errRouteConflict) {
-			// Another publisher session owns this infohash: keep the shared
-			// session alive for other hashes and retry with backoff instead.
-			p.noteConflict(hash, true)
-		} else {
-			p.noteConflict(hash, false)
-			if !errors.Is(err, errRefused) {
-				p.invalidate(session)
-			}
+		p.noteConflict(hash, errors.Is(err, errRouteConflict))
+		if session.IsClosed() {
+			p.invalidate(session)
 		}
 		return nil, err
 	}
@@ -295,30 +335,31 @@ func (p *Publisher) openRegistration(ctx context.Context, hash [20]byte) (net.Co
 func (p *Publisher) runWorker(ctx context.Context, worker *publisherWorker, hash [20]byte, stream net.Conn) {
 	defer p.wg.Done()
 	defer worker.cancel()
-	defer p.setWorkerCounted(worker, false)
+	defer worker.stop()
 	p.serveWorkerStreams(ctx, worker, hash, stream)
 }
 
 func (p *Publisher) runConflictWorker(ctx context.Context, worker *publisherWorker, hash [20]byte) {
 	defer p.wg.Done()
 	defer worker.cancel()
-	defer p.setWorkerCounted(worker, false)
+	defer worker.stop()
 	stream := p.replenish(ctx, hash, true)
-	if stream == nil || ctx.Err() != nil {
+	if stream == nil || ctx.Err() != nil || !worker.holdIdle(p, hash, stream) {
 		if stream != nil {
 			_ = stream.Close()
 		}
 		return
 	}
-	p.setWorkerCounted(worker, true)
 	p.serveWorkerStreams(ctx, worker, hash, stream)
 }
 
+// serveWorkerStreams receives stream already held idle in worker. Each claimed
+// or broken stream leaves held-idle state before it is used or closed, and a new
+// replacement becomes ready only after openRegistration's ACK and holdIdle.
 func (p *Publisher) serveWorkerStreams(ctx context.Context, worker *publisherWorker, hash [20]byte, stream net.Conn) {
-	for ctx.Err() == nil {
-		worker.setIdle(stream)
+	for ctx.Err() == nil && stream != nil {
 		accepted, err := readProxiedHandshake(stream, hash)
-		worker.setIdle(nil)
+		worker.releaseIdle(stream)
 		if err != nil {
 			_ = stream.Close()
 		} else if !p.deliver(ctx, accepted) {
@@ -328,9 +369,10 @@ func (p *Publisher) serveWorkerStreams(ctx context.Context, worker *publisherWor
 		if stream == nil {
 			return
 		}
-	}
-	if stream != nil {
-		_ = stream.Close()
+		if !worker.holdIdle(p, hash, stream) {
+			_ = stream.Close()
+			return
+		}
 	}
 }
 
@@ -414,10 +456,30 @@ func nextBackoff(current time.Duration) time.Duration {
 	return current
 }
 
-func (w *publisherWorker) setIdle(conn net.Conn) {
+// holdIdle records a fresh ACKed stream as this worker's ready idle stream.
+// It refuses (without counting) once the worker has been stopped.
+func (w *publisherWorker) holdIdle(p *Publisher, hash [20]byte, stream net.Conn) bool {
 	w.mu.Lock()
-	w.idle = conn
+	defer w.mu.Unlock()
+	if w.stopped || p.ctx.Err() != nil {
+		return false
+	}
+	w.idle = &heldRoute{stream: stream, unready: func() { p.removeReady(hash) }}
+	p.addReady(hash)
+	return true
+}
+
+// releaseIdle removes stream from held-idle tracking if this worker still holds
+// it. It runs outside w.mu on the unready path so lock order stays w.mu -> readyMu.
+func (w *publisherWorker) releaseIdle(stream net.Conn) {
+	w.mu.Lock()
+	var held *heldRoute
+	if w.idle != nil && w.idle.stream == stream {
+		held = w.idle
+		w.idle = nil
+	}
 	w.mu.Unlock()
+	held.markUnready()
 }
 
 func (p *Publisher) hasConflict(hash [20]byte) bool {
@@ -427,13 +489,24 @@ func (p *Publisher) hasConflict(hash [20]byte) bool {
 	return ok
 }
 
+// stop idempotently stops the worker, drops any held idle readiness before
+// returning, and closes the held idle stream. Once stop returns, later
+// holdIdle calls fail so a racing replenish can never resurrect readiness.
 func (w *publisherWorker) stop() {
-	w.cancel()
 	w.mu.Lock()
-	if w.idle != nil {
-		_ = w.idle.Close()
+	if w.stopped {
+		w.mu.Unlock()
+		return
 	}
+	w.stopped = true
+	held := w.idle
+	w.idle = nil
 	w.mu.Unlock()
+	w.cancel()
+	if held != nil {
+		held.markUnready()
+		_ = held.stream.Close()
+	}
 }
 
 func (p *Publisher) noteConflict(hash [20]byte, conflict bool) {
@@ -462,35 +535,28 @@ func (p *Publisher) Drop(hash [20]byte) {
 	p.noteConflict(hash, false)
 	if worker != nil {
 		worker.stop()
-		p.setWorkerCounted(worker, false)
 	}
 }
 
-func (p *Publisher) decrementRegistered() {
-	for {
-		current := p.registered.Load()
-		if current <= 0 || p.registered.CompareAndSwap(current, current-1) {
-			return
-		}
-	}
-}
-
-// Registered reports currently held hash workers without waiting on setup.
+// Registered reports the number of currently held, server-acknowledged idle
+// routes across all hashes. Routes in backoff retry, claimed by consumers, or
+// dropped are not counted.
 func (p *Publisher) Registered() int { return int(p.registered.Load()) }
 
-// ReadyRoutes reports live acknowledged idle routes.
+// ReadyRoutes reports the number of currently held live ready routes.
 func (p *Publisher) ReadyRoutes() int { return int(p.registered.Load()) }
 
-// ReadyCount reports live acknowledged idle routes for hash.
+// ReadyCount reports how many live ACKed idle routes are held for hash.
 func (p *Publisher) ReadyCount(hash [20]byte) int {
-	if !p.Connected() {
-		return 0
-	}
-	return int(p.registered.Load())
+	p.readyMu.Lock()
+	defer p.readyMu.Unlock()
+	return p.ready[hash]
 }
 
-// RouteReady reports whether hash has a live ready route.
-func (p *Publisher) RouteReady(hash [20]byte) bool { return p.ReadyCount(hash) > 0 }
+// RouteReady reports whether hash has a live ready route on a connected session.
+func (p *Publisher) RouteReady(hash [20]byte) bool {
+	return p.Connected() && p.ReadyCount(hash) > 0
+}
 
 // RouteConflicts reports how many of this publisher's hash routes are currently
 // refused with route conflict because another publisher session holds them.
@@ -555,7 +621,10 @@ func (p *Publisher) Close() error {
 		p.mu.Unlock()
 	})
 	p.wg.Wait()
+	p.readyMu.Lock()
+	clear(p.ready)
 	p.registered.Store(0)
+	p.readyMu.Unlock()
 	for {
 		select {
 		case conn := <-p.accepts:

@@ -161,6 +161,7 @@ func New(cfg Config) (*Engine, error) {
 		Advertise:      cfg.Advertise,
 		RelayEndpoint:  cfg.RelayEndpoint,
 		RelayKeyFile:   cfg.RelayKeyFile,
+		RelayCertPin:   cfg.RelayCertPin,
 		LocalDiscovery: cfg.LocalDiscovery,
 		SuperSeed:      cfg.SuperSeed,
 		IPBlocklist:    cfg.IPBlocklist,
@@ -430,6 +431,12 @@ func (e *Engine) ListenAddrs() []string { return e.peer.ListenAddrs() }
 // host with the actual bound port, never an unspecified host. Empty means no
 // dialable hint is known and the daemon operates discovery-only (§8.3).
 func (e *Engine) AdvertiseAddrs() []string { return e.peer.AdvertiseAddrs() }
+
+// AdvertiseAddrsFor is AdvertiseAddrs with the relay hint gated on live route
+// readiness for infoHash.
+func (e *Engine) AdvertiseAddrsFor(infoHash string) []string {
+	return e.peer.AdvertiseAddrsFor(infoHash)
+}
 
 // AdvertiseAddrsCached is AdvertiseAddrs without the router: the status view.
 // A control RPC must answer inside the dial timeout, so it reports the

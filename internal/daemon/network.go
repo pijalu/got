@@ -147,6 +147,7 @@ type NetworkPolicy struct {
 	SuperSeed bool `json:"superSeed,omitempty"`
 	// RelayEndpoint is the public got-relay host:port. RelayKeyFile is the
 	// non-secret path to the 32-byte publisher authentication key.
+	// RelayCertPin optionally pins the SHA-256 of the relay leaf certificate.
 	RelayEndpoint string `json:"relayEndpoint,omitempty"`
 	RelayKeyFile  string `json:"relayKeyFile,omitempty"`
 	RelayCertPin  string `json:"relayCertPin,omitempty"`
@@ -262,8 +263,7 @@ func (ov PolicyOverrides) Empty() bool {
 func (ov PolicyOverrides) emptyAddresses() bool {
 	return ov.Profile == "" && ov.Listen == "" && len(ov.Bootstrap) == 0 &&
 		ov.Advertise == "" && ov.WebseedListen == "" && ov.Blocklist == "" &&
-		ov.MetricsListen == "" && ov.Encryption == "" &&
-		ov.RelayEndpoint == "" && ov.RelayKeyFile == ""
+		ov.MetricsListen == "" && ov.Encryption == "" && ov.emptyRelay()
 }
 
 // emptySwitches reports that no switch was named, whether it set a value or
@@ -271,7 +271,7 @@ func (ov PolicyOverrides) emptyAddresses() bool {
 func (ov PolicyOverrides) emptySwitches() bool {
 	return ov.Offline == nil && ov.NoAnnounce == nil && ov.LocalDiscovery == nil &&
 		ov.SuperSeed == nil && !ov.ClearRelay && !ov.ClearWebseed && !ov.ClearBlocklist &&
-		!ov.ClearMetrics
+		!ov.ClearMetrics && !ov.ClearRelayCertPin
 }
 
 // OverridesFromEnv reads the network policy the environment names explicitly.
@@ -306,6 +306,7 @@ func OverridesFromEnv() PolicyOverrides {
 		ov.ClearRelay = ov.RelayEndpoint == ""
 	}
 	ov.RelayKeyFile = strings.TrimSpace(os.Getenv(EnvRelayKeyFile))
+	ov.applyEnvRelayPin()
 	if listen, present := os.LookupEnv(EnvWebseedListen); present {
 		ov.WebseedListen = strings.TrimSpace(listen)
 		ov.ClearWebseed = ov.WebseedListen == ""
@@ -359,6 +360,7 @@ func ResolveNetworkPolicy(root string, ov PolicyOverrides) (NetworkPolicy, error
 		}
 		policy.RelayEndpoint = strings.TrimSpace(os.Getenv(EnvRelay))
 		policy.RelayKeyFile = strings.TrimSpace(os.Getenv(EnvRelayKeyFile))
+		policy.RelayCertPin = strings.TrimSpace(os.Getenv(EnvRelayCertPin))
 		policy.WebseedListen = strings.TrimSpace(os.Getenv(EnvWebseedListen))
 		policy.MetricsListen = strings.TrimSpace(os.Getenv(EnvMetricsListen))
 		policy.Blocklist = strings.TrimSpace(os.Getenv(EnvBlocklist))
@@ -481,12 +483,13 @@ func envTruthy(value string) bool {
 // applyRelayOverrides distinguishes an unset relay from an explicit return to
 // direct mode, which must remove the saved key-file path as well as endpoint.
 func applyRelayOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, error) {
-	if ov.ClearRelay && (ov.RelayEndpoint != "" || ov.RelayKeyFile != "") {
-		return NetworkPolicy{}, fmt.Errorf("%w: explicit relay disable cannot be combined with an endpoint or key file", ErrBadNetworkPolicy)
+	if ov.ClearRelay && (ov.RelayEndpoint != "" || ov.RelayKeyFile != "" || ov.RelayCertPin != "") {
+		return NetworkPolicy{}, fmt.Errorf("%w: explicit relay disable cannot be combined with an endpoint, key file, or cert pin", ErrBadNetworkPolicy)
 	}
 	if ov.ClearRelay {
 		policy.RelayEndpoint = ""
 		policy.RelayKeyFile = ""
+		policy.RelayCertPin = ""
 		return policy, nil
 	}
 	if ov.RelayEndpoint != "" {
@@ -495,7 +498,7 @@ func applyRelayOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolic
 	if ov.RelayKeyFile != "" {
 		policy.RelayKeyFile = ov.RelayKeyFile
 	}
-	return policy, nil
+	return applyRelayPinOverrides(policy, ov)
 }
 
 // applyWebseedOverrides folds an explicit webseed origin onto the policy. Two
@@ -731,6 +734,7 @@ func (ov PolicyOverrides) carrierArgs() []string {
 	if ov.RelayKeyFile != "" {
 		args = append(args, "--relay-key-file="+ov.RelayKeyFile)
 	}
+	args = append(args, ov.relayPinArgs()...)
 	if ov.ClearWebseed {
 		args = append(args, "--webseed-listen=")
 	} else if ov.WebseedListen != "" {
@@ -817,7 +821,7 @@ func policyConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 // They live apart from policyConflicts so the list stays one line per field.
 func clearedConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	var conflicts []string
-	if ov.ClearRelay && (saved.RelayEndpoint != "" || saved.RelayKeyFile != "") {
+	if ov.ClearRelay && (saved.RelayEndpoint != "" || saved.RelayKeyFile != "" || saved.RelayCertPin != "") {
 		conflicts = append(conflicts, "relay is configured but this request names --relay=")
 	}
 	if ov.ClearWebseed && saved.WebseedListen != "" {
@@ -829,7 +833,7 @@ func clearedConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	if ov.ClearBlocklist && saved.Blocklist != "" {
 		conflicts = append(conflicts, "a blocklist is configured but this request turns it off")
 	}
-	return conflicts
+	return append(conflicts, relayClearConflicts(ov, saved)...)
 }
 
 // scalarConflicts names the pinned string fields a request may re-pin with a
@@ -846,6 +850,7 @@ func scalarConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	pair("swarm listen", saved.Listen, ov.Listen)
 	pair("relay endpoint", saved.RelayEndpoint, ov.RelayEndpoint)
 	pair("relay key file", saved.RelayKeyFile, ov.RelayKeyFile)
+	pair("relay cert pin", saved.RelayCertPin, ov.RelayCertPin)
 	pair("webseed listen", saved.WebseedListen, ov.WebseedListen)
 	pair("metrics listen", saved.MetricsListen, ov.MetricsListen)
 	pair("blocklist", saved.Blocklist, ov.Blocklist)

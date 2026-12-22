@@ -35,6 +35,7 @@ var daemonFlagsHelp = strings.Join([]string{
 var relayFlagsHelp = strings.Join([]string{
 	`--relay HOST:PORT   got-relay public exit for this publisher (default $GOT_RELAY)`,
 	`--relay-key-file PATH  owner-only 32-byte key for a private relay (default $GOT_RELAY_KEY_FILE; never logged)`,
+	`--relay-cert-pin HEX  optional SHA-256 of relay leaf certificate DER to verify before key proof: 64 hex chars, sha256:<hex>, or comma-separated pins for rotation (default $GOT_RELAY_CERT_PIN; explicit --relay-cert-pin= clears a saved daemon pin)`,
 }, "\n")
 
 var trackerFlagsHelp = strings.Join([]string{
@@ -100,7 +101,7 @@ var helpTopics = map[string]helpEntry{
 		summary: "publish a snapshot of the repository and seed it",
 		usage: []string{
 			"got publish [--repo PATH] [--pointer PATH] [--listen ADDR] [--torrent PATH]",
-			"            [--torrent-version v1|hybrid] [--relay HOST:PORT [--relay-key-file PATH]]",
+			"            [--torrent-version v1|hybrid] [--relay HOST:PORT [--relay-key-file PATH] [--relay-cert-pin HEX]]",
 			"            [--bootstrap NODES] [--peer ADDRS] [--tracker URL] [--no-announce] [--offline]",
 			"            [--encryption MODE]",
 		},
@@ -154,7 +155,7 @@ var helpTopics = map[string]helpEntry{
 		summary: "re-seed every recorded publication and keep the source current",
 		usage: []string{
 			"got serve [--repo PATH] [--pointer PATH] [--listen ADDR] [--torrent PATH]",
-			"          [--relay HOST:PORT [--relay-key-file PATH]]",
+			"          [--relay HOST:PORT [--relay-key-file PATH] [--relay-cert-pin HEX]]",
 			"          [--bootstrap NODES] [--peer ADDRS] [--tracker URL] [--no-announce] [--offline]",
 		},
 		notes: []string{
@@ -185,7 +186,7 @@ var helpTopics = map[string]helpEntry{
 	"seed": {
 		summary: "serve and announce everything the cache holds (be a peer)",
 		usage: []string{
-			"got seed [--cache DIR] [--listen ADDR] [--relay HOST:PORT [--relay-key-file PATH]]",
+			"got seed [--cache DIR] [--listen ADDR] [--relay HOST:PORT [--relay-key-file PATH] [--relay-cert-pin HEX]]",
 			"         [--bootstrap NODES] [--tracker URL] [--no-announce] [--offline]",
 		},
 		notes: []string{
@@ -324,7 +325,7 @@ var helpTopics = map[string]helpEntry{
 			"got daemon start [--webseed-listen HOST:PORT]",
 			"got daemon start [--metrics-listen HOST:PORT|PORT]",
 			"got daemon start [--blocklist FILE]",
-			"got daemon start [--relay HOST:PORT [--relay-key-file PATH]]",
+			"got daemon start [--relay HOST:PORT [--relay-key-file PATH] [--relay-cert-pin HEX]]",
 			"got daemon start --remote-listen ADDR --remote-tls-cert FILE --remote-tls-key FILE",
 			"                 --remote-basic-file FILE [--remote-source-roots DIRS] [--remote-public]",
 			"got daemon start [--max-upload RATE] [--max-download RATE] [--alt-speed-start HH:MM ...]",
@@ -376,11 +377,19 @@ var helpTopics = map[string]helpEntry{
 			"each infohash route exclusively for one publisher session unless the relay operator starts",
 			"it with -allow-shared-routes. The relay stores no repository data; consumers need no relay",
 			"flag or key. A full remote daemon used as a seedbox is separate: it verifies and persists its",
-			"own mirror and cache. Status reports relayEndpoint, relayConnected, and relayRegisteredHashes",
-			"without exposing key contents, plus relayRouteConflicts when routes conflict with another",
-			"publisher session on the relay.",
-			"After `got daemon stop`, `got daemon start --relay=` clears the saved relay pair and",
-			"restores direct-only operation; an omitted --relay flag preserves it.",
+			"own mirror and cache. Status reports relayEndpoint, relayConnected (yamux session live), and",
+			"relayRegisteredHashes (currently held ACKed idle ready routes, not routes in backoff or",
+			"claimed) without exposing key contents, plus relayRouteConflicts when routes conflict with",
+			"another publisher session on the relay. Unscoped relay hints also require no conflicts and",
+			"at least one ready route; per-snapshot magnet/peer hints follow that snapshot's ready routes.",
+			"Publisher relay TLS is encrypted and forward-secret but unpinned by default (vulnerable to",
+			"active MITM on that leg; content integrity stays protected by hashes and signatures). The",
+			"default got-relay generates a fresh ephemeral cert per process start, so --relay-cert-pin",
+			"($GOT_RELAY_CERT_PIN) mitigates active MITM only against a relay with a stable cert you pin",
+			"out-of-band; a pin mismatch fails the TLS handshake before the publisher key proof is sent.",
+			"After `got daemon stop`, `got daemon start --relay=` clears the saved relay endpoint, key",
+			"file, and pin and restores direct-only operation; --relay-cert-pin= clears only the pin, and",
+			"omitting both flags preserves the saved settings.",
 			"",
 			"--local-discovery ($GOT_LSD=1) turns on BEP 14 local service discovery: multicast announces",
 			"over every interface, IPv4 only, so peers on the same LAN find each other with no tracker,",

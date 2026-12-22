@@ -174,11 +174,95 @@ exponential backoff) that reclaim ownership automatically once the holder discon
 failures still roll back only new routes in that call. Inside `torrentx`, `Peer.registerRelay` treats
 `errRouteConflict` as non-fatal so `Hold`, daemon `Engine.Seed`, and fetch `track` never fail verified
 data transfers over a relay ownership dispute. Instead `relayRouteConflicts` in daemon status reports
-the conflicted route count and `Peer.relayAddr` omits the relay endpoint from peer hints whenever any
-route on the session is conflicted, preventing consumer diversion to the other holder's streams. For
+the conflicted route count and unscoped session-wide `Peer.relayAddr` (used by `AdvertiseAddrs`,
+announce rungs, and multi-hash pointer files) omits the relay endpoint whenever any route on the
+session is conflicted or no route is held ready, preventing consumer diversion from multi-hash
+locators; per-infohash hints for a specific hash `H` follow `RouteReady(H)` as recorded next. For
 `got publish` handing off to a local daemon, the foreground seeder omits relay registration so only the
 daemon's single publisher session claims the routes; on handoff failure it reattaches its relay
 listener via `Seeder.AttachRelay` before continuing as the foreground server.
+
+**Relay readiness counts held, acknowledged idle routes per wire hash; one registration stream
+failure never kills a healthy shared session; relay certificate pinning is an explicit publisher
+opt-in.** A publisher keeps one worker per 20-byte wire route hash on its single shared yamux session.
+Readiness is tracked per held idle stream, not per worker lifetime: `startWorker` (after initial ACK)
+and `runConflictWorker` (after conflict reclaim) and post-replenish replacement all hold the stream
+as `idle` only after `openRegistration` has read the success status byte and call `holdIdle`, which
+increments `readyRoutes[hash]` and the `registered` gauge together under `readyMu`. Each held stream
+owns a `heldRoute` with a `sync.Once` guard (`markUnready`) so it leaves the ready count **at most
+once**, whether it is claimed by a consumer (`readProxiedHandshake` returns a valid handshake), errors
+or closes, is dropped, or the worker stops. `worker.stop()` is idempotent, sets `stopped` under the
+worker's mutex before detaching the idle stream, then releases and closes it outside that mutex (lock
+order is `workersMu` -> `worker.mu` -> `readyMu`, never reversed) and cancels the worker context. After
+`Drop(hash)` returns synchronously, that worker's ready contribution is already zero and a late
+replenish from the exiting goroutine fails `holdIdle` without counting. Counts commute per stream
+rather than blindly assigning `readyRoutes[hash] = 0` from `stop`, so a concurrent re-`Register` of
+the same hash cannot underflow or corrupt a newer worker's count. `ReadyCount(hash)` returns
+`readyRoutes[hash]`, `RouteReady(hash)` is `Connected() && ReadyCount(hash) > 0`, and both
+`Registered()` and `ReadyRoutes()` return the sum of currently held ready idle routes (`registered`),
+so `registered` never reports worker objects sitting in backoff. On `Close()`, worker defers run
+`worker.stop()` before `wg.Done()` and `Close()` waits on `wg` before zeroing the map and gauge.
+
+In `torrentx`, `Drop` is reached from `Peer.dropRelay` when a torrent identity is retired (`Drop`,
+`Unseed`, `ReleaseRoot`); it removes the wire hashes from `p.relayRoutes` and calls `publisher.Drop`
+for each. `relayAddrFor(hash)` returns the relay host/port only when `Connected()` and
+`RouteReady(hash)`; `AdvertiseAddrsFor(infoHash)` and `Seeder.AddrsFor(infoHash)` strip any cached
+relay entry and append the relay endpoint only under that per-hash check. `Seeder.Addrs()` refreshes
+the relay entry of its cached non-relay addresses on every call so cached NAT results never pin a
+stale relay hint. Single-snapshot magnet/packed links in `publish`, daemon `magnet.New` locator links
+for a known snapshot, and the daemon's DHT name-item peer hints (`namePublisher.peerHints(infoHash)`)
+use `AddrsFor`/`AdvertiseAddrsFor` for that snapshot's infohash. Multi-hash signed pointer files,
+`AdvertiseAddrs`/`AdvertiseAddrsCached` and announce rungs keep unscoped `relayAddr()`, which requires
+`Connected()`, `ReadyRoutes() > 0`, and `RouteConflicts() == 0`. `RelayState()` continues to return
+`(relayEndpoint, Connected(), Registered())`, so a live session whose routes are all backing off
+honestly reports `connected=true, registered=0` (`relayConnected=true`, `relayRegisteredHashes=0`).
+`checkRelayRoutesLocked` local cross-identity ambiguity checks and `RouteConflicts()` counting are
+unchanged.
+
+Registration failures are isolated to their own yamux stream: `openRegistration` closes only the
+stream it opened on `session.OpenStream` (no stream to close), `stream.Write`, or `readStatus` errors,
+records or clears `noteConflict(hash, ...)` (`errRouteConflict` sets it; other errors and success
+clear it), and calls `p.invalidate(session)` **only when `session.IsClosed()`** is true. When the
+session is still open, existing sibling workers keep their held idle streams and consumers keep
+claiming routes on the same session pointer; a failed replenishment backs off 1s, 2s, … up to 30s
+through `waitReconnect` on that session. When the session itself dies (`session.IsClosed()`), workers
+reconnect through `getSession` and re-register their non-Dropped hashes; `invalidate` clears `session`
+and `live` only if they still point at that exact session, never clobbering a newer one.
+
+Relay certificate pinning lives in `PublisherOptions.CertPin` (passed per `DialPublisher` call, no
+global mutable state) and is validated with `ParseCertPins` before any TCP dial in `DialPublisher`, in
+`torrentx.loadPeerRelayConfig` (a pin requires a relay endpoint), and in `daemon.NetworkPolicy.Validate`.
+Accepted syntax is one 64-hex-character SHA-256 digest of the relay leaf certificate DER with optional
+`sha256:` prefix (case-insensitive), or a comma-separated list of such digests deduplicated in order;
+an empty string means unpinned and an empty entry (e.g. trailing comma) is an error. `clientTransport`
+keeps `InsecureSkipVerify: true` (self-signed relay certs have no CA chain) and `MinVersion:
+tls.VersionTLS13` with ALPN `got-relay/2`, and sets `VerifyConnection` only when at least one pin is
+configured. `VerifyConnection` computes `sha256.Sum256(cs.PeerCertificates[0].Raw)` and combines
+`subtle.ConstantTimeCompare` results across all configured pins without early exit, returning an error
+wrapping `ErrCertPinMismatch` (`relay certificate pin mismatch`) when none matches. Because
+`VerifyConnection` runs inside `tls.HandshakeContext` before `clientAuthenticate` and before
+`yamux.Client`, a wrong certificate fails the handshake before the publisher sends its magic bytes,
+its HMAC-SHA-256 key proof, or any registration frame. Unpinned default behavior is silent and
+unchanged so recorded transcripts do not change. Default `got-relay` mints a fresh ephemeral self-signed
+certificate per process start, so an operator pin must be refreshed whenever that relay process
+restarts; documentation states this limit and shows the verified OpenSSL commands for computing the
+leaf DER SHA-256.
+
+The publisher-only surface is `--relay-cert-pin` (registered on `dhtFlags` when `withAnnounce` is true
+— `publish`, `serve`, `seed` — and on `daemon start`'s `networkFlags`; never on `clone`, `pull`, or
+`resolve`) and `GOT_RELAY_CERT_PIN`. A foreground seeder resolves pin by explicit non-empty flag then
+environment and passes it through `PeerConfig.RelayCertPin`/`loadPeerRelayConfig` and
+`Seeder.AttachRelay`. `publish` handing off to a local daemon strips `RelayCertPin` together with
+`RelayEndpoint` and `RelayKeyFile`, and includes pin in `PolicyOverrides` (`networkOverridesFromDHTFlags`
+merged over `OverridesFromEnv`) so daemon handoff carries it. For daemon `NetworkPolicy`,
+`relayCertPin` is a public fingerprint (not a secret) persisted in `daemon.json` and matched in
+`CheckNetworkPolicyMatches`; `ClearRelay` (`--relay=` or explicitly empty `GOT_RELAY`) clears endpoint,
+key-file path, and pin together and conflicts with setting a pin in the same override, while
+`ClearRelayCertPin` (`--relay-cert-pin=` or explicitly empty `GOT_RELAY_CERT_PIN` in overrides) clears
+only the pin, is rejected together with a nonempty pin, renders `--relay-cert-pin=` in `ChildArgs`, and
+is checked in `policyConflicts`/`Empty()`. `transfer.Config`, `seed.Options`, and `publish.Options` all
+carry `RelayCertPin` down to the peer. Content integrity never depends on the relay or pin: consumers
+still verify SHA-256 chunk hashes and ML-DSA-87 snapshot signatures.
 
 ## Dependencies and maintenance
 

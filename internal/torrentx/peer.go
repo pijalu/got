@@ -90,9 +90,7 @@ type PeerConfig struct {
 	// rung of the ladder; an empty value keeps the automatic ladder.
 	Advertise string
 	// RelayEndpoint, RelayKeyFile and RelayCertPin configure an outbound relay (never with Advertise).
-	RelayEndpoint string
-	RelayKeyFile  string
-	RelayCertPin  string
+	RelayEndpoint, RelayKeyFile, RelayCertPin string
 	// LocalDiscovery enables BEP 14 local service discovery: multicast
 	// announces on the LAN, so two machines on one network find each other
 	// with no tracker, DHT entry, or hand-supplied hint. Off by default
@@ -225,6 +223,7 @@ type Peer struct {
 	relay         *gotrelay.Publisher
 	relayEndpoint string
 	relayKey      []byte
+	relayCertPin  string
 	relayRoutes   map[[20]byte]Identity
 	liveRelay     atomic.Pointer[gotrelay.Publisher]
 }
@@ -259,6 +258,7 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		advertiseOverride: cfg.Advertise,
 		relayEndpoint:     relayEndpoint,
 		relayKey:          relayKey,
+		relayCertPin:      cfg.RelayCertPin,
 	}
 	previousHandshake := clientCfg.Callbacks.CompletedHandshake
 	clientCfg.Callbacks.CompletedHandshake = func(conn *torrent.PeerConn, hash infohash.T) {

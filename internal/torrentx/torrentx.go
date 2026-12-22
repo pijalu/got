@@ -275,7 +275,7 @@ func (s *Seeder) Addrs() []string {
 	if s.announcedAt == nil {
 		s.announcedAt = s.peer.announceAddrs(s.listenHost, s.peer.natProver(true))
 	}
-	return append([]string(nil), s.announcedAt...)
+	return s.refreshRelayAddrs(s.announcedAt)
 }
 
 // Port returns the dialable port announcements must carry.

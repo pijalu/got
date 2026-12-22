@@ -69,6 +69,7 @@ func runSeedCache(args []string) error {
 		Advertise:     advertiseFromDHTFlags(&in.flags),
 		RelayEndpoint: relayEndpoint,
 		RelayKeyFile:  relayKeyFile,
+		RelayCertPin:  relayCertPinFromDHTFlags(&in.flags),
 		Limits:        in.limits,
 		Encryption:    encryption,
 		Warn:          warn,

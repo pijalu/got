@@ -66,10 +66,12 @@ daemon running: pid 91019, version v0.1.145, protocol 1, uptime 32s
 got-relay: relay.example:7443; connected true; registered routes 2
 ```
 
-`registered routes` counts the 20-byte routing identities the relay holds for this
-publisher; a hybrid artifact counts twice, and one repository's first publication is
-commonly 2 to 4 routes. Before anything is published the same line reads
-`connected false; registered routes 0`.
+`registered routes` counts the 20-byte routing identities currently held ACKed and idle
+ready for claim on this publisher's session (not workers backing off and not streams already
+claimed by consumers); a hybrid artifact counts twice once both routes are held ready, and
+one repository's first publication is commonly 2 to 4 routes. Before anything is published
+the same line reads `connected false; registered routes 0` (or `connected true; registered
+routes 0` if the session is up while its routes are in retry backoff).
 
 ## 5 · Consumers
 
@@ -88,8 +90,10 @@ anchor.
 $ got daemon start --relay=
 ```
 
-The explicitly empty endpoint clears the saved relay pair and restores direct-only
-seeding. An omitted `--relay` flag leaves the saved pair alone.
+The explicitly empty endpoint clears the saved relay endpoint, key-file path, and certificate
+pin and restores direct-only seeding. An omitted `--relay` flag leaves them alone. To remove
+only a saved certificate pin while keeping the relay, use `got daemon start --relay-cert-pin=`
+instead.
 
 ## Private relay
 
@@ -119,9 +123,12 @@ co-registering an infohash you already serve, routes are owned exclusively by on
 session at a time by default and released when its last stream closes; capacity bounds and
 per-source-IP quotas limit sessions, idle routes, and active consumers. Operators who want
 several publisher sessions sharing one infohash pass `-allow-shared-routes` to `got-relay`.
-Operators who need to know who registers routes run it private. [Relay exits and remote
-seedboxes](../relay.md) documents the operator side: ownership, bounds, the control protocol,
-and the failure model.
+Operators who need to know who registers routes run it private. Publishers can also pass
+`--relay-cert-pin` (`GOT_RELAY_CERT_PIN`) to pin the SHA-256 of the relay's TLS certificate so an
+active man-in-the-middle on the publisher leg is rejected during the TLS handshake; because the
+default `got-relay` mints a fresh ephemeral certificate on each start, the pin must be updated
+after a relay restart. [Relay exits and remote seedboxes](../relay.md) documents the operator
+side: ownership, bounds, the control protocol, certificate pinning, and the failure model.
 
 ## One host can run both roles
 

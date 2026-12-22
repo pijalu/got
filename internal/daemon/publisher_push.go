@@ -572,7 +572,7 @@ func (s *server) finalizePush(work *pushWork) error {
 		return status.Errorf(codes.Internal, "publish committed snapshot: %v", err)
 	}
 	link, err := magnet.New(work.record.Snapshot.InfoHash,
-		work.record.Snapshot.Name, work.record.Snapshot.Size, s.engine.AdvertiseAddrs(), s.flatTrackers())
+		work.record.Snapshot.Name, work.record.Snapshot.Size, s.engine.AdvertiseAddrsFor(work.record.Snapshot.InfoHash), s.flatTrackers())
 	if err != nil {
 		return status.Errorf(codes.Internal, "build locator: %v", err)
 	}

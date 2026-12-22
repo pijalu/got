@@ -135,7 +135,21 @@ publishers, provision a key with `got-relay -keygen PRIVATE_PATH`, run the relay
 the 32-byte key; Unix rejects group/world access. The publisher leg is always encrypted by a
 handshake key, so no flag enables encryption. Do not
 combine relay configuration with `--advertise`. To disable a persisted daemon relay, stop the daemon and
-start it with the explicitly empty `--relay=`; this clears both saved fields, while omission preserves them.
+start it with the explicitly empty `--relay=`; this clears the saved endpoint, key-file path, and pin,
+while omission preserves them. To clear only a saved pin, use `--relay-cert-pin=`.
+
+Relay publisher TLS is always TLS 1.3 with forward secrecy against passive observers, but unpinned by
+default (the relay uses a self-signed certificate, so `InsecureSkipVerify` skips PKI chains). Add
+publisher-only `--relay-cert-pin HEX` (or `GOT_RELAY_CERT_PIN`) to pin the SHA-256 of the relay's leaf
+certificate DER and mitigate active man-in-the-middle impersonation of the relay to the publisher. Format:
+64 hex characters with optional `sha256:` prefix, or a comma-separated list of pins for rotation. The pin
+is checked in `VerifyConnection` with constant-time comparison during the TLS handshake — a mismatch
+fails with `relay certificate pin mismatch` before the publisher sends its HMAC key proof or any
+registration stream — and malformed pins are refused before any TCP dial. Compute the pin with
+`openssl s_client -connect RELAY:PORT -alpn got-relay/2 </dev/null 2>/dev/null | openssl x509 -outform DER | shasum -a 256`
+(first field). Limit: default `got-relay` generates a fresh ephemeral certificate on every process
+start, so a pin must be recomputed and updated on the publisher after every `got-relay` restart. Pin is
+never a consumer flag; content integrity still comes from chunk SHA-256 hashes and snapshot signatures.
 
 The relay stores **no repository payload or metadata**. It accepts publisher registration — demanding
 a key only when it runs private — and relays ordinary BitTorrent packets by exact 20-byte route over one
@@ -146,8 +160,15 @@ roll back the new routes from that call; an exclusive route conflict refuses onl
 hashes while non-conflicting routes in the same group stay live. Capacity, key, timeout,
 route-conflict, and local ambiguity failures never justify direct dialing through the relay. Consumers
 use the same beacon/locator, no relay flag, and no key. Check `got daemon status --json` for
-`relayEndpoint`, `relayConnected`, and `relayRegisteredHashes`, which counts routes, not physical
-torrents. Text status says `registered routes`.
+`relayEndpoint`, `relayConnected`, and `relayRegisteredHashes`: `relayConnected` is yamux session
+liveness, while `relayRegisteredHashes` counts currently held, ACKed idle ready routes, not physical
+torrents or workers in backoff. When all routes are backing off you can see `connected=true` with
+`registered routes 0`. Text status says `registered routes`. A single route's registration stream
+failure closes only that stream and backs off (1s–30s) on the same session; the shared session is
+replaced only when it is actually closed. Snapshot magnet/packed links and per-snapshot peer hints
+include the relay only while that infohash's route is ready (`RouteReady`), so dropping a torrent
+immediately drops its relay hint; multi-hash pointers and unscoped `AdvertiseAddrs` include the relay
+only when connected, conflict-free, and holding at least one ready route.
 
 By default on both public and private relays, one publisher session owns an infohash route exclusively
 while it has idle or active claimed streams for it; a different publisher session registering the same
@@ -357,8 +378,8 @@ and dropped. The alt-speed window (`GOT_ALT_SPEED_UPLOAD`, `GOT_ALT_SPEED_DOWNLO
 `GOT_ALT_SPEED_START`, `GOT_ALT_SPEED_END`) reduces both caps between two local times and wraps over
 midnight when the end is at or before the start; it is refused unless a reduced cap and both times are
 given. These limits do not weaken content verification. Publish/serve/seed also
-accept the publisher-only `--relay HOST:PORT` and `--relay-key-file PATH` flags (`--relay-key-file`
-only for a private relay); consumers reject
+accept the publisher-only `--relay HOST:PORT`, `--relay-key-file PATH`, and `--relay-cert-pin HEX` flags
+(`--relay-key-file` only for a private relay, `--relay-cert-pin` only with `--relay`); consumers reject
 those flags.
 
 ### Local Git operations without a `git` executable
@@ -382,7 +403,7 @@ Normal init/clone/pull/publish/serve/seed operations automatically start or reus
 idle shutdown.
 
 ```text
-got daemon start [--foreground] [--relay HOST:PORT [--relay-key-file PATH]]
+got daemon start [--foreground] [--relay HOST:PORT [--relay-key-file PATH] [--relay-cert-pin HEX]]
 got daemon start [--metrics-listen HOST:PORT|PORT]
 got daemon start [--encryption MODE]
 got daemon start [--max-upload RATE --max-download RATE --alt-speed-start HH:MM ...]
@@ -565,8 +586,9 @@ configuration through the environment because canonical Git cannot pass CLI flag
 consumer needs; it contains the stable, unique public `got1` repository key. `packed` pins one sequence instead.
 `sequence` must increase for changed source; `seeders` must be dialable by the intended consumer. `infohash` is
 the snapshot torrent's hash, while `chunks` reports total/new/already-staged counts. Daemon status
-adds `relayEndpoint`, `relayConnected`, and `relayRegisteredHashes` without exposing the key file
-contents. `got serve` can also print
+adds `relayEndpoint`, `relayConnected`, and `relayRegisteredHashes` (currently ready idle routes)
+without exposing the key file contents (`relayCertPin` is a non-secret public fingerprint persisted in
+policy, never printed by status). `got serve` can also print
 `publications` when old pinned sequences are available again. During serving, `upload <info-hash> <bytes>`
 reports growing verified upload totals as peer activity occurs.
 
@@ -631,7 +653,8 @@ re-run its gates, stamp binaries, package archives, and publish checksums.
 | Pull refused: tag points inside another remote's history | Two beacons published one tag name with different targets. Keep the current tag or drop it with `got tag -d NAME` and pull again; no ref was written. |
 | `got remote add` refuses the name | Same rules as git: not empty, `.`, `..`, a leading `-`, or an invalid ref namespace. `got pull NAME` refuses such a hand-edited name before resolving anything. |
 | Key requires mode `0600` | On Unix, restrict `.git/got/keys/repository.mldsa87.pem` or the configured got-relay key file with `chmod 600`; never weaken key handling. |
-| Relay endpoint/key pair is refused | Give `--relay` a dialable `HOST:PORT` and remove `--advertise`. Add `--relay-key-file` only when that relay is private; a key path without `--relay` is refused. Check key permissions and `got daemon status`; never pass relay credentials to a consumer. |
+| Relay endpoint/key pair is refused | Give `--relay` a dialable `HOST:PORT` and remove `--advertise`. Add `--relay-key-file` only when that relay is private; a key path or `--relay-cert-pin` without `--relay` is refused. Pin must be 64 hex chars (optional `sha256:`) or a comma-separated list with no empty entries. Check key permissions and `got daemon status`; never pass relay credentials or pins to a consumer. |
+| `relay certificate pin mismatch` | Publisher's `--relay-cert-pin`/`GOT_RELAY_CERT_PIN` does not match the relay's current leaf certificate SHA-256, and the handshake is aborted before key proof. Default `got-relay` creates a fresh ephemeral cert on each start, so recompute the pin from the running relay and restart the publisher daemon with the updated pin (use `--relay-cert-pin=` to clear a saved pin). |
 | `relayRouteConflicts` in `daemon status` or `got-relay route conflict` in logs/`gotrelay` errors | Another publisher session holds that infohash on this relay (exclusive ownership default). Verified data still seeds/serves over direct paths, relay hint is withheld while conflicted, and routes auto-recover (1s–30s backoff) once the holder disconnects. Check who else registers that hash on a public relay, or start `got-relay -allow-shared-routes` only for intentional community co-seeding. Distinct from `ambiguous got-relay route` (one local `Peer` mapping two distinct identities to one route hash). |
 | Push needs a running/registered daemon | Run `got daemon start`, inspect `got daemon repo list`, and use the daemon host holding the signing key. `GOT_NO_DAEMON=1` intentionally disables this path. |
 | Remote is read-only | Expected for a stranger or a daemon without the writable registration/key. Publish a separate fork identity instead of bypassing authentication. |

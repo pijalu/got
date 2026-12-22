@@ -113,7 +113,7 @@ func publishPeerConfig(stateDir string, opts Options) torrentx.PeerConfig {
 		DataDir: DataDir(stateDir), ListenAddr: opts.ListenAddr, Public: true,
 		Limits: opts.Limits, Trackers: opts.Trackers, NoTrackers: opts.NoTrackers,
 		NoAnnounce: opts.NoAnnounce, Encryption: opts.Encryption, Advertise: opts.Advertise,
-		RelayEndpoint: opts.RelayEndpoint, RelayKeyFile: opts.RelayKeyFile,
+		RelayEndpoint: opts.RelayEndpoint, RelayKeyFile: opts.RelayKeyFile, RelayCertPin: opts.RelayCertPin,
 	}
 }
 
@@ -300,11 +300,12 @@ func resumeResult(previous *previousPublication, archived []*previousPublication
 	if err != nil {
 		return nil, err
 	}
-	link, linkV2, err := magnetLinks(previous.snapshot, seeder.Addrs(), opts.Trackers)
+	snapshotAddrs := seeder.AddrsFor(previous.snapshot.InfoHash)
+	link, linkV2, err := magnetLinks(previous.snapshot, snapshotAddrs, opts.Trackers)
 	if err != nil {
 		return nil, err
 	}
-	short, err := packedLink(key, previous.record.Sequence, previous.snapshot, seeder.Addrs())
+	short, err := packedLink(key, previous.record.Sequence, previous.snapshot, snapshotAddrs)
 	if err != nil {
 		return nil, err
 	}
@@ -513,11 +514,12 @@ func recordPublication(ctx context.Context, opts Options, key *identity.Key, sna
 	if err := writePointer(pointerFile, stateDir, key, snap.Sequence, digest, chunks, seeder.Addrs(), opts.Trackers); err != nil {
 		return nil, err
 	}
-	link, linkV2, err := magnetLinks(snapDesc, seeder.Addrs(), opts.Trackers)
+	snapshotAddrs := seeder.AddrsFor(snapDesc.InfoHash)
+	link, linkV2, err := magnetLinks(snapDesc, snapshotAddrs, opts.Trackers)
 	if err != nil {
 		return nil, err
 	}
-	short, err := packedLink(key, snap.Sequence, snapDesc, seeder.Addrs())
+	short, err := packedLink(key, snap.Sequence, snapDesc, snapshotAddrs)
 	if err != nil {
 		return nil, err
 	}

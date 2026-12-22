@@ -187,7 +187,11 @@ func TestNameItemPublisherAddsCurrentPeerHints(t *testing.T) {
 	}
 	node := &fakeDiscoveryNode{}
 	publisher := newNamePublisher(node, time.Minute, func(msg string) { t.Log(msg) })
-	publisher.peerHints = func() []string { return []string{"192.168.0.137:57742", "203.0.113.7:57742"} }
+	var hintedHash string
+	publisher.peerHints = func(infoHash string) []string {
+		hintedHash = infoHash
+		return []string{"192.168.0.137:57742", "203.0.113.7:57742"}
+	}
 	spec := nameItemSpec{repoID: key.ID(), sequence: 4, infoHash: "0000000000000000000000000000000000000000", key: key}
 
 	if err := publisher.publishOne(context.Background(), key.ID(), spec); err != nil {
@@ -199,7 +203,8 @@ func TestNameItemPublisherAddsCurrentPeerHints(t *testing.T) {
 		t.Fatalf("peer hint puts = %d, want 1", len(node.hintPuts))
 	}
 	hints := node.hintPuts[0]
-	if hints.Sequence != spec.sequence || hints.InfoHash != spec.infoHash || !slices.Equal(hints.Peers, publisher.peerHints()) {
+	wantPeers := []string{"192.168.0.137:57742", "203.0.113.7:57742"}
+	if hintedHash != spec.infoHash || hints.Sequence != spec.sequence || hints.InfoHash != spec.infoHash || !slices.Equal(hints.Peers, wantPeers) {
 		t.Fatalf("peer hints = %+v, want sequence %d, hash %s, current addresses", hints, spec.sequence, spec.infoHash)
 	}
 }
