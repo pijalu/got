@@ -246,8 +246,8 @@ func TestValidateRejects(t *testing.T) {
 		mutate func(*Snapshot)
 	}{
 		{"format zero", func(s *Snapshot) { s.Format = 0 }},
-		{"format two", func(s *Snapshot) { s.Format = 2 }},
-		{"format future", func(s *Snapshot) { s.Format = 99 }},
+		{"format one (pre-JCS)", func(s *Snapshot) { s.Format = 1 }},
+		{"format future", func(s *Snapshot) { s.Format = Format + 1 }},
 		{"object format sha256", func(s *Snapshot) { s.ObjectFormat = "sha256" }},
 		{"empty repository", func(s *Snapshot) { s.Repository = "" }},
 		{"missing ML-DSA public key", func(s *Snapshot) { s.PublicKey = "" }},
