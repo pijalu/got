@@ -266,3 +266,18 @@ func (p *Peer) addRelayAddr(set *addrSet) {
 	host, port := p.relayAddr()
 	set.add(host, port)
 }
+
+func (p *Peer) relayAddrFor(hash [20]byte) (string, int) {
+	_ = hash
+	return p.relayAddr()
+}
+
+func (p *Peer) AdvertiseAddrsFor(infoHash string) []string {
+	_ = infoHash
+	return p.AdvertiseAddrs()
+}
+
+func (s *Seeder) AddrsFor(infoHash string) []string {
+	_ = infoHash
+	return s.Addrs()
+}

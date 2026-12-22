@@ -88,6 +88,7 @@ const EnvSuperSeed = "GOT_SUPER_SEED"
 // key contents never enter policy, status, logs, or detached arguments.
 const EnvRelay = "GOT_RELAY"
 const EnvRelayKeyFile = "GOT_RELAY_KEY_FILE"
+const EnvRelayCertPin = "GOT_RELAY_CERT_PIN"
 
 // EnvBlocklist is GOT_BLOCKLIST: the IP blocklist file the daemon refuses peers
 // from. Unset leaves the daemon unlisted.
@@ -148,6 +149,7 @@ type NetworkPolicy struct {
 	// non-secret path to the 32-byte publisher authentication key.
 	RelayEndpoint string `json:"relayEndpoint,omitempty"`
 	RelayKeyFile  string `json:"relayKeyFile,omitempty"`
+	RelayCertPin  string `json:"relayCertPin,omitempty"`
 	// WebseedListen is the opt-in publisher webseed origin: host:port the
 	// daemon serves staged artifacts on (archive/plan/reachability-implementation.md
 	// §6). Empty is the default and means no listener at all. The host must be
@@ -220,9 +222,11 @@ type PolicyOverrides struct {
 	LocalDiscovery *bool
 	// SuperSeed is an explicit --super-seed / GOT_SUPER_SEED request. Explicit
 	// false is meaningful: it turns off a saved super-seeding policy.
-	SuperSeed     *bool
-	RelayEndpoint string
-	RelayKeyFile  string
+	SuperSeed         *bool
+	RelayEndpoint     string
+	RelayKeyFile      string
+	RelayCertPin      string
+	ClearRelayCertPin bool
 	// WebseedListen is an explicit --webseed-listen / GOT_WEBSEED_LISTEN
 	// value. Explicit false is meaningful: an empty value with ClearWebseed
 	// turns off a saved webseed origin.

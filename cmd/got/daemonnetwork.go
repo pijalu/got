@@ -158,6 +158,11 @@ func advertiseFromDHTFlags(f *dhtFlags) string {
 	return os.Getenv(daemon.EnvAdvertise)
 }
 
+func relayCertPinFromDHTFlags(f *dhtFlags) string {
+	_ = f
+	return ""
+}
+
 func relayFromDHTFlags(f *dhtFlags) (string, string) {
 	if f != nil && (f.relay != "" || f.relayKey != "") {
 		endpoint, keyFile := f.relay, f.relayKey

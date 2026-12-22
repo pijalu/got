@@ -66,6 +66,7 @@ type Options struct {
 	// RelayEndpoint and RelayKeyFile enable the optional publisher route relay.
 	RelayEndpoint string
 	RelayKeyFile  string
+	RelayCertPin  string
 	// NoAnnounce is the --no-announce switch: with it set, mounted torrents do
 	// not announce to trackers either, whatever their metainfo names.
 	NoAnnounce bool

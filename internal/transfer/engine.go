@@ -86,6 +86,7 @@ type Config struct {
 	// outbound got-relay listener. Both must be set together.
 	RelayEndpoint string
 	RelayKeyFile  string
+	RelayCertPin  string
 	// LocalDiscovery turns on BEP 14 LAN discovery (multicast) for the engine's
 	// peer. It is the daemon's --local-discovery switch, off by default and
 	// only honoured on a public listener.

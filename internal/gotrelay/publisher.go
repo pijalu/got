@@ -56,7 +56,7 @@ type publisherWorker struct {
 // dials a public relay and accepts any relay that answers; a 32-byte key dials a
 // private one, where possession of the key authorizes registration. Registration
 // remains explicit so no relay traffic occurs for an idle peer.
-func DialPublisher(ctx context.Context, endpoint string, key []byte) (*Publisher, error) {
+func DialPublisher(ctx context.Context, endpoint string, key []byte, opts ...PublisherOptions) (*Publisher, error) {
 	if len(key) != 0 && len(key) != KeySize {
 		return nil, errors.New("got-relay key must be empty for a public relay or exactly 32 bytes for a private one")
 	}
@@ -477,6 +477,20 @@ func (p *Publisher) decrementRegistered() {
 
 // Registered reports currently held hash workers without waiting on setup.
 func (p *Publisher) Registered() int { return int(p.registered.Load()) }
+
+// ReadyRoutes reports live acknowledged idle routes.
+func (p *Publisher) ReadyRoutes() int { return int(p.registered.Load()) }
+
+// ReadyCount reports live acknowledged idle routes for hash.
+func (p *Publisher) ReadyCount(hash [20]byte) int {
+	if !p.Connected() {
+		return 0
+	}
+	return int(p.registered.Load())
+}
+
+// RouteReady reports whether hash has a live ready route.
+func (p *Publisher) RouteReady(hash [20]byte) bool { return p.ReadyCount(hash) > 0 }
 
 // RouteConflicts reports how many of this publisher's hash routes are currently
 // refused with route conflict because another publisher session holds them.

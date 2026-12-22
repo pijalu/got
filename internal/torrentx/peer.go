@@ -89,11 +89,10 @@ type PeerConfig struct {
 	// configured forward, where UPnP can prove nothing. It outranks every
 	// rung of the ladder; an empty value keeps the automatic ladder.
 	Advertise string
-	// RelayEndpoint and RelayKeyFile opt into an authenticated outbound
-	// got-relay session on the first held hash. They must be set together and
-	// cannot be combined with an Advertise override.
+	// RelayEndpoint, RelayKeyFile and RelayCertPin configure an outbound relay (never with Advertise).
 	RelayEndpoint string
 	RelayKeyFile  string
+	RelayCertPin  string
 	// LocalDiscovery enables BEP 14 local service discovery: multicast
 	// announces on the LAN, so two machines on one network find each other
 	// with no tracker, DHT entry, or hand-supplied hint. Off by default

@@ -86,6 +86,7 @@ type Options struct {
 	// reachability without changing the consumer protocol.
 	RelayEndpoint string
 	RelayKeyFile  string
+	RelayCertPin  string
 	// NoAnnounce is the --no-announce switch: the publication still names its
 	// trackers (in metainfo, pointer and magnet), but this process announces
 	// to nothing — no DHT item announces, no tracker announces.
