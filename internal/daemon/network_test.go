@@ -44,7 +44,7 @@ func envTest(t *testing.T, pairs ...string) {
 // root with no saved policy and a silent environment resolves the internet
 // profile — public-capable listener, discovery through the public routers,
 // announcing on. Nothing in production may start loopback-only by accident
-// again (bugs.md §8 root cause 1).
+// again.
 func TestNetworkPolicyDefaultsToInternet(t *testing.T) {
 	envTest(t, "GOT_DAEMON_PROFILE=", "GOT_DHT=", "GOT_DHT_BOOTSTRAP=")
 	policy, err := ResolveNetworkPolicy(t.TempDir(), PolicyOverrides{})
@@ -126,7 +126,7 @@ func TestNetworkPolicyFirstStartReadsEnvironment(t *testing.T) {
 }
 
 // TestNetworkPolicySavedReloadsAndExplicitReplaces proves the persistence
-// precedence of bugs.md §8 phase 8.2: a later start of a stopped daemon
+// precedence rule: a later start of a stopped daemon
 // reloads the saved effective policy even when the environment changed, and
 // an explicit replacement replaces exactly the named fields.
 func TestNetworkPolicySavedReloadsAndExplicitReplaces(t *testing.T) {
@@ -323,8 +323,7 @@ func boolPtr(v bool) *bool { return &v }
 
 // TestHandoffPreflightRefusesIncompatibleDaemon proves the automatic handoff
 // never silently attaches a differently-configured request to a running
-// daemon: the refusal names the conflict and the remedy, and nothing registers
-// (bugs.md §8 phase 8.2).
+// daemon: the refusal names the conflict and the remedy, and nothing registers.
 func TestHandoffPreflightRefusesIncompatibleDaemon(t *testing.T) {
 	root := serveForTest(t) // persists the default (loopback) policy it serves
 	err := ensureRegistered(root, filepath.Join(root, "nowhere"), PolicyOverrides{Profile: ProfileInternet})

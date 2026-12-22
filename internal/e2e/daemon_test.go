@@ -39,8 +39,8 @@ type daemonProc struct {
 
 // startDaemon starts (or reuses) the local daemon for stateDir and waits until
 // status reports it running with a swarm address. The loopback profile is
-// explicit: this helper exists for hermetic tests, and item 8 makes the
-// unconfigured production default the internet profile (bugs.md §8.2).
+// explicit: this helper exists for hermetic tests, while the unconfigured
+// production default is the internet profile.
 func startDaemon(t *testing.T, bin, stateDir string, extra ...string) *daemonProc {
 	t.Helper()
 	trackDaemonDir(t, stateDir)

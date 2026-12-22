@@ -32,10 +32,10 @@ const ObjectFormatSHA1 = "sha1"
 // Artifact kinds and roles. Snapshots carry full chunks only: the delta role
 // and the prerequisite list it needed were removed from the schema, because
 // content-addressed chunks already make updates incremental and a delta could
-// never be a self-contained, fork-seedable artifact (archive/plan.md §1.2 decision 3).
+// never be a self-contained, fork-seedable artifact (docs/archive/plan.md §1.2 decision 3).
 const (
 	// KindGitPack is a self-contained Git pack holding a content-addressed
-	// chunk of a publication's objects (archive/plan.md §3.2d).
+	// chunk of a publication's objects (docs/archive/plan.md §3.2d).
 	KindGitPack = "git-pack"
 	RoleBase    = "base"
 )

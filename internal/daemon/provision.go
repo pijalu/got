@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// Remote provisioning (archive/plan/daemon.md §6, M25 item 3): the operator creates the
+// Remote provisioning (docs/archive/plan/daemon.md §6, M25 item 3): the operator creates the
 // TLS pair and the Basic credential file from the CLI, so nothing about remote
 // access needs a hand-written file or a Go helper. Provisioning grants nothing
 // by itself — `got daemon start` still refuses remote access until the operator

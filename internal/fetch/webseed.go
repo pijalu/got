@@ -7,7 +7,7 @@ package fetch
 // asked for, and never which ones a document did. A url-list inside a metainfo is
 // handled in internal/artifact by provenance and is dropped for any peer-supplied
 // document, so the only origins a fetch dials are the ones named here
-// (archive/plan/reachability-implementation.md §5, archive/plan/webseeds.md §3 W1 and W4).
+// (docs/archive/plan/reachability-implementation.md §5, docs/archive/plan/webseeds.md §3 W1 and W4).
 //
 // A webseed changes where bytes come from, never whether they are believed: the
 // library hashes every piece it assembles against the metainfo, and the digest the

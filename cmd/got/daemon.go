@@ -424,8 +424,7 @@ type daemonStatusJSON struct {
 	Listen     string `json:"listen"`
 	UptimeSecs int64  `json:"uptimeSeconds"`
 	// SwarmAddrs are the advertised swarm addresses — what other machines
-	// should be told. SwarmBindAddrs are the raw binds, diagnostics only
-	// (bugs.md §8.3).
+	// should be told. SwarmBindAddrs are the raw binds, diagnostics only.
 	SwarmAddrs          []string `json:"swarmAddrs"`
 	SwarmBinds          []string `json:"swarmBindAddrs,omitempty"`
 	SwarmReachability   string   `json:"swarmReachability,omitempty"`

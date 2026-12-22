@@ -110,7 +110,7 @@ func TestResolveStateDirFromEnv(t *testing.T) {
 }
 
 // TestResolveExplicitPolicyBeatsNoDaemonEnv pins the precedence an explicit
-// --daemon flag has over an exported GOT_NO_DAEMON=1 (archive/plan/daemon.md §7):
+// --daemon flag has over an exported GOT_NO_DAEMON=1 (docs/archive/plan/daemon.md §7):
 // the flag channel exists precisely so an operator can outrank the
 // environment a Git helper inherited.
 func TestResolveExplicitPolicyBeatsNoDaemonEnv(t *testing.T) {

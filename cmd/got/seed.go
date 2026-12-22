@@ -34,7 +34,7 @@ type uploads interface {
 }
 
 // runSeedCache serves everything a client cache holds: the chunks it downloaded
-// and the snapshot documents it resolved, announced to the DHT (archive/plan.md §9.6).
+// and the snapshot documents it resolved, announced to the DHT (docs/archive/plan.md §9.6).
 // It is what turns "I cloned it" into "I can serve it".
 func runSeedCache(args []string) error {
 	in, err := parseSeedArgs(args)
@@ -113,7 +113,7 @@ type seedArgs struct {
 // caps, and the cache root. Explicit consumer tracker flags also reach the
 // daemon handoff through the same environment channel publish uses, so the
 // cache's daemon inherits the choice instead of silently returning to the
-// public default (archive/plan/daemon.md §8, item 8e).
+// public default (docs/archive/plan/daemon.md §8, item 8e).
 func parseSeedArgs(args []string) (seedArgs, error) {
 	fs := newFlagSet("seed")
 	in := seedArgs{}

@@ -348,7 +348,7 @@ func runServeWithInit(ctx context.Context, opts publish.Options, in io.Reader, o
 
 // registerWithDaemon runs the automatic registration hook for one finished
 // got command, under the policy the command's daemon flags resolved to, and
-// with the network desires the command itself carries (bugs.md §8.2): a
+// with the network desires the command itself carries: a
 // publishing command's --offline/--no-announce/--bootstrap are the daemon's
 // preflight contract, and transfer commands contribute their environment's
 // discovery settings. Registration failure never fails the command: the
@@ -436,7 +436,7 @@ func reportPublishResult(result *publish.Result, trackerList []string) {
 	}
 	// One line per tracker the publication names, parseable like every other
 	// `key value` line — a publisher confirms at a glance where the swarm
-	// also lives (archive/plan/tracker.md §5).
+	// also lives (docs/archive/plan/tracker.md §5).
 	for _, url := range trackerList {
 		fmt.Printf("tracker %s\n", url)
 	}
@@ -814,7 +814,7 @@ func helperEnv(helperDir, cacheRoot string, flags *dhtFlags, webseeds *webseedFl
 		env = append(env, value)
 	}
 	// git-remote-got is a child process, so its daemon policy travels in its
-	// environment too (archive/plan/daemon.md §8).
+	// environment too (docs/archive/plan/daemon.md §8).
 	if allowStale {
 		env = append(env, "GOT_ALLOW_STALE=1")
 	}

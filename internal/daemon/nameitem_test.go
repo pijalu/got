@@ -212,7 +212,7 @@ func TestNameItemPublisherAddsCurrentPeerHints(t *testing.T) {
 // TestDaemonRefreshesThePublisherNameItem proves the daemon owns the signed
 // name after a registration: it puts the durable publisher state's sequence
 // and info-hash with the repository's own key, keeps refreshing on the
-// cadence, and never invents a new sequence (bugs.md §8.5).
+// cadence, and never invents a new sequence.
 func TestDaemonRefreshesThePublisherNameItem(t *testing.T) {
 	probe, puts := itemNodeFor()
 	root := t.TempDir()
@@ -271,7 +271,7 @@ func TestNoAnnounceStillRefreshesNameItems(t *testing.T) {
 // TestRestartReconcilesTheNameItemWithoutNewPublication proves a restarted
 // daemon republishes exactly what the durable publisher state records — the
 // sequence and info-hash a publication done while it was down left on disk —
-// with the repository's existing key (bugs.md §8.5 restart).
+// with the repository's existing key.
 func TestRestartReconcilesTheNameItemWithoutNewPublication(t *testing.T) {
 	probe, puts := itemNodeFor()
 	root := t.TempDir()
@@ -376,7 +376,7 @@ func TestRemovedPublisherStopsRefreshing(t *testing.T) {
 
 // TestMissingKeyStopsNameRefresh proves a publisher whose signing key
 // vanished stops being refreshed instead of erroring forever: content keeps
-// serving, only the name maintenance stops (bugs.md §8.5 missing keys).
+// serving, only the name maintenance stops when keys are missing.
 func TestMissingKeyStopsNameRefresh(t *testing.T) {
 	probe, puts := itemNodeFor()
 	root := t.TempDir()
@@ -402,8 +402,7 @@ func TestMissingKeyStopsNameRefresh(t *testing.T) {
 
 // TestWrongKeyIsNeverUsedForNames proves the identity boundary: a key that
 // does not belong to the registered repository never mints its name — the
-// reconciler refuses it and refreshes nothing in that repository's name
-// (bugs.md §8.5 wrong keys).
+// reconciler refuses a wrong key and refreshes nothing in that repository's name.
 func TestWrongKeyIsNeverUsedForNames(t *testing.T) {
 	probe, puts := itemNodeFor()
 	root := t.TempDir()

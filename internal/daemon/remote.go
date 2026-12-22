@@ -31,7 +31,7 @@ import (
 	gotdv1 "github.com/pijalu/got/internal/gotd/v1"
 )
 
-// Remote control plane security (archive/plan/daemon.md §6): gRPC over TLS with RFC
+// Remote control plane security (docs/archive/plan/daemon.md §6): gRPC over TLS with RFC
 // 7617 Basic authentication, per-user authorization, per-source throttling,
 // and finite limits. The remote listener is an explicit operator opt-in; the
 // local socket keeps its OS credential boundary and no interceptors.

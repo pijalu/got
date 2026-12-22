@@ -16,7 +16,7 @@ import (
 	gotdv1 "github.com/pijalu/got/internal/gotd/v1"
 )
 
-// The job manager is the daemon's scheduler (archive/plan/daemon.md §9): bounded
+// The job manager is the daemon's scheduler (docs/archive/plan/daemon.md §9): bounded
 // active and queued work, explicit backpressure, immutable terminal states,
 // bounded per-job history with reconnectable watch streams, and cancellation
 // that releases work without deleting verified content.

@@ -1,8 +1,8 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// This file is the daemon's one persistent network policy (bugs.md §8 phase
-// 8.2): what the swarm socket binds, whether discovery runs and against which
+// This file is the daemon's one persistent network policy: what the swarm
+// socket binds, whether discovery runs and against which
 // nodes, and whether the daemon announces at all. It is the configuration the
 // detached daemon actually serves, so it is resolved the same way on every
 // path that starts one — explicit `daemon start`, and the automatic handoff
@@ -152,7 +152,7 @@ type NetworkPolicy struct {
 	RelayKeyFile  string `json:"relayKeyFile,omitempty"`
 	RelayCertPin  string `json:"relayCertPin,omitempty"`
 	// WebseedListen is the opt-in publisher webseed origin: host:port the
-	// daemon serves staged artifacts on (archive/plan/reachability-implementation.md
+	// daemon serves staged artifacts on (docs/archive/plan/reachability-implementation.md
 	// §6). Empty is the default and means no listener at all. The host must be
 	// explicit — a wildcard bind would publish every staged artifact on every
 	// interface, so it is refused rather than assumed.
@@ -329,7 +329,7 @@ func OverridesFromEnv() PolicyOverrides {
 // the saved policy (or the internet default on a first start) with the
 // environment applied underneath and explicit overrides applied on top.
 //
-// Precedence, per bugs.md §8 phase 8.2: an explicit flag beats a first-start
+// Precedence: an explicit flag beats a first-start
 // environment value, and both beat defaults; a later start of a stopped
 // daemon reloads the saved effective policy unless the operator explicitly
 // supplies a replacement — the environment of a later start does not silently

@@ -16,7 +16,7 @@ import (
 )
 
 // runDaemonRemote dispatches `got daemon remote ...`, the operator's
-// provisioning of the remote control plane (archive/plan/daemon.md §6): an ML-DSA-87
+// provisioning of the remote control plane (docs/archive/plan/daemon.md §6): an ML-DSA-87
 // TLS pair and a Basic credential file. Both are local files, so neither
 // command contacts a daemon; `got daemon start --remote-...` is what exposes
 // them, and it still refuses a remote listener until every artifact is named.

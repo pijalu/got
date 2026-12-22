@@ -16,8 +16,8 @@ import (
 
 // TestE2ESeedHandsTheCacheToTheDaemon proves `got seed` is not a dead end: a
 // warm cache the seed command serves is registered with the local daemon as a
-// cache source, so the seeding survives the seed process itself (bugs.md
-// §8.6e). The flow is the documented one — clone into a cache, `got seed`
+// cache source, so the seeding survives the seed process itself. The flow is
+// the documented one — clone into a cache, `got seed`
 // that cache, ctrl-c — and the daemon is the only seeder left standing.
 func TestE2ESeedHandsTheCacheToTheDaemon(t *testing.T) {
 	if testing.Short() {

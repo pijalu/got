@@ -22,7 +22,7 @@ import (
 	"github.com/pijalu/got/internal/gittest"
 )
 
-// The item-8 acceptance variants (bugs.md §8.7): the permanent handoff test
+// The daemon handoff acceptance variants: the permanent handoff test
 // proves the daemon stays Internet-public after a graceful ctrl-c; these
 // variants prove the handoff survives what operators actually do to
 // daemons — restart them, and kill them without warning. Every variant must
@@ -252,7 +252,7 @@ func TestE2EHandoffSurvivesDaemonCrash(t *testing.T) {
 // anything registers, the finished publication must stay intact in the
 // foreground, and nothing may claim persistence that is not there — after
 // the publisher exits, no daemon holds the seed and a name-only consumer
-// finds the item but no swarm (bugs.md §8.7 opt-out matrix).
+// finds the item but no swarm.
 func TestE2EHandoffRefusesIncompatibleDaemon(t *testing.T) {
 	if testing.Short() {
 		t.Skip("handoff variant E2E starts real subprocesses")
@@ -318,7 +318,7 @@ func TestE2EHandoffRefusesIncompatibleDaemon(t *testing.T) {
 }
 
 // TestE2EHandoffFixedForegroundPortDoesNotCollide pins the port boundary a
-// fixed --listen must never break (bugs.md §8.7): the foreground publisher
+// fixed --listen must never break: the foreground publisher
 // holds its exact port while the handoff daemon binds its own, both stay up
 // through the overlap, and the daemon keeps the seed after the publisher
 // exits. A regression that forwards the foreground port into the daemon

@@ -9,7 +9,7 @@ import "testing"
 // copied out of the flag set at registration time: flag.Parse writes through
 // the pointer fs.String returned, so the copy kept the ":0" default forever and
 // `got seed --listen 127.0.0.1:0` silently bound every interface, announcing
-// the LAN address a loopback walkthrough must never name (bugs.md item 8).
+// the LAN address a loopback walkthrough must never name.
 func TestParseSeedArgsCarriesTheListenFlag(t *testing.T) {
 	in, err := parseSeedArgs([]string{"--listen", "127.0.0.1:0", "--offline", "--cache", t.TempDir()})
 	if err != nil {

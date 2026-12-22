@@ -108,8 +108,7 @@ func internetPolicyWithBootstrap(relay string) NetworkPolicy {
 // TestDaemonOwnedDiscoveryAnnouncesRegisteredSeeds is the production wiring
 // the handoff e2e red-flags: a daemon whose policy runs discovery opens its
 // own node and announces every registered seed through it — no WithAnnouncer
-// call anywhere, because the daemon owns the discovery lifecycle (bugs.md §8
-// phase 8.4).
+// call anywhere, because the daemon owns the discovery lifecycle.
 func TestDaemonOwnedDiscoveryAnnouncesRegisteredSeeds(t *testing.T) {
 	probe := &discoveryOpenerProbe{node: &fakeDiscoveryNode{recordingAnnouncer: newRecordingAnnouncer()}}
 	root := t.TempDir()

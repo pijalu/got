@@ -22,7 +22,7 @@ import (
 )
 
 // ErrProtocolMismatch reports a live daemon answering in another protocol
-// generation (archive/plan/daemon.md §10): never reused, always named with its
+// generation (docs/archive/plan/daemon.md §10): never reused, always named with its
 // restart instruction so no command silently switches trust or storage mode.
 var ErrProtocolMismatch = errors.New("incompatible daemon protocol")
 

@@ -6,7 +6,7 @@ package torrentx
 // This file makes a webseed visible. A fetch that succeeds over HTTP otherwise
 // looks exactly like a fast swarm fetch, and a broken origin looks like a slow
 // swarm: both are reasons to say where the bytes came from and why an origin
-// contributed nothing (archive/plan/reachability-implementation.md §5 step 3).
+// contributed nothing (docs/archive/plan/reachability-implementation.md §5 step 3).
 //
 // The counters are the library's own (Torrent.Stats().WebSeeds) — read, never
 // re-derived — so "the webseed served these bytes" is measured, not inferred. The

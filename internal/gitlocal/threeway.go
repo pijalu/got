@@ -14,7 +14,7 @@ import (
 )
 
 // This file holds the machinery three-way history operations share: `Merge`
-// (archive/plan.md §6, merge commits) and `Rebase` both resolve a commit pair to a
+// (docs/archive/plan.md §6, merge commits) and `Rebase` both resolve a commit pair to a
 // merged tree and write commits that canonical git must read back byte for
 // byte. The merge is file-level by design: got compares content addresses and
 // never invents line-level resolutions, so a path two sides changed differently

@@ -12,8 +12,8 @@ import (
 	"github.com/pijalu/got/internal/swarm"
 )
 
-// networkFlags is the daemon's swarm/DHT/announce policy surface (bugs.md §8
-// phase 8.2): --profile, --listen, --bootstrap, --offline, and --no-announce
+// networkFlags is the daemon's swarm/DHT/announce policy surface: --profile,
+// --listen, --bootstrap, --offline, and --no-announce
 // on `daemon start`. Only flags the operator actually named are explicit,
 // which is what lets a later start reload the saved policy untouched while an
 // explicit replacement wins field by field.

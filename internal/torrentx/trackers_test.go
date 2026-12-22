@@ -144,7 +144,7 @@ func TestTrackerTiersFromEnv(t *testing.T) {
 	}
 }
 
-// TestPeerAnnounceSwitches pins the client-config contract of archive/plan/tracker.md
+// TestPeerAnnounceSwitches pins the client-config contract of docs/archive/plan/tracker.md
 // §3: loopback peers never announce, configured trackers turn announcing on,
 // and NoAnnounce outranks every carrier. The switch has no other externally
 // visible effect, so it is observed directly, like the peer cap is.

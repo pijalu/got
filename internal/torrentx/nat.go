@@ -12,8 +12,8 @@ import (
 	"github.com/pijalu/got/internal/logx"
 )
 
-// NATMapper is the seam between the announce ladder and the router
-// (bugs.md §8.3). A publication announces the address peers must dial; behind
+// NATMapper is the seam between the announce ladder and the router.
+// A publication announces the address peers must dial; behind
 // a home NAT that is the router's public edge — but only once the router
 // actually forwards the swarm port there. Advertising a queried edge address
 // without a proven mapping is the same lie as advertising a LAN address for a

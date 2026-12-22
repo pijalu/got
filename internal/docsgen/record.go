@@ -30,7 +30,7 @@ import (
 // tracker. Those substitutions are test-only stand-ins for the public routers
 // and tracker lists; they are disclosed in the recording metadata, and every
 // event recorded against them is labeled CapturePrivateDHT. A private-DHT
-// capture is not a public-Internet capture (bugs.md item 12). The loopback
+// capture is not a public-Internet capture. The loopback
 // local/test variants run in a second, fully offline configuration and are
 // labeled CaptureLoopback.
 type terminalRecorder struct {

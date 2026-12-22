@@ -294,7 +294,7 @@ func TestIngestWithTrackersNamesAnnounce(t *testing.T) {
 		t.Fatalf("announce-list = %v, want one tier with the trackers", announceList)
 	}
 
-	// Gate 1 (archive/plan/tracker.md): trackers live outside the info dict, so the
+	// Gate 1 (docs/archive/plan/tracker.md): trackers live outside the info dict, so the
 	// torrent is the same one a trackerless publish of the same name would
 	// produce. Same info-hash and digest, different announce.
 	plain, err := dir.Ingest(src, "got-1.bundle")

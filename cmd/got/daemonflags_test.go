@@ -14,7 +14,7 @@ import (
 	"github.com/pijalu/got/internal/daemon"
 )
 
-// daemonFlagCommands are the commands archive/plan/daemon.md §8 puts under daemon
+// daemonFlagCommands are the commands docs/archive/plan/daemon.md §8 puts under daemon
 // policy: every transfer/publication command, registration-only init, and
 // daemon-coordinated cache maintenance.
 // Each must accept the shared flag set so an operator can select, isolate,
@@ -126,7 +126,7 @@ func parseDaemonFlags(t *testing.T, args ...string) *daemonFlags {
 }
 
 // TestHelperEnvCarriesExplicitDaemonFlags pins the git-remote-got contract
-// (archive/plan/daemon.md §8): the helper receives GOT_NO_DAEMON and a remote
+// (docs/archive/plan/daemon.md §8): the helper receives GOT_NO_DAEMON and a remote
 // endpoint through its environment when the command line names them, and
 // inherits untouched when it does not.
 func TestHelperEnvCarriesExplicitDaemonFlags(t *testing.T) {

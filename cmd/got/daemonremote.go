@@ -15,7 +15,7 @@ import (
 )
 
 // remoteServeFlags carries the `got daemon start` flags that opt this host
-// into the remote control plane (archive/plan/daemon.md §2, §6). Remote access is
+// into the remote control plane (docs/archive/plan/daemon.md §2, §6). Remote access is
 // disabled by default and never has defaults: every artifact is explicit.
 type remoteServeFlags struct {
 	listen    *string

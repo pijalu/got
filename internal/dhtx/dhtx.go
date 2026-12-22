@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Package dhtx publishes and resolves got repository snapshots through a
-// serverless BitTorrent DHT (BEP-44 mutable items, archive/plan.md §9.3).
+// serverless BitTorrent DHT (BEP-44 mutable items, docs/archive/plan.md §9.3).
 //
 // The mapping is a pure function of the repository ID: the rendezvous target is
 // sha1(discovery pubkey ‖ salt), and the item is signed by the Ed25519 discovery

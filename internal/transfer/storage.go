@@ -17,7 +17,7 @@ import (
 )
 
 // rootStorage routes every torrent the engine registers to the directory that
-// owns its bytes (archive/plan/daemon.md §4): a publisher repository is seeded in place
+// owns its bytes (docs/archive/plan/daemon.md §4): a publisher repository is seeded in place
 // from <git-dir>/got/data, a pulled artifact from the cache directory that
 // already holds it, and anything the engine fetches itself lands in the
 // engine's own data directory. One torrent client therefore serves several
@@ -32,7 +32,7 @@ import (
 // bound to that root, which is the one directory per server the file storage
 // assumes — and the index is written atomically under a per-directory lock, so a
 // seed that takes over a directory from a live publisher contends for that lock
-// rather than for the artifacts' bytes (archive/plan/daemon.md §4).
+// rather than for the artifacts' bytes (docs/archive/plan/daemon.md §4).
 type rootStorage struct {
 	mu sync.Mutex
 	// byHash maps an info-hash to the cleaned root that owns its bytes.

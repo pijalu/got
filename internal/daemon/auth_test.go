@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// The remote Basic credential tests (archive/plan/daemon.md §6): a salted,
+// The remote Basic credential tests (docs/archive/plan/daemon.md §6): a salted,
 // memory-hard password store the operator provisions as a file, verified
 // with constant-time comparison, throttled per user and source, and never
 // rendered into logs or status.

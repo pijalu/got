@@ -303,7 +303,7 @@ func TestValidateRejects(t *testing.T) {
 }
 
 func TestDeltaArtifactsAreRejected(t *testing.T) {
-	// Decision (archive/plan.md §1.2 item 3): snapshots carry full chunks only.
+	// Decision (docs/archive/plan.md §1.2 item 3): snapshots carry full chunks only.
 	// The delta role was declared but never implemented; it is refused loudly
 	// instead of being half-honoured, so a delta-emitting publisher fails at
 	// verification with the reason rather than at download with a generic one.

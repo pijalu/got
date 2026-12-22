@@ -365,7 +365,7 @@ func readPointer(t *testing.T, path string) *pointer.Pointer {
 	return doc
 }
 
-// TestE2EExplicitPeerNeedsNoDiscovery covers archive/plan.md §9.6's "a known peer always
+// TestE2EExplicitPeerNeedsNoDiscovery covers docs/archive/plan.md §9.6's "a known peer always
 // works": one address, discovery switched off, and a clone still completes. If
 // this ever needs a DHT node, `--peer` has stopped meaning anything.
 func TestE2EExplicitPeerAlwaysWorks(t *testing.T) {

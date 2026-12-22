@@ -34,7 +34,7 @@ var ErrPushNeedsPointer = errors.New("git push needs the repository's own pointe
 
 // connectReceivePack runs the receive-pack half of the helper: it pipes Git's
 // advertisement-and-pack conversation through the daemon's authenticated
-// Publisher.ReceivePack stream (archive/plan/daemon.md §12.2). The helper stays a
+// Publisher.ReceivePack stream (docs/archive/plan/daemon.md §12.2). The helper stays a
 // byte pipe — it never parses the pack.
 func connectReceivePack(ctx context.Context, url string, in *bufio.Reader, out *bufio.Writer, opts Options) error {
 	// url is already stripped of got::/got:// by handleCommand: for got::/path it

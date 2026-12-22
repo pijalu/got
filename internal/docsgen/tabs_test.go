@@ -229,7 +229,7 @@ func TestTabsRegenerationRejectsUnknownEventsAndUnpairedMarkers(t *testing.T) {
 
 // The checked-in assets must implement the tab contract themselves: panels
 // hidden only by script, keyboard operation, visible focus, and print
-// exposure of every variant with a visible label (bugs.md item 12 point 5).
+// exposure of every variant with a visible label.
 func TestTabsAssetsImplementAccessibilityContract(t *testing.T) {
 	root := filepath.Clean("../..")
 	js, err := os.ReadFile(filepath.Join(root, "docs", "assets", "terminal.js"))

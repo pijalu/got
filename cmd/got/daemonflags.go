@@ -10,7 +10,7 @@ import (
 	"github.com/pijalu/got/internal/daemon"
 )
 
-// daemonFlags is the daemon policy surface archive/plan/daemon.md §8 gives every
+// daemonFlags is the daemon policy surface docs/archive/plan/daemon.md §8 gives every
 // transfer/publication command plus registration-only init: --daemon,
 // --no-daemon, --daemon-endpoint, and --daemon-state-dir. An empty string
 // means "unset", so the environment variable and the documented default
@@ -60,7 +60,7 @@ func (f *daemonFlags) explicit() bool {
 }
 
 // helperEnv returns the daemon policy entries git-remote-got must see beyond
-// what it inherits (archive/plan/daemon.md §8). The helper is a child process, so its
+// what it inherits (docs/archive/plan/daemon.md §8). The helper is a child process, so its
 // settings travel in its environment — and an explicit flag has to beat the
 // shell's exported variable, which is why the caller first strips the
 // inherited policy variables and these entries replace them.

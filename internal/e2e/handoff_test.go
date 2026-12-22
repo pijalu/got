@@ -19,8 +19,8 @@ import (
 	"github.com/pijalu/got/internal/gittest"
 )
 
-// This file holds the permanent production-path handoff test for item 8
-// (bugs.md §8): a publication handed to the detached daemon must stay
+// This file holds the permanent production-path daemon handoff test: a
+// publication handed to the detached daemon must stay
 // Internet-public after the CLI that started it exits. The audit that opened
 // the defect ran this scenario as a temporary overlay; this test makes it the
 // standing baseline, over a private routable DHT, with no pointer, magnet,

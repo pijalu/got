@@ -26,7 +26,7 @@ var terminalSourceDocuments = []string{
 // recordings. The auto-generated transcript hosts every event already, so it
 // imposes no requirements; these entries additionally require the loopback
 // local/test variants to appear on the same task pages as the Internet
-// workflows they contrast with (bugs.md item 12).
+// workflows they contrast with.
 var requiredTerminalExamples = map[string][]string{
 	"README.md":                         {"publisher-publish", "consumer-clone"},
 	"docs/quickstart/new-repository.md": {"publisher-init", "publisher-commit", "publisher-publish", "publisher-publish-outside", "local-publisher-publish"},
@@ -290,7 +290,7 @@ func regenerateTranscript(source string, recording TerminalRecording) (string, e
 }
 
 // captureHeading and captureDisclosure keep the transcript honest about which
-// substitution produced each section (bugs.md item 12): a private-DHT capture
+// substitution produced each section: a private-DHT capture
 // is labeled as such and never presented as a public-Internet capture, and the
 // loopback/offline executions are the explicitly named local/test variant.
 func captureHeading(capture string) string {

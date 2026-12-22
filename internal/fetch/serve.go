@@ -19,7 +19,7 @@ import (
 
 // Serving is the hybrid half of a fetch: one torrent peer that downloads the
 // chunks it lacks and serves the ones it has verified, plus the announce set that
-// tells the DHT where to find them (archive/plan.md §9.6, G10 items 1 and 4).
+// tells the DHT where to find them (docs/archive/plan.md §9.6, G10 items 1 and 4).
 //
 // One peer for the whole run, not one per chunk, is what makes a clone a
 // contribution: the socket, the port and every verified piece stay usable, so a
@@ -38,7 +38,7 @@ type Serving struct {
 // configured, the announce set it joins. Tracker carriers decide the peer's
 // announce URLs: the locator's trackers (pointer array, magnet tr=) merged
 // with the process-wide GOT_TRACKERS, and --no-announce silences every
-// carrier (archive/plan/tracker.md §3).
+// carrier (docs/archive/plan/tracker.md §3).
 func openServing(ctx context.Context, opts Options) (*Serving, error) {
 	dir := ChunkDir(opts.CacheDir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
