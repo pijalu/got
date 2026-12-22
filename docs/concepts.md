@@ -282,9 +282,9 @@ repository (7 MB of history) plans 13 chunks at the default.
 
 Fixed and load-bearing — every consumer runs it before a single object reaches Git:
 
-1. Repository ID, snapshot format 1 and the ML-DSA-87 public key's SHA-384 commitment.
-2. ML-DSA-87 signature over the canonical snapshot v1 bytes with that committed public key.
-   Ed25519 repository signatures and all other formats are rejected.
+1. Repository ID, snapshot format 2, and the ML-DSA-87 public key's SHA-384 commitment.
+2. ML-DSA-87 signature over the RFC 8785 JCS canonical snapshot bytes with that committed public key.
+   Ed25519 repository signatures and all other formats (including format 1) are rejected.
 3. Sequence monotonicity against `state.json` — applying a snapshot lower than the recorded
    sequence, or an equal sequence with a different digest, is always fatal. (For a beacon naming
    an older sequence than `state.json`, see [Freshness policy](#freshness-policy).)
@@ -301,6 +301,55 @@ and a renamed snapshot torrent fails the name/content cross-check.
 Discovery never becomes a verification step: anything that finds content may only decide what to
 *request*. Availability failures are reported as availability failures, never as integrity
 failures, or the reverse.
+
+### Snapshot canonical bytes (RFC 8785 JCS)
+
+Snapshot format 2 signs **RFC 8785 JSON Canonicalization Scheme (JCS)** bytes, not Go struct field
+order. A non-Go implementation following RFC 8785 verifies the same signature.
+
+The exact signed message is:
+
+1. The 16-byte domain separator `got/snapshot/v1` followed by one NUL byte (`0x00`) — a fixed signature
+   key-use tag kept unchanged; the schema version is the signed `"format":2` member.
+2. Immediately followed (no separator byte between NUL and `{`) by the UTF-8 bytes of the JCS canonical
+   JSON object **with `signature` omitted** (the field is absent, not `""` and not `null`).
+
+JCS canonical rules for snapshots:
+
+- **Keys sort by UTF-16 code units** in every object (`head`, `refs`, `extensions` including nested
+  extension objects, and each artifact object). Astral characters like `😀` (U+1F600, lead surrogate
+  `D83D`) sort before BMP characters `U+E000`–`U+FFFF` such as U+FFFD — the reverse of UTF-8 byte order.
+- **Strings use minimal ECMAScript escaping:** `\"`, `\\`, `\b`, `\f`, `\n`, `\r`, `\t`, and lowercase
+  `\u00xx` only for other characters below U+0020. `<`, `>`, `&`, U+2028, U+2029, and non-ASCII text
+  (for example `é` or `日本語`) appear as literal UTF-8, never `\u003c` or `\u2028`.
+- **Numbers are integers only:** optional `-`, digits with no leading zero, and `-0` normalized to `0`.
+  `int64` and `uint64` values serialize as exact decimal digits (no `float64` rounding). Floats and
+  exponents (`1.0`, `1e3`) are refused because no snapshot field is a float.
+- **Arrays keep their element order** (the artifact list order is signed); separators are `,` and `:`
+  with no spaces, and there is no trailing newline. `previous` and `upstream` are `null` when unset;
+  `extensions` is `{}` when empty.
+
+Malformed inputs fail before verification, never silently normalized: invalid UTF-8 in raw JSON or in
+any Go string/key is rejected instead of replaced with U+FFFD; unpaired `\ud800`-style surrogate escapes
+are rejected (so `"\ud800"` and literal U+FFFD cannot canonicalize identically); duplicate object keys
+(including escape spellings like `"a"` and `"\u0061"`) are refused; nesting deeper than 64, unknown
+top-level fields, trailing JSON values, and documents over 1 MiB are refused.
+
+On the wire or on disk, the snapshot file is readable indented JSON that includes `"signature"` and a
+trailing newline. The signature binds the **JCS value**, so a relay or tool reformatting whitespace,
+reordering keys, or writing `\u0065` for `e` does not break verification. `Digest()` is SHA-256 over
+the domain-prefixed JCS bytes and is what equal-sequence conflict checks compare.
+
+Format 2 is a clean versioned break from format 1 (whose canonical bytes used Go struct field order and
+an empty `"signature":""` member). Format-1 snapshots fail format validation immediately with
+`unsupported snapshot: format 1, this build supports 2` before signature checking — there is no
+legacy verifier or `--allow-stale` override for them (`--allow-stale` only relaxes sequence freshness,
+never format or signature checks). Other version numbers are independent and unchanged: Git
+`objectFormat` is still `"sha1"`, BitTorrent `--torrent-version` is still `v1` or `hybrid` (and the
+`got.bittorrent.v2` extension `format` is still `1`), pointer files still use `format: 1`, and `got1`
+identities and `gotp1:` links are unchanged. The normative byte-level specification and a fixed
+cross-language test vector are in `docs/decisions.md` under *Snapshot bytes are RFC 8785 JCS with
+format 2*.
 
 ### Freshness policy
 

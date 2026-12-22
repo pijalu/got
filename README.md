@@ -237,7 +237,8 @@ available for library debug logging when no explicit level is selected. See the
 1. **A key commitment is the identity.** `got init` creates an ML-DSA-87 authentication key and a
    separate Ed25519 BEP-44 discovery key (one 132-character `got1…` name per repository). Lose the
    key pair and consumers treat the project as a different repository; never commit it. Snapshot
-   format 1 always requires ML-DSA-87; there is no legacy repository-authentication mode.
+   format 2 (RFC 8785 JCS canonical bytes) always requires ML-DSA-87; there is no legacy
+   repository-authentication mode.
 2. **Content, not copies.** A publication is split into Git pack **chunks** named after the
    SHA-256 of their bytes, so identical objects are always the same torrent. A fork republishes
    only the chunks it added, and a peer holding only the upstream's chunks helps its clone.

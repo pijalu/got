@@ -92,7 +92,7 @@ because it contains local paths.
 Publication defaults to v1. For an explicitly hybrid sequence, run
 `got publish --torrent-version=hybrid` (reapply it on each explicit hybrid update). This retains the v1
 layer and adds the full 64-hex v2 SHA-256 identity/proof layers; v2-only publication is refused. The
-beacon, snapshot format 1, ML-DSA-87 signature, and consumer commands do not change. Output keeps the
+beacon, snapshot format 2, ML-DSA-87 signature, and consumer commands do not change. Output keeps the
 legacy-only `magnet` line and adds `magnet-v2`, whose dual URI carries
 both `urn:btih` and `urn:btmh` exact topics, while `gotp1:` remains a legacy-v1 pin. Got accepts a
 v2-only locator only after exact metadata matches valid hybrid metadata. `got serve` and `got seed`

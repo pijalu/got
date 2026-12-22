@@ -50,9 +50,10 @@ The default `got publish` (and explicit `--torrent-version=v1`) creates legacy v
 identity and proof layers. Got refuses `--torrent-version=v2`: v2-only locators can consume valid hybrid
 metadata, but v2-only publication is not offered.
 
-The repository beacon and snapshot format do not change. Hybrid publication keeps the legacy `magnet`
-line and adds `magnet-v2`: that dual URI has two exact topics, the 40-hex `urn:btih` legacy identity and
-the `urn:btmh:1220` topic carrying the full 64-hex v2 identity. The existing
+The repository beacon and snapshot format (2) do not change between v1 and hybrid publications.
+Hybrid publication keeps the legacy `magnet` line and adds `magnet-v2`: that dual URI has two exact
+topics, the 40-hex `urn:btih` legacy identity and the `urn:btmh:1220` topic carrying the full 64-hex
+v2 identity. The existing
 `packed gotp1:…` output remains a legacy-v1 pin. Ordinary consumers use the same beacon or locator and
 need no version flag. Explicit `--peer`/`GOT_PEERS` hints cover both snapshot and chunks.
 
@@ -863,15 +864,15 @@ clones receive as pointer files instead of LFS payloads.
 
 What a consumer verifies before a single object reaches Git, in this order:
 
-1. Repository ID, snapshot format, and the signed public key's SHA-384 commitment match.
-2. ML-DSA-87 signature over the canonical snapshot bytes verifies with that committed key
-   (Ed25519 repository signatures and all other formats are rejected).
+1. Repository ID, snapshot format 2, and the signed public key's SHA-384 commitment match.
+2. ML-DSA-87 signature over the RFC 8785 JCS canonical snapshot bytes (`signature` member omitted)
+   verifies with that committed key (Ed25519 repository signatures and all other formats are rejected).
 3. Sequence monotonicity against `state.json` — rollback protection when applying snapshots
    (`CheckSequence`); beacon rollback refusal (`--allow-stale` opt-in) and availability cache
    fallback are distinguished in [Freshness policy](concepts.md#freshness-policy).
 4. Per chunk: every requested full identity, signed SHA-256 and size, plus the signed legacy/v2 pair and
    hybrid proof layers when present. The `got.bittorrent.v2` snapshot extension binds the two hash
-   families without changing snapshot format 1.
+   families without changing snapshot format 2.
 5. Every chunk is `git index-pack`ed into a staging mirror, then `git fsck --strict`.
 6. Applied refs equal the signed refs map exactly.
 

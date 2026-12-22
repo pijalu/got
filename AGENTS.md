@@ -50,7 +50,7 @@ Read before changing anything: [`docs/decisions.md`](docs/decisions.md) — the 
 - **Immutability first.** Artifacts are immutable content-addressed chunk packs (one self-contained Git pack per torrent, named after the SHA-256 of its bytes) and the signed snapshot is published as its own immutable torrent; the only mutable thing is the pointer. Freshness is `sequence`, never timestamps.
 - **Reuse is a requirement, not an optimisation.** A chunk's name is its content address, so two repositories holding the same objects must derive the same torrent info-hash. Never let local state (pack layout, compression config, ordering) leak into published chunk bytes; a fork must seed the packs it shares with its upstream.
 - **Verify before use, in this order:** repository/format + ML-DSA-87 key commitment → signature → sequence monotonicity → per-chunk info-hash + sha256/size → pack indexing per chunk + repository integrity check → applied refs equal the signed refs map. With git on `PATH` that is `git index-pack` + `git fsck --strict --no-dangling`; without it, `internal/gitlocal`'s `IndexPack` (self-contained pack only) and `Fsck` (every reachable object re-hashed, refs must resolve). Same order, same refusals either way.
-  - **One repository-authentication protocol.** Snapshot format 1, `got1` identities and `gotp1:` links require ML-DSA-87. Ed25519 is exclusively for BEP-44 discovery. There is no Ed25519 verification fallback, migration command or legacy environment opt-in.
+  - **One repository-authentication protocol.** Snapshot format 2 (RFC 8785 JCS canonical bytes), `got1` identities and `gotp1:` links require ML-DSA-87. Ed25519 is exclusively for BEP-44 discovery. There is no Ed25519 or pre-JCS format-1 verification fallback, migration command or legacy environment opt-in.
 - **Public, read-only.** `git push` fails with a clear message. No access-control claims.
 - **A locator is a hint.** A pointer or a magnet link only says *where* bytes are; the signature and the signed digests say *what* they are. An omitted `got clone` destination comes from the verified snapshot's signed, safe `name`, never locator text; an explicit DIRECTORY bypasses name resolution. Legacy, dual, and v2-only magnet parsing must never weaken that: reject unknown/unsupported URI parameters loudly, retain every requested full identity, and never substitute a truncated v2 route for verification.
 - **Every holder announces.** A process that has verified bytes serves them and, when discovery is
@@ -119,7 +119,7 @@ internal/gitlocal/      go-git engine: the local repository vocabulary (discover
 internal/identity/      ML-DSA-87 authentication + Ed25519 BEP-44 discovery keys; got1 IDs
 internal/refs/          ref name + OID validation under the publication allowlist (syntactic;
                         canonical git check-ref-format stays the authority)
-internal/snapshot/      snapshot v1 schema, canonical bytes, ML-DSA-87 sign/verify only
+internal/snapshot/      snapshot v2 schema, RFC 8785 JCS canonical bytes, ML-DSA-87 sign/verify
 internal/chunk/         content-addressed chunk plan, pack bytes, publish-side verification
 internal/artifact/      staging, sha256, v1/hybrid metainfo creation, VerifyData (piece/proof hashes)
 internal/gotrelay/      small relay wire server and outbound publisher listener (TLS publisher leg); no Git/torrent imports

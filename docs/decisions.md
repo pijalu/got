@@ -18,7 +18,7 @@ authorizes routing to content, never content itself: a compromised discovery key
 not authenticity. Keeping one key for both would put snapshot acceptance inside a system whose
 items are small, public, and gossiped.
 
-**Verification order is fixed and fail-closed.** Format 1 and the requested repository first, then
+**Verification order is fixed and fail-closed.** Snapshot format 2 and the requested repository first, then
 the signature over the canonical bytes, then sequence monotonicity against the cache, then per-chunk
 info-hash plus `sha256` and size, then `git index-pack` and `git fsck --strict`, then refs equality,
 and only then `upload-pack` to Git. Each step is cheap and fatal, so the expensive steps never run on
@@ -88,9 +88,124 @@ already advertised on disk. Daemon pushes keep their separate push transaction-j
 
 ## Formats and costs
 
-**Snapshot bytes are canonical JSON.** Signing needs deterministic bytes, so the encoding is fixed
-and unknown fields are refused. A tolerant decoder would let two implementations disagree about what
-was signed.
+**Snapshot bytes are RFC 8785 JCS with format 2; format 1 is refused, never dual-verified.** Signing
+needs deterministic, language-neutral bytes. Format 1 canonicalized Go struct declaration order via
+`encoding/json` (which also always escapes U+2028/U+2029 and includes `"signature":""` because the
+`signature` JSON tag has no `omitempty`). Go struct order and Go escaping quirks are not a cross-language
+standard: a non-Go `got` implementation cannot reproduce those signatures by following RFC 8785, and
+quietly redefining format 1 would make pre-change signatures fail with misleading signature errors.
+So snapshot `Format` is bumped to **`2`** (ML-DSA-87 over RFC 8785 JCS), and format 1 fails loudly during
+format validation with `ErrUnsupported` (`unsupported snapshot: format 1, this build supports 2`)
+before signature verification — no dual verifier, no legacy fallback, no migration command. Per the
+pre-1.0 clean-break policy, old format-1 signatures are not accepted by format-2 builds; publishers
+publish a new sequence that carries `format: 2` (sequence monotonicity and `ObjectFormatSHA1 = "sha1"`
+are unchanged — snapshot `format` and Git `objectFormat` version independently, as do BitTorrent
+v1/hybrid metainfo versions, pointer `format: 1`, `got.bittorrent.v2` extension `format: 1`, `got1`
+identities and `gotp1:` links). Unknown top-level fields are still refused by `Decode`.
+
+Normative signed-byte layout for snapshot format 2:
+
+- **Message bytes** = `domain || canonicalBody`, where `domain` is the exact 16-byte sequence
+  `"got/snapshot/v1\x00"` (ASCII `got/snapshot/v1` followed by one NUL byte; hex
+  `676f742f736e617073686f742f763100`). The domain tag is a fixed signature key-use separator and keeps
+  its literal string across snapshot format numbers so domain separation from every other ML-DSA-87
+  use never shifts; the signed `"format":2` member plus mandatory format validation before verification
+  distinguish format 2 from format 1.
+- **`canonicalBody`** is RFC 8785 (JSON Canonicalization Scheme) applied to the snapshot JSON object
+  with the top-level `signature` member **omitted** (never `"signature":null`, never `"signature":""`).
+  This is a deliberate format-2 decision made while bumping `Format`: signing never covers a placeholder
+  signature value, and `CanonicalBytes()` does not depend on `Signature` at all. All other 13 snapshot
+  members (`artifacts`, `extensions`, `format`, `head`, `name`, `objectFormat`, `previous`, `publicKey`,
+  `publishedAt`, `refs`, `repository`, `sequence`, `upstream`) are always present in canonical bytes:
+  `previous`/`upstream` are `null` when nil, and `extensions` is `{}` when an empty non-nil map (publish
+  always sets `{}`). `Encode()` for storage/wire transport still writes indented JSON with `signature`
+  present and a trailing newline; the signature covers `CanonicalBytes()` (`domain || canonicalBody`),
+  never the storage formatting. Verification decodes the wire JSON, re-canonicalizes with JCS, and runs
+  `mldsa.Verify` with empty context — so different whitespace, key order, or equivalent string escapes
+  on the wire verify against the same signature (standard RFC 8785 behavior, not malleability: the
+  canonical value is identical). `Digest()` is lowercase hex SHA-256 of `CanonicalBytes()`.
+- **Object key order (RFC 8785 §3.2.3):** keys are sorted by **UTF-16 code units**, recursively in every
+  object (`head`, `refs`, `extensions` and nested objects inside `json.RawMessage` values, and each
+  artifact object). This is neither UTF-8 byte order (`Go string <`) nor Unicode scalar order: for
+  example U+1F600 (`😀`, UTF-16 `D83D DE00`) sorts **before** U+FFFD (`FFFD`) because `0xD83D < 0xFFFD`,
+  whereas in UTF-8 bytes `EF BF BD` (U+FFFD) < `F0 9F 98 80` (U+1F600).
+- **String escaping (ECMAScript `JSON.stringify` minimal escapes):** `"` → `\"`, `\` → `\\`, U+0008 →
+  `\b`, U+0009 → `\t`, U+000A → `\n`, U+000C → `\f`, U+000D → `\r`, and every other U+0000..U+001F →
+  `\u00xx` with **lowercase** hex digits (e.g. `\u000b`, `\u001f`). Nothing else is escaped: `<`, `>`,
+  `&` are literal ASCII, U+2028 and U+2029 are literal UTF-8 `e2 80 a8` and `e2 80 a9` (never `\u2028`/
+  `\u2029`), and all non-ASCII Unicode (and U+007F DEL, which is `>= 0x20`) is raw UTF-8.
+- **Integer-only number domain:** the snapshot schema has only integer number fields (`format`,
+  `sequence`, `size`, `creationToken`, and integer `format` fields inside extensions). Canonical
+  numbers must match `-?(0|[1-9][0-9]*)` (no leading `+`, no leading zeros) with `-0` normalized to `0`
+  per ECMAScript. Decimal points and exponents (`1.0`, `1.5`, `-0.0`, `1e3`, `1e+30`) are **rejected** by
+  `CanonicalBytes` with an error. Serialization compares ASCII digits directly with no `float64`
+  conversion, so `int64` min/max (`-9223372036854775808` / `9223372036854775807`), `uint64` max
+  (`18446744073709551615`) and larger integers serialize losslessly with no rounding or exponent form.
+  Restricting snapshot canonical numbers to integers deliberately narrows RFC 8785's IEEE-754 double
+  domain so non-Go implementations never need ECMAScript shortest-float formatting.
+- **Arrays and whitespace:** array element order is preserved (artifact chunk order is publisher plan
+  order and is signed); arrays are never sorted. Separators are `,` and `:` with no spaces; there is no
+  leading or trailing whitespace or trailing newline after `}`.
+- **Strict input validation (parse path `Decode` and `CanonicalBytes` struct/extension path):**
+  - Invalid UTF-8 is **rejected**, never silently replaced with U+FFFD. `CanonicalBytes` checks
+    `utf8.ValidString` on every Go string field and map key (and `utf8.Valid` on every non-nil
+    `json.RawMessage` extension value) **before** `json.Marshal`, because `json.Marshal` would otherwise
+    replace invalid bytes with U+FFFD. `Decode`/`validateJSONDocument` checks `utf8.Valid` on the raw
+    document bytes (which also rejects UTF-8-encoded surrogate halves per RFC 3629).
+  - **Unpaired UTF-16 surrogate escapes are rejected** (`\ud800`..`\udbff` not immediately followed by
+    `\udc00`..`\udfff`, or any standalone `\udc00`..`\udfff`, case-insensitive hex, in string values or
+    keys): `encoding/json` decodes a lone `\ud800` to U+FFFD, which would make `"\ud800"` and a literal
+    U+FFFD canonicalize to identical bytes. Valid surrogate pairs decode to the scalar and re-emit as
+    raw UTF-8 per JCS.
+  - **Duplicate object keys are rejected** after JSON unescaping (so `"a"` and `"\u0061"` collide and are
+    refused), including inside `Extensions` values; `json.Unmarshal` into a map silently keeping the
+    last value is never used on untrusted or canonical input. Nesting deeper than `64` (`maxJSONDepth`)
+    and trailing tokens after the single JSON value are rejected on both paths.
+
+Fixed cross-language test vector (asserted in `internal/snapshot/canonical_test.go`, independently
+computed): pure canonical body for a snapshot with `format=2`, `repository="got1vec"`,
+`name` = `demo<&>` followed by raw U+2028 (`demo<&>` + `e2 80 a8`), `sequence=7`, `objectFormat="sha1"`,
+`head={ref:"refs/heads/main", oid:"0123456789abcdef0123456789abcdef01234567"}`,
+`refs={"refs/heads/main":"0123456789abcdef0123456789abcdef01234567", "refs/tags/v10": "c"×40,
+"refs/tags/v2": "b"×40}`, two artifacts (`{kind:"git-pack", role:"base", infoHash:"bbbb", sha256:"dddd",
+size:200, creationToken:7}` then `{..., infoHash:"aaaa", sha256:"cccc", size:100, creationToken:3}` —
+array order `bbbb` then `aaaa` preserved), `previous="prev-sha"`, `upstream=null`,
+`publishedAt="2026-12-22T00:00:00Z"`, `extensions` = `{"a":[3,1,2],"b":{"a":2,"z":1}}` (input had `b` first
+and unsorted inner keys `{z,a}` and whitespace in `[3, 1, 2]`), `publicKey="pk-test"`, and any non-empty
+`signature` value (ignored).
+
+In the display below, `\u2028` inside the JSON is notation for the single U+2028 character (three raw
+UTF-8 bytes `e2 80 a8` in the actual bytes, **not** the six ASCII characters `\u2028`); every other byte
+is the literal ASCII character shown:
+
+```json
+{"artifacts":[{"creationToken":7,"infoHash":"bbbb","kind":"git-pack","role":"base","sha256":"dddd","size":200},{"creationToken":3,"infoHash":"aaaa","kind":"git-pack","role":"base","sha256":"cccc","size":100}],"extensions":{"a":[3,1,2],"b":{"a":2,"z":1}},"format":2,"head":{"oid":"0123456789abcdef0123456789abcdef01234567","ref":"refs/heads/main"},"name":"demo<&>\u2028","objectFormat":"sha1","previous":"prev-sha","publicKey":"pk-test","publishedAt":"2026-12-22T00:00:00Z","refs":{"refs/heads/main":"0123456789abcdef0123456789abcdef01234567","refs/tags/v10":"cccccccccccccccccccccccccccccccccccccccc","refs/tags/v2":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"repository":"got1vec","sequence":7,"upstream":null}
+```
+
+Exact `canonicalBody` bytes (709 bytes) as hex:
+
+```text
+7b22617274696661637473223a5b7b226372656174696f6e546f6b656e223a372c22696e666f48617368223a2262626262222c226b696e64223a226769742d7061636b222c22726f6c65223a2262617365222c22736861323536223a2264646464222c2273697a65223a3230307d2c7b226372656174696f6e546f6b656e223a332c22696e666f48617368223a2261616161222c226b696e64223a226769742d7061636b222c22726f6c65223a2262617365222c22736861323536223a2263636363222c2273697a65223a3130307d5d2c22657874656e73696f6e73223a7b2261223a5b332c312c325d2c2262223a7b2261223a322c227a223a317d7d2c22666f726d6174223a322c2268656164223a7b226f6964223a2230313233343536373839616263646566303132333435363738396162636465663031323334353637222c22726566223a22726566732f68656164732f6d61696e227d2c226e616d65223a2264656d6f3c263ee280a8222c226f626a656374466f726d6174223a2273686131222c2270726576696f7573223a22707265762d736861222c227075626c69634b6579223a22706b2d74657374222c227075626c69736865644174223a22323032362d31322d32325430303a30303a30305a222c2272656673223a7b22726566732f68656164732f6d61696e223a2230313233343536373839616263646566303132333435363738396162636465663031323334353637222c22726566732f746167732f763130223a2263636363636363636363636363636363636363636363636363636363636363636363636363636363222c22726566732f746167732f7632223a2262626262626262626262626262626262626262626262626262626262626262626262626262626262227d2c227265706f7369746f7279223a22676f7431766563222c2273657175656e6365223a372c22757073747265616d223a6e756c6c7d
+```
+
+SHA-256 and ML-DSA-87 checks for the vector:
+
+- SHA-256 of `canonicalBody` (709 bytes): `fdff304e94aa92b491305eb59bc3e56d4664784e81c704d0c921e290fde17323`.
+- Signed message `CanonicalBytes()` = `676f742f736e617073686f742f763100` || `canonicalBody` (725 bytes);
+  SHA-256 of the signed message (also `Snapshot.Digest()`) =
+  `f102000491b4ae9221bac53da59f4abac618fde645533e5a34b03a5d5b754adf`.
+- Deterministic ML-DSA-87 signature check over that exact 725-byte signed message: FIPS 204 **pure**
+  ML-DSA-87 (not the HashML-DSA / `MLDSAMu` pre-hash variant), **deterministic** signing (`hedged=false`),
+  context string **empty** (`ctx` length 0 — pass `ctx = ""`/`b""` to a FIPS 204 API and pass the 725-byte
+  message directly; compliant libraries prepend FIPS 204's `0x00 || ctx_len` domain encoding themselves,
+  so never manually prepend `00 00` to the message). With ML-DSA-87 seed
+  `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f` (bytes `0x00`..`0x1f`): raw public
+  key (2592 bytes) SHA-256 = `91dc389cfaa01470b7f66eee45a4ae9026d154817c754dfe22298b3fa241ffcd`; the
+  deterministic signature (4595 bytes, base64-encoded with `base64.StdEncoding` into the JSON
+  `signature` member on real publications) has SHA-256
+  `c19ef8a4819139d4a4e36049efd898a9a693de4371e8e7f03350333041313e90`, and standard ML-DSA-87 verification
+  of `(publicKey, message, signature, ctx="")` succeeds. On live snapshots `publicKey` is
+  `base64.StdEncoding` of the raw 2592-byte ML-DSA-87 public key (3456 base64 characters).
 
 **A chunk is a self-contained pack named after its own bytes.** Publishing slices the reachable
 objects into size-bounded git packs and names each one `chunk-<sha256>.pack`, so an update that adds

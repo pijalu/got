@@ -5,8 +5,8 @@ widest existing-client compatibility. Publishers that want BEP-52 SHA-256 conten
 retaining v1 compatibility can explicitly create a **hybrid** publication.
 
 This choice does not change repository authentication. The beacon is still the same `got1…` key,
-snapshots still use format 1 and ML-DSA-87, and the full Git verification chain still runs before any
-object enters a checkout.
+snapshots use format 2 (RFC 8785 JCS canonical bytes) and ML-DSA-87, and the full Git verification chain
+still runs before any object enters a checkout.
 
 ## Choose the publication format
 
@@ -71,8 +71,8 @@ peer route is unavailable, usable peers returned by the other route are retained
 These records and every magnet/pointer/peer hint remain **untrusted routing information**. Got checks the
 requested full identity against the exact BEP-9 info bytes before snapshot decoding. It then verifies the
 beacon's key commitment and ML-DSA-87 signature as before. In a hybrid snapshot, the existing
-`extensions["got.bittorrent.v2"]` map binds each signed legacy chunk hash to its full v2 hash; this adds
-no snapshot format or repository-key version.
+`extensions["got.bittorrent.v2"]` map binds each signed legacy chunk hash to its full v2 hash; it works
+under snapshot format 2 and changes neither the snapshot format nor the repository-key version.
 
 For hybrid content, both the legacy piece data and the v2 proof layers must hash correctly. The existing
 signed SHA-256, size, pack-index, Git-integrity, and ref checks remain mandatory. Truncated v2 values are

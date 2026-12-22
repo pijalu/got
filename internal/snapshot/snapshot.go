@@ -20,17 +20,19 @@ import (
 	"github.com/pijalu/got/internal/refs"
 )
 
-// Format is the initial snapshot schema. Authentication is ML-DSA-87-only.
-const Format = 1
+// Format is the snapshot schema version. Format 2 authenticates with ML-DSA-87
+// over RFC 8785 JCS canonical bytes (with `signature` omitted); format 1's
+// Go-struct-order encoding is not accepted.
+const Format = 2
 
 // ObjectFormatSHA1 is the only Git object format supported by the MVP.
+// Snapshot `Format` and Git `objectFormat` version independently.
 const ObjectFormatSHA1 = "sha1"
 
-// Artifact kinds and roles. Snapshot format 1 carries full chunks only: the
-// delta role and the prerequisite list it needed were removed from the schema,
-// because content-addressed chunks already make updates incremental and a
-// delta could never be a self-contained, fork-seedable artifact (archive/plan.md
-// §1.2 decision 3).
+// Artifact kinds and roles. Snapshots carry full chunks only: the delta role
+// and the prerequisite list it needed were removed from the schema, because
+// content-addressed chunks already make updates incremental and a delta could
+// never be a self-contained, fork-seedable artifact (archive/plan.md §1.2 decision 3).
 const (
 	// KindGitPack is a self-contained Git pack holding a content-addressed
 	// chunk of a publication's objects (archive/plan.md §3.2d).
@@ -46,7 +48,10 @@ const (
 	MaxSnapshotBytes = 1 << 20
 )
 
-// signingDomain separates repository snapshots from every other key use.
+// signingDomain separates repository snapshot signatures from every other key
+// use. It stays "got/snapshot/v1\x00" across snapshot format versions; the
+// signed `format` member (2) distinguishes JCS canonical bytes, and format
+// validation always runs before signature verification.
 const signingDomain = "got/snapshot/v1\x00"
 
 var (
@@ -123,25 +128,6 @@ func (s *Snapshot) Encode() ([]byte, error) {
 		return nil, fmt.Errorf("encode snapshot: %w", err)
 	}
 	return append(out, '\n'), nil
-}
-
-// CanonicalBytes returns the byte string covered by the signature: the record
-// with an empty signature field, encoded deterministically, prefixed with a
-// domain-separation string.
-func (s *Snapshot) CanonicalBytes() ([]byte, error) {
-	unsigned := *s
-	unsigned.Signature = ""
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(&unsigned); err != nil {
-		return nil, fmt.Errorf("encode canonical snapshot: %w", err)
-	}
-	body := bytes.TrimRight(buf.Bytes(), "\n")
-	domain := signingDomain
-	out := make([]byte, 0, len(domain)+len(body))
-	out = append(out, domain...)
-	return append(out, body...), nil
 }
 
 // Sign sets the ML-DSA-87 signature and its repository-committed public key.
@@ -324,7 +310,7 @@ func validateArtifact(a Artifact) error {
 		return fmt.Errorf("%w: kind %q", ErrUnsupported, a.Kind)
 	}
 	if a.Role != RoleBase {
-		return fmt.Errorf("%w: role %q: snapshot v1 carries full chunks only, not deltas", ErrUnsupported, a.Role)
+		return fmt.Errorf("%w: role %q: snapshots carry full chunks only, not deltas", ErrUnsupported, a.Role)
 	}
 	if !refs.ValidOID(a.InfoHash) {
 		return fmt.Errorf("infoHash %q is not a 20-byte hex info-hash", a.InfoHash)
