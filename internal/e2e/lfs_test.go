@@ -139,6 +139,12 @@ func assertCloneHasLFSStub(t *testing.T, h *harness, daemonState string) {
 	consumerEnv := envWith(h.gitEnv(),
 		"GOT_CACHE="+filepath.Join(h.root, "consumer-cache"),
 		"GOT_DAEMON_STATE_DIR="+daemonState,
+		// GitHub runners preinstall git-lfs and its global filter-process config,
+		// which otherwise smudges big.bin from got::...git/info/lfs (not an HTTP
+		// LFS server) and fails checkout. Skip smudge so checkout writes the LFS
+		// pointer stub itself — the exact bytes this test asserts below — and
+		// behave identically whether or not git-lfs is installed.
+		"GIT_LFS_SKIP_SMUDGE=1",
 	)
 	cloneDir := filepath.Join(h.root, "clone")
 	if out, err := runGotDir(t, consumerEnv, h.root, "clone", "--pointer", h.pointer, cloneDir); err != nil {

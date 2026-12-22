@@ -183,6 +183,22 @@ func TestPublicRefsDetachedHeadFallsBackToBranch(t *testing.T) {
 	}
 }
 
+func TestInitMirrorPersistsCoreLongPaths(t *testing.T) {
+	r := newRunner(t)
+	dir := filepath.Join(t.TempDir(), "longpaths-mirror.git")
+	ctx := context.Background()
+	if err := r.InitMirror(ctx, dir); err != nil {
+		t.Fatalf("InitMirror: %v", err)
+	}
+	out, err := r.Output(ctx, dir, "config", "--local", "--get", "core.longpaths")
+	if err != nil {
+		t.Fatalf("git config --local core.longpaths: %v", err)
+	}
+	if got := strings.TrimSpace(string(out)); got != "true" {
+		t.Fatalf("mirror local core.longpaths = %q, want %q", got, "true")
+	}
+}
+
 func TestPublicRefsEmptyRepo(t *testing.T) {
 	r := newRunner(t)
 	dir := filepath.Join(t.TempDir(), "empty")

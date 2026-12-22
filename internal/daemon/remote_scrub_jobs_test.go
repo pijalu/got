@@ -9,6 +9,7 @@ import (
 	"io"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -54,7 +55,7 @@ func testRemoteJobPathsScrubbedOnWire(t *testing.T) {
 	}
 
 	forbidden := []string{srv.root, srv.cacheRoot, secretFile, "missing-pointer.json"}
-	assertScrubbedMessage(t, "remote GetJob JobReply.Message", getRemoteJob(t, ctx, admin, jobID).GetMessage(), forbidden, "no such file")
+	assertScrubbedMessage(t, "remote GetJob JobReply.Message", getRemoteJob(t, ctx, admin, jobID).GetMessage(), forbidden, syscall.ENOENT.Error())
 	assertRemoteListScrubbed(t, ctx, admin, jobID, forbidden)
 	assertRemoteWatchScrubbed(t, ctx, admin, jobID, forbidden)
 }
@@ -97,7 +98,7 @@ func assertRemoteListScrubbed(t *testing.T, ctx context.Context, admin *Client, 
 		if j.GetJobId() != jobID {
 			continue
 		}
-		assertScrubbedMessage(t, "remote ListJobsReply item Message", j.GetMessage(), forbidden, "no such file")
+		assertScrubbedMessage(t, "remote ListJobsReply item Message", j.GetMessage(), forbidden, syscall.ENOENT.Error())
 		if j.GetCode() != gotdv1.ErrorCode_ERROR_CODE_INTERNAL || j.GetState() != gotdv1.JobState_JOB_STATE_FAILED {
 			t.Fatalf("ListJobs item code/state mangled: %v / %v", j.GetCode(), j.GetState())
 		}
@@ -119,7 +120,7 @@ func assertRemoteWatchScrubbed(t *testing.T, ctx context.Context, admin *Client,
 		}
 		assertScrubbedMessage(t, "WatchJob JobEvent.Message", ev.GetMessage(), forbidden)
 		if ev.GetState() == gotdv1.JobState_JOB_STATE_FAILED {
-			assertScrubbedMessage(t, "WatchJob terminal JobEvent.Message", ev.GetMessage(), forbidden, "no such file")
+			assertScrubbedMessage(t, "WatchJob terminal JobEvent.Message", ev.GetMessage(), forbidden, syscall.ENOENT.Error())
 			sawTerminalMsg = true
 		}
 	}

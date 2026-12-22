@@ -28,7 +28,11 @@ func validRepoID(t *testing.T) string {
 }
 
 func fileURLForTest(path string) string {
-	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
+	p := filepath.ToSlash(path)
+	if filepath.VolumeName(path) != "" && !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return (&url.URL{Scheme: "file", Path: p}).String()
 }
 
 func TestOptionRepliesUnsupported(t *testing.T) {

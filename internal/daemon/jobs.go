@@ -239,6 +239,9 @@ type jobManager struct {
 	limits     jobLimits
 	worker     chan struct{}
 	dispatchCh chan struct{}
+	// runs counts dispatched job goroutines so a joined shutdown can wait for
+	// job bodies to stop before closing shared engine/cache resources.
+	runs sync.WaitGroup
 
 	mu       sync.Mutex
 	jobs     map[string]*Job
@@ -440,8 +443,16 @@ func (m *jobManager) dispatchAll(ctx context.Context) bool {
 			<-m.worker
 			continue
 		}
+		m.runs.Add(1)
 		go m.run(job)
 	}
+}
+
+// wait blocks until every dispatched job goroutine has returned from run.
+// Callers must cancel and join Serve first so no dispatchAll Add runs
+// concurrently with Wait.
+func (m *jobManager) wait() {
+	m.runs.Wait()
 }
 
 // shutdown cancels every job that has not reached a terminal state.
@@ -482,6 +493,7 @@ func (m *jobManager) popNext() *Job {
 // run executes one dispatched job: it owns a worker slot for its lifetime,
 // records the terminal transition, frees the slot, and prunes retention.
 func (m *jobManager) run(job *Job) {
+	defer m.runs.Done()
 	job.mu.Lock()
 	job.running = true
 	job.mu.Unlock()

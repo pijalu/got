@@ -42,6 +42,10 @@ func (r *Runner) InitMirror(ctx context.Context, dir string) error {
 	for _, kv := range [][2]string{
 		{"core.logAllRefUpdates", "false"},
 		{"gc.auto", "0"},
+		// A repository ID is 138 characters, which pushes mirror pack paths past
+		// Windows' legacy 260-char MAX_PATH even when global/system Git config is
+		// disabled; persist core.longpaths in the mirror config itself.
+		{"core.longpaths", "true"},
 	} {
 		if err := r.Run(ctx, dir, "config", kv[0], kv[1]); err != nil {
 			return fmt.Errorf("configure mirror (%s): %w", kv[0], err)

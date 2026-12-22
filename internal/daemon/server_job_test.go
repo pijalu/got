@@ -32,15 +32,38 @@ func newJobTestServer(t *testing.T) *server {
 	if err != nil {
 		t.Fatalf("newServer: %v", err)
 	}
-	t.Cleanup(func() { _ = srv.engine.Close() })
 	if err := srv.recoverState(); err != nil {
 		t.Fatalf("recoverState: %v", err)
 	}
 	// The RPC methods submit into the same dispatcher the daemon loop runs;
-	// drive it here so staged jobs actually execute.
+	// drive it here so staged jobs actually execute. Cleanup cancels and joins
+	// the dispatcher and every running job body BEFORE closing the engine or
+	// letting t.TempDir remove root: cancel alone does not wait for in-flight
+	// job goroutines, which otherwise write cache files during RemoveAll.
 	ctx, cancel := context.WithCancel(context.Background())
-	go srv.jobs.Serve(ctx)
-	t.Cleanup(cancel)
+	jobsDone := make(chan struct{})
+	go func() {
+		defer close(jobsDone)
+		srv.jobs.Serve(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		joined := make(chan struct{})
+		go func() {
+			<-jobsDone
+			srv.jobs.wait()
+			close(joined)
+		}()
+		select {
+		case <-joined:
+		case <-time.After(15 * time.Second):
+			t.Error("job manager did not drain jobs within 15s of cancel")
+		}
+		_ = srv.engine.Close()
+		if srv.discovery != nil {
+			_ = srv.discovery.Close()
+		}
+	})
 	return srv
 }
 

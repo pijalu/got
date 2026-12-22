@@ -198,6 +198,10 @@ func serveUntilStopped(ctx context.Context, root string, srv *server, listener n
 		}
 	}
 
+	// Stop and join jobs and watchers before closing webseed, counters, and the
+	// engine; the deferred stopWorkers above is an idempotent backstop.
+	stopWorkers()
+
 	_ = listener.Close()
 	removeEndpoint()
 	// The webseed origin stops before the counters flush: an HTTP read in
@@ -223,11 +227,16 @@ func serveUntilStopped(ctx context.Context, root string, srv *server, listener n
 const countersFlushInterval = 30 * time.Second
 
 // startWorkers launches the job dispatcher, source-ref watcher, and counters
-// flusher. The returned stop function cancels and joins the source watcher so
-// it cannot seed through an engine that is already closing.
+// flusher. The returned idempotent stop function cancels and joins the job
+// dispatcher, running job bodies, and source watcher so none can write through
+// an engine that is already closing.
 func startWorkers(srv *server, ctx context.Context) func() {
 	jobCtx, stopJobs := context.WithCancel(ctx)
-	go srv.jobs.Serve(jobCtx)
+	jobsDone := make(chan struct{})
+	go func() {
+		defer close(jobsDone)
+		srv.jobs.Serve(jobCtx)
+	}()
 	flushDone := make(chan struct{})
 	go flushCountersLoop(srv, ctx, flushDone)
 	sourcesDone := make(chan struct{})
@@ -243,10 +252,15 @@ func startWorkers(srv *server, ctx context.Context) func() {
 		// slow DHT put delays the names, never the control plane's readiness.
 		go srv.reconcileNamesContext(jobCtx)
 	}
+	var once sync.Once
 	return func() {
-		stopJobs()
-		<-sourcesDone
-		close(flushDone)
+		once.Do(func() {
+			stopJobs()
+			<-jobsDone
+			srv.jobs.wait()
+			<-sourcesDone
+			close(flushDone)
+		})
 	}
 }
 

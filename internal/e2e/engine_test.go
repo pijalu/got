@@ -37,9 +37,15 @@ func TestE2EPublishesWithoutGitAndClonesWithGit(t *testing.T) {
 		"PATH="+binaries,
 		"GOT_CACHE="+h.cache,
 		"GOT_DHT=off",
+		"GOT_NO_DAEMON=1",
+		"GOT_DAEMON_ENDPOINT=",
 	)
+	// Pin loopback listen like h.publish() so pointer peer hints are loopback,
+	// never the runner's NAT/LAN outbound address (non-hairpinnable on GitHub
+	// macOS runners, causing 10m fetch stalls), and no public tracker chatter.
 	publisher := startProcess(t, publisherEnv, filepath.Join(binaries, "got"),
-		"publish", "--repo", h.repoDir, "--pointer", h.pointer)
+		"publish", "--repo", h.repoDir, "--pointer", h.pointer,
+		"--listen", "127.0.0.1:0", "--no-tracker")
 	if err := h.waitForSequence(1, 90*time.Second); err != nil {
 		t.Fatalf("publish without git on PATH: %v\n%s", err, publisher.output())
 	}

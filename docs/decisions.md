@@ -694,6 +694,31 @@ maintainers and users who want independent provenance run
 `gh attestation verify <file> --repo pijalu/got`. Install docs show pinning both the installer script URL and `GOT_VERSION` to the same
 release tag because piping a mutable `main` script can skew script and binary versions.
 
+**Cross-platform parity fixes solve platform semantics, never skip the failing platform.** Running
+the combined stack on real GitHub runners surfaced Windows, Linux, and macOS defects that local
+macOS gates cannot see:
+
+- Windows `os.Rename` is `MoveFileEx` and fails `Access is denied` whenever a reader holds the
+  destination open (Go's `os.Open` omits `FILE_SHARE_DELETE`). Credential rotation uses
+  `os.Root.Rename` (`FileRenameInformationEx` with `FILE_RENAME_POSIX_SEMANTICS` on Windows,
+  `renameat` on unix) so atomic replacement works under concurrent readers. The concurrent-rename
+  test also keeps the original handle open so ext4 inode-number recycling cannot make a 50-write
+  start-vs-end `os.SameFile` check pass by accident.
+- Daemon shutdown stops and joins the job dispatcher and running job bodies before closing the
+  transfer engine, fixing both production drain order and test `TempDir` `RemoveAll` races where
+  cancelled-but-unjoined jobs kept writing cache files during cleanup.
+- Mirror bare repositories persist `core.longpaths=true` in their own local `config`: a 138-character
+  repository ID pushes `mirror.git/objects/pack/pack-<sha>.pack` paths past Windows' 260-char limit
+  even when tests deliberately disable global and system Git config.
+- File locators normalise local paths with `filepath.FromSlash`, accept a Windows drive-letter
+  authority (`file://D:/...` as well as canonical `file:///D:/...`) on Windows only, and test
+  helpers build canonical drive `file:///D:/...` URLs (a leading slash before `D:/` keeps `net/url`
+  from parsing `D:` as the URL `Host`). Remote authorities stay refused on every OS.
+- Scrubbing tests assert `syscall.ENOENT.Error()` rather than the Linux-only phrase `no such file`,
+  and LFS opt-in clone tests pass `GIT_LFS_SKIP_SMUDGE=1` so runners with global `git-lfs`
+  filter-process installed check out the expected pointer stub instead of smudging from a `got::`
+  URL.
+
 **User documentation describes behaviour; this page records reasons.** Plans, milestone tables, and
 status narration are archived under `docs/archive/` and stay out of the published manual: they age
 into statements that contradict the code, while a decision and its reason can be re-argued.

@@ -5,7 +5,6 @@ package helper_test
 
 import (
 	"context"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -148,7 +147,7 @@ func TestRealGitHelperLSRemoteAndCloneURLs(t *testing.T) {
 	}
 	repoDir, ptrPath, head := setupPublishedPointer(t)
 	c := newGitClient(t)
-	fileURI := (&url.URL{Scheme: "file", Path: filepath.ToSlash(ptrPath)}).String()
+	fileURI := fileURLForTest(ptrPath)
 	remotes := []string{
 		"got::" + ptrPath,
 		"got::" + fileURI,
@@ -215,7 +214,7 @@ func TestRealGitHelperFetchPullAndRefusals(t *testing.T) {
 	}
 	repoDir, ptrPath, _ := setupPublishedPointer(t)
 	c := newGitClient(t)
-	fileURI := (&url.URL{Scheme: "file", Path: filepath.ToSlash(ptrPath)}).String()
+	fileURI := fileURLForTest(ptrPath)
 
 	t.Run("fetch and pull from recorded got:// origin", func(t *testing.T) {
 		checkGitFetchPullFromGotURL(t, c, repoDir, fileURI, ptrPath)

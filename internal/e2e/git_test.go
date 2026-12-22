@@ -6,6 +6,7 @@
 package e2e
 
 import (
+	"encoding/json"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -120,10 +121,60 @@ func copyPointerIntoSpacedDir(t *testing.T, root, pointerPath string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A pointer stores snapshot and artifact metainfo locations relative to its
+	// own directory. Relocating only pointer.json into a subdir breaks relative
+	// locations (Linux stores "source/..."; macOS only escaped this when /var vs
+	// /private/var symlink mismatch made publish write absolute paths instead).
+	body = absolutizePointerLocations(t, filepath.Dir(pointerPath), body)
 	if err := os.WriteFile(spacedPtr, body, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(spacedPtr)}).String()
+	p := filepath.ToSlash(spacedPtr)
+	if filepath.VolumeName(spacedPtr) != "" && !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return (&url.URL{Scheme: "file", Path: p}).String()
+}
+
+func absolutizePointerLocations(t *testing.T, dir string, body []byte) []byte {
+	t.Helper()
+	var doc map[string]any
+	if err := json.Unmarshal(body, &doc); err != nil {
+		t.Fatalf("decode copied pointer: %v", err)
+	}
+	if snap, ok := doc["snapshot"]; ok {
+		doc["snapshot"] = absPointerLocation(dir, snap)
+	}
+	absolutizeArtifactTorrents(dir, doc)
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatalf("encode relocated pointer: %v", err)
+	}
+	return out
+}
+
+func absolutizeArtifactTorrents(dir string, doc map[string]any) {
+	artifacts, ok := doc["artifacts"].([]any)
+	if !ok {
+		return
+	}
+	for _, item := range artifacts {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		if torrent, ok := m["torrent"]; ok {
+			m["torrent"] = absPointerLocation(dir, torrent)
+		}
+	}
+}
+
+func absPointerLocation(dir string, v any) any {
+	s, ok := v.(string)
+	if !ok || s == "" || filepath.IsAbs(s) {
+		return v
+	}
+	return filepath.Join(dir, s)
 }
 
 // TestE2EPushIsRejected proves the read-only guarantee reaches the user through

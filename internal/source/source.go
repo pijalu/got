@@ -21,6 +21,7 @@ package source
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -98,7 +99,7 @@ func For(url, cacheRoot string, timeout time.Duration, warn func(string)) (fetch
 	case LooksLikeRepoID(target):
 		return nil, RepoIDError(target)
 	default:
-		return pointer.FileResolver{Path: target}, nil
+		return pointer.FileResolver{Path: filepath.FromSlash(target)}, nil
 	}
 }
 
@@ -117,6 +118,7 @@ func fileURISource(target, cacheRoot string, timeout time.Duration, warn func(st
 // converted to its local path before this runs, so `file:out.torrent` resolves
 // like `out.torrent`.
 func fileSource(path, cacheRoot string, timeout time.Duration, warn func(string)) (fetch.Source, error) {
+	path = filepath.FromSlash(path)
 	if strings.HasSuffix(path, torrentfile.Suffix) {
 		return TorrentFileFor(path, cacheRoot, timeout, warn)
 	}

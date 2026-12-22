@@ -21,9 +21,15 @@ import (
 )
 
 // fileURL builds a canonical file:// URI for path, percent-encoding spaces and
-// other reserved characters the way a caller's URL formatter does.
+// other reserved characters the way a caller's URL formatter does. On Windows
+// the drive path gets a leading slash so the URL is file:///D:/... and url.Parse
+// never mistakes D: for a URL authority (Host).
 func fileURL(path string) string {
-	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
+	p := filepath.ToSlash(path)
+	if filepath.VolumeName(path) != "" && !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	return (&url.URL{Scheme: "file", Path: p}).String()
 }
 
 // nativeURLOutcome converts an expected slash-separated path to the platform's

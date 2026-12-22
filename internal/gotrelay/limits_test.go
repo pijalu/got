@@ -20,9 +20,21 @@ func TestAuthenticatedPublisherReleasesSetupSlot(t *testing.T) {
 	_ = dialTestPublisher(t, server, key)
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	second, err := DialPublisher(ctx, server.Addr().String(), key)
-	if err != nil {
-		t.Fatalf("authenticated publisher retained the only per-IP setup slot: %v", err)
+	// The server releases the setup slot after writing the auth reply, so under
+	// runner load the second dial can arrive a few goroutine ticks before the
+	// first session's releaseSetup runs. Retry within the 2s budget: a session
+	// that truly retains its slot keeps refusing every retry and still fails.
+	var second *Publisher
+	var err error
+	for {
+		second, err = DialPublisher(ctx, server.Addr().String(), key)
+		if err == nil {
+			break
+		}
+		if ctx.Err() != nil {
+			t.Fatalf("authenticated publisher retained the only per-IP setup slot: %v", err)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	defer second.Close()
 }

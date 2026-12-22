@@ -348,8 +348,16 @@ func startAuthzRemoteListener(t *testing.T, creds []CredentialRecord) (srv *serv
 		t.Fatalf("recoverState: %v", err)
 	}
 	jobsCtx, stopJobs := context.WithCancel(context.Background())
-	go srv.jobs.Serve(jobsCtx)
-	t.Cleanup(stopJobs)
+	jobsDone := make(chan struct{})
+	go func() {
+		defer close(jobsDone)
+		srv.jobs.Serve(jobsCtx)
+	}()
+	t.Cleanup(func() {
+		stopJobs()
+		<-jobsDone
+		srv.jobs.wait()
+	})
 
 	cfg := RemoteAccess{ListenAddr: "127.0.0.1:0", TLSCert: cert, TLSKey: key, BasicFile: basic}
 	gs, ln, listenAddr, closeLn, err := openRemoteListener(cfg, srv)

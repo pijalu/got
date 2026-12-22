@@ -272,7 +272,7 @@ func writeCredentialFileAtomic(path string, data []byte) error {
 	if err := os.Chmod(tmpName, 0o600); err != nil {
 		return fmt.Errorf("verify temporary credential file mode: %w", err)
 	}
-	if err := os.Rename(tmpName, path); err != nil {
+	if err := renameReplaceFile(tmpName, path); err != nil {
 		return fmt.Errorf("atomically replace credential file %s: %w", path, err)
 	}
 	renamed = true
@@ -283,6 +283,23 @@ func writeCredentialFileAtomic(path string, data []byte) error {
 		return fmt.Errorf("sync credential directory %s: %w", dir, err)
 	}
 	return nil
+}
+
+// renameReplaceFile atomically renames tmpName over path with POSIX rename
+// semantics. On Windows os.Rename maps to MoveFileEx, which fails with
+// "Access is denied" while any reader holds path open (Go opens files without
+// FILE_SHARE_DELETE); os.Root.Rename uses FileRenameInformationEx with
+// FILE_RENAME_POSIX_SEMANTICS on Windows (and renameat on unix), so credential
+// rotation succeeds while remote logins read basic.json. Both names are
+// basenames inside dir, so the operation never escapes the directory root.
+func renameReplaceFile(tmpName, path string) error {
+	dir := filepath.Dir(path)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	return root.Rename(filepath.Base(tmpName), filepath.Base(path))
 }
 
 // CredentialStore is the verified view of one credential file.

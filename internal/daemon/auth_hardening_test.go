@@ -260,7 +260,16 @@ func TestWriteCredentialFileConcurrentReadersNeverSeePartial(t *testing.T) {
 	if err := WriteCredentialFile(path, setA); err != nil {
 		t.Fatal(err)
 	}
-	before, err := os.Stat(path)
+	// Keep the original inode open across every write: once a rename unlinks an
+	// unreferenced inode, filesystems with inode-number reuse (e.g. ext4) hand
+	// that number to a later temp file, so an unheld start-vs-end os.Stat pair
+	// can land back on the original number despite 50 real renames.
+	beforeFile, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = beforeFile.Close() }()
+	before, err := beforeFile.Stat()
 	if err != nil {
 		t.Fatal(err)
 	}
