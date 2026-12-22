@@ -97,12 +97,14 @@ the relay operator, who still sees the sessions it relays. Registrations select 
 identities. For hybrid metadata, the v2 value is the first 20 bytes of the full identity; full-hash
 verification never uses that truncation. A consumer must start with an ordinary BitTorrent handshake;
 there is no destination field a client can use to dial an arbitrary host. Multiplexing carries many
-registrations and active peers over the publisher's one outbound TCP session. Initial routes for one
-artifact are acknowledged as a group, partial new registrations roll back, and conflicting routes are
-refused: either locally by the publisher's cross-identity ambiguity check before opening routes
-(`ambiguous got-relay route ...`) or on the server by exclusive route ownership (a registration status
-for route conflict, `got-relay route conflict`, when a different publisher session already holds the
-infohash). Both refusals leave partial initial readiness unadvertised.
+registrations and active peers over the publisher's one outbound TCP session. Every route is
+acknowledged on its own registration stream before that route becomes claimable. Refusals are either
+local — the publisher's cross-identity ambiguity check before opening routes for an identity
+(`ambiguous got-relay route ...`) or a bad key/endpoint/capacity failure — or server-side exclusive
+route ownership (a registration status for route conflict, `got-relay route conflict`, when a
+different publisher session already holds the infohash). Non-conflict initial failures roll back only
+the new routes opened by that call; a route conflict refuses only the conflicting hashes while
+non-conflicting routes from the same call stay registered and healthy.
 
 ## Route ownership and quotas
 
@@ -133,12 +135,35 @@ snapshot signature.
 
 **Conflict signaling and publisher behavior.** The wire registration status byte distinguishes
 success (`1`), generic refusal (`0`), and route conflict (`2`); Go clients distinguish the last with
-`gotrelay.IsRouteConflict(err)`, separate from generic capacity or authentication refusal. An initial
-`Register`/`RegisterRoutes` conflict returns that error immediately and rolls
-back new routes from that call without advertising partial relay readiness. When an already-running
-publisher worker loses its idle stream and hits a conflict while replenishing, it backs off
-exponentially from 1s up to 30s (never a zero-delay retry loop) and **keeps its shared TCP session and
-healthy routes alive** — a conflict on one hash never tears down other hashes on the same session.
+`gotrelay.IsRouteConflict(err)`, separate from generic capacity or authentication refusal. At the
+`gotrelay.Publisher` level, `Register`/`RegisterRoutes` returns `errRouteConflict` when any requested
+route is held by another session, **keeps the shared TCP session and non-conflicting routes from the
+call alive**, and starts background retry workers for the conflicted hashes. Non-conflict failures
+(capacity `errRefused`, key/auth failure, transport error) still close the new streams opened by that
+call and leave existing routes untouched.
+
+Conflict retries — whether from an initial conflicted registration or a lost idle stream — back off
+exponentially from 1s up to 30s with context cancellation (never a zero-delay retry loop). Once the
+other publisher session closes its last stream for that infohash or disconnects, the retrying
+publisher reclaims the route automatically and clears its conflict entry without manual intervention.
+
+In `torrentx` (`Peer` and the daemon's shared transfer engine), an exclusive route conflict is
+**non-fatal to verified data**: `Hold`/`Engine.Seed` and fetch completion (`track`) still mount, verify,
+serve, and download the torrent over direct, tracker, and DHT paths. The conflict is surfaced in
+`got daemon status` as `relayRouteConflicts` and text warning, and the peer **withholds its relay
+endpoint from advertised peer hints** while it is disconnected or has any active route conflict
+(`RouteConflicts() > 0`), so a consumer for a conflicted infohash is never directed to a relay route
+owned by another publisher. Local cross-identity ambiguity (`ambiguous got-relay route ...`), bad
+relay keys, unreachable relay endpoints, and non-conflict capacity refusals still return errors.
+
+**`got publish` local daemon handoff.** When `got publish` hands seeding to a local daemon, only the
+daemon's publisher session registers the repository's relay routes; the foreground seeder seeds
+without a relay session so foreground and daemon never compete for their own routes. On a failed
+handoff, the foreground seeder reattaches its relay listener before serving in the foreground. Other
+multi-process overlaps (for example `got seed` keeping a foreground seeder while the daemon also seeds,
+or a peer reseeding a download with the same `GOT_RELAY`) are resolved by the same rule: one session
+holds each route on the relay, the other reports `relayRouteConflicts` and serves over direct paths
+until the holder releases it.
 
 **Default server-enforced caps** (zero config values select these defaults; every CLI flag below is
 also shown by `got-relay -help`):
@@ -186,7 +211,8 @@ The daemon persists only the relay endpoint and key-file path, never key content
 has a different network policy, stop it and start it again with the new policy rather than silently
 switching routes. `--advertise`/`GOT_ADVERTISE` conflicts with relay configuration: do not assert a
 separate public identity for the same publisher. Direct public addresses remain in the peer hints, and
-the relay hint appears only after its first infohash registration succeeds.
+the relay hint appears only while the relay session is connected and has no active route conflicts
+(withheld during any `RouteConflicts() > 0` state, even if some sibling routes are healthy).
 
 To return a stopped daemon to direct-only operation, run `got daemon start --relay=`. The explicitly empty
 endpoint clears both persisted relay fields; an omitted `--relay` flag leaves them unchanged. Combining the
@@ -199,11 +225,14 @@ text calls it `registered routes`. One hybrid
 artifact counts twice. Status never reports the key. There is no outbound relay session for an idle
 daemon with no held hashes. Once registered, one shared session replenishes routes and reconnects
 with bounded exponential backoff; daemon status and discovery do not wait for that reconnection.
-When another publisher session holds one of the daemon's hash routes, `got daemon status --json` also
-includes `relayRouteConflicts` (omitted when zero) and text status prints a `got-relay route conflict: ...`
-line alongside `got-relay: ...`. Initial route conflicts fail `Hold`/`publish` with an error containing
-`got-relay route conflict`; transient conflicts on established routes clear automatically from status
-once the other publisher disconnects and replenishment succeeds.
+`relayConnected` reports whether the shared relay session is connected and `relayRegisteredHashes`
+counts the routes this session currently holds on it. When another publisher session holds one of the
+daemon's hash routes, `got daemon status --json` also includes `relayRouteConflicts` (the count of
+conflicted hash routes, omitted when zero) and text status prints a `got-relay route conflict: ...`
+line alongside `got-relay: ...`. A route conflict does not fail `Hold`, daemon `Seed`, or `fetch`
+completion: the daemon keeps serving verified bytes over direct paths, withholds the relay peer hint
+while conflicts exist, and reclaims conflicted routes automatically (1s–30s backoff) once the other
+publisher session releases them and `relayRouteConflicts` returns to zero.
 
 The consumer needs no key, no relay flag, and no special transport:
 

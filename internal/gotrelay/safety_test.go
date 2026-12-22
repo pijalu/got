@@ -312,14 +312,48 @@ func TestPublisherConflictBackoffAndRecovery(t *testing.T) {
 		t.Fatalf("RouteConflicts after repeated retries = %d, want still 1", got)
 	}
 	_ = vsess.Close()
-	waitForServerCondition(t, 3*time.Second, "victim route release", func() bool {
-		holders, idle := routeHolderAndIdleCount(server, hash)
-		return holders == 0 && idle == 0
+	waitForServerCondition(t, 5*time.Second, "automatic conflict recovery after holder disconnect", func() bool {
+		return att.RouteConflicts() == 0 && att.Registered() == 1
 	})
-	if err := att.Register(context.Background(), hash); err != nil {
-		t.Fatalf("register after conflict released: %v", err)
+	requireRegistrationStatus(t, mustExtraPublisherSession(t, addr), hash, statusRouteConflict)
+}
+
+func mustExtraPublisherSession(t *testing.T, addr string) *yamux.Session {
+	t.Helper()
+	session, _ := mustPublisherYamux(t, addr)
+	return session
+}
+
+func TestPublisherRegisterRoutesKeepsHealthyRoutesOnPartialConflict(t *testing.T) {
+	server := startTestServer(t, Config{})
+	hashA := [20]byte{0x31, 0x01}
+	hashB := [20]byte{0x32, 0x02}
+	vsess, _ := mustPublisherYamux(t, server.Addr().String())
+	mustRegisterStream(t, vsess, hashB)
+	waitForServerCondition(t, 3*time.Second, "victim idle route ready", func() bool {
+		_, idle := routeHolderAndIdleCount(server, hashB)
+		return idle == 1
+	})
+
+	att := dialTestPublisher(t, server, nil)
+	err := att.RegisterRoutes(context.Background(), [][20]byte{hashA, hashB})
+	if !errors.Is(err, errRouteConflict) {
+		t.Fatalf("partial conflict RegisterRoutes error = %v, want errRouteConflict", err)
 	}
-	if got := att.RouteConflicts(); got != 0 {
-		t.Fatalf("RouteConflicts after recovery = %d, want 0", got)
+	if !att.Connected() {
+		t.Fatal("partial conflict closed shared publisher session")
 	}
+	if got := att.Registered(); got != 1 {
+		t.Fatalf("Registered after partial conflict = %d, want 1 healthy sibling route", got)
+	}
+	if got := att.RouteConflicts(); got != 1 {
+		t.Fatalf("RouteConflicts after partial conflict = %d, want 1", got)
+	}
+	requireRegistrationStatus(t, mustExtraPublisherSession(t, server.Addr().String()), hashA, statusRouteConflict)
+	requireRegistrationStatus(t, mustExtraPublisherSession(t, server.Addr().String()), hashB, statusRouteConflict)
+
+	_ = vsess.Close()
+	waitForServerCondition(t, 5*time.Second, "automatic partial-conflict recovery", func() bool {
+		return att.RouteConflicts() == 0 && att.Registered() == 2
+	})
 }

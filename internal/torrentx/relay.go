@@ -69,10 +69,16 @@ func (p *Peer) registerRelay(ctx context.Context, identity Identity) error {
 		}
 	}
 	if err := publisher.RegisterRoutes(ctx, hashes); err != nil {
-		if initial {
-			_ = publisher.Close()
+		if !gotrelay.IsRouteConflict(err) {
+			if initial {
+				_ = publisher.Close()
+			}
+			return fmt.Errorf("register got-relay routes for %s: %w", identity.Primary(), err)
 		}
-		return fmt.Errorf("register got-relay routes for %s: %w", identity.Primary(), err)
+		// Exclusive route conflict is non-fatal to local seeding and fetching:
+		// the session and any healthy routes stay up, conflicted hashes retry in
+		// the background, and status reports RelayRouteConflicts while relayAddr
+		// withholds the relay hint so consumers never reach another holder.
 	}
 	if initial {
 		p.relay = publisher
@@ -138,10 +144,12 @@ func (p *Peer) closeRelay() {
 }
 
 // relayAddr is non-blocking: connection setup never runs in an advertisement
-// or status view, and an unready/degraded session contributes no public hint.
+// or status view. A disconnected session or any active route conflict
+// contributes no relay hint, so a consumer for a conflicted infohash is never
+// sent to a relay route owned by another publisher session.
 func (p *Peer) relayAddr() (string, int) {
 	publisher := p.liveRelay.Load()
-	if publisher == nil || !publisher.Connected() {
+	if publisher == nil || !publisher.Connected() || publisher.RouteConflicts() > 0 {
 		return "", 0
 	}
 	host, portText, err := net.SplitHostPort(p.relayEndpoint)
@@ -187,6 +195,71 @@ func (p *Peer) appendRelayAddr(addrs []string) []string {
 		}
 	}
 	return append(addrs, addr)
+}
+
+// AttachRelay adds an outbound relay listener to a foreground seeder that was
+// started without relay routes (the local daemon handoff path) after daemon
+// handoff failed, so foreground fallback still serves over the relay. It is
+// idempotent for the same endpoint.
+func (s *Seeder) AttachRelay(ctx context.Context, endpoint, keyFile string) error {
+	relayEndpoint, relayKey, err := loadPeerRelayConfig(PeerConfig{RelayEndpoint: endpoint, RelayKeyFile: keyFile})
+	if err != nil || relayEndpoint == "" {
+		return err
+	}
+	if !s.setRelayTarget(relayEndpoint, relayKey) {
+		return nil
+	}
+	keys := s.peer.heldHashKeys()
+	seen := make(map[string]bool, len(keys))
+	for _, hash := range keys {
+		if err := s.attachRelayHash(ctx, hash, seen); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Seeder) setRelayTarget(endpoint string, key []byte) bool {
+	p := s.peer
+	p.relayMu.Lock()
+	defer p.relayMu.Unlock()
+	if p.relayEndpoint == endpoint && (p.relay != nil || p.relayKey != nil) {
+		return false
+	}
+	p.relayEndpoint = endpoint
+	p.relayKey = key
+	s.announcedAt = nil
+	return true
+}
+
+func (p *Peer) heldHashKeys() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	keys := make([]string, 0, len(p.byHash))
+	for hash := range p.byHash {
+		keys = append(keys, hash)
+	}
+	return keys
+}
+
+func (s *Seeder) attachRelayHash(ctx context.Context, hash string, seen map[string]bool) error {
+	t := s.peer.torrentFor(hash)
+	if t == nil {
+		return nil
+	}
+	info, err := infoFromTorrent(t)
+	if err != nil {
+		return err
+	}
+	identity, err := IdentityFromInfo(info)
+	if err != nil {
+		return err
+	}
+	if seen[identity.Primary()] {
+		return nil
+	}
+	seen[identity.Primary()] = true
+	return s.peer.registerRelay(ctx, identity)
 }
 
 func (p *Peer) addRelayAddr(set *addrSet) {

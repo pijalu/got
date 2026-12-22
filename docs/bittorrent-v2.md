@@ -90,9 +90,11 @@ The three availability roles remain distinct:
 
 A hybrid artifact needs two 20-byte relay routes: its legacy hash and the first 20 bytes of its full v2
 hash. Two hybrid artifacts therefore produce **four routes**, all carried by **one authenticated
-publisher TCP session**. Registration is acknowledged as a group before the relay becomes a ready route;
-a capacity, key, timeout, route-conflict, or local route-ambiguity failure does not advertise partial
-initial readiness.
+publisher TCP session**. Each route is acknowledged on its stream before it can carry a consumer.
+Local route-ambiguity checks run before opening routes, and a capacity, key, or timeout failure rolls
+back the new routes opened by that call. An exclusive route conflict refuses only the conflicting
+hashes: non-conflicting routes from the same call stay registered and conflicted hashes are retried in
+the background with 1s–30s backoff until the other holder disconnects.
 Consumed and dropped routes replenish or close independently, including after relay reconnection.
 
 `got daemon status --json` reports `relayRegisteredHashes`, whose value is

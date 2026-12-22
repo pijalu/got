@@ -165,6 +165,21 @@ silently claimed slots always free themselves. No idle-registration TTL is impos
 streams, because publisher workers hold one idle stream open until claimed and session-level yamux
 keepalives do not reset stream deadlines.
 
+**Relay route conflicts never block verified data, never divert hints to another holder, and never
+self-conflict on local daemon handoff.** Server-side ownership still refuses any cross-session
+co-registration with status `2` (`got-relay route conflict`). On the publisher client, an initial
+`RegisterRoutes` conflict returns `errRouteConflict` for callers that inspect it, keeps healthy new
+routes from the same group registered, and starts conflict-retry workers per conflicted hash (1s–30s
+exponential backoff) that reclaim ownership automatically once the holder disconnects; non-conflict
+failures still roll back only new routes in that call. Inside `torrentx`, `Peer.registerRelay` treats
+`errRouteConflict` as non-fatal so `Hold`, daemon `Engine.Seed`, and fetch `track` never fail verified
+data transfers over a relay ownership dispute. Instead `relayRouteConflicts` in daemon status reports
+the conflicted route count and `Peer.relayAddr` omits the relay endpoint from peer hints whenever any
+route on the session is conflicted, preventing consumer diversion to the other holder's streams. For
+`got publish` handing off to a local daemon, the foreground seeder omits relay registration so only the
+daemon's single publisher session claims the routes; on handoff failure it reattaches its relay
+listener via `Seeder.AttachRelay` before continuing as the foreground server.
+
 ## Dependencies and maintenance
 
 **The BitTorrent library is pinned exactly.** Upgrades land with measured evidence and a recorded way

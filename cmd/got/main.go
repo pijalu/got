@@ -471,6 +471,33 @@ func resolveSeedFormats(chunkValue, versionValue string) (int64, string, error) 
 	return chunkBytes, version, nil
 }
 
+func publishHandsOffToLocalDaemon(command string, settings daemon.Settings) bool {
+	return command == "publish" && settings.UseDaemon && !settings.IsRemote()
+}
+
+// publishSeedOptions strips the relay pair from the foreground seeder when a
+// local `got publish` hands off to the daemon: the daemon's single publisher
+// session owns the relay routes instead of two competing local sessions.
+func publishSeedOptions(opts publish.Options, handoffToDaemon bool) publish.Options {
+	if handoffToDaemon {
+		opts.RelayEndpoint = ""
+		opts.RelayKeyFile = ""
+	}
+	return opts
+}
+
+// restoreForegroundRelayFallback reattaches the relay listener to the
+// foreground seeder when local daemon handoff failed so fallback serving still
+// includes the relay route.
+func restoreForegroundRelayFallback(ctx context.Context, result *publish.Result, endpoint, keyFile string, handoff, registered bool) {
+	if !handoff || registered || endpoint == "" || result == nil || result.Seeder == nil {
+		return
+	}
+	if err := result.Seeder.AttachRelay(ctx, endpoint, keyFile); err != nil {
+		warnf("foreground relay fallback could not attach got-relay: %v", err)
+	}
+}
+
 func runSeedCommand(args []string, command string, run func(context.Context, publish.Options) (*publish.Result, error)) error {
 	fs := newFlagSet("publish")
 	torrentVersion := ""
@@ -534,6 +561,8 @@ func runSeedCommand(args []string, command string, run func(context.Context, pub
 		RelayKeyFile:   relayKeyFile,
 		Warn:           warn,
 	}
+	handoffToDaemon := publishHandsOffToLocalDaemon(command, daemonSettings)
+	opts = publishSeedOptions(opts, handoffToDaemon)
 	result, err := run(ctx, opts)
 	if err != nil {
 		return err
@@ -546,6 +575,7 @@ func runSeedCommand(args []string, command string, run func(context.Context, pub
 	// The daemon registers the git dir — where the staged bytes live — not
 	// the working-copy path the command was given.
 	registered := registerPublication(ctx, command, daemonSettings, result, &flags)
+	restoreForegroundRelayFallback(ctx, result, relayEndpoint, relayKeyFile, handoffToDaemon, registered)
 	reportPublishResult(result, trackerList)
 	// A resume that revived more than the newest publication says so: each of
 	// these sequences answers the pinned links that name it.
