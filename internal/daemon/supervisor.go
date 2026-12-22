@@ -285,24 +285,25 @@ func Probe(stateDir string) (*HealthSnapshot, error) {
 		return nil, err
 	}
 	return &HealthSnapshot{
-		PID:             int(st.Pid),
-		Version:         st.Version,
-		Protocol:        int(ProtocolVersion),
-		UptimeSeconds:   st.UptimeSeconds,
-		Ready:           st.Running,
-		SwarmAddrs:      st.SwarmAddrs,
-		SwarmBindAddrs:  st.SwarmBindAddrs,
-		RelayEndpoint:   st.RelayEndpoint,
-		RelayConnected:  st.RelayConnected,
-		RelayRegistered: int(st.RelayRegisteredHashes),
-		LocalDiscovery:  st.LocalDiscovery,
-		SuperSeeding:    st.SuperSeeding,
-		WebseedListen:   st.WebseedListen,
-		MetricsListen:   st.MetricsListen,
-		Encryption:      st.Encryption,
-		Torrents:        st.Torrents,
-		BannedPeerIPs:   st.BannedPeerIps,
-		Listen:          st.Listen,
+		PID:                 int(st.Pid),
+		Version:             st.Version,
+		Protocol:            int(ProtocolVersion),
+		UptimeSeconds:       st.UptimeSeconds,
+		Ready:               st.Running,
+		SwarmAddrs:          st.SwarmAddrs,
+		SwarmBindAddrs:      st.SwarmBindAddrs,
+		RelayEndpoint:       st.RelayEndpoint,
+		RelayConnected:      st.RelayConnected,
+		RelayRegistered:     int(st.RelayRegisteredHashes),
+		RelayRouteConflicts: int(st.RelayRouteConflicts),
+		LocalDiscovery:      st.LocalDiscovery,
+		SuperSeeding:        st.SuperSeeding,
+		WebseedListen:       st.WebseedListen,
+		MetricsListen:       st.MetricsListen,
+		Encryption:          st.Encryption,
+		Torrents:            st.Torrents,
+		BannedPeerIPs:       st.BannedPeerIps,
+		Listen:              st.Listen,
 	}, nil
 }
 
@@ -319,6 +320,9 @@ type HealthSnapshot struct {
 	RelayEndpoint   string
 	RelayConnected  bool
 	RelayRegistered int
+	// RelayRouteConflicts counts infohash routes currently refused because
+	// another publisher session holds them under exclusive route ownership.
+	RelayRouteConflicts int
 	// LocalDiscovery is the daemon's BEP 14 multicast state, so a status can
 	// say why LAN peers appeared without a tracker or a hint (P2 of the
 	// reachability plan).

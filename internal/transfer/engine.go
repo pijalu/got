@@ -438,6 +438,9 @@ func (e *Engine) AdvertiseAddrsCached() []string { return e.peer.AdvertiseAddrsC
 // RelayState exposes publisher relay readiness without blocking control RPCs.
 func (e *Engine) RelayState() (string, bool, int) { return e.peer.RelayState() }
 
+// RelayRouteConflicts exposes active relay route conflicts without blocking.
+func (e *Engine) RelayRouteConflicts() int { return e.peer.RelayRouteConflicts() }
+
 // Port is the port the engine's BitTorrent socket listens on.
 func (e *Engine) Port() int { return e.port }
 

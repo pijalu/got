@@ -74,16 +74,19 @@ $ got-relay -listen :7443 -key-file /etc/got-relay/publisher.key
 
 Give that key only to publishers authorized to use this service, through a secret channel. Possession
 of the key authorizes publisher registration; it is not a consumer credential or a repository signing
-key. A shared community key cannot isolate a malicious publisher from route/availability abuse, so use
-separate service instances/keys for mutually untrusted publisher groups. Moderation on a public relay
-is bounded by the same connection, registration, and per-peer limits a private one uses.
+key. A shared community key cannot isolate a malicious publisher from availability or metadata abuse,
+so use separate service instances/keys for mutually untrusted publisher groups. Both public and
+private relays enforce exclusive infohash route ownership by default and the same per-source-IP and
+global connection, session, idle, and active-relay bounds.
 
 Keep the service's default bounds or set `-setup-timeout`, `-max-setup`, `-max-setup-per-ip`,
-`-max-idle`, `-max-idle-per-publisher`, and `-max-active`. `got-relay -help` prints the current
-defaults. The measured macOS arm64 development build is 7,424,690 bytes (7.08 MiB): the TLS
-publisher leg costs about 3.4 MiB over the 3.82 MiB a plaintext relay used to be. It does not
-link Got's repository engines or the anacrolix torrent client. Successful and in-progress
-registrations each have bounded global/per-publisher slots; slow setup also has a hard deadline.
+`-max-idle`, `-max-idle-per-publisher`, `-max-active`, `-max-active-per-ip`, `-max-publishers`,
+`-max-publishers-per-ip`, `-consumer-idle-timeout`, and `-allow-shared-routes` (the exact defaults are
+listed under Route ownership and quotas below). `got-relay -help` prints the current defaults. The
+measured macOS arm64 development build is 7,424,690 bytes (7.08 MiB): the TLS publisher leg costs
+about 3.4 MiB over the 3.82 MiB a plaintext relay used to be. It does not link Got's repository
+engines or the anacrolix torrent client. Successful and in-progress registrations each have bounded
+global and per-source-IP slots; slow setup also has a hard deadline.
 
 The control protocol is deliberately Got-specific, not a SOCKS or HTTP proxy, a VPN, or arbitrary TCP
 forwarding. The publisher leg is a TLS 1.3 session whose key comes from the handshake, not from a
@@ -95,8 +98,66 @@ identities. For hybrid metadata, the v2 value is the first 20 bytes of the full 
 verification never uses that truncation. A consumer must start with an ordinary BitTorrent handshake;
 there is no destination field a client can use to dial an arbitrary host. Multiplexing carries many
 registrations and active peers over the publisher's one outbound TCP session. Initial routes for one
-artifact are acknowledged as a group, partial new registrations roll back, and ambiguous routes are
-refused.
+artifact are acknowledged as a group, partial new registrations roll back, and conflicting routes are
+refused: either locally by the publisher's cross-identity ambiguity check before opening routes
+(`ambiguous got-relay route ...`) or on the server by exclusive route ownership (a registration status
+for route conflict, `got-relay route conflict`, when a different publisher session already holds the
+infohash). Both refusals leave partial initial readiness unadvertised.
+
+## Route ownership and quotas
+
+**Exclusive infohash ownership is the default on both public and private relays.** One outbound
+publisher session (one TCP connection carrying a multiplexed session) owns an infohash on a relay
+while it holds any idle or active claimed route stream for that infohash. That same session may open
+or replace its idle stream for its own infohash — replacement is how a publisher refreshes a route —
+while any registration for an already-held infohash from a *different* publisher session is refused
+with an explicit route-conflict status, distinct from capacity or authentication refusal. Several
+different hashes still share one publisher TCP session.
+
+Ownership lasts only as long as live streams: it covers active claimed relays as well as idle streams
+and ends as soon as the publisher's last stream for that infohash closes or its session disconnects
+(cleanly or abruptly), with no timed squatting after disconnect. A reconnecting publisher therefore
+regains its own routes once the relay has processed the old session's disconnect. The publisher keeps
+the client-side cross-identity check `checkRelayRoutesLocked` unchanged: that check stops one local
+`Peer` from mapping two different torrent identities onto the same route hash (`ambiguous got-relay
+route ...`), whereas server-side exclusive ownership stops a remote stranger from co-registering your
+route.
+
+**`-allow-shared-routes` (default `false`) is the operator opt-in for shared routes.** Starting
+`got-relay` with `-allow-shared-routes` restores multi-holder co-registration so several publisher
+sessions can register the same infohash and consumers are distributed across them. Use it only for
+community co-seeding among publishers you intend to share traffic. Even then, every holder can attract
+a share of consumers and observe peer IPs and infohashes or drop/stall connections, but **cannot forge
+chunk bytes or repository refs**: consumers verify every chunk's SHA-256 digest and the ML-DSA-87
+snapshot signature.
+
+**Conflict signaling and publisher behavior.** The wire registration status byte distinguishes
+success (`1`), generic refusal (`0`), and route conflict (`2`); Go clients distinguish the last with
+`gotrelay.IsRouteConflict(err)`, separate from generic capacity or authentication refusal. An initial
+`Register`/`RegisterRoutes` conflict returns that error immediately and rolls
+back new routes from that call without advertising partial relay readiness. When an already-running
+publisher worker loses its idle stream and hits a conflict while replenishing, it backs off
+exponentially from 1s up to 30s (never a zero-delay retry loop) and **keeps its shared TCP session and
+healthy routes alive** — a conflict on one hash never tears down other hashes on the same session.
+
+**Default server-enforced caps** (zero config values select these defaults; every CLI flag below is
+also shown by `got-relay -help`):
+
+| Resource | Default | Flag | Scope and release |
+| --- | --- | --- | --- |
+| Transport, auth, route setup timeout | `10s` | `-setup-timeout` | Deadline on initial handshake, key proof, registration ack, and unclaimed route waits |
+| Concurrent setup handshakes | `64` global, `8` per source IP | `-max-setup`, `-max-setup-per-ip` | Held until publisher auth completes, and for consumers held across `claimRoute` until a route is claimed or setup fails/times out |
+| Live established publisher sessions | `512` global, `16` per source IP | `-max-publishers`, `-max-publishers-per-ip` | Counted after TLS and key proof before the auth status byte; decremented on **every** exit path including clean close and abrupt TCP reset (`Stats.PublisherSessions` is this live gauge, not a cumulative counter) |
+| Idle registered streams | `1024` global, `256` per source IP | `-max-idle`, `-max-idle-per-publisher` | `-max-idle-per-publisher` bounds combined idle streams from one source IP across **all** its sessions (and per session); counters decrement on claim, removal, and disconnect |
+| Pending unacknowledged registrations | `1024` global, `256` per session | bounded by `-max-idle` and `-max-idle-per-publisher` | Slow/partial registration frames cannot pile up unbounded sockets |
+| Active claimed consumer relays | `128` global, `32` per source IP | `-max-active`, `-max-active-per-ip` | Global and per-IP slots acquired atomically together and released by one `defer` on every return path; consumers for an infohash with no route fail fast without holding an active slot |
+| Consumer idle timeout | `90s` | `-consumer-idle-timeout` | Closes both legs of a claimed relay when **no bytes flow in either direction** for this long; every read from and write to the consumer resets the shared activity clock, so active transfers of any length are never cut off |
+| Shared routes across publisher sessions | off | `-allow-shared-routes` | Only when set (`true`) do distinct publisher sessions share one infohash route |
+
+There is deliberately **no idle-registration TTL** that expires healthy publisher idle streams: a
+publisher worker keeps its idle stream open until claimed, with yamux keepalives at the session level
+(which do not reset per-stream deadlines). Idle squatting is bounded instead by `MaxIdle` globally and
+per source IP together with `MaxPublishers` and `MaxPublishersPerIP`.
 
 In a private relay, publisher authorization is a fresh challenge and an HMAC-SHA-256 proof with the
 shared key; in a public one the same exchange runs and any proof is accepted. The relay publishes no
@@ -138,6 +199,11 @@ text calls it `registered routes`. One hybrid
 artifact counts twice. Status never reports the key. There is no outbound relay session for an idle
 daemon with no held hashes. Once registered, one shared session replenishes routes and reconnects
 with bounded exponential backoff; daemon status and discovery do not wait for that reconnection.
+When another publisher session holds one of the daemon's hash routes, `got daemon status --json` also
+includes `relayRouteConflicts` (omitted when zero) and text status prints a `got-relay route conflict: ...`
+line alongside `got-relay: ...`. Initial route conflicts fail `Hold`/`publish` with an error containing
+`got-relay route conflict`; transient conflicts on established routes clear automatically from status
+once the other publisher disconnects and replenishment succeeds.
 
 The consumer needs no key, no relay flag, and no special transport:
 
@@ -184,17 +250,23 @@ A public relay accepts publishers it has no way to vet: the reachability it prov
 design, and its only defence is the connection, registration, and capacity bounds above. Operators who
 need to know who registers routes run it private with a key file.
 
-The public listener accepts only bounded publisher sessions (TLS, optional key proof) and standard
-BitTorrent sessions with a registered infohash. It does not expose repository storage, signing keys,
-relay credentials to consumers, arbitrary file access, remote administration, or general-purpose
-network egress.
+The public listener accepts only bounded live publisher sessions (TLS, optional key proof, global and
+per-source-IP session caps) and standard BitTorrent sessions with a registered infohash (global and
+per-source-IP active caps plus a traffic-resetting idle timeout). Exclusive route ownership prevents
+an unauthenticated stranger on a public relay from co-registering your infohash and capturing part of
+its consumers, though a relay still relays whoever owns each route and cannot vet publisher identity
+on a public instance. It does not expose repository storage, signing keys, relay credentials to
+consumers, arbitrary file access, remote administration, or general-purpose network egress.
 
 Current coverage includes real loopback BitTorrent, relay-only publication and daemon clones with
 matching HEAD/content, concurrent legacy/extended-route consumers, slow consumers, large half-closed
 transfers, public relay with no key at all, private relay refusal of a wrong or missing key, a
 captured publisher leg that leaks neither the infohash nor the relayed handshake, key-permission
-refusal, setup/idle/pending/active resource bounds, restart/reconnect, drop/re-hold, ambiguous-route
-refusal, and clean shutdown. Two hybrid artifacts hold **four routes on one publisher TCP session**;
+refusal, exclusive route ownership with route-conflict status, ownership release on disconnect,
+`-allow-shared-routes` shared-holder opt-in, publisher conflict backoff and session preservation,
+local cross-identity ambiguity refusal, global and per-IP setup/live-session/idle/active bounds,
+consumer idle timeout releasing silent slots while active transfers continue, restart/reconnect,
+drop/re-hold, and clean shutdown. Two hybrid artifacts hold **four routes on one publisher TCP session**;
 relay tests also assert that no repository payload or metainfo files appear in the relay home. The
 remote-daemon seedbox E2E covers v1 and hybrid, persists exact snapshot/chunk metainfo, and clones
 after the original publisher stops. These are precise local measurements, not an Internet capacity

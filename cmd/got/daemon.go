@@ -426,13 +426,14 @@ type daemonStatusJSON struct {
 	// SwarmAddrs are the advertised swarm addresses — what other machines
 	// should be told. SwarmBindAddrs are the raw binds, diagnostics only
 	// (bugs.md §8.3).
-	SwarmAddrs        []string `json:"swarmAddrs"`
-	SwarmBinds        []string `json:"swarmBindAddrs,omitempty"`
-	SwarmReachability string   `json:"swarmReachability,omitempty"`
-	SwarmDiagnostic   string   `json:"swarmDiagnostic,omitempty"`
-	RelayEndpoint     string   `json:"relayEndpoint,omitempty"`
-	RelayConnected    bool     `json:"relayConnected,omitempty"`
-	RelayRegistered   int      `json:"relayRegisteredHashes,omitempty"`
+	SwarmAddrs          []string `json:"swarmAddrs"`
+	SwarmBinds          []string `json:"swarmBindAddrs,omitempty"`
+	SwarmReachability   string   `json:"swarmReachability,omitempty"`
+	SwarmDiagnostic     string   `json:"swarmDiagnostic,omitempty"`
+	RelayEndpoint       string   `json:"relayEndpoint,omitempty"`
+	RelayConnected      bool     `json:"relayConnected,omitempty"`
+	RelayRegistered     int      `json:"relayRegisteredHashes,omitempty"`
+	RelayRouteConflicts int      `json:"relayRouteConflicts,omitempty"`
 	// LocalDiscovery is reported without omitempty: "off" is the answer to
 	// "why did no LAN peer appear", so the document always carries it.
 	LocalDiscovery bool `json:"localDiscovery"`
@@ -534,6 +535,7 @@ func localDaemonStatus(stateDir string) daemonStatusJSON {
 	st.RelayEndpoint = health.RelayEndpoint
 	st.RelayConnected = health.RelayConnected
 	st.RelayRegistered = health.RelayRegistered
+	st.RelayRouteConflicts = health.RelayRouteConflicts
 	st.LocalDiscovery = health.LocalDiscovery
 	st.SuperSeeding = health.SuperSeeding
 	st.WebseedListen = health.WebseedListen
@@ -567,6 +569,9 @@ func printDaemonStatusText(stateDir string, st daemonStatusJSON) {
 func printDaemonSwarmText(st daemonStatusJSON) {
 	if st.RelayEndpoint != "" {
 		fmt.Printf("got-relay: %s; connected %t; registered routes %d\n", st.RelayEndpoint, st.RelayConnected, st.RelayRegistered)
+	}
+	if st.RelayRouteConflicts > 0 {
+		fmt.Printf("got-relay route conflict: %d route(s) held by another publisher session; retrying with backoff (relay operator may pass -allow-shared-routes to allow sharing)\n", st.RelayRouteConflicts)
 	}
 	if len(st.SwarmAddrs) > 0 {
 		fmt.Printf("swarm: announced at %s\n", describeAdvertised(st.SwarmAddrs))
@@ -698,24 +703,25 @@ func remoteDaemonStatus(ctx context.Context, settings daemon.Settings, remote re
 		return fmt.Errorf("remote daemon at %s: %w", settings.Endpoint, err)
 	}
 	doc := daemonStatusJSON{
-		Running:         st.GetRunning(),
-		PID:             int(st.GetPid()),
-		Version:         st.GetVersion(),
-		Protocol:        int(daemon.ProtocolVersion),
-		Endpoint:        settings.Endpoint,
-		Listen:          st.GetListen(),
-		UptimeSecs:      st.GetUptimeSeconds(),
-		SwarmAddrs:      st.GetSwarmAddrs(),
-		SwarmBinds:      st.GetSwarmBindAddrs(),
-		RelayEndpoint:   st.GetRelayEndpoint(),
-		RelayConnected:  st.GetRelayConnected(),
-		RelayRegistered: int(st.GetRelayRegisteredHashes()),
-		LocalDiscovery:  st.GetLocalDiscovery(),
-		SuperSeeding:    st.GetSuperSeeding(),
-		WebseedListen:   st.GetWebseedListen(),
-		MetricsListen:   st.GetMetricsListen(),
-		Torrents:        st.GetTorrents(),
-		BannedPeerIPs:   st.GetBannedPeerIps(),
+		Running:             st.GetRunning(),
+		PID:                 int(st.GetPid()),
+		Version:             st.GetVersion(),
+		Protocol:            int(daemon.ProtocolVersion),
+		Endpoint:            settings.Endpoint,
+		Listen:              st.GetListen(),
+		UptimeSecs:          st.GetUptimeSeconds(),
+		SwarmAddrs:          st.GetSwarmAddrs(),
+		SwarmBinds:          st.GetSwarmBindAddrs(),
+		RelayEndpoint:       st.GetRelayEndpoint(),
+		RelayConnected:      st.GetRelayConnected(),
+		RelayRegistered:     int(st.GetRelayRegisteredHashes()),
+		RelayRouteConflicts: int(st.GetRelayRouteConflicts()),
+		LocalDiscovery:      st.GetLocalDiscovery(),
+		SuperSeeding:        st.GetSuperSeeding(),
+		WebseedListen:       st.GetWebseedListen(),
+		MetricsListen:       st.GetMetricsListen(),
+		Torrents:            st.GetTorrents(),
+		BannedPeerIPs:       st.GetBannedPeerIps(),
 	}
 	doc = withSwarmDiagnostics(doc)
 	if asJSON {

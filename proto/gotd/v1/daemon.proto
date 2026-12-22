@@ -216,6 +216,11 @@ message StatusReply {
   // effective posture is the answer to "is my daemon obfuscating handshakes",
   // and an operator who never set the flag still has one.
   string encryption = 22;
+  // relay_route_conflicts counts hash routes on this publisher's got-relay
+  // session currently refused because another publisher session holds them
+  // under default exclusive route ownership. Zero (the ordinary state) is
+  // omitted from status JSON; replenishment retries with bounded backoff.
+  int32 relay_route_conflicts = 23;
 }
 
 // StatisticsRequest asks for cumulative counters and interval gauges.

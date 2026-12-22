@@ -139,6 +139,32 @@ cleanup strips `GOT_DAEMON_ENDPOINT` before local stop. Stopping a daemon outsid
 temporary state roots — in particular an operator's default `~/.local/state/got` daemon —
 is never cleanup.
 
+**Exclusive relay route ownership is the default; quotas are per source IP and global; idle
+consumers expire by traffic, never by age.** A public relay authorizes nobody to register, so letting
+any second publisher session co-register an already-held infohash handed it a share of that infohash's
+consumers, and per-session idle budgets multiplied linearly with how many TCP sessions one IP opened.
+By default on both public and private relays, an infohash belongs to one publisher session while it
+has any idle or active claimed stream for that infohash, and closes out of ownership as soon as its
+last stream closes; the same session may still refresh its idle stream, and distinct hashes still
+multiplex over one session. Route ownership and local cross-identity ambiguity refusal are separate:
+the client check (`checkRelayRoutesLocked`) keeps one local `Peer` from mapping two identities onto one
+route, while the server check refuses remote co-registration with an explicit wire status (`2`)
+reported as `got-relay route conflict` so clients never confuse it with capacity or credential refusal.
+A conflicted publisher backs off 1s to 30s without tearing down other healthy routes on its shared
+session and reports `relayRouteConflicts` in daemon status when nonzero. Community co-seeding remains
+available as an explicit operator decision via `got-relay -allow-shared-routes`, with the documented
+boundary that a co-holder can divert or stall consumers and observe metadata but cannot forge chunk
+bytes (SHA-256 piece hashes) or signed snapshots (ML-DSA-87). Live publisher sessions are capped
+globally (`MaxPublishers` 512) and per source IP (`MaxPublishersPerIP` 16) with decrement on every exit
+path; idle streams are capped globally (`MaxIdle` 1024) and per source IP (`MaxIdlePerPublisher` 256
+across sessions, retaining the flag's historical name); consumer relays are capped globally
+(`MaxActive` 128) and per source IP (`MaxActivePerIP` 32); setup limits stay held across `claimRoute`
+waits; and active relays close after `ConsumerIdleTimeout` (90s) without bytes in either direction,
+with every byte resetting the shared activity clock so healthy long transfers never expire and
+silently claimed slots always free themselves. No idle-registration TTL is imposed on healthy idle
+streams, because publisher workers hold one idle stream open until claimed and session-level yamux
+keepalives do not reset stream deadlines.
+
 ## Dependencies and maintenance
 
 **The BitTorrent library is pinned exactly.** Upgrades land with measured evidence and a recorded way

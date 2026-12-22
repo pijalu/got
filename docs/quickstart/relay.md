@@ -114,10 +114,14 @@ delay, drop, or refuse traffic; it cannot produce a valid signed publication or 
 verified chunk without detection. Direct hints and other seeders keep working, so a relay
 failure is an availability problem, never a reason to relax signature or hash checks.
 
-A public relay accepts any publisher: that openness is the point, and its only defence is
-its connection, registration, and capacity bounds. Operators who need to know who registers
-routes run it private. [Relay exits and remote seedboxes](../relay.md) documents the
-operator side: bounds, the control protocol, and the failure model.
+A public relay accepts any publisher: that openness is the point. To keep a stranger from
+co-registering an infohash you already serve, routes are owned exclusively by one publisher
+session at a time by default and released when its last stream closes; capacity bounds and
+per-source-IP quotas limit sessions, idle routes, and active consumers. Operators who want
+several publisher sessions sharing one infohash pass `-allow-shared-routes` to `got-relay`.
+Operators who need to know who registers routes run it private. [Relay exits and remote
+seedboxes](../relay.md) documents the operator side: ownership, bounds, the control protocol,
+and the failure model.
 
 ## One host can run both roles
 

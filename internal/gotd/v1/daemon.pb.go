@@ -853,9 +853,14 @@ type StatusReply struct {
 	// prefer, require, or disable. It is always reported, never empty: the
 	// effective posture is the answer to "is my daemon obfuscating handshakes",
 	// and an operator who never set the flag still has one.
-	Encryption    string `protobuf:"bytes,22,opt,name=encryption,proto3" json:"encryption,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Encryption string `protobuf:"bytes,22,opt,name=encryption,proto3" json:"encryption,omitempty"`
+	// relay_route_conflicts counts hash routes on this publisher's got-relay
+	// session currently refused because another publisher session holds them
+	// under default exclusive route ownership. Zero (the ordinary state) is
+	// omitted from status JSON; replenishment retries with bounded backoff.
+	RelayRouteConflicts int32 `protobuf:"varint,23,opt,name=relay_route_conflicts,json=relayRouteConflicts,proto3" json:"relay_route_conflicts,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *StatusReply) Reset() {
@@ -1040,6 +1045,13 @@ func (x *StatusReply) GetEncryption() string {
 		return x.Encryption
 	}
 	return ""
+}
+
+func (x *StatusReply) GetRelayRouteConflicts() int32 {
+	if x != nil {
+		return x.RelayRouteConflicts
+	}
+	return 0
 }
 
 // StatisticsRequest asks for cumulative counters and interval gauges.
@@ -3652,7 +3664,7 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\x0euploaded_bytes\x18\n" +
 	" \x01(\x03R\ruploadedBytes\x12*\n" +
 	"\x05peers\x18\v \x03(\v2\x14.gotd.v1.TorrentPeerR\x05peers\x12'\n" +
-	"\x0fpeers_truncated\x18\f \x01(\bR\x0epeersTruncated\"\xb9\x06\n" +
+	"\x0fpeers_truncated\x18\f \x01(\bR\x0epeersTruncated\"\xed\x06\n" +
 	"\vStatusReply\x12\x18\n" +
 	"\arunning\x18\x01 \x01(\bR\arunning\x12\x10\n" +
 	"\x03pid\x18\x02 \x01(\x05R\x03pid\x12\x18\n" +
@@ -3681,7 +3693,8 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\x0emetrics_listen\x18\x15 \x01(\tR\rmetricsListen\x12\x1e\n" +
 	"\n" +
 	"encryption\x18\x16 \x01(\tR\n" +
-	"encryption\"C\n" +
+	"encryption\x122\n" +
+	"\x15relay_route_conflicts\x18\x17 \x01(\x05R\x13relayRouteConflicts\"C\n" +
 	"\x11StatisticsRequest\x12.\n" +
 	"\x06header\x18\x01 \x01(\v2\x16.gotd.v1.RequestHeaderR\x06header\"\xdc\x04\n" +
 	"\x1aServedRepositoryStatistics\x12#\n" +

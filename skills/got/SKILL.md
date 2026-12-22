@@ -141,13 +141,28 @@ The relay stores **no repository payload or metadata**. It accepts publisher reg
 a key only when it runs private — and relays ordinary BitTorrent packets by exact 20-byte route over one
 outbound publisher TCP session.
 A hybrid artifact registers both its legacy route and truncated-v2 route as one initially atomic group;
-two hybrid artifacts therefore mean four routes, not four TCP sessions. Capacity, key, timeout, and
-ambiguous-route failures never justify direct dialing through the relay. Consumers use the same
-beacon/locator, no relay flag, and no key. Check `got daemon status --json` for `relayEndpoint`,
-`relayConnected`, and `relayRegisteredHashes`, which counts
-routes, not physical torrents. Text status says `registered routes`. Connected plus registered routes is
-readiness evidence, not proof of public Internet reachability. A relay failure is an availability
-failure and never a reason to relax repository verification.
+two hybrid artifacts therefore mean four routes, not four TCP sessions. Capacity, key, timeout,
+route-conflict, and local ambiguity failures never justify direct dialing through the relay. Consumers
+use the same beacon/locator, no relay flag, and no key. Check `got daemon status --json` for
+`relayEndpoint`, `relayConnected`, and `relayRegisteredHashes`, which counts routes, not physical
+torrents. Text status says `registered routes`.
+
+By default on both public and private relays, one publisher session owns an infohash route exclusively
+while it has idle or active claimed streams for it; a different publisher session registering the same
+infohash gets an explicit route-conflict status (`got-relay route conflict` from `gotrelay` / `Hold`),
+released once the holder's last stream closes or disconnects. The publisher's local `checkRelayRoutesLocked`
+check is separate: it refuses mapping two different local identities onto one route (`ambiguous got-relay
+route ...`). The relay operator can opt into multi-publisher co-seeding with `got-relay -allow-shared-routes`
+(default `false`): warn that shared routes let co-holders attract consumers and see peer IPs/infohashes but
+cannot forge chunk SHA-256 hashes or ML-DSA-87 snapshot signatures. `got-relay` quota flags and defaults:
+`-max-publishers` (512) / `-max-publishers-per-ip` (16) cap live publisher sessions; `-max-idle` (1024) and
+`-max-idle-per-publisher` (256, per source IP across all its sessions) cap idle routes; `-max-setup` (64) and
+`-max-setup-per-ip` (8, held across `claimRoute` until claim resolves) cap setups; `-max-active` (128) and
+`-max-active-per-ip` (32) cap active consumer relays; `-consumer-idle-timeout` (90s) closes a claimed relay
+only when no bytes flow in either direction, so active transfers never expire. Publisher replenishment
+backs off 1s–30s on conflict without closing other healthy routes on the shared session.
+Connected plus registered routes is readiness evidence, not proof of public Internet reachability. A
+relay failure is an availability failure and never a reason to relax repository verification.
 
 A **remote Got daemon seedbox** is different: configure authenticated remote control, submit a remote
 clone/pull, and let that full daemon verify and persist its own mirror, chunks, metainfo, jobs, and
@@ -607,6 +622,7 @@ re-run its gates, stamp binaries, package archives, and publish checksums.
 | `got remote add` refuses the name | Same rules as git: not empty, `.`, `..`, a leading `-`, or an invalid ref namespace. `got pull NAME` refuses such a hand-edited name before resolving anything. |
 | Key requires mode `0600` | On Unix, restrict `.git/got/keys/repository.mldsa87.pem` or the configured got-relay key file with `chmod 600`; never weaken key handling. |
 | Relay endpoint/key pair is refused | Give `--relay` a dialable `HOST:PORT` and remove `--advertise`. Add `--relay-key-file` only when that relay is private; a key path without `--relay` is refused. Check key permissions and `got daemon status`; never pass relay credentials to a consumer. |
+| `got-relay route conflict` on publish/Hold, or `relayRouteConflicts` in `daemon status` | Another publisher session already holds that infohash on this relay (exclusive ownership default). Wait for the other holder to disconnect, check who else registers that infohash on a public relay, or have the relay operator start `got-relay -allow-shared-routes` only for intentional community co-seeding. Do not confuse this with `ambiguous got-relay route`, which is one local `Peer` mapping two distinct identities to one route hash. |
 | Push needs a running/registered daemon | Run `got daemon start`, inspect `got daemon repo list`, and use the daemon host holding the signing key. `GOT_NO_DAEMON=1` intentionally disables this path. |
 | Remote is read-only | Expected for a stranger or a daemon without the writable registration/key. Publish a separate fork identity instead of bypassing authentication. |
 | Push needs the repository's own pointer | Set `origin` to `got::/absolute/path/pointer.json`; a `follow:` origin is for reading. |
