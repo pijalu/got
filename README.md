@@ -401,14 +401,18 @@ against real `git`. These limits are deliberate scope, not bugs:
 - **Networking works, and the proof has widened.** `got` listens on every interface by default,
   advertises a routable address (a bound host, the host's outbound address, or the router's
   external address over UPnP, PCP, or NAT-PMP) and discovers peers through the DHT. Four things are
-  now measured
-  rather than asserted: a clone that crosses a real NAT through a forwarded port (`make e2e-nat`),
-  a publisher behind a NAT becoming reachable through its own UPnP mapping with the consumer
-  holding nothing but a share string (same target), a mainstream third-party BitTorrent client
-  fetching a publication byte for byte (`make e2e-interop`), and three seeders serving two dozen
-  concurrent consumers without exceeding their peer cap. What is still **not proven**: real
-  internet scale, carrier-grade or symmetric NATs, and clients that speak only magnet/DHT. See
-  [`docs/platforms.md`](docs/platforms.md) for the transcripts and the exact boundary.
+  now measured rather than asserted: a clone that crosses a real NAT through a forwarded port
+  (`make e2e-nat`), a publisher behind a NAT becoming reachable through its own UPnP mapping with
+  the consumer holding nothing but a share string (same target), a mainstream third-party
+  BitTorrent client fetching a publication byte for byte (`make e2e-interop`), and three seeders
+  serving two dozen concurrent consumers without exceeding their peer cap (`make e2e`). The NAT,
+  UPnP, and interop proofs run in CI on every pull request and push to `main` in the
+  `network proofs (docker)` job (`ubuntu-latest`), which runs `make e2e-nat` and `make e2e-interop`
+  with container images defaulting to a public ECR Docker Hub mirror; the three-seeder swarm proof
+  runs in the `e2e` jobs (`make e2e` on `ubuntu-latest` and `macos-latest`). What is still **not
+  proven**: real internet scale, carrier-grade or symmetric NATs, and clients that speak only
+  magnet/DHT. See [`docs/platforms.md`](docs/platforms.md) for the transcripts and the exact
+  boundary.
 - **Nothing is private.** Publishing exposes peer addresses; there is no access control.
 - **Refused loudly, never half-published:** shallow or partial repositories, alternates, symlinks
   inside artifacts, committed Git LFS pointer blobs, oversized metainfo. LFS payloads live outside

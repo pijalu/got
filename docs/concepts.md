@@ -531,7 +531,11 @@ a clone crossing a real NAT through a forwarded port (`make e2e-nat`), a publish
 becoming reachable through its own UPnP mapping (`make e2e-nat`), a mainstream third-party
 BitTorrent client fetching a publication byte for byte (`make e2e-interop`), two dozen concurrent
 consumers served by three seeders within their peer cap (`make e2e`), and the per-target build/test
-matrix in [`platforms.md`](platforms.md).
+matrix in [`platforms.md`](platforms.md). These proofs run in CI, not only on a developer's machine:
+`network proofs (docker)` in `.github/workflows/ci.yml` runs `make e2e-nat` and `make e2e-interop`
+on `ubuntu-latest` on every pull request and push to `main` (with container images defaulting to
+AWS Public ECR's Docker Hub mirror, and optional Docker Hub login only when repository credentials
+are configured), and the `e2e` jobs run `make e2e` on `ubuntu-latest` and `macos-latest`.
 
 Not proven: real-internet scale (thousands of peers across networks), carrier-grade or symmetric
 NAT traversal, and clients that would have to reach the seeder by magnet or DHT alone. `got` listens
