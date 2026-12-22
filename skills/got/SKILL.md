@@ -694,6 +694,7 @@ re-run its gates, stamp binaries, package archives, and publish checksums.
 | Wildcard peer `0.0.0.0` is not dialable | The publisher advertised a bind address, not a routable host. It must publish with a reachable listener/address. |
 | Snapshot is for a different repository | The supplied `--id got1…` expectation does not match the signed repository; do not bypass it. |
 | Rollback/sequence refusal | Cache state already verified a newer sequence. Preserve state and investigate the stale publication; never delete `state.json` as a fix. |
+| `got publish` output target refusal (`... output target ... is a directory` or preflight error) | `--pointer` and `--torrent` must be file paths (missing parent directories are created); choose file paths and re-run. Preflight runs before packing/seeding, commits run `.torrent` then pointer then `state.json` last with rollback, so a failed publish leaves `state.json` and `pointer.json` unchanged. |
 | Divergent pull | Choose `got rebase` or `got pull --merge`; the fetched tip is recorded under `refs/remotes/REMOTE/` (`origin` by default; name the ref for `got rebase refs/remotes/NAME/<branch>`). |
 | Pull refused: tag points inside another remote's history | Two beacons published one tag name with different targets. Keep the current tag or drop it with `got tag -d NAME` and pull again; no ref was written. |
 | `got remote add` refuses the name | Same rules as git: not empty, `.`, `..`, a leading `-`, or an invalid ref namespace. `got pull NAME` refuses such a hand-edited name before resolving anything. |

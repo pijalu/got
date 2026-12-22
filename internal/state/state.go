@@ -106,14 +106,23 @@ func LoadPublisher(dir string) (*Publisher, error) {
 	return &p, nil
 }
 
-// Save writes the publisher record atomically.
-func (p *Publisher) Save(dir string) error {
+// Marshal encodes the publisher record in its exact on-disk representation.
+func (p *Publisher) Marshal() ([]byte, error) {
 	p.Format = Format
 	data, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {
-		return fmt.Errorf("encode publisher state: %w", err)
+		return nil, fmt.Errorf("encode publisher state: %w", err)
 	}
-	if err := fsx.WriteFileAtomic(filepath.Join(dir, PublisherFile), append(data, '\n'), 0o600); err != nil {
+	return append(data, '\n'), nil
+}
+
+// Save writes the publisher record atomically.
+func (p *Publisher) Save(dir string) error {
+	data, err := p.Marshal()
+	if err != nil {
+		return err
+	}
+	if err := fsx.WriteFileAtomic(filepath.Join(dir, PublisherFile), data, 0o600); err != nil {
 		return fmt.Errorf("write publisher state: %w", err)
 	}
 	return nil

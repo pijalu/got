@@ -434,8 +434,19 @@ Nothing outside `.git/got/` is touched — the live `.git` directory is never pu
   bytes and grows with *distinct* chunks, not with the number of publications.
 - `publications/<n>.json` — superseded publications, archived by sequence so `got serve`
   can re-seed them all after a restart.
-- `state.json` — the highest published sequence and chunk digests. Do not hand-edit.
+- `state.json` — the highest published sequence and chunk digests. Do not hand-edit. Committed last,
+  after the `.torrent` file (`--torrent`) and pointer (`--pointer`, default `.git/got/pointer.json`).
+- `.publish.lock` — advisory lock serializing concurrent `got publish` runs of this repository.
 - `scratch/<sequence>/` — build workspace, deleted as soon as the publication is recorded.
+
+Before packing or seeding, `got publish` checks that its `--pointer`, `--torrent` and `state.json`
+targets are file paths rather than existing directories and that their parent directories (created
+automatically when missing) accept temporary files. It stages and fsyncs all three files in their
+destination directories before replacing any target, commits `.torrent` then pointer then `state.json`,
+and rolls back replaced files if a commit rename fails. A failed `got publish` command therefore leaves
+`state.json` and the pointer unchanged. Only a power loss between two renames can separate them, leaving
+the pointer at most one sequence ahead of `state.json`; the next publish then starts above both sequences
+(`max(state.json, same-repository pointer) + 1`) instead of reusing the pointer's sequence.
 
 ### Forks
 

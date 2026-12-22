@@ -287,6 +287,13 @@ func savePublisherState(stateDir string, key *identity.Key, snap *snapshot.Snaps
 	if err := state.ArchivePublisher(stateDir, superseded); err != nil {
 		return err
 	}
+	return buildPublisherRecord(key, snap, digest, chunks, snapDesc, pointerPath).Save(stateDir)
+}
+
+// buildPublisherRecord assembles the state.json record without writing it.
+func buildPublisherRecord(key *identity.Key, snap *snapshot.Snapshot,
+	digest string, chunks []artifact.Descriptor, snapDesc artifact.Descriptor, pointerPath string,
+) *state.Publisher {
 	records := make([]state.ArtifactRecord, 0, len(chunks))
 	for _, desc := range chunks {
 		records = append(records, state.ArtifactRecord{
@@ -298,7 +305,7 @@ func savePublisherState(stateDir string, key *identity.Key, snap *snapshot.Snaps
 			Torrent:  dataRel(filepath.Base(descriptorTorrentPath(desc))),
 		})
 	}
-	record := &state.Publisher{
+	return &state.Publisher{
 		Repository:       key.ID(),
 		Sequence:         snap.Sequence,
 		SnapshotDigest:   digest,
@@ -312,7 +319,6 @@ func savePublisherState(stateDir string, key *identity.Key, snap *snapshot.Snaps
 		Artifacts:        records,
 		PointerPath:      pointerPath,
 	}
-	return record.Save(stateDir)
 }
 
 // snapshotRel is the state-relative path of a snapshot document.

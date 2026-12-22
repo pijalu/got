@@ -33,6 +33,22 @@ time or deny service but cannot change what is accepted.
 resolve, because two signed snapshots at one sequence number mean the key leaked or the publisher
 forked itself, and neither can be repaired by picking a winner.
 
+**`got publish` commits staged outputs before publisher state, and rolls back on commit error.** Output
+targets are preflighted before packing or seeding, every output (`.torrent`, pointer, `state.json`) and
+link is computed in memory, and all files are staged to fsynced temporary files in their destination
+directories before any target changes. Commit renames run `.torrent`, then pointer (still the last
+consumer-reachable locator), then `state.json` last, under an exclusive per-repository lock
+(`.git/got/.publish.lock`). If a rename fails mid-commit, targets already renamed in that transaction
+are restored from in-memory prior bytes via atomic temp-and-rename (or removed if newly created) in
+reverse order; rollback errors are joined with the primary error rather than masking it, and a rollback
+failure explicitly reports that paths may have diverged. A seeder created by the failed publish is
+closed only after rollback has been attempted, so no surviving pointer points at a closed seeder; a
+caller-supplied shared seeder is never closed by publish. Multiple files cannot commit as one atomic
+filesystem transaction across power loss: a crash between the pointer rename and the `state.json` rename
+can leave the pointer one sequence ahead of `state.json`, so the next publish computes its sequence as
+`max(state.json sequence, existing same-repository pointer sequence) + 1` and never reuses a sequence
+already advertised on disk. Daemon pushes keep their separate push transaction-journal protocol.
+
 ## Formats and costs
 
 **Snapshot bytes are canonical JSON.** Signing needs deterministic bytes, so the encoding is fixed

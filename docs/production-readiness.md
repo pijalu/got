@@ -9,8 +9,12 @@ deployment can depend on it.
 - **Verification is ordered and fatal at every step**: repository and format, signature, sequence
   monotonicity, per-chunk digest and size, pack indexing and integrity, refs against the signed map.
   Rollback and equal-sequence conflicts are refused, not resolved.
-- **Crash safety on the publish path**: staging happens in scratch directories with atomic writes, and
-  a failed publication does not advance state.
+- **Crash safety on the publish path**: staging happens in scratch directories with atomic writes.
+  Output targets are preflighted and staged to fsynced temporary files in their destination
+  directories before commit; `.torrent` and the pointer commit before `state.json` (last), and a
+  failed publish command rolls back any target it already replaced so `state.json` and the pointer
+  stay unchanged. A power loss between the pointer and `state.json` renames can leave the pointer one
+  sequence ahead of `state.json`; the next publish moves past that sequence rather than reusing it.
 - **Interruption is handled**: every command that touches the network runs under a context signal and
   exits with a status.
 - **The cache is guarded**: an exclusive lock per cache root, and pruning coordinates with a running

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -253,12 +254,20 @@ func assertPointerMatchesResult(t *testing.T, customPtr string, res *publish.Res
 		t.Fatalf("custom pointer mismatch: sequence %d digest %s repo %s, want %d / %s / %s",
 			ptr.Sequence, ptr.SnapshotSHA256, ptr.Repository, wantSeq, res.Digest, res.Repository)
 	}
-	info, statErr := os.Stat(customPtr)
-	if statErr != nil {
-		t.Fatalf("stat custom pointer: %v", statErr)
+	requireUnixPerm(t, customPtr, 0o644)
+}
+
+func requireUnixPerm(t *testing.T, path string, perm os.FileMode) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		return // Windows reports 0666/0444 for mode; POSIX permissions are not modelled.
 	}
-	if info.Mode().Perm() != 0o644 {
-		t.Fatalf("pointer file mode = %#o, want 0644", info.Mode().Perm())
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat %s: %v", path, err)
+	}
+	if info.Mode().Perm() != perm {
+		t.Fatalf("%s mode = %#o, want %#o", path, info.Mode().Perm(), perm)
 	}
 }
 
@@ -271,13 +280,7 @@ func assertStateMatchesResult(t *testing.T, gitDir string, res *publish.Result, 
 	if rec.Sequence != wantSeq || rec.PointerPath != customPtr {
 		t.Fatalf("state.json = sequence %d pointerPath %q, want %d / %q", rec.Sequence, rec.PointerPath, wantSeq, customPtr)
 	}
-	stInfo, statErr := os.Stat(filepath.Join(state.PublisherDir(gitDir), state.PublisherFile))
-	if statErr != nil {
-		t.Fatalf("stat state.json: %v", statErr)
-	}
-	if stInfo.Mode().Perm() != 0o600 {
-		t.Fatalf("state.json mode = %#o, want 0600", stInfo.Mode().Perm())
-	}
+	requireUnixPerm(t, filepath.Join(state.PublisherDir(gitDir), state.PublisherFile), 0o600)
 }
 
 func assertTorrentMatchesResult(t *testing.T, ctx context.Context, customPtr, customTor string, res *publish.Result, prevTorHash string) string {
