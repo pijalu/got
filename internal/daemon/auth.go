@@ -11,9 +11,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"golang.org/x/crypto/scrypt"
 )
@@ -285,13 +287,22 @@ func writeCredentialFileAtomic(path string, data []byte) error {
 	return nil
 }
 
+// renameReplaceAttempts and renameReplaceDelay bound how long credential
+// rotation retries a transient Windows sharing refusal (40 x 50ms = 2s max).
+// Off Windows renameSharingError is always false, so only one rename runs.
+const (
+	renameReplaceAttempts = 40
+	renameReplaceDelay    = 50 * time.Millisecond
+)
+
 // renameReplaceFile atomically renames tmpName over path with POSIX rename
-// semantics. On Windows os.Rename maps to MoveFileEx, which fails with
-// "Access is denied" while any reader holds path open (Go opens files without
-// FILE_SHARE_DELETE); os.Root.Rename uses FileRenameInformationEx with
-// FILE_RENAME_POSIX_SEMANTICS on Windows (and renameat on unix), so credential
-// rotation succeeds while remote logins read basic.json. Both names are
-// basenames inside dir, so the operation never escapes the directory root.
+// semantics. os.Root.Rename uses FileRenameInformationEx with
+// FILE_RENAME_POSIX_SEMANTICS on Windows (and renameat on unix), and readers
+// opened via openCredentialFile hold FILE_SHARE_DELETE on Windows so an active
+// reader never pins basic.json against replacement. Handles opened without
+// FILE_SHARE_DELETE (for example antivirus scanners) can still cause brief
+// sharing refusals on Windows, retried within the bounded budget above. Both
+// names are basenames inside dir, so the operation never escapes dir.
 func renameReplaceFile(tmpName, path string) error {
 	dir := filepath.Dir(path)
 	root, err := os.OpenRoot(dir)
@@ -299,7 +310,13 @@ func renameReplaceFile(tmpName, path string) error {
 		return err
 	}
 	defer func() { _ = root.Close() }()
-	return root.Rename(filepath.Base(tmpName), filepath.Base(path))
+	for attempt := 1; ; attempt++ {
+		err = root.Rename(filepath.Base(tmpName), filepath.Base(path))
+		if err == nil || attempt >= renameReplaceAttempts || !renameSharingError(err) {
+			return err
+		}
+		time.Sleep(renameReplaceDelay)
+	}
 }
 
 // CredentialStore is the verified view of one credential file.
@@ -326,9 +343,14 @@ func NewCredentialStore(records []CredentialRecord) *CredentialStore {
 // a hot reload) before any derivation runs. It is the one reader every
 // provisioning path and the serving daemon share.
 func ReadCredentialRecords(path string) ([]CredentialRecord, error) {
-	data, err := os.ReadFile(path)
+	f, err := openCredentialFile(path)
 	if err != nil {
 		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return nil, &os.PathError{Op: "read", Path: path, Err: err}
 	}
 	var file credentialFile
 	if err := json.Unmarshal(data, &file); err != nil {

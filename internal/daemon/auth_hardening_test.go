@@ -261,10 +261,12 @@ func TestWriteCredentialFileConcurrentReadersNeverSeePartial(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Keep the original inode open across every write: once a rename unlinks an
-	// unreferenced inode, filesystems with inode-number reuse (e.g. ext4) hand
-	// that number to a later temp file, so an unheld start-vs-end os.Stat pair
-	// can land back on the original number despite 50 real renames.
-	beforeFile, err := os.Open(path)
+	// unreferenced inode, filesystems with inode-number reuse (e.g. ext4, NTFS)
+	// can hand that number to a later temp file, so an unheld start-vs-end
+	// os.Stat pair can land back on the original number despite 50 real renames.
+	// openCredentialFile includes FILE_SHARE_DELETE on Windows so holding the old
+	// handle open does not itself block atomic rename replacement.
+	beforeFile, err := openCredentialFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}

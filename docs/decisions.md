@@ -699,11 +699,22 @@ the combined stack on real GitHub runners surfaced Windows, Linux, and macOS def
 macOS gates cannot see:
 
 - Windows `os.Rename` is `MoveFileEx` and fails `Access is denied` whenever a reader holds the
-  destination open (Go's `os.Open` omits `FILE_SHARE_DELETE`). Credential rotation uses
-  `os.Root.Rename` (`FileRenameInformationEx` with `FILE_RENAME_POSIX_SEMANTICS` on Windows,
-  `renameat` on unix) so atomic replacement works under concurrent readers. The concurrent-rename
-  test also keeps the original handle open so ext4 inode-number recycling cannot make a 50-write
-  start-vs-end `os.SameFile` check pass by accident.
+  destination open (Go's `os.Open` omits `FILE_SHARE_DELETE`), and even `os.Root.Rename`
+  (`FileRenameInformationEx` with `FILE_RENAME_POSIX_SEMANTICS`) cannot replace a destination
+  pinned by handles opened without `FILE_SHARE_DELETE` — which a first GitHub Windows run
+  demonstrated with concurrent readers. Credential readers (`ReadCredentialRecords` via
+  `openCredentialFile`) now open with `FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE` on
+  Windows (`os.Open` on unix), rotation uses `os.Root.Rename` and retries transient Windows
+  sharing refusals (`Access is denied`, sharing violation, delete pending) within a 2s budget
+  (never retrying on unix, where handles never block rename). The concurrent-rename test also
+  holds the original handle open through `openCredentialFile` so neither ext4 inode-number
+  recycling nor NTFS file-index recycling can make a 50-write start-vs-end `os.SameFile` check
+  pass by accident.
+- Go tests that slice repository text files normalise `CRLF` to `LF` on read
+  (`scripts/workflow_hardening_test.go` `readRepoText`): Windows `core.autocrlf` checks out
+  `Makefile` and workflow YAML with CRLF endings, so slicing by `"\n...\n"` or exact `"  header:"`
+  lines found nothing and panicked on a `-1` offset. Normalising line endings tests the same
+  structural invariants on both LF and CRLF checkouts rather than skipping them on Windows.
 - Daemon shutdown stops and joins the job dispatcher and running job bodies before closing the
   transfer engine, fixing both production drain order and test `TempDir` `RemoveAll` races where
   cancelled-but-unjoined jobs kept writing cache files during cleanup.

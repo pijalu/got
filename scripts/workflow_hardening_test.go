@@ -21,13 +21,16 @@ func repoRoot(t *testing.T) string {
 	return filepath.Dir(wd)
 }
 
+// readRepoText reads a repo text file with LF line endings normalized, so
+// line/header slicing below works identically on CRLF checkouts (Windows
+// core.autocrlf) and LF checkouts (macOS/Linux).
 func readRepoText(t *testing.T, rel string) string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(repoRoot(t), filepath.FromSlash(rel)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(data)
+	return strings.ReplaceAll(string(data), "\r\n", "\n")
 }
 
 // yamlChildBlock returns the lines strictly indented more than indent that
@@ -288,7 +291,7 @@ func TestReleaseWorkflowProvenanceInvariants(t *testing.T) {
 	attest := strings.Index(publish, "- name: Attest build provenance")
 	upload := strings.Index(publish, "- name: Publish the GitHub release")
 	if checksums < 0 || attest < 0 || upload < 0 || !(checksums < attest && attest < upload) {
-		t.Errorf("publish step order wrong: checksums=%d attest=%d upload=%d", checksums, attest, upload)
+		t.Fatalf("publish step order wrong: checksums=%d attest=%d upload=%d", checksums, attest, upload)
 	}
 	if !strings.Contains(publish[upload:], "dist/*.tar.gz dist/*.zip dist/SHA256SUMS") {
 		t.Error("publish job no longer uploads the exact tar.gz/zip/SHA256SUMS assets")
