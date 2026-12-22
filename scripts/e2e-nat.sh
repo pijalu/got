@@ -75,7 +75,7 @@ for ref in $(git -C "$WORK/origin.git" for-each-ref --format='%(refname)' refs/h
 done
 git -C "$WORK/origin.git" update-ref refs/heads/main "$HEAD_OID" || fail "branch main"
 git -C "$WORK/origin.git" symbolic-ref HEAD refs/heads/main || fail "HEAD symref"
-"$WORK/host/got" init --repo "$WORK/origin.git" --bare --user "e2e <e2e@example.invalid>" \
+"$WORK/host/got" init --repo "$WORK/origin.git" --bare --user "e2e <e2e@example.invalid>" --no-daemon \
 	>/dev/null || fail "got init"
 
 # --- the container script ----------------------------------------------------
@@ -83,6 +83,35 @@ cat > "$WORK/nat.sh" <<'INNER'
 set -eu
 note() { printf 'nat: %s\n' "$*" >&2; }
 fail() { note "FAIL: $*"; exit 1; }
+
+PUB=
+PUB2=
+IGD=
+cleanup() {
+	status=$?
+	if [ -n "${CLEANED:-}" ]; then
+		return "$status"
+	fi
+	CLEANED=1
+	for pid in "$PUB" "$PUB2" "$IGD"; do
+		if [ -n "$pid" ]; then kill -TERM "$pid" 2>/dev/null || true; fi
+	done
+	for dir in /tmp/pub-state /tmp/pub-state2; do
+		if [ -d "$dir" ]; then
+			env -u GOT_DAEMON_ENDPOINT GOT_DAEMON_STATE_DIR="$dir" /e2e/linux/got daemon stop >/dev/null 2>&1 || true
+		fi
+	done
+	for pid in "$PUB" "$PUB2" "$IGD"; do
+		if [ -n "$pid" ]; then
+			kill -KILL "$pid" 2>/dev/null || true
+			wait "$pid" 2>/dev/null || true
+		fi
+	done
+	return "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 apk add -q git iproute2 nftables netcat-openbsd >/dev/null 2>&1 || fail "apk install"
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
@@ -145,7 +174,6 @@ ip netns exec lan env GOT_CACHE=/tmp/pubcache GOT_DHT=off \
 	/e2e/linux/got publish --repo /tmp/origin.git --listen 0.0.0.0:6881 --offline --no-daemon \
 	--pointer /tmp/pointer.json --torrent /tmp/repo.torrent > /tmp/pub.log 2>&1 &
 PUB=$!
-trap 'kill $PUB 2>/dev/null || true' EXIT INT TERM
 i=0
 while [ "$i" -lt 120 ]; do
 	grep -q '^serving;' /tmp/pub.log 2>/dev/null && break
@@ -224,14 +252,13 @@ note "OK: cloned through a NAT and verified ($head, via 198.51.100.1:7000)"
 # consumer that has nothing but the share string.
 kill $PUB 2>/dev/null || true
 wait $PUB 2>/dev/null || true
-trap - EXIT INT TERM
+PUB=
 
 ip netns exec router /e2e/linux/testigd --external-ip 198.51.100.1 \
 	--http 10.9.0.1:5000 --advertise-host 10.9.0.1 --ssdp-interface lan0 \
 	--nft-table nat --nft-chain pre --nft-in-interface wan0 --verbose \
 	> /tmp/igd.log 2>&1 &
 IGD=$!
-trap 'kill $IGD 2>/dev/null || true' EXIT INT TERM
 i=0
 while [ "$i" -lt 60 ]; do
 	grep -q '^testigd: external' /tmp/igd.log 2>/dev/null && break
@@ -246,7 +273,6 @@ ip netns exec lan env GOT_CACHE=/tmp/pubcache2 GOT_DHT=off \
 	/e2e/linux/got publish --repo /tmp/origin.git --listen 0.0.0.0:6882 --offline --no-daemon \
 	--pointer /tmp/pointer2.json > /tmp/pub2.log 2>&1 &
 PUB2=$!
-trap 'kill $PUB2 $IGD 2>/dev/null || true' EXIT INT TERM
 i=0
 while [ "$i" -lt 120 ]; do
 	grep -q '^serving;' /tmp/pub2.log 2>/dev/null && break

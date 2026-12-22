@@ -130,6 +130,15 @@ will open before it is handed over. Relying on a library retry loop walks consec
 ports, and a reserved block is longer than any such loop. An operator-pinned port is honoured as
 given, because pinning is a statement about the deployment.
 
+**Tests, recorders, and shell fixtures own their temporary daemons and binaries.** A daemon
+started by a test, the documentation recorder, or an E2E shell script uses a state root in a
+temporary directory created for that run, is tracked for graceful stop with a PID backstop, and
+is stopped before its temporary directory or binary is removed, including when a test fails
+or a script aborts early. Fixture-only `got init` in shell scripts passes `--no-daemon`, and
+cleanup strips `GOT_DAEMON_ENDPOINT` before local stop. Stopping a daemon outside those
+temporary state roots — in particular an operator's default `~/.local/state/got` daemon —
+is never cleanup.
+
 ## Dependencies and maintenance
 
 **The BitTorrent library is pinned exactly.** Upgrades land with measured evidence and a recorded way

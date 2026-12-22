@@ -29,9 +29,28 @@ note() { printf 'e2e: %s\n' "$*" >&2; }
 fail() { note "FAIL: $*"; exit 1; }
 
 cleanup() {
-	if [ -n "${PUBPID:-}" ]; then kill "$PUBPID" 2>/dev/null || true; fi
+	status=$?
+	if [ -n "${CLEANED:-}" ]; then
+		return "$status"
+	fi
+	CLEANED=1
+	if [ -n "${PUBPID:-}" ]; then
+		kill -TERM "$PUBPID" 2>/dev/null || true
+	fi
+	for dir in "$WORK/daemon-state" "$WORK/pub-state"; do
+		if [ -d "$dir" ]; then
+			env -u GOT_DAEMON_ENDPOINT GOT_DAEMON_STATE_DIR="$dir" "$WORK/bin/got" daemon stop >/dev/null 2>&1 || true
+		fi
+	done
+	if [ -n "${PUBPID:-}" ]; then
+		kill -KILL "$PUBPID" 2>/dev/null || true
+		wait "$PUBPID" 2>/dev/null || true
+	fi
+	return "$status"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 note "work directory $WORK"
 mkdir -p "$WORK/bin" "$WORK/pub" "$WORK/clone" "$WORK/torrent"
@@ -58,7 +77,7 @@ for ref in $(git -C "$WORK/origin.git" for-each-ref --format='%(refname)' refs/h
 done
 git -C "$WORK/origin.git" update-ref refs/heads/main "$HEAD_OID" || fail "branch main"
 git -C "$WORK/origin.git" symbolic-ref HEAD refs/heads/main || fail "HEAD symref"
-"$WORK/bin/got" init --repo "$WORK/origin.git" --bare --user "e2e <e2e@example.invalid>" >/dev/null \
+"$WORK/bin/got" init --repo "$WORK/origin.git" --bare --user "e2e <e2e@example.invalid>" --no-daemon >/dev/null \
 	|| fail "got init"
 GOT_CACHE="$WORK/pubcache" "$WORK/bin/got" publish --repo "$WORK/origin.git" \
 	--pointer "$WORK/pointer.json" --torrent "$WORK/repo.torrent" --no-daemon > "$WORK/pub.log" 2>&1 &

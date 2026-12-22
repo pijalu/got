@@ -29,7 +29,6 @@ set -eu
 REPO_PATH=${1:-$(cd "$(dirname "$0")/.." && pwd)}
 IMAGE=${GOT_E2E_IMAGE:-alpine:3.20}
 WORK=${GOT_E2E_WORK:-$(mktemp -d "${TMPDIR:-/tmp}/got-interop.XXXXXX")}
-GOARCH_TARGET=$(go env GOARCH)
 
 note() { printf 'interop: %s\n' "$*" >&2; }
 fail() { note "FAIL: $*"; exit 1; }
@@ -57,7 +56,7 @@ for ref in $(git -C "$WORK/origin.git" for-each-ref --format='%(refname)' refs/h
 done
 git -C "$WORK/origin.git" update-ref refs/heads/main "$HEAD_OID" || fail "branch main"
 git -C "$WORK/origin.git" symbolic-ref HEAD refs/heads/main || fail "HEAD symref"
-"$WORK/bin/got" init --repo "$WORK/origin.git" --bare --user "e2e <e2e@example.invalid>" \
+"$WORK/bin/got" init --repo "$WORK/origin.git" --bare --user "e2e <e2e@example.invalid>" --no-daemon \
 	>/dev/null || fail "got init"
 # A small chunk target so the publication has several pack torrents rather than one: the
 # point is exchanging many pieces with an outside client, not exchanging one file.
@@ -66,10 +65,30 @@ GOT_CACHE="$WORK/pubcache" "$WORK/bin/got" publish --repo "$WORK/origin.git" \
 	--torrent "$WORK/pub/snapshot.torrent" > "$WORK/pub.log" 2>&1 &
 PUBPID=$!
 cleanup() {
-	[ -n "${PUBPID:-}" ] && kill "$PUBPID" 2>/dev/null || true
-	[ -n "${TRKPID:-}" ] && kill "$TRKPID" 2>/dev/null || true
+	status=$?
+	if [ -n "${CLEANED:-}" ]; then
+		return "$status"
+	fi
+	CLEANED=1
+	for pid in "${PUBPID:-}" "${TRKPID:-}"; do
+		if [ -n "$pid" ]; then kill -TERM "$pid" 2>/dev/null || true; fi
+	done
+	for dir in "$WORK/daemon-state" "$WORK/pub-state"; do
+		if [ -d "$dir" ]; then
+			env -u GOT_DAEMON_ENDPOINT GOT_DAEMON_STATE_DIR="$dir" "$WORK/bin/got" daemon stop >/dev/null 2>&1 || true
+		fi
+	done
+	for pid in "${PUBPID:-}" "${TRKPID:-}"; do
+		if [ -n "$pid" ]; then
+			kill -KILL "$pid" 2>/dev/null || true
+			wait "$pid" 2>/dev/null || true
+		fi
+	done
+	return "$status"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 i=0
 while [ "$i" -lt 120 ]; do
