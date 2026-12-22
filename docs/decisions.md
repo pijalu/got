@@ -92,6 +92,34 @@ local daemon, because a script that meant to talk to a seedbox and instead drove
 a silent wrong action. There is no password flag: a password is supplied through the environment or
 a prompt, because flags are visible in a process listing.
 
+**Remote control TLS handshakes never run inside `Accept`.** The remote TCP listener only enforces the
+64-connection cap (claiming a slot on accept and releasing it once, on close) and returns raw sockets
+immediately; gRPC runs TLS in its per-connection handshake goroutines via `grpc.Creds` and a
+`credentials.NewTLS` wrapper over a clone of `LoadTLSConfig` (keeping TLS 1.3, `X25519MLKEM768`,
+ALPN `h2`, and ML-DSA-87 chain checks intact, and returning inner `credentials.TLSInfo` so
+`peer.AuthInfo` is unchanged). Handshaking inside `Accept` serialized the gRPC accept loop behind
+every slow or silent socket — one idle TCP connection cost 10 seconds of accept starvation.
+
+Each remote connection's TLS handshake is bounded by an absolute socket deadline of 10s
+(`remoteHandshakeTimeout`), set before `ServerHandshake` and cleared (`SetDeadline(time.Time{})`)
+right after success. A socket deadline (not a sliding per-read timer or handshake goroutine that
+could outlive its caller) bounds slowloris byte-dribbling to 10s of wall clock per connection while
+concurrent handshakes never wait on one another, and clearing it on success guarantees established
+RPCs and long-lived streams (such as `WatchJob` and `ReceivePack`) are never cut off. Failed
+handshakes close the socket, releasing the connection slot; double close with gRPC is idempotent
+via `sync.Once` on `countedConn`.
+
+**Remote gRPC limits and panic recovery are bounded and non-leaky, local IPC unchanged.** The remote
+`grpc.Server` (only — local IPC keeps its own options) sets `MaxConcurrentStreams` to 64,
+`MaxRecvMsgSize` to 1 MiB (`maxRecvMsgBytes`, 16x the 64 KiB pack chunk real `ReceivePack` clients
+stream, on top of the application-level `maxPushFrameBytes` and session byte limits), and
+`MaxSendMsgSize` to 16 MiB (instead of gRPC's ~2 GiB default). Outermost unary and stream panic
+recovery interceptors sit first in both chains — ahead of Basic authentication so a panic inside an
+auth interceptor (for example a `scrypt.Key` error panic in `deriveAuthenticator`) is also caught —
+log the panic type and `debug.Stack()` server-side without logging the panic value text (which may
+contain credentials or private host paths), and return generic `codes.Internal` (`"internal server
+error"`) to the client so a single bad request cannot crash the daemon.
+
 **Ordinary clients may submit work; only administrators change the node.** Pull and job submission are
 what a remote client exists to do, so they are allowed for any authenticated client. Adding or
 removing repositories, stopping, and pruning change the operator's node and require the admin role.

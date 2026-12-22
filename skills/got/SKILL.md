@@ -456,8 +456,13 @@ got daemon start \
 `--remote-public` is required confirmation for a wildcard bind (`0.0.0.0` or `[::]`) exposed beyond
 loopback. Restrict remotely registrable sources with `--remote-source-roots`; separate multiple roots
 with the platform path-list separator (`:` on Unix, `;` on Windows). `start` and `stop` always
-administer the local host and refuse a selected remote endpoint. Clients select the endpoint and
-credentials with:
+administer the local host and refuse a selected remote endpoint. The remote listener enforces fixed
+bounds: 64 simultaneous TCP connections (extras closed immediately), concurrent TLS 1.3 handshakes
+per connection with a 10s deadline cleared on success (established RPCs and streams are not cut off),
+64 concurrent streams per connection, 1 MiB max inbound and 16 MiB max outbound gRPC messages (push
+packs stream in 64 KiB frames), and panic recovery returning generic `Internal` errors. Reuse one
+connection's streams and keep request metadata small rather than opening many TCP connections.
+Clients select the endpoint and credentials with:
 
 ```console
 $ export GOT_DAEMON_ENDPOINT=daemon.example:7073

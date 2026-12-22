@@ -96,6 +96,17 @@ classical chains are refused with no fallback. A wrong password, an unknown user
 missing credential gets one generic authentication refusal, and none of them reveals the
 password or the credential file. An unreachable endpoint is a plain connection error.
 
+The listener bounds its exposure with fixed defaults: at most 64 simultaneous TCP connections
+(connections beyond the cap are closed immediately), TLS handshakes running concurrently per
+connection under a 10-second deadline that is cleared once the handshake completes (so an idle
+or slow-trickle socket cannot stall other clients' handshakes, and long-lived jobs and pushes are
+never cut off by that timer), at most 64 concurrent RPC streams per connection, inbound gRPC
+messages up to 1 MiB (push pack data streams in 64 KiB frames), and replies or events up to
+16 MiB. An internal error or panic in a handler returns a generic internal error instead of
+crashing the daemon. If you administer many operations, reuse one connection's concurrent
+streams rather than opening many TCP connections, and keep request metadata such as idempotency
+keys small.
+
 ## 5 · Ask it to seed a publication
 
 ```console

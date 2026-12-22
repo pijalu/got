@@ -10,20 +10,29 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
+
+	"google.golang.org/grpc/credentials"
 )
 
-// tlsListenerHarness wires a capped tlsListener against loopback TLS
-// material, with a client handshake helper and an accept loop that hands
-// accepted connections to the test.
+// tlsListenerHarness wires a capped countedListener and the remote TLS
+// ServerHandshake wrapper against loopback TLS material, with a client
+// handshake helper and an accept/handshake loop handing secured server
+// connections to the test. It mirrors gRPC's concurrent per-connection
+// ServerHandshake goroutines without changing what the tests assert.
 type tlsListenerHarness struct {
 	addr     string
-	listener *tlsListener
+	listener *countedListener
 	caPath   string
 	pool     *x509.CertPool
 	accepted chan net.Conn
 	ctx      context.Context
+	creds    credentials.TransportCredentials
+
+	mu          sync.Mutex
+	serverConns []net.Conn
 }
 
 func newTLSListenerHarness(t *testing.T, cap int) *tlsListenerHarness {
@@ -51,23 +60,42 @@ func newTLSListenerHarness(t *testing.T, cap int) *tlsListenerHarness {
 	t.Cleanup(cancel)
 	h := &tlsListenerHarness{
 		addr:     raw.Addr().String(),
-		listener: newTLSListener(raw, tlsCfg),
+		listener: newCountedListener(raw, cap),
 		caPath:   cert,
 		pool:     pool,
 		accepted: make(chan net.Conn, 8),
 		ctx:      ctx,
+		creds:    newRemoteTLSCreds(tlsCfg, 2*time.Second),
 	}
-	h.listener.cap = cap
+	t.Cleanup(func() {
+		_ = h.listener.Close()
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		for _, sc := range h.serverConns {
+			_ = sc.Close()
+		}
+	})
 	go func() {
 		for {
 			c, err := h.listener.Accept()
 			if err != nil {
 				return
 			}
-			h.accepted <- c
+			go h.terminate(c)
 		}
 	}()
 	return h
+}
+
+func (h *tlsListenerHarness) terminate(c net.Conn) {
+	sc, _, err := h.creds.ServerHandshake(c)
+	if err != nil {
+		return
+	}
+	h.mu.Lock()
+	h.serverConns = append(h.serverConns, sc)
+	h.mu.Unlock()
+	h.accepted <- sc
 }
 
 // handshake completes one client TLS handshake against the listener.
@@ -77,7 +105,10 @@ func (h *tlsListenerHarness) handshake(t *testing.T) net.Conn {
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
-	tc := tls.Client(c, &tls.Config{RootCAs: h.pool, ServerName: "127.0.0.1", MinVersion: tlsMinVersion})
+	tc := tls.Client(c, &tls.Config{
+		RootCAs: h.pool, ServerName: "127.0.0.1", MinVersion: tlsMinVersion,
+		NextProtos: []string{"h2"},
+	})
 	if err := tc.HandshakeContext(h.ctx); err != nil {
 		_ = c.Close()
 		t.Fatalf("handshake: %v", err)

@@ -383,7 +383,8 @@ func cutMethod(fullMethod string) (service, method string, found bool) {
 }
 
 // remoteHandshakeTimeout bounds one TLS handshake on an accepted
-// connection: slowloris handshakes cost the server nothing but the cap.
+// connection via an absolute socket deadline applied in ServerHandshake.
+// Handshakes run concurrently per connection, never inside Accept.
 const remoteHandshakeTimeout = 10 * time.Second
 
 // remoteMaxConns bounds simultaneous remote connections (§6 finite limits).
@@ -398,12 +399,10 @@ func serveOptions(opts []ServeOption) serveOpts {
 	return o
 }
 
-// openRemoteListener builds the remote control plane: a TCP listener whose
-// accepted connections complete their TLS handshake under a deadline, a
-// bounded connection count, and a gRPC server guarded by the Basic auth
-// interceptors. The TLS termination happens in the listener, so the gRPC
-// server serves HTTP/2 over already-encrypted connections; the security
-// properties come from the listener's certificate, not from grpc.Creds.
+// openRemoteListener builds the remote control plane: counted raw TCP Accept
+// (never blocking on TLS), grpc.Creds TLS with bounded concurrent handshakes,
+// gRPC message/stream limits, and outermost panic recovery ahead of Basic auth,
+// replay, path-scrub and source-root interceptors. LoadTLSConfig policy intact.
 func openRemoteListener(cfg RemoteAccess, srv *server) (*grpc.Server, net.Listener, string, func(), error) {
 	tlsCfg, err := LoadTLSConfig(cfg.TLSCert, cfg.TLSKey)
 	if err != nil {
@@ -418,10 +417,10 @@ func openRemoteListener(cfg RemoteAccess, srv *server) (*grpc.Server, net.Listen
 	if err != nil {
 		return nil, nil, "", nil, fmt.Errorf("bind remote listener: %w", err)
 	}
-	ln := newTLSListener(raw, tlsCfg)
-	ln.handshake = cfg.effectiveHandshakeTimeout()
+	ln := newCountedListener(raw, remoteMaxConns)
+	creds := newRemoteTLSCreds(tlsCfg, cfg.effectiveHandshakeTimeout())
 	replays := newReplayCache(remoteReplayCapacity)
-	gs := grpc.NewServer(remoteGRPCServerOptions(cfg, verifier, replays)...)
+	gs := grpc.NewServer(remoteGRPCServerOptions(cfg, verifier, replays, creds)...)
 	gotdv1.RegisterDaemonServer(gs, srv)
 	// The publisher endpoint rides the same TLS + Basic-auth security
 	// properties as the control plane (§12.1): only the interceptor chain is
@@ -433,24 +432,22 @@ func openRemoteListener(cfg RemoteAccess, srv *server) (*grpc.Server, net.Listen
 // throttleWindowValue is the §6 default lockout for repeated failures.
 const throttleWindowValue = time.Minute
 
-// tlsListener is a net.Listener that terminates TLS on every accepted
-// connection with a bounded handshake, and refuses connections beyond the
-// configured cap. gRPC then serves plain HTTP/2 over the secured channel.
-type tlsListener struct {
+// countedListener is a raw TCP listener capping simultaneous open connections
+// at cap and returning raw conns from Accept immediately. grpc.Creds runs TLS
+// handshakes concurrently per connection; closing a conn releases its slot once.
+type countedListener struct {
 	net.Listener
-	tlsCfg    *tls.Config
-	handshake time.Duration
-	cap       int
+	cap int
 
 	mu    sync.Mutex
 	conns int
 }
 
-func newTLSListener(l net.Listener, cfg *tls.Config) *tlsListener {
-	return &tlsListener{Listener: l, tlsCfg: cfg, handshake: remoteHandshakeTimeout, cap: remoteMaxConns}
+func newCountedListener(l net.Listener, maxConns int) *countedListener {
+	return &countedListener{Listener: l, cap: maxConns}
 }
 
-func (l *tlsListener) Accept() (net.Conn, error) {
+func (l *countedListener) Accept() (net.Conn, error) {
 	for {
 		c, err := l.Listener.Accept()
 		if err != nil {
@@ -462,20 +459,11 @@ func (l *tlsListener) Accept() (net.Conn, error) {
 			_ = c.Close()
 			continue
 		}
-		tc := tls.Server(c, l.tlsCfg)
-		ctx, cancel := context.WithTimeout(context.Background(), l.handshake)
-		herr := tc.HandshakeContext(ctx)
-		cancel()
-		if herr != nil {
-			_ = tc.Close()
-			l.releaseConn()
-			continue
-		}
-		return &countedConn{Conn: tc, release: l.releaseConn}, nil
+		return &countedConn{Conn: c, release: l.releaseConn}, nil
 	}
 }
 
-func (l *tlsListener) claimConn() bool {
+func (l *countedListener) claimConn() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.conns >= l.cap {
@@ -485,7 +473,7 @@ func (l *tlsListener) claimConn() bool {
 	return true
 }
 
-func (l *tlsListener) releaseConn() {
+func (l *countedListener) releaseConn() {
 	l.mu.Lock()
 	l.conns--
 	l.mu.Unlock()
