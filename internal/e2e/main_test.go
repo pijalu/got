@@ -7,6 +7,7 @@ package e2e
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -274,12 +275,19 @@ func (p *process) wait() error {
 }
 
 // waitForSequence waits until the pointer names at least the given sequence.
+// Decode JSON rather than matching raw bytes because writePointer marshals
+// compactly while RefreshDaemonHandoff rewrites the file with MarshalIndent.
 func (h *harness) waitForSequence(sequence int64, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		data, err := os.ReadFile(h.pointer)
-		if err == nil && strings.Contains(string(data), fmt.Sprintf(`"sequence":%d`, sequence)) {
-			return nil
+		if err == nil {
+			var doc struct {
+				Sequence int64 `json:"sequence"`
+			}
+			if json.Unmarshal(data, &doc) == nil && doc.Sequence >= sequence {
+				return nil
+			}
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
