@@ -191,7 +191,7 @@ lint: loc
 	done
 	$(STATICCHECK) ./...
 	$(STATICCHECK) -tags e2e ./...
-	$(GOCCOGNIT) -over 15 $(wildcard internal cmd)
+	$(GOCCOGNIT) -over 15 -exact-recursion $(wildcard internal cmd)
 	$(GOCYCLO) -over 12 $(wildcard internal cmd)
 
 # loc enforces the file-size budget: 500 lines is the target, 1000 the hard cap.
