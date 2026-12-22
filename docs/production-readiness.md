@@ -7,8 +7,12 @@ deployment can depend on it.
 ## What holds today
 
 - **Verification is ordered and fatal at every step**: repository and format, signature, sequence
-  monotonicity, per-chunk digest and size, pack indexing and integrity, refs against the signed map.
-  Rollback and equal-sequence conflicts are refused, not resolved.
+  monotonicity against `state.json` (`CheckSequence`), per-chunk digest and size, pack indexing and
+  integrity, refs against the signed map. Integrity failures (equivocation, unsigned items, bad
+  signatures, equal-sequence conflicts) are refused, not resolved, and never fall back to cache or
+  pin. A beacon naming a sequence lower than `state.json` is refused non-zero by default
+  (`--allow-stale` opts into the verified cache with a warning); DHT unavailability falls back to
+  that verified cache as "stale but authentic" with a distinct warning.
 - **Crash safety on the publish path**: staging happens in scratch directories with atomic writes.
   Output targets are preflighted and staged to fsynced temporary files in their destination
   directories before commit; `.torrent` and the pointer commit before `state.json` (last), and a

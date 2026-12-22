@@ -40,6 +40,24 @@ A bare `got1` beacon or a peer-less magnet needs discovery. Do not use `--offlin
 locator and cache already contain all required routing information. No locator can retrieve bytes
 when nobody reachable seeds them.
 
+## Beacon sequence rollback is refused
+
+`beacon sequence rollback: beacon sequence X is older than verified sequence Y; pass --allow-stale
+to use the cached verified snapshot` means the DHT beacon named an older sequence than your verified
+`state.json`. Resolve, pull, and clone exit non-zero rather than silently serving cached bytes.
+
+Verify the publisher's sequence out of band. If you deliberately accept the already-verified local
+snapshot, rerun with `--allow-stale` (clone also passes it to `git-remote-got` via
+`GOT_ALLOW_STALE=1`; `GOT_ALLOW_STALE=1` likewise applies to direct `git fetch`/`git clone` through
+the helper). Never delete `state.json`: `--allow-stale` serves the cached snapshot at the verified
+sequence and keeps `CheckSequence` enforced.
+
+Integrity failures (equivocation, unsigned items, bad signatures or key commitments, equal-sequence
+conflicts) are always fatal and never use cache or `follow:` pin fallback, even with `--allow-stale`.
+DHT unavailability instead warns `beacon unavailable (...); using last verified local snapshot
+sequence N (stale but authentic)` and answers from the verified cache automatically. See
+[Freshness policy](concepts.md#freshness-policy).
+
 ## Pull reports divergence
 
 The fetched tip is recorded under `refs/remotes/REMOTE/` (`origin` by default); local commits remain

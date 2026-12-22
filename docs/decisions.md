@@ -33,6 +33,43 @@ time or deny service but cannot change what is accepted.
 resolve, because two signed snapshots at one sequence number mean the key leaked or the publisher
 forked itself, and neither can be repaired by picking a winner.
 
+**Freshness separates integrity, sequence rollback, and availability.** Three failure classes have
+three different policies, reconciling fail-closed verification with eclipse survival:
+
+1. **Integrity and authenticity failures are always fatal.** Equivocation (the same DHT sequence
+   serving conflicting items, or an equal sequence with a different snapshot digest), unsigned or
+   malformed signed items, bad ML-DSA-87 signatures, key-commitment mismatches, and snapshot digest
+   or repository mismatches refuse immediately with a non-zero exit. They never fall back to the
+   local cache or to a `follow:` pin, and `--allow-stale` never overrides them. Caller cancellation
+   (`context.Canceled`) likewise never falls back to cache or pin.
+2. **Beacon sequence rollback is refused non-zero by default, with an explicit `--allow-stale`
+   opt-in.** When a DHT beacon names an item sequence lower than the sequence `state.json` already
+   verified, resolution returns a typed `dhtx.ErrStaleBeacon` (`*StaleBeaconError{Got, Want}`)
+   naming both sequences and the remedy flag, and `got resolve`, `got pull`, and `got clone` exit
+   non-zero instead of silently succeeding with stale bytes. Passing `--allow-stale` (or
+   `GOT_ALLOW_STALE=1` read by `git-remote-got`, which `got clone --allow-stale` sets for the helper)
+   serves the already-verified cached snapshot with a stderr warning naming both sequences and the
+   flag. The `state.json` `CheckSequence` backstop is never relaxed: applying any snapshot lower
+   than the recorded sequence, or equal with a different digest, remains fatal.
+3. **Availability and eclipse failures use the verified cache with a distinct warning.** When the
+   DHT is unreachable, a lookup times out, or the item is missing for non-integrity reasons, the
+   resolver serves the last verified local snapshot — **stale but authentic** — with an explicit
+   `beacon unavailable (...); using last verified local snapshot sequence N (stale but authentic)`
+   warning that is distinct from the rollback warning.
+
+For `follow:` locators, the same split governs the pinned fallback: `following.Resolve` falls back
+to `pinned` on availability failures (with a stderr warning) but never on integrity failures
+(returning `follow newest beacon failed integrity check: ...` immediately without touching the
+pin), reports both causes when the pin also fails, and records its chosen branch under a mutex so
+`MetainfoFor` asks `pinned` (not `newest`) after a pinned fallback and `newest` after a newest
+result. `following.String()` emits the full `follow:<inner-pin>` locator so parsing it back yields
+the same pin locator and peer hints.
+
+Why the split: an eclipse or offline publisher can only *hide* newer work, so answering from the
+last verified cache is safe and keeps clones working; an actively served lower-sequence beacon is
+an explicit regression signal, so it fails loudly unless the user opts into the verified cache;
+and accepting or masking an authenticity failure is never a freshness trade-off a flag may buy.
+
 **`got publish` commits staged outputs before publisher state, and rolls back on commit error.** Output
 targets are preflighted before packing or seeding, every output (`.torrent`, pointer, `state.json`) and
 link is computed in memory, and all files are staged to fsynced temporary files in their destination

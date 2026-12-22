@@ -241,8 +241,13 @@ available for library debug logging when no explicit level is selected. See the
 2. **Content, not copies.** A publication is split into Git pack **chunks** named after the
    SHA-256 of their bytes, so identical objects are always the same torrent. A fork republishes
    only the chunks it added, and a peer holding only the upstream's chunks helps its clone.
-3. **Freshness is a number.** Each publication signs a snapshot with a `sequence`. Rollback and
-   equal-sequence conflicts are refused — timestamps never decide anything.
+3. **Freshness is a number, with three failure classes.** Each publication signs a snapshot with
+   a `sequence` — timestamps never decide anything. Integrity failures (equivocation, unsigned
+   items, bad signatures or key commitments, equal-sequence different-digest conflicts) are always
+   fatal. A beacon naming a sequence lower than this client already verified is refused with a
+   non-zero exit by default (`--allow-stale` opts into the verified cache and never bypasses
+   integrity). DHT unavailability or eclipse falls back to the last verified cache as "stale but
+   authentic" with a warning. Details: [Freshness policy](docs/concepts.md#freshness-policy).
 4. **One stable beacon, with explicit pins when needed.** The 132-character `got1…` beacon is
    the normal handoff and follows the newest publication through its DHT announcement. A packed
    `gotp1:…`

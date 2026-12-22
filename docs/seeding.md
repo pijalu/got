@@ -152,8 +152,10 @@ The fields that matter:
 - `beacon` — **the one line to send.** The stable `got1…` repository key; a consumer
   clones the newest publication from it alone. It is not the private key, a peer
   address, or the announcement itself.
-- `sequence` — the publication's version. Consumers refuse rollback and equal-sequence
-  conflicts.
+- `sequence` — the publication's version. Consumers refuse equal-sequence conflicts and integrity
+  failures always, refuse a beacon sequence lower than their verified `state.json` by default
+  (`--allow-stale` opts into the verified cache), and fall back to that verified cache ("stale but
+  authentic") when discovery is unavailable.
 - `chunks n (new n, already staged m)` — how many chunk torrents this publication serves
   and how many were already on disk. `already staged` is what makes republishing cheap.
 - `preparing publication`, `resolving trackers`, `packing repository`, and later phase lines —
@@ -201,7 +203,8 @@ The other printed locators exist for cases the beacon does not cover:
 
 A pin does not strand you: a clone from a `packed`/magnet/pointer locator records a
 `follow:` origin, so later `got pull` tries the newest publication first and falls back
-to the pin. `got pull --follow` applies that behavior to any locator.
+to the pin on availability failures only — never on equivocation, unsigned items, or bad
+signatures. `got pull --follow` applies that behavior to any locator.
 
 Whatever you send is only a *hint*: locators decide where bytes come from, and the
 signature and digests decide what they are — a hostile link can waste time, but it
@@ -757,7 +760,9 @@ Full `got publish` output, field by field:
 - `packed gotp1:…` — the immutable locator for this exact sequence, carrying the identity
   payload, sequence, snapshot info-hash, and initial peer hints. For deliberate pins and
   offline handoffs; the beacon is the normal repository key.
-- `sequence n` — the publication's monotonic version; consumers refuse rollback.
+- `sequence n` — the publication's monotonic version; consumers refuse a beacon naming a lower
+  sequence than verified by default (`--allow-stale` opts into the verified cache) and always
+  refuse equal-sequence conflicts.
 - `chunks n (new n, already staged m)` — chunk torrents served and how many were already
   on disk from an earlier publish.
 - `infohash` — the snapshot document's torrent info-hash: the magnet's `xt`. Immutable;
@@ -860,7 +865,9 @@ What a consumer verifies before a single object reaches Git, in this order:
 1. Repository ID, snapshot format, and the signed public key's SHA-384 commitment match.
 2. ML-DSA-87 signature over the canonical snapshot bytes verifies with that committed key
    (Ed25519 repository signatures and all other formats are rejected).
-3. Sequence monotonicity — rollback protection.
+3. Sequence monotonicity against `state.json` — rollback protection when applying snapshots
+   (`CheckSequence`); beacon rollback refusal (`--allow-stale` opt-in) and availability cache
+   fallback are distinguished in [Freshness policy](concepts.md#freshness-policy).
 4. Per chunk: every requested full identity, signed SHA-256 and size, plus the signed legacy/v2 pair and
    hybrid proof layers when present. The `got.bittorrent.v2` snapshot extension binds the two hash
    families without changing snapshot format 1.

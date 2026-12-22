@@ -34,7 +34,7 @@ func (s *cloneTargetSource) Close() error {
 
 func TestPrepareCloneTargetPreservesExplicitDestination(t *testing.T) {
 	t.Setenv("GOT_CACHE", t.TempDir())
-	target, _, err := prepareCloneTarget(context.Background(), "not-a-locator", "chosen", &dhtFlags{})
+	target, _, err := prepareCloneTarget(context.Background(), "not-a-locator", "chosen", &dhtFlags{}, false)
 	if err != nil || target != "chosen" {
 		t.Fatalf("explicit target = %q, %v; want chosen without resolution", target, err)
 	}
@@ -42,7 +42,7 @@ func TestPrepareCloneTargetPreservesExplicitDestination(t *testing.T) {
 
 func TestResolveCloneTargetUsesVerifiedName(t *testing.T) {
 	src := &cloneTargetSource{bytes: cloneTargetSnapshot(t, "test")}
-	target, err := resolveCloneTarget(context.Background(), src)
+	target, err := resolveCloneTarget(context.Background(), src, false)
 	if err != nil {
 		t.Fatalf("resolveCloneTarget: %v", err)
 	}
@@ -65,7 +65,7 @@ func TestResolveCloneTargetRejectsTamperedName(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := &cloneTargetSource{bytes: tampered}
-	if target, err := resolveCloneTarget(context.Background(), src); err == nil {
+	if target, err := resolveCloneTarget(context.Background(), src, false); err == nil {
 		t.Fatalf("tampered name became destination %q", target)
 	}
 	if !src.closed {
@@ -95,7 +95,7 @@ func TestResolveCloneTargetCancellationClosesResolver(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	src := &cancelledCloneTargetSource{}
-	if _, err := resolveCloneTarget(ctx, src); !errors.Is(err, context.Canceled) {
+	if _, err := resolveCloneTarget(ctx, src, false); !errors.Is(err, context.Canceled) {
 		t.Fatalf("resolveCloneTarget error = %v, want context.Canceled", err)
 	}
 	if !src.closed {

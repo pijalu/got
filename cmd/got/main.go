@@ -663,6 +663,7 @@ func runResolve(args []string) error {
 	flags.register(fs, false)
 	var trackers trackerFlags
 	trackers.register(fs)
+	allowStale := fs.Bool("allow-stale", false, "use the last verified cached snapshot on beacon sequence rollback (never bypasses integrity checks)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -683,6 +684,7 @@ func runResolve(args []string) error {
 		return err
 	}
 	defer fetch.CloseSource(source)
+	fetch.EnableStaleCache(source, *allowStale)
 	resolved, err := fetch.Resolve(context.Background(), source, wantRepository)
 	if err != nil {
 		return err
@@ -724,6 +726,7 @@ func runClone(args []string) error {
 	daemonPolicy.register(fs)
 	var encryption encryptionFlags
 	encryption.register(fs)
+	allowStale := fs.Bool("allow-stale", false, "use the last verified cached snapshot on beacon sequence rollback (never bypasses integrity checks)")
 	if err := fs.Parse(flagsBeforeArgs(fs, args)); err != nil {
 		return err
 	}
@@ -758,14 +761,14 @@ func runClone(args []string) error {
 	defer stop()
 	ctx = withPhaseActivity(ctx, os.Stderr)
 	progress.Report(ctx, "preparing clone", "")
-	target, cacheRoot, err := prepareCloneTarget(ctx, location, target, &flags)
+	target, cacheRoot, err := prepareCloneTarget(ctx, location, target, &flags, *allowStale)
 	if err != nil {
 		return err
 	}
 	logx.Infof("clone requested; destination=%s", target)
 	logx.Debugf("clone cache=%s", cacheRoot)
 	help := encryptionPolicy
-	helperDir, builtIn, err := cloneWithAvailableHelper(ctx, location, target, cacheRoot, &flags, daemonSettings, help)
+	helperDir, builtIn, err := cloneWithAvailableHelper(ctx, location, target, cacheRoot, &flags, daemonSettings, help, *allowStale)
 	if builtIn {
 		return err
 	}
@@ -773,7 +776,7 @@ func runClone(args []string) error {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Stdin = os.Stdin
-	cmd.Env = helperEnv(helperDir, cacheRoot, &flags, &webseeds, &daemonPolicy, encryption)
+	cmd.Env = helperEnv(helperDir, cacheRoot, &flags, &webseeds, &daemonPolicy, encryption, *allowStale)
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("git clone got::%s: %w", location, err)
 	}
@@ -794,7 +797,7 @@ func runClone(args []string) error {
 // the built helper on PATH, the shared cache root, and every discovery and daemon
 // switch the user passed, so the child resolves the same policy the starter
 // promised. Command-line flags win over whatever the shell exported.
-func helperEnv(helperDir, cacheRoot string, flags *dhtFlags, webseeds *webseedFlags, daemonPolicy *daemonFlags, encryption encryptionFlags) []string {
+func helperEnv(helperDir, cacheRoot string, flags *dhtFlags, webseeds *webseedFlags, daemonPolicy *daemonFlags, encryption encryptionFlags, allowStale bool) []string {
 	env := append(os.Environ(),
 		"PATH="+helperDir+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"GOT_CACHE="+cacheRoot,
@@ -812,6 +815,9 @@ func helperEnv(helperDir, cacheRoot string, flags *dhtFlags, webseeds *webseedFl
 	}
 	// git-remote-got is a child process, so its daemon policy travels in its
 	// environment too (archive/plan/daemon.md §8).
+	if allowStale {
+		env = append(env, "GOT_ALLOW_STALE=1")
+	}
 	return applyDaemonFlagsToEnv(env, daemonPolicy)
 }
 

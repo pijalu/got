@@ -155,6 +155,16 @@ func TestDHTResolveRefusesBeaconRollbackByDefault(t *testing.T) {
 	b := newRollbackBeacon(t, 1, 3)
 	got, err := b.resolver.Resolve(testContext(t))
 	b.requireRefusal(t, err, got.Bytes)
+	if !errors.Is(err, ErrStaleBeacon) {
+		t.Fatalf("rollback error %v does not match ErrStaleBeacon sentinel", err)
+	}
+	var sbe *StaleBeaconError
+	if !errors.As(err, &sbe) || sbe.Got != b.itemSeq || sbe.Want != b.verifiedSeq {
+		t.Fatalf("StaleBeaconError = %+v (as=%v), want Got=%d Want=%d", sbe, errors.As(err, &sbe), b.itemSeq, b.verifiedSeq)
+	}
+	if IsIntegrityError(err) {
+		t.Fatal("beacon rollback misclassified as integrity error")
+	}
 }
 
 func TestDHTResolveAllowStaleServesCachedVerifiedSnapshotOnRollback(t *testing.T) {

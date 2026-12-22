@@ -52,6 +52,9 @@ type Options struct {
 	// gives the helper no flags, so the caller reads GOT_ENCRYPTION and passes
 	// it; prefer (the zero value) is the default posture.
 	Encryption torrentx.EncryptionPolicy
+	// AllowStale permits serving the verified local cache when a beacon sequence
+	// rolls back (got clone --allow-stale, passed via GOT_ALLOW_STALE=1).
+	AllowStale bool
 }
 
 // Serve runs the remote-helper loop for one Git invocation.
@@ -132,6 +135,7 @@ func connect(ctx context.Context, url string, in *bufio.Reader, out *bufio.Write
 		Warn:       warnStderr,
 		Timeout:    opts.Timeout,
 		Encryption: opts.Encryption,
+		AllowStale: opts.AllowStale,
 	})
 	if err != nil {
 		return err

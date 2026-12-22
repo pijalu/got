@@ -349,16 +349,28 @@ Give exactly one locator to `got clone`, `got pull`, or `got resolve`:
 | Pointer | `got clone --pointer P.json [DIR]`; `got resolve --pointer P.json` | Local/shared-file convenience; names machine-local paths. An existing positional file is always treated as a file. |
 | Torrent metainfo | `got clone --torrent REPO.torrent [DIR]`; `got resolve --torrent REPO.torrent` | File transport for the pinned publication; clone records its magnet origin. |
 | Repository identity | `got clone --id got1… [DIR]`; `got clone got1… [DIR]` | Follows the newest BEP-44 publication; requires DHT discovery. `--id` also verifies an expected identity with another locator. |
-| Stable origin | `got pull` after `got clone got1…` | The bare `got::got1…` origin resolves the newest signed publication and synchronizes every published branch and tag. |
-| Packed follow origin | `got pull` on an origin recorded as `got::follow:…`; `got pull --follow --packed 'gotp1:…'` | Resolve newest first, then use the pin as a fallback. A failed fallback is still an error. |
+| Stable origin | `got pull` after `got clone got1…` | The bare `got::got1…` origin resolves the newest signed publication and synchronizes every published branch and tag. Beacon sequence rollback is refused non-zero by default (`--allow-stale` opts into the verified cache); availability failure uses the verified cache with a `stale but authentic` warning. |
+| Packed follow origin | `got pull` on an origin recorded as `got::follow:…`; `got pull --follow --packed 'gotp1:…'` | Resolve newest first, then use the pin as a fallback on availability failure only — never on equivocation, unsigned items, bad signatures/key commitments, or equal-sequence conflicts. Integrity failures return immediately; if a pin fallback also fails, both errors are reported. `MetainfoFor` uses the branch `Resolve` selected. |
 | Push remote | `git remote set-url origin 'got::/absolute/path/pointer.json'`; `(cd DIR && got push origin main)` | Writable only through the publisher daemon holding the key. A `follow:` origin is not a push target. |
 
-All content still passes signature and repository checks, sequence monotonicity, every requested full
-identity plus SHA-256/size and hybrid proof-layer checks, Git pack/index validation, `git fsck --strict`,
+All content still passes signature and repository checks, sequence monotonicity against `state.json`,
+every requested full identity plus SHA-256/size and hybrid proof-layer checks, Git pack/index
+validation, `git fsck --strict`,
 and an exact signed-ref comparison. Hybrid snapshots bind legacy/full-v2 pairs through the existing
 `got.bittorrent.v2` extension; DHT `got/v1` and `got/v2` records are routing hints, not trust anchors.
 A locator is untrusted routing input, not a reason to skip verification. Never delete cache state to
-bypass a rollback refusal.
+bypass a rollback refusal — `--allow-stale` is the explicit, non-destructive opt-in for beacon rollback
+and never relaxes integrity or `CheckSequence`.
+
+Freshness has three classes: (1) **integrity/authenticity** failures (equivocation, unsigned or
+malformed items, bad ML-DSA signatures/key commitments, equal-sequence different-digest conflicts)
+are always fatal and never fall back to cache or pin, even with `--allow-stale`; (2) **beacon sequence
+rollback** (beacon item sequence lower than `state.json`'s verified sequence) is refused with a
+non-zero exit by default (`beacon sequence rollback`, `dhtx.ErrStaleBeacon`), with `--allow-stale` on
+clone/pull/resolve as the explicit opt-in that serves the verified cached snapshot with a stderr
+warning; (3) **availability/eclipse** (DHT unreachable, lookup timeout, non-integrity item miss)
+uses the last verified local snapshot (`stale but authentic`) with a distinct stderr warning, while
+caller cancellation (`context.Canceled`) never falls back.
 
 ## Command map
 
@@ -370,9 +382,9 @@ bypass a rollback refusal.
 | Publish and seed | `got publish [--repo PATH] [--pointer P.json] [--listen ADDR] [--torrent OUT.torrent] [--torrent-version v1|hybrid] [--allow-lfs-pointers]`; every run mints the next sequence. Default v1; hybrid keeps v1 and adds full v2; v2-only is refused. Returns after verified daemon handoff unless foreground/no-daemon mode is selected. Refuses committed Git LFS pointer blobs by default; `--allow-lfs-pointers` publishes pointer stubs with a stderr warning. |
 | Re-seed recorded publications | `got serve [--repo PATH] [--pointer P.json] [--listen ADDR]`; does not pack or increment the sequence. |
 | Seed a whole cache | `got seed [--cache DIR] [--listen ADDR]`; no checkout required. |
-| Clone/update a target | `got clone LOCATOR [DIR]`; omit DIR for the signed source directory name. Rerunning on an existing clone fetches the next snapshot. |
-| Pull without Git | `got pull [REMOTE] [--repo PATH] [--follow] [--merge] [--timeout 5m]`; select origin or one named source, or use an explicit locator flag without a remote name. |
-| Resolve without checkout changes | `got resolve --pointer P.json`, `--packed gotp1:…`, `--magnet 'magnet:…'`, `--torrent FILE`, or `--id got1…`. |
+| Clone/update a target | `got clone LOCATOR [DIR] [--allow-stale]`; omit DIR for the signed source directory name. Rerunning on an existing clone fetches the next snapshot. `--allow-stale` opts into verified cache on beacon sequence rollback only and passes `GOT_ALLOW_STALE=1` to `git-remote-got`. |
+| Pull without Git | `got pull [REMOTE] [--repo PATH] [--follow] [--merge] [--allow-stale] [--timeout 5m]`; select origin or one named source, or use an explicit locator flag without a remote name. `--allow-stale` serves verified cache on beacon rollback only (never integrity errors). |
+| Resolve without checkout changes | `got resolve --pointer P.json`, `--packed gotp1:…`, `--magnet 'magnet:…'`, `--torrent FILE`, or `--id got1…`; add `--allow-stale` to serve the verified cache on beacon sequence rollback (refused non-zero by default). |
 | Authenticated push | `(cd DIR && got push [REMOTE] [REFSPEC…] [--force])`. With git on PATH, other arguments pass to canonical `git push`; without git, the built-in engine speaks receive-pack itself (plain refspecs, `--force`, `--repo PATH`). Default policy denies deletes and non-fast-forward updates. |
 | Cache inventory/retention | `got cache info [--cache DIR]`; `got cache prune [--keep 2] [--dry-run] [--cache DIR]`. State, the newest mirror, and the torrent database are retained. |
 | Version/help | `got version`; `got help`; `got help publish`; `got COMMAND --help`. |
@@ -618,6 +630,7 @@ configuration through the environment because canonical Git cannot pass CLI flag
 | `GOT_METRICS_LISTEN` | Bind the Prometheus text-format scrape endpoint at `/metrics` (`--metrics-listen`): a port or `:port` binds loopback, a wildcard host is refused. Unset/off; an empty value clears a saved endpoint. |
 | `GOT_ENCRYPTION` | BitTorrent header obfuscation posture (`--encryption`): `prefer` (default, obfuscate first, still serve plaintext peers), `require` (refuse a peer whose handshake is not obfuscated), or `disable` (plaintext first, never require obfuscation). Unset means `prefer`; a mistyped value is refused. |
 | `GOT_PEERS` | Comma-separated direct peer hints merged with discovered peers for both snapshot and chunk transfers; `--peer` sets it. No version-specific consumer setting exists; default none. |
+| `GOT_ALLOW_STALE` | `1` lets `git-remote-got` serve the verified cached snapshot on beacon sequence rollback (never on integrity errors; `state.json` `CheckSequence` still enforced). `got clone --allow-stale` sets it automatically for the helper; clone, pull, and resolve themselves take `--allow-stale`. |
 | `GOT_RELAY` | Publisher-only got-relay endpoint `HOST:PORT`; unset/direct. |
 | `GOT_RELAY_KEY_FILE` | Owner-only 32-byte publisher key path for a private relay, paired with `GOT_RELAY`; never a consumer setting or logged value. |
 | `GOT_NO_GIT` | `1` forbids canonical Git subprocesses and forces built-in engine/clone/push paths; Git-only operations refuse. Set it on each existing daemon that must also avoid Git. |
@@ -704,7 +717,8 @@ re-run its gates, stamp binaries, package archives, and publish checksums.
 | `invalid packed link` | The `gotp1:` token was truncated/edited. Ask for the entire `packed` line again; never substitute an ellipsis. |
 | Wildcard peer `0.0.0.0` is not dialable | The publisher advertised a bind address, not a routable host. It must publish with a reachable listener/address. |
 | Snapshot is for a different repository | The supplied `--id got1…` expectation does not match the signed repository; do not bypass it. |
-| Rollback/sequence refusal | Cache state already verified a newer sequence. Preserve state and investigate the stale publication; never delete `state.json` as a fix. |
+| Rollback/sequence refusal | Cache state already verified a newer sequence: either `CheckSequence` refused applying an older or equal-sequence-different-digest snapshot to `state.json` (always fatal), or a DHT beacon served a lower sequence than verified (`beacon sequence rollback` / `ErrStaleBeacon`, non-zero exit by default). Preserve `state.json` and investigate the stale publication; never delete `state.json` as a fix. If the operator explicitly chooses to use the already-verified cached snapshot for a beacon rollback, rerun with `--allow-stale` (or `GOT_ALLOW_STALE=1` for `git-remote-got`); it never bypasses equivocation, unsigned items, or bad signatures. DHT unavailability instead warns `beacon unavailable (...); using last verified local snapshot sequence N (stale but authentic)` automatically. |
+| Follow integrity refusal (`follow newest beacon failed integrity check`) | The newest beacon under a `follow:` origin failed an integrity check; got never falls back to the pin on integrity errors. Compare the publisher's sequence/digest out of band and investigate equivocation or a compromised/forged beacon; do not try to force a pin fallback. |
 | `got publish` output target refusal (`... output target ... is a directory` or preflight error) | `--pointer` and `--torrent` must be file paths (missing parent directories are created); choose file paths and re-run. Preflight runs before packing/seeding, commits run `.torrent` then pointer then `state.json` last with rollback, so a failed publish leaves `state.json` and `pointer.json` unchanged. |
 | `publish refused: repository contains Git LFS pointer blobs that got does not transfer` | Committed LFS v1 pointer blobs are reachable from published refs and their LFS payloads are never transferred by got. Fetch LFS objects outside got, or run `got publish --allow-lfs-pointers` to publish pointer stubs explicitly (warns on stderr; clones get pointer files, not LFS payloads). Daemon auto-publish and push keep refusing LFS pointers on later updates. |
 | Divergent pull | Choose `got rebase` or `got pull --merge`; the fetched tip is recorded under `refs/remotes/REMOTE/` (`origin` by default; name the ref for `got rebase refs/remotes/NAME/<branch>`). |

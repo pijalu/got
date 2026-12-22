@@ -189,8 +189,14 @@ then allow later pulls to follow the repository. Got records both by writing a m
 a clone from a pin records `got::follow:<locator>`. A later `got pull` or `git pull` reads `follow:`,
 asks the DHT for `<repoID>`'s newest snapshot, and — this is the part that makes it work on a LAN —
 carries the link's peer hints into that lookup, because the DHT can only advertise the address it
-sees from outside. If the name cannot be answered (offline, publisher unreachable) the pinned
-publication answers from the cache and the pull says so. Following is an improvement over the pin,
+sees from outside. If the name cannot be answered for availability reasons (offline, publisher
+unreachable, lookup timeout) the pinned publication answers from the cache and the pull says so.
+An integrity failure on the newest beacon — equivocation, an unsigned or malformed item, a bad
+signature or key commitment, or an equal-sequence conflict — is fatal and never falls back to the
+pin (caller cancellation never falls back either); if a pin fallback on availability failure also
+fails, the pull reports both errors. Once `Resolve` chooses a branch, `MetainfoFor` asks that
+branch's resolver directly, so a pinned fallback never stalls on per-artifact DHT lookups.
+Following is an improvement over the pin,
 never a requirement, so no locator form is made mandatory. `got pull --follow` applies the same
 behavior to a locator you typed, and `got remote set-url origin got::follow:<locator>` makes it
 permanent for an existing clone.
@@ -273,8 +279,9 @@ Fixed and load-bearing — every consumer runs it before a single object reaches
 1. Repository ID, snapshot format 1 and the ML-DSA-87 public key's SHA-384 commitment.
 2. ML-DSA-87 signature over the canonical snapshot v1 bytes with that committed public key.
    Ed25519 repository signatures and all other formats are rejected.
-3. Sequence monotonicity — a lower sequence, or an equal sequence with a different digest, is
-   fatal.
+3. Sequence monotonicity against `state.json` — applying a snapshot lower than the recorded
+   sequence, or an equal sequence with a different digest, is always fatal. (For a beacon naming
+   an older sequence than `state.json`, see [Freshness policy](#freshness-policy).)
 4. Per-chunk info-hash plus the signed sha256 and size.
 5. `git index-pack` for every chunk and `git fsck --strict` (or the built-in engine's equivalent,
    which enforces the same rules — the parity suite runs every crafted hostile object past both
@@ -288,6 +295,35 @@ and a renamed snapshot torrent fails the name/content cross-check.
 Discovery never becomes a verification step: anything that finds content may only decide what to
 *request*. Availability failures are reported as availability failures, never as integrity
 failures, or the reverse.
+
+### Freshness policy
+
+Consumers distinguish three freshness failure classes; the normative rule is recorded in
+[`decisions.md`](decisions.md):
+
+1. **Integrity and authenticity failures — always fatal.** Equivocation (conflicting items at one
+   DHT sequence, or equal snapshot sequence with a different digest), unsigned or malformed signed
+   DHT items, bad ML-DSA-87 signatures, key-commitment mismatches, and snapshot digest or
+   repository mismatches exit non-zero. They never serve from the cache or fall back to a `follow:`
+   pin, and `--allow-stale` never overrides them.
+2. **Beacon sequence rollback — refused non-zero by default, explicit `--allow-stale` opt-in.**
+   When a DHT beacon names a sequence lower than the highest sequence `state.json` already
+   verified, `got resolve`, `got pull`, and `got clone` fail with `beacon sequence rollback:
+   beacon sequence X is older than verified sequence Y; pass --allow-stale to use the cached
+   verified snapshot`. With `--allow-stale` (or `GOT_ALLOW_STALE=1` for `git-remote-got`, which
+   `got clone --allow-stale` passes to the helper), they use the verified cached snapshot at the
+   recorded sequence with a stderr warning naming both sequences and `--allow-stale`. The
+   `state.json` `CheckSequence` guard is unchanged, so an older snapshot is never applied to local
+   state.
+3. **Availability and eclipse — last verified cache with a distinct warning.** When the DHT is
+   unreachable, lookup times out, or the item is missing for non-integrity reasons, the resolver
+   serves the last verified local snapshot (*stale but authentic*) and warns
+   `beacon unavailable (...); using last verified local snapshot sequence N (stale but authentic)`.
+   A caller cancellation (`context.Canceled`) never falls back to the cache.
+
+`follow:` origins follow the same split for their pinned fallback: availability failures may use
+the pin with a warning, integrity failures never do, and `MetainfoFor` queries the branch that
+answered `Resolve`.
 
 ## The consumer cache
 
@@ -309,7 +345,9 @@ failures, or the reverse.
 ```
 
 `state.json` is the rollback guard: a snapshot whose sequence is lower than the recorded one, or
-equal with a different digest, is refused before any artifact is touched.
+equal with a different digest, is refused before any artifact is touched (`CheckSequence`).
+`--allow-stale` never relaxes that guard: beacon rollback opt-in serves this already-verified
+cached snapshot rather than applying an older one.
 
 That layout only grows, by design: a verified snapshot stays so the clone keeps working offline and
 so the guard keeps its evidence. A subscriber to an active repository therefore ends up holding every
@@ -388,7 +426,13 @@ their sources per chunk, so the chunks you happen to have count.
 Trust rests on the repository key, not on the transport:
 
 - a pointer or a magnet link is unauthenticated input, so a hostile one cannot inject content;
-- rollback and equal-sequence conflicts are fatal;
+- equal-sequence conflicts, equivocation, unsigned or malformed items, and bad signatures or key
+  commitments are integrity failures: always fatal, never served from cache or a `follow:` pin,
+  never overridden by `--allow-stale`;
+- a beacon naming a sequence lower than `state.json` is refused non-zero by default (`--allow-stale`
+  opts into the already-verified cached snapshot with a stderr warning);
+- DHT unavailability or eclipse serves the last verified local snapshot (stale but authentic) with
+  a distinct stderr warning, while `state.json` `CheckSequence` still guards every applied snapshot;
 - the swarm is read-only and writes are keyed: a push (`got push`) authenticates with the
   repository's own signing key, so there is no anonymous write path to attack — a stranger
   gets a refusal, not a write;

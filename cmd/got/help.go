@@ -44,6 +44,13 @@ var trackerFlagsHelp = strings.Join([]string{
 	`--no-tracker         disable every tracker announce and carrier URL; DHT behavior is unchanged`,
 }, "\n")
 
+// freshnessNotesHelp is the shared three-class freshness note for resolve, clone, and pull.
+var freshnessNotesHelp = `Freshness has three classes: integrity failures (equivocation, unsigned items, bad signatures or key
+commitments, equal-sequence conflicts) are always fatal — never cache or pin, even with --allow-stale.
+A beacon sequence below verified is refused non-zero unless --allow-stale serves the verified cache
+(CheckSequence unchanged; GOT_ALLOW_STALE=1 for git-remote-got). DHT unavailability uses that cache
+with a 'stale but authentic' warning; follow: pin fallback is availability-only, never on integrity.`
+
 // encryptionFlagHelp is the shared handshake obfuscation switch: publish, serve,
 // seed, clone, pull and daemon start all join the same swarm, so they all offer the
 // same three words rather than four dialects of the same policy.
@@ -116,9 +123,8 @@ var helpTopics = map[string]helpEntry{
 			"immutable one-publication locator, including for offline use.",
 			"",
 			"The default --torrent-version=v1 preserves legacy metainfo and clients. Explicit",
-			"--torrent-version=hybrid adds the full v2 SHA-256 identity/proof layers while retaining",
-			"v1 piece hashes, keeps magnet, adds the dual-identity magnet-v2 line, and publishes",
-			"both beacon records.",
+			"--torrent-version=hybrid adds the full v2 SHA-256 identity/proof layers while retaining v1",
+			"piece hashes, keeps magnet, adds the dual-identity magnet-v2 line, and publishes both beacon records.",
 			"v2-only publication is refused. Serve and seed re-serve either recorded form unchanged.",
 			"",
 			"If an existing Git repository has no publisher key, publish and serve create it automatically",
@@ -229,11 +235,12 @@ var helpTopics = map[string]helpEntry{
 			"got resolve --id got1… [--timeout 2m]",
 		},
 		notes: []string{
-			"Resolves the way `got clone` would and stops at the verified snapshot: beacon, sequence,",
-			"digest, head, every ref and every artifact, then prints what it took from the",
-			"cache. It is the read-only way to check a publication is reachable and intact.",
+			"Resolves the way `got clone` would and stops at the verified snapshot: beacon, sequence, digest,",
+			"head, every ref and artifact, then prints what it took from the cache (read-only reachability).",
 			"",
 			"Give exactly one locator. --id resolves through the DHT, the others need no network.",
+			"",
+			freshnessNotesHelp,
 		},
 		flags: []string{
 			`--pointer PATH       pointer file to resolve`,
@@ -245,6 +252,7 @@ var helpTopics = map[string]helpEntry{
 			`--bootstrap NODES    comma-separated DHT nodes to start from`,
 			`--peer ADDRS         comma-separated peer addresses to dial directly`,
 			`--offline            forbid network discovery; use only hints and the cache`,
+			`--allow-stale        use verified cache on beacon sequence rollback (never bypasses integrity)`,
 			trackerFlagsHelp,
 		},
 	},
@@ -265,8 +273,7 @@ var helpTopics = map[string]helpEntry{
 			"Without Git, the built-in engine verifies the transfer and creates the checkout itself, so it",
 			"needs neither Git nor the helper. GOT_NO_GIT=1 forces this path even when Git is installed.",
 			"Both paths produce an ordinary Git repository from a verified bare mirror in the cache.",
-			"Re-running clone on an existing clone fetches the next",
-			"snapshot instead of failing.",
+			"Re-running clone on an existing clone fetches the next snapshot instead of failing.",
 			"",
 			"Give exactly one locator and an optional target directory. Without a target, got first resolves",
 			"and verifies the snapshot, then uses its signed source directory name. An explicit target skips",
@@ -279,6 +286,8 @@ var helpTopics = map[string]helpEntry{
 			"A locator that pins one publication is recorded in `origin` with a `follow:` marker: the",
 			"clone is exactly the publication that was shared, and later `got pull` or `git pull` follows",
 			"the repository's newest one.",
+			"",
+			freshnessNotesHelp,
 		},
 		flags: []string{
 			`--pointer PATH       pointer file to clone from`,
@@ -289,6 +298,7 @@ var helpTopics = map[string]helpEntry{
 			`--bootstrap NODES    comma-separated DHT nodes to start from`,
 			`--peer ADDRS         comma-separated peer addresses to dial directly`,
 			`--offline            forbid network discovery; use only hints and the cache`,
+			`--allow-stale        use verified cache on beacon sequence rollback (never bypasses integrity)`,
 			`--webseed URL        HTTP(S) origin to fetch verified pieces from as well; repeatable (default $GOT_WEBSEED)`,
 			trackerFlagsHelp,
 			daemonFlagsHelp,
@@ -303,9 +313,8 @@ var helpTopics = map[string]helpEntry{
 		},
 		notes: []string{
 			"A cache only grows by design: every verified snapshot stays so the clone keeps working",
-			"offline and so the rollback guard keeps its evidence. That is the right default and the wrong",
-			"end state for a subscriber to an active repository, which ends up holding every publication",
-			"it ever saw.",
+			"offline and so the rollback guard keeps its evidence. That is the right default and the wrong end",
+			"state for a subscriber to an active repository, which ends up holding every publication it ever saw.",
 			"",
 			"`info` prints the root, how many repositories and chunk packs it holds, and per repository the",
 			"highest verified sequence, the snapshots on disk and the bytes they occupy. `prune` keeps the",
@@ -315,8 +324,7 @@ var helpTopics = map[string]helpEntry{
 			"",
 			"Three things are never removed, because losing them would cost the user something real: the",
 			"state record that enforces sequence monotonicity, the mirror of the newest verified snapshot",
-			"(offline work), and the torrent database. `--dry-run` reports what would go and changes",
-			"nothing.",
+			"(offline work), and the torrent database. `--dry-run` reports what would go and changes nothing.",
 			"",
 			"With a compatible local daemon running, `prune` asks it to quiesce the selected cache, prune,",
 			"and resume the surviving seeds. Without a daemon it prunes directly. Daemon policy flags apply",
@@ -419,9 +427,8 @@ var helpTopics = map[string]helpEntry{
 			"the job keeps running after the submitting command exits; only its owner (or an",
 			"administrator) can show, watch, or cancel it remotely. An idempotency key is bound to",
 			"the exact request payload and user: reusing one with a different payload is refused",
-			"with InvalidArgument, and errors are not replay-cached. A pointer locator is a path on",
-			"the daemon host, so give a magnet, a gotp1 link, a repository id, or a pointer path",
-			"that host can read.",
+			"with InvalidArgument, and errors are not replay-cached. A pointer locator is a path on the",
+			"daemon host, so give a magnet, a gotp1 link, a repository id, or a pointer path that host can read.",
 			"",
 			"--relay and, for a private relay, --relay-key-file select an optional stateless public publisher",
 			"exit. A relay runs public by default: it accepts any publisher and needs no key, and owns",
@@ -564,8 +571,10 @@ var helpTopics = map[string]helpEntry{
 			"back to origin. A remote name cannot be combined with an explicit locator flag. A clone made",
 			"from a link records it with a `follow:` marker: the clone itself is",
 			"the publication that was shared, and later pulls follow the newest one, falling back to the",
-			"pin when the name cannot be resolved. `--follow` applies the same behaviour to a locator you",
-			"typed.",
+			"pin on availability failures only — never on integrity failures. `--follow` applies the",
+			"same behaviour to a locator you typed.",
+			"",
+			freshnessNotesHelp,
 			"",
 			"A branch that has diverged from the snapshot is refused with the reason, and the snapshot's",
 			"tip is recorded at refs/remotes/REMOTE/<branch> either way. `--merge` reconciles the",
@@ -579,8 +588,7 @@ var helpTopics = map[string]helpEntry{
 			"before any ref is written and names `got tag -d NAME` as the remedy; within REMOTE's own history,",
 			"and for new tags, recording works as it always did. Canonical `git fetch REMOTE` consumes the same",
 			"retained beacon without moving the worktree.",
-			"When the clone already holds that snapshot no network transfer is needed: it prints",
-			"`Already up to date.`",
+			"When the clone already holds that snapshot no network transfer is needed: it prints `Already up to date.`",
 		},
 		flags: []string{
 			`--repo PATH          path inside the working copy (default ".")`,
@@ -590,6 +598,7 @@ var helpTopics = map[string]helpEntry{
 			`--torrent PATH       update from this .torrent file`,
 			`--id got1…           update from this repository beacon, resolved through the DHT`,
 			`--follow             follow the newest publication of the selected remote`,
+			`--allow-stale        use verified cache on beacon sequence rollback (never bypasses integrity)`,
 			`--merge              merge the snapshot into a diverged branch instead of refusing it`,
 			`--timeout DURATION   inactivity window for discovery and transfer (default 5m)`,
 			`--bootstrap NODES    comma-separated DHT nodes to start from`,
@@ -609,9 +618,8 @@ var helpTopics = map[string]helpEntry{
 		},
 		notes: []string{
 			"A push rides the daemon's authenticated receive-pack: the daemon checks the update",
-			"against the push policy, commits it atomically, publishes the next sequence, and seeds",
-			"it right away. The pointer at the recorded location is rewritten, so consumers holding",
-			"it see the push.",
+			"against the push policy, commits it atomically, publishes the next sequence, and seeds it right away.",
+			"The pointer at the recorded location is rewritten, so consumers holding it see the push.",
 			"",
 			"With canonical git on PATH, everything is passed through to `git push` with the got",
 			"remote helper in front of it — refspecs, --force, upstream setup and progress behave",
@@ -690,9 +698,8 @@ var helpTopics = map[string]helpEntry{
 			"got status [--repo PATH]",
 		},
 		notes: []string{
-			"One line per path, in git's two-column form: the index state, the worktree state, and a",
-			"short reason. A clean tree says so instead of printing nothing, because silence reads",
-			"like a failure.",
+			"One line per path, in git's two-column form: the index state, the worktree state, and a short reason.",
+			"A clean tree says so instead of printing nothing, because silence reads like a failure.",
 		},
 		flags: []string{
 			`--repo PATH          path inside the repository (default ".")`,
@@ -783,9 +790,8 @@ var helpTopics = map[string]helpEntry{
 			"got checkout [--repo PATH] [-b|-c] [-f] NAME",
 		},
 		notes: []string{
-			"A name that is a branch switches to it; -b (or -c) creates it first; any other name is",
-			"resolved as a revision and detaches HEAD. Local changes are refused unless -f, which",
-			"discards them.",
+			"A name that is a branch switches to it; -b (or -c) creates it first; any other name is resolved",
+			"as a revision and detaches HEAD. Local changes are refused unless -f, which discards them.",
 		},
 		flags: []string{
 			`--repo PATH          path inside the repository (default ".")`,

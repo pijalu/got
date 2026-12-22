@@ -10,7 +10,7 @@ for authoritative flags.
 | Command | Purpose |
 | --- | --- |
 | `got init [--branch NAME] [--bare]` | Create a checkout or add got's signing identity to an existing one. An optional local identity override is available but not required. |
-| `got clone LOCATOR [DIRECTORY]` | Clone a packed link, magnet, pointer, torrent, or repository ID. Omit DIRECTORY to resolve and verify the snapshot, then use its signed source directory name; an explicit directory skips that inference. Locator flags select explicit input forms. |
+| `got clone LOCATOR [DIRECTORY] [--allow-stale]` | Clone a packed link, magnet, pointer, torrent, or repository ID. Omit DIRECTORY to resolve and verify the snapshot, then use its signed source directory name; an explicit directory skips that inference. Locator flags select explicit input forms. On beacon sequence rollback refuses by default unless `--allow-stale` serves the verified cache (never on integrity errors). |
 
 ## Local changes
 
@@ -36,7 +36,7 @@ for authoritative flags.
 | --- | --- |
 | `got publish` | Sign the next snapshot, print the stable `beacon got1…` repository key, and seed; refuses committed Git LFS pointer blobs by default (`--allow-lfs-pointers` opts in). Registered or foreground watchers publish later source-ref changes automatically. |
 | `got serve` | Re-seed recorded publications without advancing an unchanged source, then watch for source-ref changes. |
-| `got pull [REMOTE] [--follow] [--merge]` | Verify origin or one named source beacon, synchronize refs under that remote (dropping heads and mirrored tags it stopped publishing, never moving a tag another remote's history holds), and integrate the checked-out branch. A remote with an ordinary Git URL is fetched through `git fetch --prune` instead, with the same integration. |
+| `got pull [REMOTE] [--follow] [--merge] [--allow-stale]` | Verify origin or one named source beacon, synchronize refs under that remote (dropping heads and mirrored tags it stopped publishing, never moving a tag another remote's history holds), and integrate the checked-out branch. A remote with an ordinary Git URL is fetched through `git fetch --prune` instead, with the same integration. Refuses beacon sequence rollback unless `--allow-stale`; `--follow` falls back to the pin on availability failures only, never on integrity errors. |
 | `git fetch REMOTE` | With Git and the helper, verify a named `got::` beacon and update only its remote-tracking refs. |
 | `got push origin BRANCH` | Push through the authenticated publisher daemon. With git on PATH it rides `git push`; without git, the built-in engine speaks receive-pack itself (plain refspecs and `--force`). |
 | `got seed` | Serve every verified publication in the selected cache. |
@@ -58,6 +58,22 @@ publication use that new identity. The [consumer quickstart](quickstart/consumer
 recorded commands and workflows. [Collaborating through pull](concepts.md#collaborating-through-pull)
 walks through the exchange between two beacons end to end.
 
+Freshness policy has three classes on clone, pull, and resolve (full rule in
+[Freshness policy](concepts.md#freshness-policy)):
+
+- **Integrity failures are always fatal**: equivocation, unsigned or malformed signed items, bad
+  ML-DSA-87 signatures or key commitments, and equal-sequence different-digest conflicts exit
+  non-zero and never fall back to the cache or a `follow:` pin. `--allow-stale` never overrides them.
+- **Beacon sequence rollback is refused non-zero by default.** Passing `--allow-stale` to clone,
+  pull, or resolve opts into serving the already-verified cached snapshot at `state.json`'s recorded
+  sequence with a stderr warning naming both sequences and the flag. `GOT_ALLOW_STALE=1` is the
+  environment form read by `git-remote-got` (so `git clone`, `git fetch`, and `git pull` honour it);
+  the clone command with `--allow-stale` sets it automatically for the helper. The `state.json`
+  `CheckSequence` monotonicity guard is never relaxed.
+- **Availability and eclipse fall back to verified cache.** DHT unreachable, lookup timeout, or
+  missing non-integrity item serves the last verified local snapshot (*stale but authentic*) with a
+  distinct stderr warning, never on integrity errors and never on caller cancellation.
+
 ## Daemon and cache operations
 
 | Command | Purpose |
@@ -69,7 +85,7 @@ walks through the exchange between two beacons end to end.
 
 | Command | Purpose |
 | --- | --- |
-| `got resolve LOCATOR` | Inspect a packed, magnet, pointer, torrent, or beacon publication without changing a checkout. |
+| `got resolve LOCATOR [--allow-stale]` | Inspect a packed, magnet, pointer, torrent, or beacon publication without changing a checkout. On beacon sequence rollback exits non-zero unless `--allow-stale` serves the verified cache. |
 | `got info BEACON` | Verify one beacon (pointer, magnet, packed, torrent, or id) and report what it is and whether it is alive: repository, name, sequence, digest, head, refs, artifacts, plus the tracker's seeder/leecher counts and the DHT's peers. |
 | `got version` | Print the build version. |
 | `got help [COMMAND]` | List commands or show one command's complete help. |
@@ -100,7 +116,7 @@ intentionally include passwords, authorization headers, private keys, or Basic c
 | Field | Meaning |
 | --- | --- |
 | `beacon` | The stable public `got1` repository key to copy into a clone; not the private key or a peer address. |
-| `sequence` | The signed publication number. A changed source advances it; consumers refuse rollback and equal-sequence conflicts. |
+| `sequence` | The signed publication number. A changed source advances it; equal-sequence conflicts are always refused, a beacon naming a lower sequence than `state.json` is refused non-zero by default (`--allow-stale` opts into the verified cache), and DHT unavailability falls back to that verified cache as `stale but authentic`. |
 | `packed` | An immutable `gotp1:` locator for this exact sequence, including initial peer hints. |
 | `chunks` | Total chunk count, followed by newly staged and already staged counts. Reused counts show what did not need rebuilding. |
 | `infohash` | The immutable snapshot torrent's legacy v1 info-hash, carried as its `urn:btih` exact topic; it is not a chunk info-hash. |
@@ -128,7 +144,9 @@ While a publisher or cache seeder runs, `upload` lines contain `<info-hash> <byt
 upload totals. Their number and timing depend on peer activity. A clone prints `Cloning into …` with either the
 explicit destination or the verified snapshot's signed source directory name. A pull reports `from`, `to`, `ref`,
 and its fast-forward/merge result, or `Already up to date.` Resolve prints `beacon`, `sequence`, `digest`, `head`,
-`cached`, refs, and artifacts; `cached true` identifies a verified local answer, not a fresh network response.
+`cached`, refs, and artifacts; `cached true` identifies a verified local answer, not a fresh network response
+(such as a non-DHT locator, availability fallback, or `--allow-stale` rollback opt-in — availability fallback and
+rollback opt-in print distinct stderr warnings, while default beacon rollback exits non-zero without a snapshot).
 
 Publish and serve print `preparing publication` followed by the actual current phase, such as `resolving trackers`,
 `packing repository`, `verifying staged chunks`, or `writing signed pointer`. Clone prints `preparing clone`, the

@@ -21,15 +21,15 @@ import (
 // cloneWithAvailableHelper selects canonical Git only when its helper also
 // starts. The built-in result is returned as done=true after one verified route.
 func cloneWithAvailableHelper(ctx context.Context, location, target, cacheRoot string, flags *dhtFlags,
-	daemonSettings daemon.Settings, encryption torrentx.EncryptionPolicy,
+	daemonSettings daemon.Settings, encryption torrentx.EncryptionPolicy, allowStale bool,
 ) (helperDir string, done bool, err error) {
 	if !canonicalGitAvailable() {
-		return "", true, cloneWithoutGit(ctx, location, target, cacheRoot, flags, encryption, daemonSettings)
+		return "", true, cloneWithoutGit(ctx, location, target, cacheRoot, flags, encryption, daemonSettings, allowStale)
 	}
 	helperDir, err = remoteHelperDir()
 	if err != nil {
 		warnRemoteHelperFallback(err)
-		return "", true, cloneWithoutGit(ctx, location, target, cacheRoot, flags, encryption, daemonSettings)
+		return "", true, cloneWithoutGit(ctx, location, target, cacheRoot, flags, encryption, daemonSettings, allowStale)
 	}
 	return helperDir, false, nil
 }
@@ -37,7 +37,7 @@ func cloneWithAvailableHelper(ctx context.Context, location, target, cacheRoot s
 // cloneWithoutGit creates the working copy from the verified bare mirror using
 // the local backend. Origin still names the got:: locator, never the cache path.
 func cloneWithoutGit(ctx context.Context, location, target, cacheRoot string, flags *dhtFlags,
-	encryption torrentx.EncryptionPolicy, daemonSettings daemon.Settings,
+	encryption torrentx.EncryptionPolicy, daemonSettings daemon.Settings, allowStale bool,
 ) error {
 	if err := applyDiscoveryFlags(flags); err != nil {
 		return err
@@ -48,7 +48,7 @@ func cloneWithoutGit(ctx context.Context, location, target, cacheRoot string, fl
 	}
 	defer fetch.CloseSource(source)
 	fmt.Printf("Cloning into '%s'...\n", target)
-	result, err := fetch.Fetch(ctx, fetch.Options{CacheDir: cacheRoot, Source: source, Encryption: encryption})
+	result, err := fetch.Fetch(ctx, fetch.Options{CacheDir: cacheRoot, Source: source, Encryption: encryption, AllowStale: allowStale})
 	if err != nil {
 		return err
 	}

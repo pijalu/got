@@ -105,6 +105,11 @@ type Options struct {
 	// before it fails. It is not a deadline on the total work, so a slow but
 	// progressing transfer finishes however long it needs.
 	Timeout time.Duration
+	// AllowStale lets a source that supports rollback opt-in serve its verified
+	// cached snapshot when the beacon sequence rolls back (flag --allow-stale).
+	// Default false refuses rollback. Integrity checks and state.json
+	// CheckSequence always still apply.
+	AllowStale bool
 }
 
 // Result reports a completed fetch.
@@ -268,12 +273,19 @@ func resolveLocked(ctx context.Context, opts Options) (pointer.Snapshot, func(),
 	if err != nil {
 		return pointer.Snapshot{}, nil, err
 	}
-	resolved, err := opts.Source.Resolve(ctx)
+	resolved, err := resolveWithPolicy(ctx, opts)
 	if err != nil {
 		unlock()
 		return pointer.Snapshot{}, nil, err
 	}
 	return resolved, unlock, nil
+}
+
+func resolveWithPolicy(ctx context.Context, opts Options) (pointer.Snapshot, error) {
+	if opts.AllowStale {
+		EnableStaleCache(opts.Source, true)
+	}
+	return opts.Source.Resolve(ctx)
 }
 
 // apply brings the cache up to the verified snapshot while holding the lock.

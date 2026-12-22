@@ -59,8 +59,13 @@ type Resolver struct {
 	// discovery answers for the snapshot and for every chunk, so a known address
 	// is always enough on its own (§9.6).
 	Peers []string
-	// Warn receives one line per degraded result (rollback, cache fallback).
+	// Warn receives one line per degraded result (allowed rollback, cache fallback).
 	Warn func(string)
+	// AllowStale permits serving the verified local cache when the beacon item
+	// names a lower sequence than verifiedSequence. Default false refuses the
+	// rollback with ErrStaleBeacon so callers exit non-zero. Never permits an
+	// integrity failure to use the cache, and never relaxes CheckSequence.
+	AllowStale bool
 
 	mu        sync.Mutex
 	lastPeers []string
@@ -161,15 +166,19 @@ func (r *Resolver) MetainfoFor(ctx context.Context, identity torrentx.Identity) 
 	return miBytes, err
 }
 
+// SetAllowStale opts the resolver in or out of serving its verified cache on
+// beacon sequence rollback. Called before Resolve.
+func (r *Resolver) SetAllowStale(allow bool) { r.AllowStale = allow }
+
 // itemMissing answers a rendezvous target with no usable item: integrity failures
-// stay fatal, everything else falls back to the verified cache and is reported
-// (§9.7). Falling back is a freshness decision, never an acceptance decision.
-// Cancellation is the one exception: a caller that cancelled wants to stop, and
-// succeeding from the cache would ignore that decision. A deadline is different -
-// the lookup simply ran out of time, which is availability - so the cache still
-// answers it.
+// stay fatal, and availability failures (DHT unreachable, lookup timeout, item
+// missing) fall back to the verified cache with an explicit "stale but authentic"
+// availability warning — distinct from beacon rollback. Cancellation is the one
+// non-integrity exception: a caller that cancelled wants to stop, and succeeding
+// from the cache would ignore that decision. A deadline is different — the lookup
+// simply ran out of time, which is availability — so the cache still answers it.
 func (r *Resolver) itemMissing(err error) (pointer.Snapshot, error) {
-	if errors.Is(err, ErrUnsigned) || errors.Is(err, ErrEquivocation) {
+	if IsIntegrityError(err) {
 		return pointer.Snapshot{}, r.explain(err)
 	}
 	if errors.Is(err, context.Canceled) {
@@ -179,19 +188,33 @@ func (r *Resolver) itemMissing(err error) (pointer.Snapshot, error) {
 	if cacheErr != nil {
 		return pointer.Snapshot{}, r.explain(err)
 	}
-	r.warnf("%v: serving the cached snapshot of %s", err, r.RepoID)
+	r.warnf("beacon unavailable (%v); using last verified local snapshot sequence %d (stale but authentic) for %s",
+		err, cachedSequence(cached), r.RepoID)
 	return cached, nil
 }
 
-// staleItem answers a rollback: the verified snapshot wins, the stale item is
-// reported, and nothing is rewritten (§9.7).
+func cachedSequence(cached pointer.Snapshot) int64 {
+	snap, err := snapshot.Decode(cached.Bytes)
+	if err != nil {
+		return 0
+	}
+	return snap.Sequence
+}
+
+// staleItem answers a beacon sequence rollback: refused by default with a typed
+// ErrStaleBeacon carrying both sequences, or served from the verified cache with
+// an explicit warning when AllowStale was requested. Integrity checks are not
+// involved here and state.json's CheckSequence backstop is untouched.
 func (r *Resolver) staleItem(item Item, verified int64) (pointer.Snapshot, error) {
+	if !r.AllowStale {
+		return pointer.Snapshot{}, &StaleBeaconError{Got: item.Sequence, Want: verified}
+	}
 	cached, err := r.cachedSnapshot()
 	if err != nil {
-		return pointer.Snapshot{}, fmt.Errorf("%w: item names sequence %d, this client verified %d",
-			ErrRollback, item.Sequence, verified)
+		return pointer.Snapshot{}, fmt.Errorf("%w: no verified cached snapshot available: %v",
+			&StaleBeaconError{Got: item.Sequence, Want: verified}, err)
 	}
-	r.warnf("dht item names sequence %d but this client verified %d: serving the cached snapshot",
+	r.warnf("beacon sequence %d is older than verified sequence %d; using cached verified snapshot because --allow-stale was set",
 		item.Sequence, verified)
 	return cached, nil
 }
@@ -447,7 +470,7 @@ func (r *Resolver) explain(err error) error {
 	case errors.Is(err, ErrNoNode):
 		return fmt.Errorf("%w (%v): no DHT node answered; set GOT_DHT_BOOTSTRAP or use a magnet link or --peer",
 			ErrNoNode, err)
-	case errors.Is(err, ErrUnsigned), errors.Is(err, ErrEquivocation):
+	case IsIntegrityError(err):
 		return err
 	case errors.Is(err, ErrNoItem):
 		return fmt.Errorf("%w: %v (use got::magnet:?xt=urn:btih:… or got serve --pointer to reach this repository)",

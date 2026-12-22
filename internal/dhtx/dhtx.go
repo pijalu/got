@@ -26,6 +26,7 @@ import (
 	"github.com/anacrolix/torrent/bencode"
 
 	"github.com/pijalu/got/internal/identity"
+	"github.com/pijalu/got/internal/snapshot"
 	"github.com/pijalu/got/internal/state"
 )
 
@@ -67,6 +68,50 @@ var ErrRollback = state.ErrRollback
 // Equivocation is exactly the equal-sequence/different-digest conflict the
 // verification layer already defines.
 var ErrEquivocation = state.ErrConflict
+
+// ErrStaleBeacon is the sentinel matched by errors.Is for *StaleBeaconError,
+// reporting that a DHT beacon served an item sequence lower than the highest
+// sequence this client already verified. Unlike ErrEquivocation and ErrUnsigned
+// it is a freshness refusal, not an authenticity failure: an explicit
+// --allow-stale opt-in may serve the verified local cache instead. Integrity
+// failures are never matched by ErrStaleBeacon and are never overridable.
+var ErrStaleBeacon = errors.New("beacon sequence rollback")
+
+// StaleBeaconError describes a beacon sequence rollback with both sequences so
+// callers and error text can show what the beacon claimed (Got) and what this
+// client already verified (Want). It also matches ErrRollback via Is.
+type StaleBeaconError struct {
+	Got  int64
+	Want int64
+}
+
+func (e *StaleBeaconError) Error() string {
+	return fmt.Sprintf("%v: beacon sequence %d is older than verified sequence %d; "+
+		"pass --allow-stale to use the cached verified snapshot",
+		ErrStaleBeacon, e.Got, e.Want)
+}
+
+// Is matches ErrStaleBeacon and the shared ErrRollback monotonicity sentinel.
+func (e *StaleBeaconError) Is(target error) bool {
+	return target == ErrStaleBeacon || target == ErrRollback
+}
+
+// IsIntegrityError reports whether err is an authenticity/integrity failure:
+// unsigned or bad-signature DHT items, equivocation (which is also the equal-
+// sequence different-digest conflict), publisher-signed item values that are
+// malformed or disagree with the snapshot they point at, and ML-DSA snapshot
+// signature or key-commitment/structural verification failures.
+//
+// Integrity failures are ALWAYS fatal: never answered from cache or pin, and
+// never overridden by --allow-stale. Pure sequence rollback (ErrStaleBeacon) and
+// availability failures are deliberately NOT integrity errors.
+func IsIntegrityError(err error) bool {
+	return errors.Is(err, ErrUnsigned) ||
+		errors.Is(err, ErrEquivocation) ||
+		errors.Is(err, ErrBadItem) ||
+		errors.Is(err, snapshot.ErrBadSignature) ||
+		errors.Is(err, snapshot.ErrInvalidSnapshot)
+}
 
 // Item is the mutable record published at a repository's rendezvous target: the
 // newest snapshot's sequence and the info-hash of the torrent carrying it.

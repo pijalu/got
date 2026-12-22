@@ -49,7 +49,7 @@ command that takes a remote:
 | `got::gotp1:…` | the same publication in ~160 characters (ML-DSA-87 identity payload only) | reachable peers |
 | `got::/path/repo.torrent` | the same publication as a BitTorrent document, with the publisher's addresses | reachable peers |
 | `got::got1…` | the normal stable repository beacon, always resolving to the newest publication | discovery (see below) |
-| `got::follow:gotp1:…` | follow the newest publication, falling back to the pinned one | discovery, optionally |
+| `got::follow:gotp1:…` | follow the newest publication, falling back to the pinned one on availability failures only (never on integrity failures) | discovery, optionally |
 
 `got publish` prints the stable `got1…` repository key as its normal `beacon` line. Cloning that key records it
 directly as `origin`; no new token is needed after later commits. Packed and other pinned forms keep
@@ -67,6 +67,10 @@ plus 128) instead of being searched for on the DHT.
 
 `got::follow:` is what `got clone` writes into `origin` when you clone from a link: the mirror is
 exactly the publication that was shared, and later fetches ask for the repository's newest one.
+Fetches fall back to the pinned publication when the newest beacon cannot be reached for
+availability reasons, and refuse without pin fallback on integrity failures (equivocation,
+unsigned items, bad signatures or key commitments). Beacon sequence rollback on a non-`follow:`
+beacon URL is refused non-zero by default (`GOT_ALLOW_STALE=1` opts into the verified cache).
 
 ## The Git commands that work
 
@@ -280,6 +284,7 @@ down.
 | `GOT_DHT_BOOTSTRAP` | comma-separated DHT nodes to start from | the public routers |
 | `GOT_DHT_LISTEN` | UDP address the DHT node binds (empty ⇒ every interface) | all interfaces |
 | `GOT_PEERS` | comma-separated peer addresses to dial, merged with whatever discovery answers | none |
+| `GOT_ALLOW_STALE` | `1` serves the last verified cached snapshot on beacon sequence rollback (never on integrity errors; `state.json` `CheckSequence` still enforced); set automatically by `got clone --allow-stale` | unset (rollback refused non-zero) |
 | `GOT_WEBSEED` | comma-separated HTTP(S) origins (`--webseed`) a fetch may also read verified pieces from; every piece is hash-checked, and a metainfo's own `url-list` is never dialled | none |
 | `GOT_VERBOSE` | Numeric 0–3 helper verbosity (error/warn, info, debug, trace); `got` sets this automatically from `-v` flags | 0 |
 | `GOT_DEBUG` | `1` restores torrent libraries' debug logging when no explicit verbosity is selected | unset |
@@ -354,6 +359,8 @@ verification, and mirror upload-pack setup. The direct built-in clone ends the s
 | `got: no dht item found for repository …` | name-only URLs need discovery: set `GOT_DHT_BOOTSTRAP`, or use a pointer/magnet/`gotp1:` link instead of `got1…` |
 | `got: cannot follow got1…: … dht discovery is disabled …; using the publication the origin pins` | a warning: `GOT_DHT=off` (or no reachable DHT) means the pinned publication answered from the cache. Nothing failed |
 | `got: following got1…: … timed out …; using the publication the origin pins (if the publisher is on this network, add --peer ADDR and run again)` | the name resolved to an address this machine cannot dial (typical on the publisher's own LAN). Add `GOT_PEERS=<lan-address:port>` |
+| `beacon sequence rollback: beacon sequence X is older than verified sequence Y; pass --allow-stale to use the cached verified snapshot` | the DHT beacon served an older sequence than your verified `state.json` — refused non-zero by default. Check the publisher's sequence out of band; pass `--allow-stale` to `got clone`/`got pull`/`got resolve`, or `GOT_ALLOW_STALE=1` to `git fetch`, to use the already-verified cached snapshot. Never bypasses integrity failures |
+| `follow newest beacon failed integrity check` | the newest beacon behind a `follow:` origin served an equivocating, unsigned, or badly signed item; got never falls back to the pin on integrity errors |
 | `invalid magnet link: parameter "ws" is not supported in magnet v1` | got honours `tr=` only (trackers — see [`seeding.md`](seeding.md#advanced-trackers) for the tracker flags); it has no webseed or discovery service, so remove `ws`/`as`/`xs` rather than expecting them to be ignored |
 | clone hangs after `Cloning into …` | no reachable peer holding the bytes. Check a seeder is alive (`got daemon status`, or start one with `got serve`) and that its address is reachable from this machine; `GOT_PEERS` names one directly |
 

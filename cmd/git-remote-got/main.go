@@ -58,5 +58,7 @@ func run() error {
 		// GOT_FETCH_TIMEOUT when a publication needs more than the default.
 		Timeout:    fetch.TimeoutFromEnv(10 * time.Minute),
 		Encryption: encryption,
+		// got clone --allow-stale reaches this flagless helper via GOT_ALLOW_STALE.
+		AllowStale: os.Getenv("GOT_ALLOW_STALE") == "1",
 	})
 }
