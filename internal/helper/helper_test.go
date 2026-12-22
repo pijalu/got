@@ -32,8 +32,8 @@ func TestCapabilitiesAndOptions(t *testing.T) {
 	if !strings.HasPrefix(out, "option\nconnect\n\n") {
 		t.Fatalf("capabilities reply = %q", out)
 	}
-	if strings.Count(out, "ok\n") != 2 {
-		t.Fatalf("option replies = %q, want two ok lines", out)
+	if strings.Count(out, "unsupported\n") != 2 {
+		t.Fatalf("option replies = %q, want two unsupported lines", out)
 	}
 }
 

@@ -6,6 +6,7 @@
 package e2e
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,6 +65,65 @@ func TestE2ECloneFetchPull(t *testing.T) {
 		t.Fatalf("pull did not materialise second.txt: %v", err)
 	}
 	h.mustGit(cloneDir, "fsck", "--strict", "--no-dangling", "--no-progress")
+}
+
+// TestE2EGotSlashSlashAndFileURIs proves documented got:// URLs, file:// inner
+// URIs with percent-encoded paths and canonical got:: all drive plain git
+// ls-remote, clone and fetch through the real git-remote-got binary.
+func TestE2EGotSlashSlashAndFileURIs(t *testing.T) {
+	h := newHarness(t)
+	first := h.publish()
+	wantHead := first.Snapshot.Head.OID
+	fileURI := copyPointerIntoSpacedDir(t, h.root, h.pointer)
+
+	remotes := []string{"got::" + h.pointer, "got::" + fileURI, "got://" + fileURI, "got://" + filepath.ToSlash(h.pointer)}
+	t.Run("ls-remote", func(t *testing.T) {
+		for _, remote := range remotes {
+			out := h.mustGit(h.root, "-c", "protocol.ext.allow=never", "ls-remote", remote)
+			if !strings.Contains(out, wantHead) || !strings.Contains(out, "refs/heads/main") {
+				t.Fatalf("ls-remote %q output %q does not list head %s", remote, out, wantHead)
+			}
+		}
+	})
+	t.Run("clone", func(t *testing.T) {
+		checkE2EGotURLClones(t, h, fileURI, wantHead)
+	})
+	t.Run("empty got:// refused cleanly", func(t *testing.T) {
+		emptyOut, emptyErr := h.git(h.root, "ls-remote", "got://")
+		if emptyErr == nil || !strings.Contains(emptyOut, "empty") || strings.Contains(emptyOut, "stat got://") {
+			t.Fatalf("git ls-remote got:// = %v, output %q; want clean empty-locator error", emptyErr, emptyOut)
+		}
+	})
+}
+
+func checkE2EGotURLClones(t *testing.T, h *harness, fileURI, wantHead string) {
+	t.Helper()
+	for i, remote := range []string{"got://" + fileURI, "got://" + filepath.ToSlash(h.pointer), "got::" + h.pointer} {
+		dest := filepath.Join(h.root, "got-url-clone", strings.Repeat("d", i+1))
+		if out, err := h.git(h.root, "clone", remote, dest); err != nil {
+			t.Fatalf("git clone %q: %v\n%s", remote, err, out)
+		}
+		if got := strings.TrimSpace(h.mustGit(dest, "rev-parse", "HEAD")); got != wantHead {
+			t.Fatalf("clone %q HEAD = %s, want %s", remote, got, wantHead)
+		}
+		h.mustGit(dest, "fsck", "--strict", "--no-dangling", "--no-progress")
+	}
+}
+
+func copyPointerIntoSpacedDir(t *testing.T, root, pointerPath string) string {
+	t.Helper()
+	spacedPtr := filepath.Join(root, "pointer space", "pointer.json")
+	if err := os.MkdirAll(filepath.Dir(spacedPtr), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(pointerPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(spacedPtr, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(spacedPtr)}).String()
 }
 
 // TestE2EPushIsRejected proves the read-only guarantee reaches the user through
