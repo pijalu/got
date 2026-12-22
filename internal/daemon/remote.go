@@ -343,44 +343,8 @@ func authenticateRemote(ctx context.Context, verifier *ThrottledVerifier, source
 	return remoteUser{name: user, admin: rec.Admin}, nil
 }
 
-// authorizeRemote applies the per-user policy: reads are open to every
-// authenticated client, state-changing administration needs the admin role
-// (§10: remote repo add is administrator-only). The future job RPCs (§7)
-// stay client-level operations.
-func authorizeRemote(user remoteUser, fullMethod string) error {
-	if adminOnlyMethod(fullMethod) && !user.admin {
-		return status.Errorf(codes.PermissionDenied, "%s needs an administrator credential", shortMethod(fullMethod))
-	}
-	return nil
-}
-
-// adminOnlyMethods lists the remote methods that change daemon state or
-// identity material. Jobs (Pull/Publish/Watch/...) deliberately are not
-// here: submitting work is what ordinary clients exist to do.
-var adminOnlyMethods = map[string]bool{
-	"/gotd.v1.Daemon/AddRepository":    true,
-	"/gotd.v1.Daemon/RemoveRepository": true,
-	"/gotd.v1.Daemon/Stop":             true,
-	"/gotd.v1.Daemon/Prune":            true,
-}
-
-func adminOnlyMethod(fullMethod string) bool { return adminOnlyMethods[fullMethod] }
-
-func shortMethod(fullMethod string) string {
-	if _, name, found := cutMethod(fullMethod); found {
-		return name
-	}
-	return fullMethod
-}
-
-func cutMethod(fullMethod string) (service, method string, found bool) {
-	for i := len(fullMethod) - 1; i >= 0; i-- {
-		if fullMethod[i] == '/' {
-			return fullMethod[:i], fullMethod[i+1:], true
-		}
-	}
-	return fullMethod, "", false
-}
+// Role authorization (authorizeRemote and the non-admin allowlists) lives in
+// remote_authz.go and applies default-deny policy to both unary and stream RPCs.
 
 // remoteHandshakeTimeout bounds one TLS handshake on an accepted
 // connection via an absolute socket deadline applied in ServerHandshake.
@@ -420,7 +384,7 @@ func openRemoteListener(cfg RemoteAccess, srv *server) (*grpc.Server, net.Listen
 	ln := newCountedListener(raw, remoteMaxConns)
 	creds := newRemoteTLSCreds(tlsCfg, cfg.effectiveHandshakeTimeout())
 	replays := newReplayCache(remoteReplayCapacity)
-	gs := grpc.NewServer(remoteGRPCServerOptions(cfg, verifier, replays, creds)...)
+	gs := grpc.NewServer(remoteGRPCServerOptions(cfg, verifier, replays, creds, srv)...)
 	gotdv1.RegisterDaemonServer(gs, srv)
 	// The publisher endpoint rides the same TLS + Basic-auth security
 	// properties as the control plane (§12.1): only the interceptor chain is

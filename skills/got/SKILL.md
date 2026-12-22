@@ -441,6 +441,15 @@ recorded publications. Job IDs come from `jobs list` or a submitted background o
 requests cancellation; `watch` follows one job; `show` retrieves its current state. Add `--json` only
 where the command help lists it, and parse fields rather than matching human-aligned whitespace.
 
+Against a remote endpoint, authorization is default-deny. An ordinary (non-admin) credential may
+call only status, statistics, read-only limits, repository list, and job
+`list`/`show`/`cancel`/`watch` for jobs that exact account owns — another owner's job and an
+unknown job both fail with `no such job` (`NotFound`). `jobs submit` (`pull` or `publish`),
+setting `limits`, `repo add`/`remove`/`rescan`, `cache prune`, and pushing through the daemon
+(`ReceivePack`) all require a credential provisioned with `--admin`. Local IPC is unrestricted.
+Idempotency keys are per user and bound to the request payload: reusing a key with different
+arguments is `InvalidArgument`, and failed requests are not replayed from cache.
+
 For remote administration, explicitly configure TLS and Basic authentication on the server:
 
 ```text
@@ -478,7 +487,9 @@ prompt: environment values can be visible to process or service inspection. Neve
 repository files, transcripts, or URLs. Remote fetches still construct and verify a local
 mirror; an endpoint does not turn the remote daemon into an unverified file proxy. A remote daemon
 used as a seedbox deliberately retains that verified mirror and cache and keeps serving it after
-the submitting client exits; this persistent storage role is not the stateless `got-relay` addon.
+the submitting client exits; submitting that seedbox pull (`jobs submit pull`) requires an
+administrator credential over the remote endpoint because it consumes daemon disk/network and
+persists a cache registration. This persistent storage role is not the stateless `got-relay` addon.
 
 ## Discovery, trackers, and offline operation
 

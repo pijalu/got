@@ -306,7 +306,12 @@ daemon stopped
   follows work in flight, and `jobs submit pull`/`publish` starts it. `status`,
   `statistics`, `repo` and `jobs` print JSON with
   `--json` for service wrappers. `start --foreground` keeps it in the terminal for a
-  service manager.
+  service manager. On local IPC all of these are open to the local user. Over a remote
+  endpoint roles apply by default deny: a non-admin credential may read `status`,
+  `statistics`, `limits`, and `repo list` and `list`/`show`/`cancel`/`watch` only jobs it
+  owns (`NotFound` `no such job` for anyone else's job), while `jobs submit pull`/`publish`,
+  changing `limits`, `repo add`/`remove`/`rescan`, `prune`, and pushing through the daemon
+  require a credential provisioned with `--admin`.
 - **It seeds only what it is told about**: publisher repositories seed straight from their
   existing `<git-dir>/got/data` (nothing is copied into a second store) plus its cache
   roots. It never scans arbitrary disks.
@@ -366,8 +371,12 @@ the checkout on your machine is still yours.
 ## Remote daemon as a seedbox
 
 A Got daemon on a well-connected host can be a persistent seedbox without holding the
-repository's signing keys: a client on another machine asks it to fetch and keep a
-publication, and the daemon verifies and seeds that mirror on its own host. Provisioning the
+repository's signing keys: an operator with an administrator credential on another machine
+asks it (through `got daemon jobs submit pull`) to fetch and keep a publication, and the
+daemon verifies and seeds that mirror on its own host. Remote `jobs submit pull`/`publish`
+requires an administrator credential because it spends host disk/network (pull) or signing
+keys (publish) and persists a cache registration; ordinary non-admin remote accounts can
+read status/statistics/limits/repository lists and manage only jobs they own. Provisioning the
 endpoint, starting the protected listener, submitting the job, and adding a relay exit is
 [Advanced quick start: a daemon on a dedicated host](quickstart/remote-daemon.md).
 

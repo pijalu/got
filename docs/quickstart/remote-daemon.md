@@ -54,8 +54,11 @@ serve it with --remote-basic-file /etc/got/credentials.json
   (`printf '%s\n' "$PW" | got daemon remote user --file /etc/got/credentials.json --user mirror`).
   There is no password flag, because flags are visible in the process table. The file keeps
   salted scrypt authenticators, never the password.
-- `--admin` makes an administrator, who may also register repositories, publish, and push.
-  Without it, the record is an ordinary client: status, statistics, and submitting jobs.
+- `--admin` makes an administrator, who may register repositories, submit pull and publish
+  jobs, change limits, and push. Without it, the record is an ordinary client: it may read
+  status, statistics, limits, and the repository list, and list, show, cancel, and watch only
+  jobs that exact account owns (another owner's job and an unknown job both report the same
+  `no such job` refusal). An ordinary client cannot submit jobs or change node settings.
 
 ## 3 · Start the protected daemon (on the host)
 
@@ -124,15 +127,21 @@ job job-00000001
 ```
 
 The job runs on the host and survives the command that submitted it, so you can close the
-terminal. `got daemon jobs submit pull LOCATOR` accepts what the host can resolve: a
+terminal. Submitting `jobs submit pull` over the remote endpoint requires an administrator
+credential — use the `mirror` admin account from step 2 (`GOT_REMOTE_USER=mirror` and its
+password); an ordinary client gets `PermissionDenied` naming the administrator credential.
+`got daemon jobs submit pull LOCATOR` accepts what the host can resolve: a
 beacon, a magnet, a `gotp1` link, or a pointer path that exists on that host — a pointer
 path on your laptop names nothing there. The host stores the verified bare mirror,
 packs/chunks, metainfo, and ordinary cache state, and reseeds it after a restart rather
 than discarding it.
 
-`got daemon jobs submit publish REPOSITORY` re-stages a repository the host already holds;
-the next section registers one. `got daemon jobs list` shows work in flight with
-`--json` available for service wrappers.
+`got daemon jobs submit publish REPOSITORY` re-stages a repository the host already holds and
+also needs an administrator credential remotely; the next section registers one. `got daemon
+jobs list` shows work in flight (only your own jobs for a non-admin credential, all jobs for
+an administrator) with `--json` available for service wrappers. Retry keys are bound to the
+exact caller and request payload: reusing one with a different locator is refused with
+`InvalidArgument`, and failed submissions are not cached by replay.
 
 ## 6 · Hold a repository on the host (administrator)
 
@@ -149,8 +158,10 @@ $ got daemon jobs watch job-00000002
 ```
 
 `repo add` takes a path on the host, so the repository must exist there, inside
-`--remote-source-roots`. `repo list`, `repo show`, and `repo rescan` inspect what the host
-serves. With the signing key on your own machine, the write path stays
+`--remote-source-roots`, and `repo add`/`repo remove`/`repo rescan` all require an
+administrator credential over the remote endpoint. `repo list` and `repo show` inspect what
+the host serves and are open to any credential (server-local source paths stay hidden). With
+the signing key on your own machine, the write path stays
 `got push`: an administrator checkout pushes through the same endpoint, and the host
 validates the pack, commits the pushed refs, signs the next sequence, and seeds it. See
 [pushing through the daemon](../seeding.md#advanced-pushing-through-the-daemon) for the
@@ -190,7 +201,9 @@ private relay.
   a remote endpoint, so start or stop the host's daemon over SSH on the host itself;
   nothing about a remote failure ever starts a local daemon instead.
 - `got daemon statistics`, `got daemon repo list`, and `got daemon jobs list` work over the
-  endpoint from any of your machines and print JSON with `--json`.
+  endpoint from any of your machines and print JSON with `--json`. A non-admin credential
+  sees only its own jobs in `jobs list` (administrators see all) and gets `no such job` for
+  other owners' job IDs just as for unknown ones.
 - A consumer never authenticates: they clone the ordinary beacon and verify the ordinary
   signature. The TLS login authorizes control of your daemon, not publication of your
   repository.

@@ -120,9 +120,87 @@ log the panic type and `debug.Stack()` server-side without logging the panic val
 contain credentials or private host paths), and return generic `codes.Internal` (`"internal server
 error"`) to the client so a single bad request cannot crash the daemon.
 
-**Ordinary clients may submit work; only administrators change the node.** Pull and job submission are
-what a remote client exists to do, so they are allowed for any authenticated client. Adding or
-removing repositories, stopping, and pruning change the operator's node and require the admin role.
+**Remote role policy is default-deny: only an explicit allowlist is open to non-administrators.**
+Every remote method on both registered services (`Daemon` and `Publisher`) is classified by its
+generated `Daemon_<Method>_FullMethodName` or `Publisher_<Method>_FullMethodName` constant, never
+by hand-typed string literals. Both unary and stream authentication interceptors enforce the same
+`authorizeRemote` policy after Basic verification, so a non-administrator refusal on a stream
+happens at stream open before a single frame is read or any push quota is claimed. The exact
+non-administrator allowlist is `Health`, `Status`, `Statistics`, `GetLimits`, `ListRepositories`,
+`GetJob`, `ListJobs`, and `CancelJob` (unary) plus `WatchJob` (stream). A table test cross-checks
+this allowlist against both generated `_FullMethodName` constants and `ServiceDesc` so a newly
+added RPC fails the test until explicitly classified instead of defaulting open.
+
+**Only administrators change the node over remote control.** `SetLimits`, `Pull`, `Publish`,
+`RescanRepository`, `Stop`, `AddRepository`, `RemoveRepository`, `Prune`, and `Publisher.ReceivePack`
+require an administrator credential for remote callers (`PermissionDenied` naming the
+administrator credential otherwise); everything not in the non-administrator allowlist is
+denied by default. The rationale is what each call spends or persists: `Pull` downloads arbitrary
+locators onto daemon disk and network and persists a cache registration in the daemon's
+registry; `Publish` and `ReceivePack` spend the daemon's signing keys and advance signed
+sequences; `SetLimits` changes node-wide QoS and persists it in `daemon.json` across restarts;
+registry administration, `Prune`, and `Stop` mutate or stop the operator's node.
+`SetLimits` also runs `requireAdminForRemote` inside its handler so a direct handler call with a
+non-administrator remote context fails identically without touching `daemon.json`. Local IPC is
+trusted and unchanged: `!callerIsRemote(ctx)` is treated as administrator for policy purposes,
+local `grpc.NewServer` has no interceptors, and `start`/`stop` always administer the local host.
+
+**`PruneRoot` is local IPC only, enforced in its own handler.** Its handler checks
+`callerIsRemote(ctx)` first and returns `codes.PermissionDenied` (message
+"PruneRoot is available only over local IPC") for every remote caller (admins too).
+The role check is not in
+`remotePathScrubUnaryInterceptor` (path scrubbing owns redaction only) and `PruneRoot` is
+excluded from `remoteMutationMethods` (never replay-cached). `authorizeRemote` still passes
+remote admins for `PruneRoot` so role policy and plane policy stay separate.
+
+**Jobs are owned per canonical caller and scoped to that owner.** Every `Job` carries an immutable
+`Owner` set at submission under `jobManager.mu`: `ipc` for local IPC submissions and `remote:<name>`
+for remote submissions, where `<name>` is the exact case-sensitive Basic username stored in
+`CredentialStore` (`remoteUser.name` — no case folding, matching `replayCache` keys). Local IPC
+(`!callerIsRemote(ctx)`) and remote administrators may `Get`, `List`, `Watch`, and `Cancel` every
+job. Non-administrator remote callers may do so only where `job.Owner` equals their own
+`remote:<name>`: `List` filters to owned jobs, `Get`/`Cancel`/`Watch` check `job.Owner` (and
+`WatchJob` also checks inside its stream handler using `stream.Context()` before streaming).
+Unknown IDs and other-owner IDs return the identical `codes.NotFound` status with message
+`no such job` (never echoing the probed ID), so sequential job IDs are not an existence oracle.
+Jobs are held in memory only and not persisted across daemon restarts.
+
+**Idempotency and replay are bound to owner, method, and request payload, and never cache errors.**
+`jobManager` keys `m.keys` by `(owner, kind, key)` storing `{jobID, reqHash}` where `reqHash` is
+SHA-256 of `proto.MarshalOptions{Deterministic: true}.Marshal(req)`. Check-and-insert happens
+atomically under `m.mu` before the job is appended to `m.pending` and signalled, so concurrent
+same-key submissions are single-flight and return one job. The same key and hash returns the
+existing job; the same key with a different hash returns `codes.InvalidArgument` (`idempotency key
+already used with a different request`); if a request cannot be deterministically hashed the key
+is dropped rather than risk colliding distinct payloads. `keyOrder` keeps key retention bounded.
+On the remote chain only, `replayCache` memoizes completed mutation responses by
+`(user.name, fullMethod, idempotencyKey)` and stores `reqHash` alongside `resp` in a bounded LRU
+(4096 entries, 30-minute TTL, monotonic touch sequence for clock ties). Non-proto or unhashable
+requests pass through uncached without panicking; requests without an idempotency key pass
+through. A matching `(key, reqHash)` hit returns the cached response without running the handler;
+a mismatched `reqHash` returns `InvalidArgument` without running the handler and without evicting
+the original entry. Handlers always run outside the cache mutex. Only successful replies are
+stored: `err == nil` and, when the reply implements `GetCode() ErrorCode`, the code is
+`ERROR_CODE_OK` or `ERROR_CODE_UNSPECIFIED` — gRPC errors and non-OK `JobReply`/`LimitsReply`
+envelopes are never cached, so transient failures do not stick for the TTL. `Replay` stays outer
+of `PathScrub` in the unary chain, so cached responses are already path-scrubbed.
+
+**Remote path scrubbing covers every reply, event, and error message while local IPC keeps real
+paths.** `remotePathScrubUnaryInterceptor` and `remotePathScrubStreamInterceptor` never authorize;
+they scrub egress on copies (via `proto.Clone`, never mutating shared job, registry, or ring
+events). Unary scrubbing covers `JobReply.Message`, every `ListJobsReply` item, `RepositoryReply`
+(`Message`, and `Repository.Source = ""` with scrubbed `LastError`), `ListRepositoriesReply`,
+`PruneReply` (`RemovedPaths` and `Removals` cleared, `Message` scrubbed), `LimitsReply.Message`,
+`StopReply.Message`, and `StatisticsReply` `ServedRepositories` `Source`/`LastError`. Stream
+scrubbing wraps `ServerStream.SendMsg` so `WatchJob` events (ring replay and live fan-out alike)
+have `Message` and `Phase` scrubbed on a cloned `JobEvent`. Returned gRPC errors become fresh
+`status.Error(code, scrubbedMessage)` with identical `status.Code` (and dropped details), and plain
+errors map to `codes.Unknown` on the wire just as gRPC already does. Redaction removes the whole
+path token from a known server root (`cacheRoot`, state root, registered repository source paths,
+OS temp and home directories, plus symlink-resolved variants) up to the next whitespace or
+punctuation delimiter (never stopping at `/` or `\`), replacing it with `[redacted]` so subpaths
+and file basenames disappear while diagnostic text such as `: no such file or directory` and
+repository URIs/`got1`/magnet locators remain intact.
 
 **Job submission is asynchronous.** A fetch or publish outlives the session that asked for it, so
 `jobs submit` returns an ID and the work continues under the daemon; the caller watches or comes back

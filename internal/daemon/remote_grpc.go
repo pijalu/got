@@ -36,29 +36,42 @@ const remoteMaxRecvMsgBytes = maxRecvMsgBytes
 // remoteGRPCServerOptions builds the remote control-plane gRPC server options
 // (§6 finite limits and interceptors). Local IPC builds its own server in
 // serveUntilStopped and is unaffected by remote-plane limits.
-func remoteGRPCServerOptions(cfg RemoteAccess, verifier *ThrottledVerifier, replays *replayCache, creds credentials.TransportCredentials) []grpc.ServerOption {
+func remoteGRPCServerOptions(cfg RemoteAccess, verifier *ThrottledVerifier, replays *replayCache, creds credentials.TransportCredentials, srvs ...*server) []grpc.ServerOption {
+	srv := firstRemoteServer(srvs)
 	opts := []grpc.ServerOption{
 		grpc.MaxRecvMsgSize(remoteMaxRecvMsgBytes),
 		grpc.MaxSendMsgSize(remoteMaxSendMsgBytes),
 		grpc.MaxConcurrentStreams(maxConcurrentStreams),
 		// Recovery is outermost so it catches panics in handlers and in every
 		// inner interceptor (including the auth interceptor's scrypt KDF).
+		// Replay stays outer of PathScrub so cached replies are pre-scrubbed.
 		grpc.ChainUnaryInterceptor(
 			remoteRecoveryUnaryInterceptor,
 			RemoteAuthUnaryInterceptor(verifier),
 			remoteReplayUnaryInterceptor(replays),
-			remotePathScrubUnaryInterceptor(),
+			remotePathScrubUnaryInterceptor(srv),
 			remoteSourceRootUnaryInterceptor(cfg.SourceRoots),
 		),
+		// RemoteAuthStreamInterceptor enforces default-deny stream role policy
+		// (ReceivePack admin-only refused here before any frame is read; WatchJob
+		// open to non-admin callers and owner-scoped in the handler).
 		grpc.ChainStreamInterceptor(
 			remoteRecoveryStreamInterceptor,
 			RemoteAuthStreamInterceptor(verifier),
+			remotePathScrubStreamInterceptor(srv),
 		),
 	}
 	if creds != nil {
 		opts = append(opts, grpc.Creds(creds))
 	}
 	return opts
+}
+
+func firstRemoteServer(srvs []*server) *server {
+	if len(srvs) == 0 {
+		return nil
+	}
+	return srvs[0]
 }
 
 // remoteRecoveryUnaryInterceptor recovers panics from inner interceptors and

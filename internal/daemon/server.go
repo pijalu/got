@@ -855,6 +855,11 @@ func (s *server) Prune(ctx context.Context, req *gotdv1.PruneRequest) (*gotdv1.P
 // original Prune RPC makes old daemons fail closed as Unimplemented when a new
 // CLI names --cache; they cannot silently ignore the root and prune another.
 func (s *server) PruneRoot(ctx context.Context, req *gotdv1.PruneRequest) (*gotdv1.PruneReply, error) {
+	// Local-only for every remote caller including administrators: guard inside
+	// the handler itself, never relying on an interceptor's placement.
+	if callerIsRemote(ctx) {
+		return nil, status.Error(codes.PermissionDenied, "PruneRoot is available only over local IPC")
+	}
 	if req.GetCacheRoot() == "" {
 		return &gotdv1.PruneReply{
 			Code: gotdv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, Message: "PruneRoot requires cache_root",

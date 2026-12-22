@@ -74,7 +74,10 @@ type watcher struct {
 type Job struct {
 	ID   string
 	Kind string
-	body jobBody
+	// Owner is the canonical submitting owner key: "ipc" for local IPC jobs
+	// or "remote:<username>" for remote jobs. Immutable once scheduled.
+	Owner string
+	body  jobBody
 
 	mu       sync.Mutex
 	state    gotdv1.JobState
@@ -241,9 +244,44 @@ type jobManager struct {
 	jobs     map[string]*Job
 	order    []string // insertion order, for bounded retention
 	pending  []*Job
-	keys     map[string]string
-	keyOrder []string
+	keys     map[jobKey]jobKeyEntry
+	keyOrder []jobKey
 	ids      uint64
+}
+
+// jobKey scopes one idempotency key to its owner and job kind so two users (or
+// local IPC and a remote user) never share a submission by coincidence.
+type jobKey struct{ owner, kind, key string }
+
+type jobKeyEntry struct {
+	jobID   string
+	reqHash [32]byte
+}
+
+const (
+	localJobOwner        = "ipc"
+	remoteJobOwnerPrefix = "remote:"
+)
+
+// jobOwnerKey maps a call context to its canonical job owner key and whether
+// the caller may see and manage every job (local IPC and remote admins).
+func jobOwnerKey(ctx context.Context) (owner string, admin bool) {
+	if !callerIsRemote(ctx) {
+		return localJobOwner, true
+	}
+	user, _ := ctx.Value(remoteUserKey{}).(remoteUser)
+	return remoteJobOwnerPrefix + user.name, user.admin
+}
+
+func jobAccessibleTo(job *Job, ctx context.Context) bool {
+	owner, admin := jobOwnerKey(ctx)
+	return admin || (job != nil && job.Owner == owner)
+}
+
+// jobNotFoundError is identical for unknown and other-owner job IDs so
+// sequential job identifiers cannot be probed as an existence oracle.
+func jobNotFoundError() error {
+	return status.Error(codes.NotFound, "no such job")
 }
 
 func newJobManager(limits jobLimits) *jobManager {
@@ -252,7 +290,7 @@ func newJobManager(limits jobLimits) *jobManager {
 		worker:     make(chan struct{}, limits.MaxActive),
 		dispatchCh: make(chan struct{}, 1),
 		jobs:       make(map[string]*Job),
-		keys:       make(map[string]string),
+		keys:       make(map[jobKey]jobKeyEntry),
 	}
 }
 
@@ -274,20 +312,21 @@ func (m *jobManager) Counts() (active, queued int) {
 	return active, queued
 }
 
-// Submit schedules one job body. With an idempotency key, a repeated
-// submission returns the same job instead of doing the work twice (§9).
-// Queue saturation is an explicit ResourceExhausted error, never silent
-// drop or unbounded growth.
-func (m *jobManager) Submit(kind, key string, run jobBody) (*Job, error) {
+// Submit schedules one job body for the caller in ctx. With a non-empty
+// idempotency key, a repeated submission with the same request payload hash
+// returns the same job instead of doing the work twice, while a different
+// payload under the same (owner, kind, key) is InvalidArgument (§9).
+// Check-and-insert is atomic under m.mu, so concurrent first submissions of
+// one key create exactly one job. Queue saturation is ResourceExhausted.
+func (m *jobManager) Submit(ctx context.Context, kind, key string, reqHash [32]byte, run jobBody) (*Job, error) {
+	owner, _ := jobOwnerKey(ctx)
+	k := jobKey{owner: owner, kind: kind, key: key}
 	m.mu.Lock()
 	if key != "" {
-		if id, ok := m.keys[m.keyID(kind, key)]; ok {
-			j := m.jobs[id]
+		job, found, err := m.existingKeyLocked(k, reqHash)
+		if found {
 			m.mu.Unlock()
-			if j == nil {
-				return nil, status.Error(codes.Internal, "idempotent job vanished")
-			}
-			return j, nil
+			return job, err
 		}
 	}
 	if len(m.pending) >= m.limits.MaxQueued {
@@ -301,16 +340,33 @@ func (m *jobManager) Submit(kind, key string, run jobBody) (*Job, error) {
 	}
 	m.ids++
 	job := m.newJobLocked(fmt.Sprintf("job-%08x", m.ids), kind, run)
+	job.Owner = owner
 	m.jobs[job.ID] = job
 	m.order = append(m.order, job.ID)
 	if key != "" {
-		m.rememberKeyLocked(m.keyID(kind, key), job.ID)
+		m.rememberKeyLocked(k, jobKeyEntry{jobID: job.ID, reqHash: reqHash})
 	}
 	m.pending = append(m.pending, job)
 	m.mu.Unlock()
 
 	m.signal()
 	return job, nil
+}
+
+// existingKeyLocked resolves a repeated (owner, kind, key) entry under m.mu.
+func (m *jobManager) existingKeyLocked(k jobKey, reqHash [32]byte) (*Job, bool, error) {
+	entry, ok := m.keys[k]
+	if !ok {
+		return nil, false, nil
+	}
+	j := m.jobs[entry.jobID]
+	if j == nil {
+		return nil, true, status.Error(codes.Internal, "idempotent job vanished")
+	}
+	if entry.reqHash != reqHash {
+		return nil, true, status.Error(codes.InvalidArgument, "idempotency key already used with a different request")
+	}
+	return j, true, nil
 }
 
 func (m *jobManager) newJobLocked(id, kind string, run jobBody) *Job {
@@ -328,12 +384,10 @@ func (m *jobManager) newJobLocked(id, kind string, run jobBody) *Job {
 	}
 }
 
-func (m *jobManager) keyID(kind, key string) string { return kind + "\x00" + key }
-
 // rememberKeyLocked stores one submission key, evicting the oldest beyond
 // the bound.
-func (m *jobManager) rememberKeyLocked(k, id string) {
-	m.keys[k] = id
+func (m *jobManager) rememberKeyLocked(k jobKey, entry jobKeyEntry) {
+	m.keys[k] = entry
 	m.keyOrder = append(m.keyOrder, k)
 	for len(m.keyOrder) > m.limits.KeysCap {
 		oldest := m.keyOrder[0]
@@ -474,23 +528,25 @@ func (m *jobManager) pruneLocked() {
 	}
 }
 
-// Get returns one job's reply; unknown ids are NotFound.
-func (m *jobManager) Get(id string) (*gotdv1.JobReply, error) {
+// Get returns one job's reply; unknown or non-accessible ids are uniformly
+// NotFound.
+func (m *jobManager) Get(ctx context.Context, id string) (*gotdv1.JobReply, error) {
 	m.mu.Lock()
 	job := m.jobs[id]
 	m.mu.Unlock()
-	if job == nil {
-		return nil, status.Errorf(codes.NotFound, "no such job %s", id)
+	if job == nil || !jobAccessibleTo(job, ctx) {
+		return nil, jobNotFoundError()
 	}
 	return job.snapshot(), nil
 }
 
-// List returns the retained jobs, newest first.
-func (m *jobManager) List() []*gotdv1.JobReply {
+// List returns the retained jobs visible to ctx's caller, newest first.
+func (m *jobManager) List(ctx context.Context) []*gotdv1.JobReply {
+	owner, admin := jobOwnerKey(ctx)
 	m.mu.Lock()
 	jobs := make([]*Job, 0, len(m.order))
 	for i := len(m.order) - 1; i >= 0; i-- {
-		if j := m.jobs[m.order[i]]; j != nil {
+		if j := m.jobs[m.order[i]]; j != nil && (admin || j.Owner == owner) {
 			jobs = append(jobs, j)
 		}
 	}
@@ -502,14 +558,15 @@ func (m *jobManager) List() []*gotdv1.JobReply {
 	return out
 }
 
-// Cancel cancels one job: queued jobs never run, running jobs are cancelled
-// through their context, and terminal jobs report their immutable state (§9).
-func (m *jobManager) Cancel(id string) (*gotdv1.JobReply, error) {
+// Cancel cancels one job accessible to ctx's caller: queued jobs never run,
+// running jobs are cancelled through their context, and terminal jobs report
+// their immutable state (§9). Unknown or other-owner ids are NotFound.
+func (m *jobManager) Cancel(ctx context.Context, id string) (*gotdv1.JobReply, error) {
 	m.mu.Lock()
 	job := m.jobs[id]
 	m.mu.Unlock()
-	if job == nil {
-		return nil, status.Errorf(codes.NotFound, "no such job %s", id)
+	if job == nil || !jobAccessibleTo(job, ctx) {
+		return nil, jobNotFoundError()
 	}
 	if job.isTerminal() {
 		return job.snapshot(), nil
@@ -552,8 +609,8 @@ func (m *jobManager) Watch(ctx context.Context, id string, after int64, send fun
 	m.mu.Lock()
 	job := m.jobs[id]
 	m.mu.Unlock()
-	if job == nil {
-		return status.Errorf(codes.NotFound, "no such job %s", id)
+	if job == nil || !jobAccessibleTo(job, ctx) {
+		return jobNotFoundError()
 	}
 	w := &watcher{ch: make(chan *gotdv1.JobEvent, m.limits.WatcherBuf)}
 

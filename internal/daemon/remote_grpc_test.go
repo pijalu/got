@@ -41,6 +41,7 @@ func remoteServerTestTLS(t *testing.T) (tlsCfg *tls.Config, certPath, basicPath 
 	basicPath = filepath.Join(dir, "basic.json")
 	if err := WriteCredentialFile(basicPath, []CredentialRecord{
 		NewCredentialRecord("client", "client-pw", false),
+		NewCredentialRecord("admin", "admin-pw", true),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -385,9 +386,16 @@ func TestRemoteReceivePackChunkAndStreamLimits(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	client, err := DialRemote(ctx, RemoteTarget{Addr: raw.Addr().String(), CACert: certPath, User: "client", Password: "client-pw"})
+	// Non-admin remote ReceivePack is refused by the stream auth interceptor
+	// with PermissionDenied before any frame is read (also enforced by
+	// authorizePushCaller in production).
+	assertNonAdminReceivePackRefused(t, ctx, raw.Addr().String(), certPath)
+
+	// Transport message/chunk limits still apply to admin callers that are
+	// authorized to open ReceivePack.
+	client, err := DialRemote(ctx, RemoteTarget{Addr: raw.Addr().String(), CACert: certPath, User: "admin", Password: "admin-pw"})
 	if err != nil {
-		t.Fatalf("DialRemote: %v", err)
+		t.Fatalf("DialRemote admin: %v", err)
 	}
 	defer func() { _ = client.Close() }()
 
@@ -417,4 +425,14 @@ func TestRemoteReceivePackChunkAndStreamLimits(t *testing.T) {
 	if got := ev.GetStatus().GetMessage(); got != want {
 		t.Fatalf("server received %q, want %q", got, want)
 	}
+}
+
+func assertNonAdminReceivePackRefused(t *testing.T, ctx context.Context, addr, certPath string) {
+	t.Helper()
+	nonAdmin, err := DialRemote(ctx, RemoteTarget{Addr: addr, CACert: certPath, User: "client", Password: "client-pw"})
+	if err != nil {
+		t.Fatalf("DialRemote non-admin: %v", err)
+	}
+	defer func() { _ = nonAdmin.Close() }()
+	assertReceivePackNeedsAdminOnWire(t, ctx, nonAdmin, "client")
 }

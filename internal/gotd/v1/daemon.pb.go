@@ -6,7 +6,8 @@
 // health, status, statistics, stop, registry administration, and named
 // repository jobs. BitTorrent payload bytes never cross this protocol; they
 // stay on the BitTorrent wire. Every request carries a RequestHeader with the
-// protocol version and, where a mutation can repeat, an idempotency key.
+// protocol version and, where a mutation can repeat, an idempotency key bound
+// to that caller and request payload.
 //
 // Compatibility rules: callers and servers refuse to mutate across an
 // incompatible major protocol version before any state changes; unknown
@@ -189,7 +190,11 @@ type RequestHeader struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Protocol version the caller was built against.
 	Protocol int32 `protobuf:"varint,1,opt,name=protocol,proto3" json:"protocol,omitempty"`
-	// Idempotency key for repeatable mutations (may be empty for reads).
+	// Idempotency key for repeatable mutations (may be empty for reads). Keys
+	// are scoped per authenticated user and method and bound to the canonical
+	// request payload hash: an identical retry replays the first successful
+	// result, reusing the key with a different payload fails with
+	// InvalidArgument, and errors or non-OK replies are never cached.
 	IdempotencyKey string `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache

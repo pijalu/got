@@ -222,7 +222,9 @@ func testStreamSurvivesHandshakeTimeout(t *testing.T) {
 
 	started := make(chan struct{})
 	resume := make(chan struct{})
-	job, err := srv.jobs.Submit("pull", "", func(ctx context.Context, emit jobEmit) error {
+	// Owner matches the non-admin "client" remote account watching below.
+	ownerCtx := context.WithValue(context.Background(), remoteUserKey{}, remoteUser{name: "client", admin: false})
+	job, err := srv.jobs.Submit(ownerCtx, "pull", "", [32]byte{}, func(ctx context.Context, emit jobEmit) error {
 		emit(JobUpdate{State: gotdv1.JobState_JOB_STATE_RESOLVING, Phase: "before-wait"})
 		close(started)
 		select {
