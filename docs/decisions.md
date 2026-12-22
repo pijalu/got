@@ -120,7 +120,29 @@ canonical `git` — packing, indexing, `fsck` — whenever a usable binary is on
 supported floor, so `got` works on a machine with no git installed. Nothing above the engines
 branches on which one it got, and a repository either engine writes must be readable by the other,
 which the suite checks both ways. The one operation that stays canonical-only is `upload-pack`:
-serving `git clone got://…` means answering Git itself, and that client is not a `got` dependency.
+serving `git clone got::<locator>` (or its `got://<locator>` alias) means answering Git itself, and
+that client is not a `got` dependency.
+
+**`got::` is the canonical remote prefix, `got://` an explicit alias, and `file:` URIs are parsed by
+`net/url`, never string trimming.** Git strips `scheme::` before passing `argv[2]` to a remote helper
+and passes full `scheme://…` for URL-shaped remotes, so `source.StripGotPrefix` removes one leading
+`got::` or `got://` and refuses an empty `got://` with `empty got:// locator; use got::<locator> (e.g.
+got::got1...)`. `source.For` and the remote helper both apply it; `got clone` continues to record
+canonical `got::` origins. All `file:` URI parsing has one owner, `source.FileURIPath` (with pure
+`FileURIPathForOS(target, goos)` for cross-OS testing), used by `source.For`, `follow:` document
+inspection (`RepositoryOf`/`PeersOf`), and the helper's `connectReceivePack`. `net/url` percent-decodes
+`u.Path` exactly once (never double-decoded; opaque `file:relative` paths unescape `u.Opaque` once);
+only an empty host or case-insensitive `localhost` is accepted, and any other authority is refused
+with `file URI host %q is not local; use a local file path` rather than ignored or turned into a UNC
+path. On `goos == "windows"` a `/C:/…` prefix loses its leading slash and `/` becomes `\`; on Unix
+paths are unchanged. Plain `file://…` without a `got` prefix remains Git's ordinary file transport.
+
+**The remote helper replies `unsupported` to every `option` command.** `git-remote-got` advertises
+`option` and `connect` only, and implements none of Git's optional helper options. Per Git's
+remote-helpers protocol, replying `ok` claims the option is honored; replying `unsupported` lets Git
+proceed cleanly to `connect git-upload-pack` / `connect git-receive-pack` without pretending an
+option took effect. Shallow (`--depth 1`) requests still work because Git negotiates `deepen` inside
+the pack protocol with `git upload-pack` over `connect`, independent of helper `option` support.
 
 **Git LFS pointer blobs are refused by default; explicit opt-in publishes pointer stubs only.**
 Real LFS payloads live outside Git objects in `.git/lfs/objects`, and got never transfers them, so

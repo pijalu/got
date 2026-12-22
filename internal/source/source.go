@@ -13,12 +13,13 @@
 // signature and the signed digests decide what is accepted — so this package is
 // deliberately small: it maps a string to a resolver and never inspects content.
 //
-// It is shared by the remote helper (which receives `got::…` URLs from Git) and by
-// the CLI (which resolves the same forms and, for `got pull`, the origin URL a
-// previous clone recorded).
+// It is shared by the remote helper (which receives `got::…` or `got://…` URLs
+// from Git) and by the CLI (which resolves the same forms and, for `got pull`,
+// the origin URL a previous clone recorded).
 package source
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -36,8 +37,28 @@ import (
 // later `git fetch`, `git pull` or `got pull` re-resolves the same locator.
 const Prefix = "got::"
 
-// For maps one locator to a resolver. The url may carry the `got::` prefix or not,
-// so the same value works as a remote URL and as a command-line argument.
+// URLPrefix is the URL spelling accepted alongside Prefix in got remote URLs.
+const URLPrefix = "got://"
+
+// StripGotPrefix removes one leading got:: or got:// remote prefix. An empty
+// got:// URL is refused with the canonical form rather than falling through to
+// a local file stat of the URL text.
+func StripGotPrefix(locator string) (string, error) {
+	if rest, ok := strings.CutPrefix(locator, Prefix); ok {
+		return rest, nil
+	}
+	if rest, ok := strings.CutPrefix(locator, URLPrefix); ok {
+		if rest == "" {
+			return "", errors.New("empty got:// locator; use got::<locator> (e.g. got::got1...)")
+		}
+		return rest, nil
+	}
+	return locator, nil
+}
+
+// For maps one locator to a resolver. The url may carry the `got::` or `got://`
+// prefix or not, so the same value works as a remote URL and as a command-line
+// argument.
 //
 // Routing is decided once, in classify.go's order: an explicit scheme first, then
 // the disk — an existing regular file is read as a file even when its name starts
@@ -49,7 +70,10 @@ const Prefix = "got::"
 // bootstrap list — are read from the environment, which is how flags reach both
 // this process and the helper child process.
 func For(url, cacheRoot string, timeout time.Duration, warn func(string)) (fetch.Source, error) {
-	target := strings.TrimPrefix(url, Prefix)
+	target, err := StripGotPrefix(url)
+	if err != nil {
+		return nil, err
+	}
 	switch {
 	case target == "":
 		return nil, fmt.Errorf("locator is empty: give a pointer path, a magnet link, " +
@@ -60,8 +84,8 @@ func For(url, cacheRoot string, timeout time.Duration, warn func(string)) (fetch
 		return MagnetFor(target, cacheRoot, timeout, warn)
 	case packed.HasPrefix(target):
 		return PackedFor(target, cacheRoot, timeout, warn)
-	case strings.HasPrefix(target, "file:"):
-		return fileSource(strings.TrimPrefix(target, "file:"), cacheRoot, timeout, warn)
+	case IsFileURI(target):
+		return fileURISource(target, cacheRoot, timeout, warn)
 	case strings.HasPrefix(target, "http://"), strings.HasPrefix(target, "https://"):
 		// A pointer feed over HTTP would be a server in the path, which this
 		// protocol does not have; say so instead of dialling it.
@@ -78,9 +102,20 @@ func For(url, cacheRoot string, timeout time.Duration, warn func(string)) (fetch
 	}
 }
 
+// fileURISource parses a file: URI into its local path before fileSource routing
+// so percent escapes are decoded once and remote authorities are refused.
+func fileURISource(target, cacheRoot string, timeout time.Duration, warn func(string)) (fetch.Source, error) {
+	path, err := FileURIPath(target)
+	if err != nil {
+		return nil, err
+	}
+	return fileSource(path, cacheRoot, timeout, warn)
+}
+
 // fileSource resolves a locator that names a path: a `.torrent` suffix names a
-// torrent document, anything else is read as a pointer file. The file: scheme is
-// stripped before this runs, so `file:out.torrent` resolves like `out.torrent`.
+// torrent document, anything else is read as a pointer file. A file: URI is
+// converted to its local path before this runs, so `file:out.torrent` resolves
+// like `out.torrent`.
 func fileSource(path, cacheRoot string, timeout time.Duration, warn func(string)) (fetch.Source, error) {
 	if strings.HasSuffix(path, torrentfile.Suffix) {
 		return TorrentFileFor(path, cacheRoot, timeout, warn)

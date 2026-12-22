@@ -14,7 +14,12 @@ when_to_use: >
 # got agent operating manual
 
 `got` publishes verified Git snapshots over BitTorrent. `git-remote-got` is the helper used by
-Git-backed `got clone`, `got push`, and plain Git with `got::` URLs. ML-DSA-87 authenticates repositories and
+Git-backed `got clone`, `got push`, and plain Git with `got::` URLs (canonical) or `got://` URLs
+(accepted alias). It replies `unsupported` to every helper `option` command because it implements
+no optional helper options; Git continues over `connect` (including `--depth 1` shallow fetches).
+Inside `got::`/`got://` URLs and `source.For` locators, a `file:` URI (`got::file:///…`) is parsed
+with `net/url` (percent-decoded once; host must be empty or `localhost` — remote `file://host/…`
+authorities are refused, never mapped to UNC paths). ML-DSA-87 authenticates repositories and
 snapshots; Ed25519 is used only to sign BEP-44 discovery records. There is no legacy repository
 authentication mode and no anonymous write path.
 

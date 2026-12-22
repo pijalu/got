@@ -88,7 +88,7 @@ These are real differences in what the platform can express, not bugs to be fixe
 - **git ≥ 2.40** (`internal/gitx.MinVersion`) is a *test and interop* requirement, not a runtime
   one: `got` runs its whole local vocabulary — including `got clone`, `got pull` and `got daemon`
   — with no git on `PATH`. The paths that stay canonical-only are `upload-pack`, i.e. serving
-  `git clone got://` to a third party, and `receive-pack`, i.e. a push through `got push`, which
+  `git clone got::…` (or its `got://` alias) to a third party, and `receive-pack`, i.e. a push through `got push`, which
   needs git ≥ 2.40 on both ends (the client drives `git push`; the daemon runs the plumbing).
 - Nothing else: no shell, no `bash`, no unix socket, no `/tmp` assumption — temporary files come from
   `os.MkdirTemp`/`t.TempDir()`, and every path is `filepath.Join`ed.

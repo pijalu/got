@@ -70,9 +70,15 @@ a head. Unknown or ambiguous selections
 are errors, and so is a name `git remote add` would refuse. Use `got remote set-url` to replace a
 retained locator's first URL and `got remote remove` to forget it.
 
-A remote's URL may instead be an ordinary Git URL — `https://`, `ssh://`, `git://`, `file://` or
-`user@host:path` — because a repository got publishes can still have an `https` origin. `got pull` routes
-such a remote through canonical Git's own `git fetch --prune`: tracking heads under
+A remote's URL may be a got remote — canonical `got::<locator>` (or the accepted `got://<locator>`
+alias, which strips `got://` to the inner locator in `source.For` and the helper) — or an ordinary
+Git URL — `https://`, `ssh://`, `git://`, `file://` or `user@host:path` — because a repository got
+publishes can still have an `https` origin. In got URLs, a `file:` inner URI (`got::file:///path/pointer.json`,
+`got://file:///path/pointer.json`) names a local pointer or `.torrent` document: its path is
+percent-decoded once via `net/url` and its host must be empty or `localhost` (a remote
+`file://host/…` authority is refused with `file URI host … is not local` rather than ignored or
+turned into a UNC path). A plain `file://` remote URL without `got` routing is an ordinary Git URL:
+`got pull` routes such a remote through canonical Git's own `git fetch --prune`: tracking heads under
 `refs/remotes/REMOTE/`, tags auto-followed into the shared tag namespace, deleted heads pruned, and the
 same fast-forward or `--merge` integration as a beacon pull. The tag mirror is written there too. This
 path needs `git` on PATH and is refused with the beacon remedy without it; credentials, ssh
@@ -390,7 +396,8 @@ and the authoritative path; on a machine without git the built-in
 indexing, ref reconciliation and a re-hash-based integrity check, in the same verification order,
 with the same refusals.
 
-Two operations still need canonical git. Serving `git clone got://<repo>` to a third party needs
+Two operations still need canonical git. Serving `git clone got::<locator>` (canonical) or
+`git clone got://<locator>` (alias) to a third party needs
 it because that client *is* git — the helper serves the verified mirror through `git upload-pack`.
 And a push (`got push`, or `git push` against a `got::` remote) needs it **on both ends**: the
 client drives `git push`, and the daemon receiving the pack runs `git receive-pack` plumbing

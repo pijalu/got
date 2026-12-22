@@ -18,8 +18,9 @@ $ go install github.com/pijalu/got/cmd/got@latest
 $ go install github.com/pijalu/got/cmd/git-remote-got@latest
 ```
 
-Git finds a remote helper by name: a URL starting with `got::` is handled by a program called
-`git-remote-got`. Plain Git needs Git and `git-remote-got` on `PATH`; it does not need the `got` CLI.
+Git finds a remote helper by name: a URL starting with `got::` (the canonical form) or
+`got://` (the URL alias) is handled by a program called `git-remote-got`. Plain Git needs Git and
+`git-remote-got` on `PATH`; it does not need the `got` CLI.
 If Git is absent, `got clone` uses the built-in engine and needs neither Git nor the helper.
 For Git-backed `got clone` and `got push`, got looks next to itself first, then on `PATH`. Clone probes
 the helper before creating a destination and falls back to the same verified built-in checkout if it is
@@ -39,17 +40,38 @@ CLI about locators.
 
 ## URLs
 
-A `got::` URL is the locator you would otherwise pass to `got clone`. Every form works in every Git
-command that takes a remote:
+A `got::` URL is the canonical Git remote-helper form of a locator: the prefix is `got::` and what
+follows is the locator you would otherwise pass to `got clone`. `got://<locator>` is also accepted:
+it strips `got://` and treats the remainder as the same inner locator, so `got://got1…`,
+`got://file:///path/pointer.json` and `got:///path/pointer.json` (inner path `/path/pointer.json`)
+all work. Prefer `got::` when writing new remotes (`got clone` records `got::` origins); `got://` is
+the URL-shaped spelling. Both exist because Git hands helpers different argument forms: for
+`got::X` Git passes `X` to the helper, while for `got://…` Git passes the full URL string.
+`source.For` and the helper normalize both to the same inner locator. A bare `got://` with no inner
+locator is refused with `empty got:// locator; use got::<locator> (e.g. got::got1...)`.
+
+Every inner locator form works in every Git command that takes a remote:
 
 | URL | what it names | needs |
 | --- | --- | --- |
 | `got::/path/pointer.json` | a pointer file: the newest snapshot, plus peers | a path the process can read |
+| `got::file:///path/pointer.json` | a pointer file named by a local `file:` URI (percent-decoded path) | a local `file:` URI (host empty or `localhost`) |
 | `got::magnet:?xt=urn:btih:…` | one publication, by snapshot info-hash (`x.pe` peer hints optional) | reachable peers, or discovery when the link names none |
 | `got::gotp1:…` | the same publication in ~160 characters (ML-DSA-87 identity payload only) | reachable peers |
 | `got::/path/repo.torrent` | the same publication as a BitTorrent document, with the publisher's addresses | reachable peers |
 | `got::got1…` | the normal stable repository beacon, always resolving to the newest publication | discovery (see below) |
 | `got::follow:gotp1:…` | follow the newest publication, falling back to the pinned one on availability failures only (never on integrity failures) | discovery, optionally |
+
+Inside a got locator, a `file:` URI (`got::file:///…`, `got://file:///…`, or `source.For`) is parsed
+with `net/url`, never by string trimming: percent escapes in the path are decoded exactly once
+(`file:///tmp/a%20b.json` reads `/tmp/a b.json`, and `%25` stays literal `%`), the authority must be
+empty or `localhost` (case-insensitive), and a relative form such as `file:dir/pointer.json` resolves
+relative to the working directory. On Windows `/C:/…` paths drop the URL-only leading slash
+(`C:\…`). A non-local authority such as `file://remotehost/share/x` is refused with
+`file URI host "remotehost" is not local; use a local file path` — got never turns a remote host
+into a UNC path (`//remotehost/…`) or ignores it. A bare `file://…` URL *without* a `got` prefix is
+not a got locator at all: it stays Git's own local-repository transport (see
+[`concepts.md`](concepts.md#named-sources-and-independent-forks)).
 
 `got publish` prints the stable `got1…` repository key as its normal `beacon` line. Cloning that key records it
 directly as `origin`; no new token is needed after later commits. Packed and other pinned forms keep
@@ -92,7 +114,7 @@ Everything below then behaves like any other remote:
 | `git ls-remote` | lists the snapshot's refs (`refs/heads/*`, `refs/tags/*`) without touching the worktree |
 | `git remote add NAME got::…` | works; `origin` is what `got clone` records, and additional names retain independent source beacons |
 | `git remote set-url origin got::…` | works; use it to upgrade an old clone to `got::follow:…` — or to the bare pointer path before a push |
-| `git clone --depth 1 got::…` | works: the helper serves the whole mirror and Git truncates locally |
+| `git clone --depth 1 got::…` | works: the helper serves a full mirror over `connect` and `git upload-pack` negotiates `deepen` with Git (`option depth 1` itself is `unsupported`) |
 | `git push` | through the key-holding daemon it publishes the next sequence and seeds it ([Push](#push)); without such a daemon it refuses with the remedy |
 
 A fetch is a contribution, not just a download: while the clone runs, this process serves and
@@ -335,7 +357,12 @@ connect
 
 ```
 
-- `option` — every option Git probes for is accepted and ignored; no got behaviour depends on one.
+- `option` — advertised so Git can negotiate options, but got implements no optional helper options,
+  so every `option …` command is answered `unsupported` per Git's remote-helpers protocol instead of
+  replying `ok` and silently ignoring it. Git treats `unsupported` as normal and continues. Requests
+  that travel in the pack protocol over `connect` (such as `--depth 1` shallow fetches via `deepen`)
+  still work with `git upload-pack`; options got never implements (such as partial-clone `filter`)
+  are never falsely acknowledged.
 - `connect` — Git asks for `connect git-upload-pack`; the helper resolves the locator, fetches and
   verifies the mirror, then hands its stdin/stdout to `git upload-pack`. That is why fetching and
   cloning both work through one code path, and why serving a Git client still uses canonical Git:

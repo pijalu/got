@@ -44,9 +44,13 @@ const FollowPrefix = "follow:"
 // still answers: a name lookup that finds nobody falls back to the pinned
 // publication, and a pin whose peers are gone still resolves by name.
 func Follow(inner, cacheRoot string, timeout time.Duration, warn func(string)) (fetch.Source, error) {
-	// Canonical inner form without an optional got:: prefix, so String() renders
-	// one exact inverse of For's follow: routing (follow:<inner>, never got::-doubled).
-	cleanInner := strings.TrimPrefix(inner, Prefix)
+	// Canonical inner form without an optional got:: or got:// prefix, so String()
+	// renders one exact inverse of For's follow: routing (follow:<inner>, never
+	// prefix-doubled).
+	cleanInner, err := StripGotPrefix(inner)
+	if err != nil {
+		return nil, err
+	}
 	pinned, err := For(cleanInner, cacheRoot, timeout, warn)
 	if err != nil {
 		return nil, err
@@ -217,7 +221,10 @@ func (f *following) warnf(format string, args ...any) {
 // and pointer branches, which are local reads of documents the caller already points
 // at.
 func RepositoryOf(locator string) string {
-	target := strings.TrimPrefix(strings.TrimPrefix(locator, Prefix), FollowPrefix)
+	target := followTarget(locator)
+	if target == "" {
+		return ""
+	}
 	switch {
 	case packed.HasPrefix(target):
 		link, err := packed.Parse(target)
@@ -247,10 +254,31 @@ func RepositoryOf(locator string) string {
 	}
 	// A pointer file is the remaining form: it names the repository in its own
 	// document, so read it. Anything that is not a pointer leaves "".
-	if ptr, err := pointer.ReadFile(strings.TrimPrefix(target, "file:")); err == nil {
+	if ptr, err := pointer.ReadFile(target); err == nil {
 		return ptr.Repository
 	}
 	return ""
+}
+
+// followTarget strips optional got::/got:// and follow: prefixes and converts a
+// file: URI to its local path so follow inspection reads the document a caller
+// actually named (percent-decoded, local host only). Invalid URLs give "".
+func followTarget(locator string) string {
+	target, err := StripGotPrefix(locator)
+	if err != nil {
+		return ""
+	}
+	target = strings.TrimPrefix(target, FollowPrefix)
+	if target, err = StripGotPrefix(target); err != nil {
+		return ""
+	}
+	if IsFileURI(target) {
+		if path, err := FileURIPath(target); err == nil {
+			return path
+		}
+		return ""
+	}
+	return target
 }
 
 // repositoryOfName extracts the repository ID from a snapshot torrent name, which
@@ -267,7 +295,10 @@ func repositoryOfName(name string) string {
 // follow locator work on a LAN: the publisher's dialable address travels with the
 // link, while the DHT can only advertise what it sees from outside.
 func PeersOf(locator string) []string {
-	target := strings.TrimPrefix(strings.TrimPrefix(locator, Prefix), FollowPrefix)
+	target := followTarget(locator)
+	if target == "" {
+		return nil
+	}
 	switch {
 	case packed.HasPrefix(target):
 		link, err := packed.Parse(target)
@@ -288,7 +319,7 @@ func PeersOf(locator string) []string {
 		}
 		return file.Peers
 	}
-	if ptr, err := pointer.ReadFile(strings.TrimPrefix(target, "file:")); err == nil {
+	if ptr, err := pointer.ReadFile(target); err == nil {
 		return ptr.Peers
 	}
 	return nil

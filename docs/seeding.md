@@ -71,7 +71,8 @@ route counts, persistent seedbox behavior, compatibility boundary, and what rema
 You need `got` installed. Only Git-backed `got clone` and `got push` use `git-remote-got` among
 `got`'s own commands. `got clone` uses `git-remote-got` when it can start and otherwise falls
 back to the built-in verified checkout. Plain Git with `got::` URLs and Git-backed `got push` require
-the helper. Git ≥ 2.40 is needed for plain-git interop (`git clone got://…`) and Git-backed push;
+the helper. Git ≥ 2.40 is needed for plain-git interop (`git clone got::…` canonical, `git clone got://…`
+alias) and Git-backed push;
 every other workflow, publishing included, runs without Git. Install both binaries from a checkout,
 or just `got` from the module:
 

@@ -281,7 +281,7 @@ behavior.
 
 Installing from source requires **Go 1.27 or newer** for ML-DSA-87 signing and TLS. Apple platforms
 require **macOS 13 or newer**. The `got` binary does not need Git for ordinary workflows, but the
-test suite and `git clone got://…` require **Git 2.40 or newer**.
+test suite and plain-Git interop (`git clone got::…` canonical, `git clone got://…` alias) require **Git 2.40 or newer**.
 
 ```console
 $ go install github.com/pijalu/got/cmd/got@latest

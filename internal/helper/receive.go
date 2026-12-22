@@ -18,6 +18,7 @@ import (
 	"github.com/pijalu/got/internal/gitproto"
 	gotdv1 "github.com/pijalu/got/internal/gotd/v1"
 	"github.com/pijalu/got/internal/pointer"
+	"github.com/pijalu/got/internal/source"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -36,7 +37,17 @@ var ErrPushNeedsPointer = errors.New("git push needs the repository's own pointe
 // Publisher.ReceivePack stream (archive/plan/daemon.md §12.2). The helper stays a
 // byte pipe — it never parses the pack.
 func connectReceivePack(ctx context.Context, url string, in *bufio.Reader, out *bufio.Writer, opts Options) error {
-	pointerPath := strings.TrimPrefix(url, "file:")
+	// url is already stripped of got::/got:// by handleCommand: for got::/path it
+	// is a plain path, and for got::file:///... or got://file:///... it is a file:
+	// URI parsed through net/url (percent-decoded, localhost only).
+	pointerPath := url
+	if source.IsFileURI(pointerPath) {
+		parsed, err := source.FileURIPath(pointerPath)
+		if err != nil {
+			return err
+		}
+		pointerPath = parsed
+	}
 	repository, err := pushRepository(pointerPath)
 	if err != nil {
 		return err

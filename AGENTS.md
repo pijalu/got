@@ -24,7 +24,7 @@ Read before changing anything: [`docs/decisions.md`](docs/decisions.md) — the 
   snapshot signs the digests of the chunks that were actually produced, and the consumer checks
   signature → digest → rebuilt refs regardless of who packed them. What canonical git still owns
   is the *reference* answer, and one operation it alone can perform: `upload-pack`, i.e. serving
-  `git clone got://…` to a canonical client (that client is git, so it is not a got dependency).
+  `git clone got::…` (canonical) or `git clone got://…` (alias) to a canonical client (that client is git, so it is not a got dependency).
   Byte-identity caveat: pack bytes are deterministic per engine, not across engines, so two
   publishers of the same objects on different engines derive different chunk names. Both
   publications are valid and self-verifying; a fork still seeds the chunks its upstream published
@@ -102,7 +102,7 @@ never waives signature, hash, availability, timeout, or persistence gates.
 cmd/got/                CLI: init, publish/serve/seed, clone, resolve, pull, cache, version, help,
                         and the local Git vocabulary: add/status/commit/log/diff/show/branch/
                         checkout/switch/tag/merge/rebase/remote — every command with its own help topic
-cmd/git-remote-got/     Git remote helper (capabilities, option, connect git-upload-pack)
+cmd/git-remote-got/     Git remote helper (capabilities, option unsupported, connect upload/receive-pack)
 cmd/got-relay/          optional standalone reverse BitTorrent relay (public by default, keyed when private); no Git or torrent engine
 internal/gitops/        the engine contract: Repo/RefSet/LoggedCommit types + Ops interface, no
                         implementation, imported by both engines and by the pipeline above them
