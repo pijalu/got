@@ -355,8 +355,8 @@ The README stops at "it works, here is how to drive it". Everything else has its
 | know why there is no server and what that costs | [`docs/decentralization.md`](docs/decentralization.md) — identity, discovery, threat model, offline behaviour |
 | run it on macOS, Linux or Windows | [`docs/platforms.md`](docs/platforms.md) — per-target test status and platform-specific code |
 | judge whether it is ready for work you depend on | [`docs/production-readiness.md`](docs/production-readiness.md) — what holds today, and what is not proven |
-| drive `got` from an AI agent | [`skills/got/SKILL.md`](skills/got/SKILL.md) — a ready-made agent skill |
-| change the code | [`AGENTS.md`](AGENTS.md) + [`docs/decisions.md`](docs/decisions.md) — ground rules, normative decisions and their reasons |
+| drive `got` from an AI agent | `skills/got/SKILL.md` — a ready-made agent skill |
+| change the code | `AGENTS.md` + [`docs/decisions.md`](docs/decisions.md) — ground rules, normative decisions and their reasons |
 | check the dependency licenses | [`docs/licensing.md`](docs/licensing.md) — audit of every compiled module |
 
 ## Status and limits
@@ -401,7 +401,7 @@ the two behaviours behind build tags and the per-target test matrix:
 
 ## Contributing
 
-Read [`AGENTS.md`](AGENTS.md) first, then:
+Read `AGENTS.md` first, then:
 
 ```console
 $ make tools    # pinned lint toolchain

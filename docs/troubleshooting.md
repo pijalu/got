@@ -42,7 +42,7 @@ when nobody reachable seeds them.
 
 ## Beacon sequence rollback is refused
 
-`beacon sequence rollback: beacon sequence X is older than verified sequence Y; pass --allow-stale
+`beacon sequence rollback: beacon sequence <got> is older than verified sequence <want>; pass --allow-stale
 to use the cached verified snapshot` means the DHT beacon named an older sequence than your verified
 `state.json`. Resolve, pull, and clone exit non-zero rather than silently serving cached bytes.
 
@@ -54,8 +54,8 @@ sequence and keeps `CheckSequence` enforced.
 
 Integrity failures (equivocation, unsigned items, bad signatures or key commitments, equal-sequence
 conflicts) are always fatal and never use cache or `follow:` pin fallback, even with `--allow-stale`.
-DHT unavailability instead warns `beacon unavailable (...); using last verified local snapshot
-sequence N (stale but authentic)` and answers from the verified cache automatically. See
+DHT unavailability instead warns `beacon unavailable (…); using last verified local snapshot
+sequence <n> (stale but authentic)` and answers from the verified cache automatically. See
 [Freshness policy](concepts.md#freshness-policy).
 
 ## Pull reports divergence
@@ -67,7 +67,7 @@ new local commit IDs. Neither remedy grants publish permission for the upstream 
 
 ## Pull is refused over a tag
 
-`refs/tags/v1 points at … inside the … remote's history; a pull from "…" must not move it`. Two beacons
+`<tag-ref> points at … inside the … remote's history; a pull from "…" must not move it`. Two beacons
 in one checkout published the same tag name with different targets, and the selected one would have
 overwritten the tag the other signed. Tags share one namespace, so got refuses before writing any ref.
 Decide which target the name should carry: keep the current one and do not pull that tag, or drop the
@@ -76,7 +76,7 @@ else in the checkout changed.
 
 ## Pull over an ordinary Git URL needs git
 
-`pull NAME: its URL is an ordinary Git remote, which needs git on PATH`. The remote's URL is an
+`pull <remote>: its URL is an ordinary Git remote, which needs git on PATH`. The remote's URL is an
 `https://`, `ssh://` or `file://` address rather than a beacon, so the transfer is canonical Git's own
 `git fetch --prune`; credentials, ssh configuration and proxies behave as they do for any fetch. Install
 Git, or point the remote at a got beacon with `got remote set-url NAME got::<locator>` — the beacon

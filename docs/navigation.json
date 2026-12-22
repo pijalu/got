@@ -56,7 +56,7 @@
       "id": "reference",
       "title": "Reference",
       "audience": "All users",
-      "description": "Look up commands, recorded examples, licenses, and contributor material.",
+      "description": "Look up commands, recorded examples, and licenses.",
       "items": [
         {"label": "Command reference", "source": "docs/reference.md", "description": "Find every got command grouped by task."},
         {"label": "Cheat sheet", "source": "docs/cheat-sheet.md", "description": "The essential got commands on one printable page."},
@@ -69,12 +69,12 @@
           "id": "agents",
           "title": "Agents & automation",
           "audience": "Contributors and automation",
-          "description": "Read contributor and agent instructions and project defect records.",
+          "description": "Read contributor and agent instructions and the archived review log.",
           "contributor": true,
           "items": [
             {"label": "Contributor instructions", "source": "AGENTS.md", "description": "Follow repository ground rules, layout, testing, and toolchain policy."},
             {"label": "Agent operating manual", "source": "skills/got/SKILL.md", "description": "Operate got safely from an automation or agent context."},
-            {"label": "Documentation defects", "source": "bugs.md", "description": "Review the source requirements behind the documentation fixes."}
+            {"label": "Archived documentation review log", "source": "bugs.md", "description": "Find the archived log of resolved documentation review items."}
           ]
         }
       ]

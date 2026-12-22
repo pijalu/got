@@ -10,16 +10,18 @@ type breadcrumb struct {
 }
 
 func topicFor(current document, sections []navigationSection) (*navigationSection, *navigationSection) {
+	return findTopicFor(current, sections, nil)
+}
+
+func findTopicFor(current document, sections []navigationSection, parent *navigationSection) (*navigationSection, *navigationSection) {
 	for i := range sections {
-		topic := &sections[i]
-		if topicMatches(*topic, current) {
-			return topic, nil
+		if topicMatches(sections[i], current) {
+			return &sections[i], parent
 		}
-		for j := range topic.Topics {
-			child := &topic.Topics[j]
-			if topicMatches(*child, current) {
-				return child, topic
-			}
+	}
+	for i := range sections {
+		if topic, owner := findTopicFor(current, sections[i].Topics, &sections[i]); topic != nil {
+			return topic, owner
 		}
 	}
 	return nil, nil
@@ -57,10 +59,12 @@ func readingNeighbors(current document, sections []navigationSection) (*breadcru
 	if topic == nil {
 		return nil, nil
 	}
+	contribOutputs := contributorOutputs(sections, false)
+	isContribPage := contribOutputs[current.Output]
 	if current.Output == topic.Output {
-		return topicPageNeighbors(current, topic, parent, sections)
+		return topicPageNeighbors(current, topic, parent, sections, contribOutputs, isContribPage)
 	}
-	return itemPageNeighbors(current, topic)
+	return itemPageNeighbors(current, topic, contribOutputs, isContribPage)
 }
 
 func neighborFor(current document, b breadcrumb) *breadcrumb {
@@ -68,26 +72,35 @@ func neighborFor(current document, b breadcrumb) *breadcrumb {
 	return &b
 }
 
-func topicPageNeighbors(current document, topic, parent *navigationSection, sections []navigationSection) (*breadcrumb, *breadcrumb) {
+func topicPageNeighbors(current document, topic, parent *navigationSection, sections []navigationSection, contribOutputs map[string]bool, isContribPage bool) (*breadcrumb, *breadcrumb) {
 	list := sections
 	if parent != nil {
 		list = parent.Topics
 	}
+	if !isContribPage {
+		list = ordinarySections(list, contribOutputs)
+	}
 	var prev, next *breadcrumb
 	selfIndex := sectionIndexByID(list, topic.ID)
+	if selfIndex < 0 {
+		return nil, nil
+	}
 	if selfIndex > 0 {
 		prev = neighborFor(current, breadcrumb{Title: list[selfIndex-1].Title, URL: list[selfIndex-1].Output})
 	}
-	if selfIndex >= 0 && selfIndex+1 < len(list) {
+	if selfIndex+1 < len(list) {
 		next = neighborFor(current, breadcrumb{Title: list[selfIndex+1].Title, URL: list[selfIndex+1].Output})
 	}
 	return prev, next
 }
 
-func itemPageNeighbors(current document, topic *navigationSection) (*breadcrumb, *breadcrumb) {
+func itemPageNeighbors(current document, topic *navigationSection, contribOutputs map[string]bool, isContribPage bool) (*breadcrumb, *breadcrumb) {
 	stops := []breadcrumb{{Title: topic.Title, URL: topic.Output}}
 	for _, item := range primaryItems(topic.Items) {
 		stops = append(stops, breadcrumb{Title: item.Label, URL: item.Output})
+	}
+	if !isContribPage {
+		stops = ordinaryStops(stops, contribOutputs)
 	}
 	var prev, next *breadcrumb
 	index := breadcrumbIndexByURL(stops, current.Output)
@@ -101,6 +114,26 @@ func itemPageNeighbors(current document, topic *navigationSection) (*breadcrumb,
 		next = neighborFor(current, stops[index+1])
 	}
 	return prev, next
+}
+
+func ordinarySections(list []navigationSection, contribOutputs map[string]bool) []navigationSection {
+	out := make([]navigationSection, 0, len(list))
+	for _, section := range list {
+		if !section.Contributor && !contribOutputs[section.Output] {
+			out = append(out, section)
+		}
+	}
+	return out
+}
+
+func ordinaryStops(stops []breadcrumb, contribOutputs map[string]bool) []breadcrumb {
+	out := make([]breadcrumb, 0, len(stops))
+	for _, stop := range stops {
+		if !contribOutputs[stop.URL] {
+			out = append(out, stop)
+		}
+	}
+	return out
 }
 
 func sectionIndexByID(list []navigationSection, id string) int {

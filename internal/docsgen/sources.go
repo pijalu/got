@@ -143,7 +143,7 @@ func documentKind(source string) string {
 	case source == "skills/got/SKILL.md":
 		return "This is the current operating manual for agents."
 	case source == "bugs.md":
-		return "This document records project defects and documentation acceptance requirements."
+		return "This page points to the archived log of resolved documentation review items."
 	case source == "LICENSE":
 		return "This is the project license."
 	default:
