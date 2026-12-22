@@ -220,6 +220,14 @@ Commit as usual — with Git, or with `got` alone (`got add`, `got commit`). The
   content addresses and are re-used, so only the chunk holding the new history is
   rebuilt. Consumers that hold the previous sequence fast-forward.
 
+Committed Git LFS pointer blobs are refused by default here too: if the new commit contains
+LFS v1 pointer blobs, daemon auto-publish or `got publish` fails before anything is staged
+or committed, naming the offending paths, and the last published sequence stays live. LFS
+payloads live outside Git and got never transfers them. To publish pointer stubs on purpose,
+run `got publish --allow-lfs-pointers`: it prints a warning on stderr and clones receive
+pointer files, not LFS payloads. Daemon auto-publish and push keep refusing LFS pointers, so
+re-run `got publish --allow-lfs-pointers` for each later update that still contains them.
+
 ```console
 $ got publish
 sequence 2
@@ -343,6 +351,15 @@ To got::/path/to/pointer.json
 `git push` to a `got::` remote hands git's receive-pack conversation to that daemon,
 which validates the pack in quarantine, commits the pushed refs, signs the next sequence
 and starts seeding it: **the push is the publication.**
+
+A push that introduces committed Git LFS pointer blobs into published refs is refused before
+its refs or publication commit: the candidate is checked for LFS v1 pointer content before
+packing and before the push transaction commits, and the push fails with a per-ref reason
+naming the paths and the remedy. LFS payloads live outside Git and are never transferred by
+got. To publish pointer stubs intentionally, run `got publish --allow-lfs-pointers` in the
+registered source: it prints a warning on stderr and clones receive pointer files, not LFS
+payloads. Neither daemon auto-publish nor push accepts LFS pointers implicitly, so later
+updates containing pointers also need an explicit `got publish --allow-lfs-pointers`.
 
 Push needs canonical git ≥ 2.40 on both ends — the pushing machine (`got push` drives
 `git push` through `git-remote-got`) and the daemon host (receive-pack runs git's
@@ -832,7 +849,11 @@ BitTorrent peer can fetch and seed, but there is no way to publish into it; the 
 path is the daemon's authenticated push. Inputs that cannot be published honestly are
 refused loudly rather than published partially: SHA-256 repositories (`got supports
 SHA-1 repositories only`), shallow or partial repositories, alternates, symlinks inside
-the seeding data directory, LFS payload expectations, and metainfo above the size cap.
+the seeding data directory, Git LFS pointer blobs, and metainfo above the size cap. Refusing
+LFS pointers is the default: `got publish` rejects committed LFS v1 pointer blobs by content
+(LFS payloads themselves live outside Git and are never transferred) unless you explicitly
+pass `--allow-lfs-pointers`, which prints a stderr warning and publishes pointer stubs that
+clones receive as pointer files instead of LFS payloads.
 
 What a consumer verifies before a single object reaches Git, in this order:
 
@@ -867,6 +888,7 @@ Consequences for you as a publisher:
 | --- | --- |
 | `Repository is not initialised for publishing; initializing automatically.` | Normal for the first `got publish` or `got serve` in an existing Git repository. The command creates `<git-dir>/got/keys/repository.mldsa87.pem` and continues without prompting. |
 | `unsupported git object format: "sha256"` | SHA-256 repositories are out of scope; convert to SHA-1 or publish elsewhere. |
+| `publish refused: repository contains Git LFS pointer blobs that got does not transfer` | Committed LFS v1 pointer blobs were found in objects reachable from published refs (paths are listed in the error). Real LFS payloads live outside Git and got never transfers them. Fetch LFS objects outside got and commit real blobs, or run `got publish --allow-lfs-pointers` to publish pointer stubs explicitly: it warns on stderr and clones get pointer files, not LFS payloads. Daemon auto-publish and push keep refusing LFS pointers, so repeat the explicit publish on later updates that contain pointers. |
 | `peer address "0.0.0.0:6882" is not dialable: 0.0.0.0 names no single host` | A `--peer`/`GOT_PEERS` hint named a wildcard or multicast address. Pass the address another machine would use: `192.168.1.20:6882` or `publisher.example.net:6882`. |
 | `peer address "nas": address nas: missing port in address` / `peer address "nas:0" has no dialable port` | Hints need a real port: the seeding side printed `seeders [192.168.1.20:52413]`, use that whole value. |
 | Only your own machine can clone | The publisher's announce address was a LAN address and the consumer is outside that LAN: the DHT advertises what the host can see, and NAT keeps the rest out. Put both on the same network, pass `--peer <public-host>:<port>`, or forward the port. |

@@ -397,7 +397,24 @@ Trust rests on the repository key, not on the transport:
 - torrents add no privacy: publishing reveals peer addresses and there is no access control.
 
 Refused loudly, never partially published: SHA-256 repositories, shallow or partial repositories,
-alternates, symlinks inside artifacts, thin packs, LFS payload expectations, oversized metainfo.
+alternates, symlinks inside artifacts, thin packs, Git LFS pointer blobs, oversized metainfo.
+
+**Git LFS pointers.** Real LFS payloads live outside Git (in `.git/lfs/objects`) and got never
+transfers them, so by default `got publish` refuses a repository whose Git objects contain committed
+LFS v1 pointer blobs. Detection checks blob content, not `.gitattributes` filenames, and runs
+identically on both Git engines through the shared `gitops` boundary: only blobs of 1–4096 bytes
+whose content is a strict LFS v1 header (`version https://git-lfs.github.com/spec/v1`, `oid sha256:`
+with 64 lowercase hex digits, `size` with non-negative decimal digits, optional LF or CRLF line
+endings and optional `ext-` extension lines) match. Real binary payloads at LFS-tracked filenames and
+ordinary text mentioning `git-lfs` publish normally. The scan covers blobs reachable from published
+`refs/heads/*` and `refs/tags/*` (including non-HEAD branches, tags and older commits, never
+unreachable or dangling objects). The error names offending paths (`oid <hex>` for blobs found only
+in historical commits). The check runs before packing, staging, seeding or committing state and
+pointer files, so a refused publish advances nothing. `--allow-lfs-pointers` is the explicit opt-in:
+it prints a warning on stderr (never stdout) and publishes pointer stubs whose clones contain
+pointer files, not LFS payloads. Daemon auto-publish (source watcher and publish jobs) and push
+always refuse LFS pointers; run `got publish --allow-lfs-pointers` in the registered source to
+publish a sequence containing pointers explicitly.
 
 ## What is proven, and what is not
 

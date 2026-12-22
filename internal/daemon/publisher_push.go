@@ -465,6 +465,9 @@ func (s *server) preparePushCandidate(ctx context.Context, work *pushWork) error
 	},
 		work.key, refSet, sess.stateDir, prev, work.record.Sequence, work.runner, repo)
 	if err != nil {
+		if errors.Is(err, publish.ErrLFSPointers) {
+			return status.Errorf(codes.FailedPrecondition, "build candidate: %v", err)
+		}
 		return status.Errorf(codes.Internal, "build candidate: %v", err)
 	}
 	work.candidate = candidate

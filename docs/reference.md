@@ -34,12 +34,20 @@ for authoritative flags.
 
 | Command | Purpose |
 | --- | --- |
-| `got publish` | Sign the next snapshot, print the stable `beacon got1…` repository key, and seed; registered or foreground watchers publish later source-ref changes automatically. |
+| `got publish` | Sign the next snapshot, print the stable `beacon got1…` repository key, and seed; refuses committed Git LFS pointer blobs by default (`--allow-lfs-pointers` opts in). Registered or foreground watchers publish later source-ref changes automatically. |
 | `got serve` | Re-seed recorded publications without advancing an unchanged source, then watch for source-ref changes. |
 | `got pull [REMOTE] [--follow] [--merge]` | Verify origin or one named source beacon, synchronize refs under that remote (dropping heads and mirrored tags it stopped publishing, never moving a tag another remote's history holds), and integrate the checked-out branch. A remote with an ordinary Git URL is fetched through `git fetch --prune` instead, with the same integration. |
 | `git fetch REMOTE` | With Git and the helper, verify a named `got::` beacon and update only its remote-tracking refs. |
 | `got push origin BRANCH` | Push through the authenticated publisher daemon. With git on PATH it rides `git push`; without git, the built-in engine speaks receive-pack itself (plain refspecs and `--force`). |
 | `got seed` | Serve every verified publication in the selected cache. |
+
+Publishing refuses committed Git LFS v1 pointer blobs by default, naming their paths before
+packing or advancing state: LFS payloads live outside Git and got never transfers them. Passing
+`--allow-lfs-pointers` to got publish prints a warning on stderr (never stdout) and publishes pointer
+stubs only, so clones contain pointer files rather than LFS payloads. Detection checks blob
+content on both Git engines, not `.gitattributes` filenames. Daemon auto-publication and got push
+refuse LFS pointers too; passing `--allow-lfs-pointers` to got publish in the registered source opts
+into a publication that still contains pointers.
 
 A clone retains its source as **origin**. Additional named **got::** beacons use the remote-add command;
 pass the remote name to pull, or to Git fetch, to select that source. With no remote argument, pull

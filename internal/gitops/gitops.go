@@ -88,9 +88,11 @@ type Ops interface {
 	LogIntroduced(ctx context.Context, repoDir string, revs []string) ([]LoggedCommit, error)
 	// ObjectSizes maps object ids to their uncompressed sizes.
 	ObjectSizes(ctx context.Context, repoDir string, ids []string) (map[string]int64, error)
-	// ReadBlobs reads blob object contents for ids, refusing non-blob objects
-	// and blobs larger than maxBytes. The returned map is keyed by object id.
-	ReadBlobs(ctx context.Context, repoDir string, ids []string, maxBytes int64) (map[string][]byte, error)
+	// WalkSmallBlobs visits each distinct blob object reachable from revs whose
+	// uncompressed size is > 0 and <= maxBytes. Size metadata is checked before
+	// reading any blob body, and non-blob objects are never passed to visit.
+	// Returning an error from visit stops the walk and returns that error.
+	WalkSmallBlobs(ctx context.Context, repoDir string, revs []string, maxBytes int64, visit func(oid string, content []byte) error) error
 	// BlobPaths maps blob object ids to their sorted, deduplicated, slash-separated
 	// file paths in the trees named by revs (peeling annotated tags as ls-tree does).
 	BlobPaths(ctx context.Context, repoDir string, revs []string) (map[string][]string, error)

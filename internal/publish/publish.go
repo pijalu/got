@@ -474,7 +474,7 @@ func publishWithDeps(ctx context.Context, opts Options, onlyChanged bool, deps t
 	}
 	sequence := nextPublishSequence(pointerFile, prev, key.ID())
 	rewritten := rewrittenRefs(ctx, runner, repo, prev, refSet)
-	staged, err := stageChunks(ctx, runner, repo, refSet, stateDir, sequence, opts.ChunkBytes, opts.Trackers, hybridMode(opts.TorrentVersion), opts.WebseedBase)
+	staged, err := stageChunks(ctx, runner, repo, refSet, stateDir, sequence, opts)
 	if err != nil {
 		return nil, false, err
 	}

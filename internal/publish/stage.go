@@ -45,15 +45,21 @@ type stagedPublication struct {
 // before the snapshot is signed: nothing may be signed that does not already
 // reconstruct the ref state being published.
 func stageChunks(ctx context.Context, runner gitops.Ops, repo gitops.Repo, refSet *gitops.RefSet,
-	stateDir string, sequence int64, chunkBytes int64, trackers [][]string, hybrid bool, webseedBase string,
+	stateDir string, sequence int64, opts Options,
 ) (*stagedPublication, error) {
+	// Refuse Git LFS pointer blobs before packing, staging, seeding or the G7
+	// commit point: shared by Publish/PublishCurrent and PrepareCandidate, so
+	// CLI publish, daemon refresh and keyed push all fail closed by default.
+	if err := checkLFSPointers(ctx, runner, repo.GitDir(), refSet.Refs, opts); err != nil {
+		return nil, err
+	}
 	dataDir := DataDir(stateDir)
 	scratch := filepath.Join(stateDir, "scratch", strconv.FormatInt(sequence, 10))
 	defer func() { _ = os.RemoveAll(scratch) }()
 
 	progress.Report(ctx, "packing repository", "")
 	packs, err := chunk.PlanRepository(ctx, runner, repo, refSet.Refs, scratch,
-		chunk.Options{TargetBytes: chunkBytes})
+		chunk.Options{TargetBytes: opts.ChunkBytes})
 	if err != nil {
 		return nil, err
 	}
@@ -61,9 +67,10 @@ func stageChunks(ctx context.Context, runner gitops.Ops, repo gitops.Repo, refSe
 	if err := chunk.Verify(ctx, runner, scratch, packs, refSet.Head, refSet.Refs); err != nil {
 		return nil, err
 	}
+	hybrid := hybridMode(opts.TorrentVersion)
 	staged := &stagedPublication{Chunks: make([]artifact.Descriptor, 0, len(packs))}
 	for _, pack := range packs {
-		desc, reused, err := stageChunk(dataDir, pack, trackers, hybrid, webseedBase)
+		desc, reused, err := stageChunk(dataDir, pack, opts.Trackers, hybrid, opts.WebseedBase)
 		if err != nil {
 			return nil, err
 		}

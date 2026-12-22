@@ -42,6 +42,14 @@ daemon-driven publication uses the default v1 format. To explicitly create a hyb
 run `got publish --torrent-version=hybrid` in the registered source; the beacon, signed-ref checks, and
 consumer workflow do not change. See [hybrid publications](../bittorrent-v2.md).
 
+Push refuses committed Git LFS pointer blobs by default because LFS payloads live outside Git
+and got never transfers them. The candidate is rejected before refs or the publication state
+commit, and the push fails with a reason naming the offending paths and the remedy. To opt into
+publishing pointer stubs, run `got publish --allow-lfs-pointers` in the registered source: it
+prints a warning on stderr and clones receive pointer files, not LFS payloads. Daemon
+auto-publication and push keep refusing LFS pointers, so repeat that explicit publish for later
+updates that still contain pointers.
+
 A stranger's checkout receives a read-only refusal. Deleting refs and non-fast-forward updates are
 denied by default. `got init` in that checkout creates a different fork identity; it does not grant
 permission. See [Git interoperability](../git.md) and the

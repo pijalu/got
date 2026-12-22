@@ -367,7 +367,11 @@ against real `git`. These limits are deliberate scope, not bugs:
   [`docs/platforms.md`](docs/platforms.md) for the transcripts and the exact boundary.
 - **Nothing is private.** Publishing exposes peer addresses; there is no access control.
 - **Refused loudly, never half-published:** shallow or partial repositories, alternates, symlinks
-  inside artifacts, LFS payloads, oversized metainfo.
+  inside artifacts, committed Git LFS pointer blobs, oversized metainfo. LFS payloads live outside
+  Git and are never transferred by `got`; by default `got publish` refuses repositories containing
+  committed LFS pointer blobs (naming their paths) unless you explicitly pass
+  `--allow-lfs-pointers`, which prints a warning on stderr and publishes pointer stubs only —
+  clones then contain pointer files, not LFS payloads.
 
 [`docs/production-readiness.md`](docs/production-readiness.md) states the support boundaries: what
 holds today and what is not proven, so you can judge whether a deployment can depend on it.

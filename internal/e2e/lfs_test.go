@@ -16,111 +16,152 @@ import (
 	"time"
 )
 
+type lfsOptInPublisher struct {
+	cmd    *exec.Cmd
+	done   chan error
+	stdout *lockedBuffer
+	stderr *lockedBuffer
+}
+
 func TestE2ELFSRefusalAndExplicitOptIn(t *testing.T) {
 	h := newHarness(t)
 	daemonState := filepath.Join(h.root, "daemon-state")
 	trackDaemonDir(t, daemonState)
-	publisherEnv := envWith(h.gitEnv(),
+	publisherEnv := lfsPublisherEnv(h, daemonState)
+	gitDir := commitE2ELFSFixture(t, h)
+
+	assertDefaultLFSRefused(t, h, publisherEnv, gitDir)
+
+	srv := startLFSOptInPublish(t, h, publisherEnv)
+	waitForLFSPublisherServing(t, srv.stdout, srv.done)
+	assertLFSWarningStreams(t, srv.stdout, srv.stderr)
+	assertCloneHasLFSStub(t, h, daemonState)
+	stopLFSOptInPublish(t, srv)
+}
+
+func lfsPublisherEnv(h *harness, daemonState string) []string {
+	env := envWith(h.gitEnv(),
 		"GOT_DAEMON_STATE_DIR="+daemonState,
 		"GOT_NO_DAEMON=1",
 		"GOT_DHT=off",
 		"GOT_NO_TRACKER=1",
 	)
 	// Never let an inherited remote endpoint redirect the CLI to the user's daemon.
-	publisherEnv = envWith(publisherEnv, "GOT_DAEMON_ENDPOINT=")
+	return envWith(env, "GOT_DAEMON_ENDPOINT=")
+}
 
-	pointer := e2eLFSPointer()
+func commitE2ELFSFixture(t *testing.T, h *harness) string {
+	t.Helper()
 	if err := os.WriteFile(filepath.Join(h.repoDir, ".gitattributes"), []byte("*.bin filter=lfs diff=lfs merge=lfs -text\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(h.repoDir, "big.bin"), []byte(pointer), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(h.repoDir, "big.bin"), []byte(e2eLFSPointer()), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	h.mustGit(h.repoDir, "add", ".gitattributes", "big.bin")
 	h.mustGit(h.repoDir, "commit", "-m", "add lfs pointer")
-	gitDir := strings.TrimSpace(h.mustGit(h.repoDir, "rev-parse", "--absolute-git-dir"))
+	return strings.TrimSpace(h.mustGit(h.repoDir, "rev-parse", "--absolute-git-dir"))
+}
 
-	// Default `got publish` must refuse loudly on both engines, leave stdout clean,
-	// and create neither pointer.json nor state.json.
+// Default `got publish` must refuse loudly on both engines, leave stdout clean,
+// and create neither pointer.json nor state.json.
+func assertDefaultLFSRefused(t *testing.T, h *harness, publisherEnv []string, gitDir string) {
+	t.Helper()
 	for _, noGit := range []string{"0", "1"} {
-		env := envWith(publisherEnv, "GOT_NO_GIT="+noGit)
-		out, errOut, exitCode := runGotSplit(t, env, h.repoDir, 60*time.Second,
-			"publish", "--repo", h.repoDir, "--pointer", h.pointer,
-			"--listen", "127.0.0.1:0", "--offline", "--no-tracker")
-		if exitCode == 0 {
-			t.Fatalf("got publish with GOT_NO_GIT=%s succeeded on LFS pointers (stdout=%q stderr=%q)", noGit, out, errOut)
-		}
-		for _, want := range []string{"LFS", "big.bin", "--allow-lfs-pointers"} {
-			if !strings.Contains(errOut, want) {
-				t.Fatalf("refusal stderr (GOT_NO_GIT=%s) lacks %q:\n%s", noGit, want, errOut)
-			}
-		}
-		if strings.Contains(out, "beacon ") || strings.Contains(out, "magnet ") {
-			t.Fatalf("refused publish printed publication locators on stdout (GOT_NO_GIT=%s): %q", noGit, out)
-		}
-		for _, path := range []string{h.pointer, filepath.Join(gitDir, "got", "state.json")} {
-			if _, err := os.Stat(path); !os.IsNotExist(err) {
-				t.Fatalf("refused publish created %s (stat err=%v)", path, err)
-			}
+		assertOneDefaultLFSRefusal(t, h, publisherEnv, gitDir, noGit)
+	}
+}
+
+func assertOneDefaultLFSRefusal(t *testing.T, h *harness, publisherEnv []string, gitDir, noGit string) {
+	t.Helper()
+	env := envWith(publisherEnv, "GOT_NO_GIT="+noGit)
+	out, errOut, exitCode := runGotSplit(t, env, h.repoDir, 60*time.Second,
+		"publish", "--repo", h.repoDir, "--pointer", h.pointer,
+		"--listen", "127.0.0.1:0", "--offline", "--no-tracker")
+	if exitCode == 0 {
+		t.Fatalf("got publish with GOT_NO_GIT=%s succeeded on LFS pointers (stdout=%q stderr=%q)", noGit, out, errOut)
+	}
+	for _, want := range []string{"LFS", "big.bin", "--allow-lfs-pointers"} {
+		if !strings.Contains(errOut, want) {
+			t.Fatalf("refusal stderr (GOT_NO_GIT=%s) lacks %q:\n%s", noGit, want, errOut)
 		}
 	}
+	if strings.Contains(out, "beacon ") || strings.Contains(out, "magnet ") {
+		t.Fatalf("refused publish printed publication locators on stdout (GOT_NO_GIT=%s): %q", noGit, out)
+	}
+	for _, path := range []string{h.pointer, filepath.Join(gitDir, "got", "state.json")} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("refused publish created %s (stat err=%v)", path, err)
+		}
+	}
+}
 
-	// Explicit opt-in publishes pointer stubs with a stderr warning, never stdout.
-	var stdout, stderr lockedBuffer
+func startLFSOptInPublish(t *testing.T, h *harness, publisherEnv []string) *lfsOptInPublisher {
+	t.Helper()
+	srv := &lfsOptInPublisher{stdout: &lockedBuffer{}, stderr: &lockedBuffer{}}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	defer cancel()
+	t.Cleanup(cancel)
 	cmd := exec.CommandContext(ctx, filepath.Join(binaries, "got"),
 		"publish", "--allow-lfs-pointers", "--repo", h.repoDir, "--pointer", h.pointer,
 		"--listen", "127.0.0.1:0", "--offline", "--no-tracker")
 	cmd.Dir = h.repoDir
 	cmd.Env = envWith(publisherEnv, "GOT_NO_GIT=0")
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
+	cmd.Stdout = srv.stdout
+	cmd.Stderr = srv.stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start opt-in got publish: %v", err)
 	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	srv.cmd = cmd
+	srv.done = make(chan error, 1)
+	go func() {
+		srv.done <- cmd.Wait()
+		close(srv.done)
+	}()
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()
-		select {
-		case <-done:
-		case <-time.After(5 * time.Second):
-		}
+		<-srv.done
 	})
+	return srv
+}
 
-	waitForLFSPublisherServing(t, &stdout, done)
+func assertLFSWarningStreams(t *testing.T, stdout, stderr *lockedBuffer) {
+	t.Helper()
 	if !strings.Contains(strings.ToLower(stderr.String()), "warning") || !strings.Contains(stderr.String(), "big.bin") {
 		t.Fatalf("opt-in stderr lacks LFS pointer warning with path:\n%s", stderr.String())
 	}
 	if strings.Contains(strings.ToLower(stdout.String()), "warning") {
 		t.Fatalf("opt-in warning leaked to stdout:\n%s", stdout.String())
 	}
+}
 
-	// A real loopback `got clone` receives the pointer stub, not the LFS payload.
+func assertCloneHasLFSStub(t *testing.T, h *harness, daemonState string) {
+	t.Helper()
 	consumerEnv := envWith(h.gitEnv(),
 		"GOT_CACHE="+filepath.Join(h.root, "consumer-cache"),
 		"GOT_DAEMON_STATE_DIR="+daemonState,
 	)
 	cloneDir := filepath.Join(h.root, "clone")
-	if out, err := runGotDir(t, consumerEnv, h.root, "clone", "got::"+h.pointer, cloneDir); err != nil {
+	if out, err := runGotDir(t, consumerEnv, h.root, "clone", "--pointer", h.pointer, cloneDir); err != nil {
 		t.Fatalf("got clone of --allow-lfs-pointers publication failed: %v\n%s", err, out)
 	}
 	gotBlob, err := os.ReadFile(filepath.Join(cloneDir, "big.bin"))
 	if err != nil {
 		t.Fatalf("read cloned big.bin: %v", err)
 	}
-	if string(gotBlob) != pointer {
-		t.Fatalf("cloned big.bin = %q, want LFS pointer stub %q", gotBlob, pointer)
+	if string(gotBlob) != e2eLFSPointer() {
+		t.Fatalf("cloned big.bin = %q, want LFS pointer stub %q", gotBlob, e2eLFSPointer())
 	}
+}
 
-	// Graceful shutdown so the seeder releases its sockets and lock files.
-	_ = cmd.Process.Signal(os.Interrupt)
+// Graceful shutdown so the seeder releases its sockets and lock files.
+func stopLFSOptInPublish(t *testing.T, srv *lfsOptInPublisher) {
+	t.Helper()
+	_ = srv.cmd.Process.Signal(os.Interrupt)
 	select {
-	case <-done:
+	case <-srv.done:
 	case <-time.After(15 * time.Second):
-		_ = cmd.Process.Kill()
-		<-done
+		_ = srv.cmd.Process.Kill()
+		<-srv.done
 	}
 }
 

@@ -25,6 +25,7 @@ Git ≥ 2.40 is needed only for plain-git interop and `got push`; everything els
 | `got status` | What differs from HEAD. |
 | `got publish` | Sign and seed the next snapshot; prints the `beacon got1…` line to send. |
 | `got publish --torrent repo.torrent` | Also write a `.torrent` file for file-based sharing. |
+| `got publish --allow-lfs-pointers` | Publish Git LFS pointer stubs explicitly (default refuses them); warns on stderr, clones get pointer files not LFS payloads. |
 
 Keep `<git-dir>/got/keys/` private and backed up. Losing it makes the project a different repository.
 
@@ -130,6 +131,7 @@ Needs Git ≥ 2.40 on both ends and the daemon holding the signing key. Refusals
 | --- | --- |
 | `Repository is not initialised for publishing; initializing automatically.` | Normal first publish/serve in an existing Git repository; no prompt or action is needed. |
 | `unsupported git object format: "sha256"` | SHA-256 repositories are out of scope; use SHA-1. |
+| `publish refused: repository contains Git LFS pointer blobs` | Fetch LFS outside got, or run `got publish --allow-lfs-pointers` to publish pointer stubs explicitly (stderr warning; clones get pointer files). |
 | Only your own machine can clone | NAT: pass `--peer <public-host>:<port>` or forward the port. |
 | `dht discovery is disabled …` | Set `GOT_DHT=on`, pass `--peer`, or use the `packed` line. |
 | `remote is read-only …` | Push through the daemon that holds the signing key. |

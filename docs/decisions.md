@@ -85,6 +85,27 @@ branches on which one it got, and a repository either engine writes must be read
 which the suite checks both ways. The one operation that stays canonical-only is `upload-pack`:
 serving `git clone got://…` means answering Git itself, and that client is not a `got` dependency.
 
+**Git LFS pointer blobs are refused by default; explicit opt-in publishes pointer stubs only.**
+Real LFS payloads live outside Git objects in `.git/lfs/objects`, and got never transfers them, so
+publishing committed LFS v1 pointer blobs silently hands clones pointer text files while the bytes
+they expect stay behind. Publication therefore fails closed on LFS pointer content by default.
+Detection lives once in `internal/publish` and uses only `gitops.Ops` (`WalkSmallBlobs`, which
+prefilters by object size metadata at a 4096-byte cap before reading bodies and never visits
+non-blobs, plus `BlobPaths` for tip-tree path labels), so canonical git and the built-in engine
+behave identically with no engine branching and constant per-blob peak memory. Matching is on blob
+content — exact `version https://git-lfs.github.com/spec/v1` line, `oid sha256:` with 64 lowercase
+hex digits, non-negative decimal `size`, optional LF/CRLF and `ext-` lines — never `.gitattributes`
+filenames, so real payloads at tracked patterns pass. Scope is blobs reachable from published
+`refs/heads/*` and `refs/tags/*` (matching what chunk packs carry); unreachable objects are ignored.
+The check runs at the top of `stageChunks`, shared by `Publish`, `PublishCurrent`, and
+`PrepareCandidate`, before packing, staging, seeding, pointer/state commit, and the push ref
+transaction. Refusals return a typed `*LFSPointerError` wrapping `ErrLFSPointers` with offending
+paths (or `oid <hex>` when a blob survives only in historical commits). `Options.AllowLFSPointers`
+and the CLI `--allow-lfs-pointers` flag are the explicit opt-in and print a warning on stderr (or
+`Options.Warn`) without touching stdout locators. Daemon auto-publish, daemon publish jobs, and
+keyed push deliberately do not opt in: they refuse LFS pointers every time (`FailedPrecondition` on
+push), directing operators to run `got publish --allow-lfs-pointers` explicitly.
+
 **`got` never rewrites history.** It publishes the refs it was told to publish and a consumer's
 applied refs must equal the signed map exactly. Anything else would mean the signature describes
 something other than what lands in the repository.

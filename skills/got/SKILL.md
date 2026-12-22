@@ -97,6 +97,17 @@ Daemon-driven `got push` has no format flag and publishes v1; use explicit `got 
 identity in a signed record, cache key, or verification call. See
 [the hybrid publication guide](../../docs/bittorrent-v2.md).
 
+`got publish` refuses committed Git LFS v1 pointer blobs by default: real LFS payloads live
+outside Git and got never transfers them. The check inspects small blob content (not
+`.gitattributes` filenames) on both Git engines for blobs reachable from published
+`refs/heads/*` and `refs/tags/*`, runs before staging or committing pointer/state files, and
+fails with `publish refused: repository contains Git LFS pointer blobs that got does not transfer (paths: big.bin); fetch LFS objects outside got or use got publish --allow-lfs-pointers if publishing pointer stubs is intentional`.
+Pass `got publish --allow-lfs-pointers` to opt into publishing pointer stubs explicitly: it
+prints a warning on stderr (never stdout, keeping locators clean) and clones receive pointer
+files, not LFS payloads. Daemon auto-publish (source watcher and publish jobs) and push
+always refuse LFS pointers; run `got publish --allow-lfs-pointers` in the registered source
+to opt in each update that still contains pointers.
+
 Use a second terminal to inspect the publisher:
 
 ```console
@@ -356,7 +367,7 @@ bypass a rollback refusal.
 | Goal | Command and important controls |
 | --- | --- |
 | Create a repository/key pair | `got init [--repo PATH] [--branch main] [--bare] [--user "Name <email>"]`; additive on an existing repository and reuses its key. |
-| Publish and seed | `got publish [--repo PATH] [--pointer P.json] [--listen ADDR] [--torrent OUT.torrent] [--torrent-version v1|hybrid]`; every run mints the next sequence. Default v1; hybrid keeps v1 and adds full v2; v2-only is refused. Returns after verified daemon handoff unless foreground/no-daemon mode is selected. |
+| Publish and seed | `got publish [--repo PATH] [--pointer P.json] [--listen ADDR] [--torrent OUT.torrent] [--torrent-version v1|hybrid] [--allow-lfs-pointers]`; every run mints the next sequence. Default v1; hybrid keeps v1 and adds full v2; v2-only is refused. Returns after verified daemon handoff unless foreground/no-daemon mode is selected. Refuses committed Git LFS pointer blobs by default; `--allow-lfs-pointers` publishes pointer stubs with a stderr warning. |
 | Re-seed recorded publications | `got serve [--repo PATH] [--pointer P.json] [--listen ADDR]`; does not pack or increment the sequence. |
 | Seed a whole cache | `got seed [--cache DIR] [--listen ADDR]`; no checkout required. |
 | Clone/update a target | `got clone LOCATOR [DIR]`; omit DIR for the signed source directory name. Rerunning on an existing clone fetches the next snapshot. |
@@ -695,6 +706,7 @@ re-run its gates, stamp binaries, package archives, and publish checksums.
 | Snapshot is for a different repository | The supplied `--id got1…` expectation does not match the signed repository; do not bypass it. |
 | Rollback/sequence refusal | Cache state already verified a newer sequence. Preserve state and investigate the stale publication; never delete `state.json` as a fix. |
 | `got publish` output target refusal (`... output target ... is a directory` or preflight error) | `--pointer` and `--torrent` must be file paths (missing parent directories are created); choose file paths and re-run. Preflight runs before packing/seeding, commits run `.torrent` then pointer then `state.json` last with rollback, so a failed publish leaves `state.json` and `pointer.json` unchanged. |
+| `publish refused: repository contains Git LFS pointer blobs that got does not transfer` | Committed LFS v1 pointer blobs are reachable from published refs and their LFS payloads are never transferred by got. Fetch LFS objects outside got, or run `got publish --allow-lfs-pointers` to publish pointer stubs explicitly (warns on stderr; clones get pointer files, not LFS payloads). Daemon auto-publish and push keep refusing LFS pointers on later updates. |
 | Divergent pull | Choose `got rebase` or `got pull --merge`; the fetched tip is recorded under `refs/remotes/REMOTE/` (`origin` by default; name the ref for `got rebase refs/remotes/NAME/<branch>`). |
 | Pull refused: tag points inside another remote's history | Two beacons published one tag name with different targets. Keep the current tag or drop it with `got tag -d NAME` and pull again; no ref was written. |
 | `got remote add` refuses the name | Same rules as git: not empty, `.`, `..`, a leading `-`, or an invalid ref namespace. `got pull NAME` refuses such a hand-edited name before resolving anything. |
