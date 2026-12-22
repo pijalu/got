@@ -27,6 +27,10 @@ const (
 	btHandshakeSize   = 68
 	registrationSize  = 21
 
+	statusRefused       byte = 0
+	statusOK            byte = 1
+	statusRouteConflict byte = 2
+
 	// publisherProofDomain keeps its original spelling: it separates the
 	// authentication string from any other HMAC input, and a publisher built
 	// before the rename must still authenticate against a renamed relay.
@@ -37,8 +41,9 @@ var (
 	// The trailing byte is the transport version: version 2 puts the publisher
 	// leg inside a TLS 1.3 session (transport.go) and makes the publisher key
 	// optional. A build from another version fails that handshake.
-	publisherMagic = [8]byte{'G', 'O', 'T', 'P', 'X', 0, 0, 2}
-	errRefused     = errors.New("got-relay request refused")
+	publisherMagic   = [8]byte{'G', 'O', 'T', 'P', 'X', 0, 0, 2}
+	errRefused       = errors.New("got-relay request refused")
+	errRouteConflict = errors.New("got-relay route conflict")
 )
 
 // serverAuthenticate completes the publisher handshake on the encrypted

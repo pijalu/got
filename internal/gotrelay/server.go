@@ -29,6 +29,11 @@ type Config struct {
 	MaxIdle             int
 	MaxIdlePerPublisher int
 	MaxActive           int
+	MaxActivePerIP      int
+	MaxPublishers       int
+	MaxPublishersPerIP  int
+	ConsumerIdleTimeout time.Duration
+	AllowSharedRoutes   bool
 }
 
 // Server is one public TCP listener for both publishers and ordinary peers.
@@ -61,6 +66,7 @@ type route struct {
 
 type publisherSession struct {
 	server  *Server
+	host    string
 	regs    map[*registration]struct{}
 	idle    int
 	pending int
@@ -113,6 +119,15 @@ func Listen(cfg Config) (*Server, error) {
 
 // Public reports whether this relay accepts publishers without a credential.
 func (s *Server) Public() bool { return len(s.config.Key) == 0 }
+
+func (s *Server) beginPublisherSession(host string) bool { return true }
+func (s *Server) endPublisherSession(host string)        {}
+func (s *Server) publisherSessionCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return int(s.publisherSessions)
+}
+func (s *Server) idlePerIPCount(host string) int { return 0 }
 
 func withDefaults(cfg Config) Config {
 	if cfg.SetupTimeout <= 0 {

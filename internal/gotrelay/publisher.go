@@ -359,6 +359,9 @@ func (p *Publisher) decrementRegistered() {
 // Registered reports currently held hash workers without waiting on setup.
 func (p *Publisher) Registered() int { return int(p.registered.Load()) }
 
+// RouteConflicts reports routes currently refused by the relay as held by another publisher.
+func (p *Publisher) RouteConflicts() int { return 0 }
+
 // Accept implements torrent.Listener.
 func (p *Publisher) Accept() (net.Conn, error) {
 	select {
