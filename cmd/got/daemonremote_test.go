@@ -81,9 +81,11 @@ func remoteFlagsForTest(t *testing.T, args ...string) remoteServeFlags {
 func TestRemoteServeConfigRequiresEverything(t *testing.T) {
 	cert, key := mustTestCertificate(t)
 	basic := filepath.Join(t.TempDir(), "basic.json")
-	if err := daemon.WriteCredentialFile(basic, []daemon.CredentialRecord{
-		daemon.NewCredentialRecord("admin", "pw", true),
-	}); err != nil {
+	adminRec, err := daemon.NewCredentialRecord("admin", "pw", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := daemon.WriteCredentialFile(basic, []daemon.CredentialRecord{adminRec}); err != nil {
 		t.Fatal(err)
 	}
 

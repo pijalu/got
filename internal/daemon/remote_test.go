@@ -46,8 +46,8 @@ type authHarness struct {
 func newAuthHarness(t *testing.T) *authHarness {
 	t.Helper()
 	store := NewCredentialStore([]CredentialRecord{
-		NewCredentialRecord("admin", "admin-pw", true),
-		NewCredentialRecord("client", "client-pw", false),
+		mustCredentialRecord(t, "admin", "admin-pw", true),
+		mustCredentialRecord(t, "client", "client-pw", false),
 	})
 	verifier := NewThrottledVerifier(store, 3, time.Minute)
 	h := &authHarness{

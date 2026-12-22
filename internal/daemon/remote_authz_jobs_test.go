@@ -159,7 +159,7 @@ func remoteCallerCtx(user string, admin bool) context.Context {
 }
 
 func testSetLimitsRolesAndGuard(t *testing.T) {
-	srv, addr, caPath := startAuthzRemoteListener(t, defaultAuthzCreds())
+	srv, addr, caPath := startAuthzRemoteListener(t, defaultAuthzCreds(t))
 	if err := srv.persist(); err != nil {
 		t.Fatalf("baseline persist: %v", err)
 	}
@@ -229,7 +229,7 @@ func assertNonAdminSetLimitsUnchanged(t *testing.T, alice *Client, srv *server, 
 }
 
 func testPruneRootHandlerGuard(t *testing.T) {
-	srv, addr, caPath := startAuthzRemoteListener(t, defaultAuthzCreds())
+	srv, addr, caPath := startAuthzRemoteListener(t, defaultAuthzCreds(t))
 	if err := os.MkdirAll(srv.cacheRoot, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +267,7 @@ func testPruneRootHandlerGuard(t *testing.T) {
 }
 
 func testAdminMutationsRefusedOnWire(t *testing.T) {
-	_, addr, caPath := startAuthzRemoteListener(t, defaultAuthzCreds())
+	_, addr, caPath := startAuthzRemoteListener(t, defaultAuthzCreds(t))
 	alice := dialTestRemote(t, addr, caPath, "alice", "alice-pw")
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -311,11 +311,12 @@ func assertReceivePackNeedsAdminOnWire(t *testing.T, ctx context.Context, c *Cli
 	}
 }
 
-func defaultAuthzCreds() []CredentialRecord {
+func defaultAuthzCreds(t testingTB) []CredentialRecord {
+	t.Helper()
 	return []CredentialRecord{
-		NewCredentialRecord("admin", "admin-pw", true),
-		NewCredentialRecord("alice", "alice-pw", false),
-		NewCredentialRecord("bob", "bob-pw", false),
+		mustCredentialRecord(t, "admin", "admin-pw", true),
+		mustCredentialRecord(t, "alice", "alice-pw", false),
+		mustCredentialRecord(t, "bob", "bob-pw", false),
 	}
 }
 

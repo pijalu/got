@@ -191,17 +191,15 @@ func TestPublishReportsTrackerDownloadAtPhaseEntry(t *testing.T) {
 	isolateActivityTest(t)
 	entered := make(chan struct{})
 	release := make(chan struct{})
+	var releaseOnce sync.Once
+	closeRelease := func() { releaseOnce.Do(func() { close(release) }) }
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		close(entered)
 		<-release
 		_, _ = w.Write([]byte("udp://127.0.0.1:1/announce\n"))
 	}))
 	defer server.Close()
-	defer func() {
-		if release != nil {
-			close(release)
-		}
-	}()
+	defer closeRelease()
 	repoDir := t.TempDir()
 
 	stderr, err := os.CreateTemp(t.TempDir(), "stderr")
@@ -235,7 +233,6 @@ func TestPublishReportsTrackerDownloadAtPhaseEntry(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	close(release)
-	release = nil
+	closeRelease()
 	<-done
 }

@@ -36,7 +36,7 @@ func TestRemoteJobAndErrorPathScrubbing(t *testing.T) {
 }
 
 func testRemoteJobPathsScrubbedOnWire(t *testing.T) {
-	srv, addr, caPath := startAuthzRemoteListener(t, defaultAuthzCreds())
+	srv, addr, caPath := startAuthzRemoteListener(t, defaultAuthzCreds(t))
 	admin := dialTestRemote(t, addr, caPath, "admin", "admin-pw")
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()

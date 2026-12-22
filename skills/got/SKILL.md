@@ -471,6 +471,35 @@ per connection with a 10s deadline cleared on success (established RPCs and stre
 64 concurrent streams per connection, 1 MiB max inbound and 16 MiB max outbound gRPC messages (push
 packs stream in 64 KiB frames), and panic recovery returning generic `Internal` errors. Reuse one
 connection's streams and keep request metadata small rather than opening many TCP connections.
+
+Manage Basic credentials on the host with `got daemon remote user` (local file operation; never
+contacts a daemon):
+
+```text
+got daemon remote user [add] --file FILE (--user NAME | NAME) [--admin]
+got daemon remote user rotate --file FILE (--user NAME | NAME)
+got daemon remote user revoke --file FILE (--user NAME | NAME)
+got daemon remote user enable --file FILE (--user NAME | NAME)
+```
+
+Passwords for `add` and `rotate` come from an echo-free terminal prompt or one stdin line, never a
+flag, and are stored only as salted scrypt hashes. `add` (also the default with no subcommand) refuses
+an existing user and is the only subcommand accepting `--admin`. `rotate` replaces the password,
+sets `enabled=true`, keeps the existing admin role, and refuses a missing user. `revoke` sets
+`enabled=false` (keeping the record/hash) and `enable` sets `enabled=true` with the existing password;
+neither prompts for a password. All writes are atomic 0600 temp-file + fsync + rename replacements.
+A running daemon using that `--remote-basic-file` hot-reloads changes on the next login without a
+restart. An invalid or missing file at startup fails startup; after startup, a deleted, corrupt, or
+invalid-KDF file fails **closed** (remote logins refused until a valid file is restored, never falling
+back to cached credentials, daemon and local IPC keep running). Every record's KDF parameters are
+validated at load (`N` power of two in `[16384, 1048576]`, `R` in `[8, 32]`, `P` in `[1, 16]`) and KDF
+errors never panic (abusing KDF parameters requires local write access to the credential file).
+Unknown and disabled users run one dummy scrypt derivation with identical throttle counting and the
+same generic refusal so timing and throttles do not enumerate usernames. Throttling allows 5 failures
+per minute per (user, IP) and 50 failures per minute per IP aggregate (decaying each window so shared
+NATs recover; success clears only the user budget), with at most 8 concurrent scrypt derivations and
+bounded O(1) 4096-entry rings; over-budget attempts fail before scrypt.
+
 Clients select the endpoint and credentials with:
 
 ```console

@@ -40,8 +40,8 @@ func remoteServerTestTLS(t *testing.T) (tlsCfg *tls.Config, certPath, basicPath 
 	}
 	basicPath = filepath.Join(dir, "basic.json")
 	if err := WriteCredentialFile(basicPath, []CredentialRecord{
-		NewCredentialRecord("client", "client-pw", false),
-		NewCredentialRecord("admin", "admin-pw", true),
+		mustCredentialRecord(t, "client", "client-pw", false),
+		mustCredentialRecord(t, "admin", "admin-pw", true),
 	}); err != nil {
 		t.Fatal(err)
 	}

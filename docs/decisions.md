@@ -115,10 +115,69 @@ via `sync.Once` on `countedConn`.
 stream, on top of the application-level `maxPushFrameBytes` and session byte limits), and
 `MaxSendMsgSize` to 16 MiB (instead of gRPC's ~2 GiB default). Outermost unary and stream panic
 recovery interceptors sit first in both chains — ahead of Basic authentication so a panic inside an
-auth interceptor (for example a `scrypt.Key` error panic in `deriveAuthenticator`) is also caught —
+auth interceptor is also caught (defense in depth; KDF errors themselves now return cleanly from
+`deriveAuthenticator` rather than panicking) —
 log the panic type and `debug.Stack()` server-side without logging the panic value text (which may
 contain credentials or private host paths), and return generic `codes.Internal` (`"internal server
 error"`) to the client so a single bad request cannot crash the daemon.
+
+**KDF parameters are validated at load and inside verify, and KDF errors never panic.** One shared
+helper (`validateKDFParams`) enforces a power-of-two `N` in `[16384, 1048576]` (`1<<20` caps one
+derivation at 128 MiB at `r=8`), `R` in `[8, 32]`, `P` in `[1, 16]`, salt length 16..1024 bytes, and
+authenticator length exactly 32 bytes. `ReadCredentialRecords` checks every record at load and wraps
+`ErrBadCredentialFile` naming only the file path and username (never salt or hash bytes), so an invalid
+file fails daemon startup or a hot reload before any derivation runs. Record `Verify` repeats the check
+defense-in-depth. `deriveAuthenticator` validates numeric parameters and salt bounds *before* calling
+`scrypt.Key` and returns `([]byte, error)` (never `panic`), and `NewCredentialRecord` and provisioning
+callers propagate errors. Honest precondition: abusing KDF parameters requires local write access to
+`--remote-basic-file` (not a remote-unauthenticated vector); the remote-unauthenticated vectors were
+the timing oracle, username-cycling scrypt exhaustion, and throttle table lock scans.
+
+**Unknown and disabled users cost one dummy scrypt and identical throttle accounting.** `Enabled` is
+honored on every verify. An unknown username, a disabled user, and a malformed record each run one
+scrypt derivation with default parameters and a fixed public 16-byte dummy salt plus
+`subtle.ConstantTimeCompare` before refusing, so response timing and throttle counters do not
+reveal which usernames exist and probing nonexistent users trips the same throttles. The derive
+function is an unexported `CredentialStore` struct field initialized to `deriveAuthenticator` by
+constructors (never package-level mutable state), letting tests count derivations deterministically.
+Every remote failure still returns the same generic `codes.Unauthenticated` message.
+
+**Remote throttling uses two O(1) bounded rings, pessimistic counting, and a KDF semaphore.**
+`ThrottledVerifier` (`internal/daemon/throttle.go`) layers a per-`(user, IP)` budget (5 per minute on
+the listener) with a per-IP aggregate budget across all usernames (`10*limit` = 50 per minute). The
+aggregate is higher than the per-user budget so one neighbor's 5 failures on a shared NAT do not lock
+out everyone behind that address, while a single IP cycling usernames still cannot burn unbounded
+scrypt CPU/RAM. Attempt counters increment under the mutex *before* running scrypt so concurrent
+bursts cannot all pass a pre-KDF check simultaneously. Successful auth clears only that
+`(user, source)` budget; the per-IP aggregate decays by its time window so one account's login never
+clears an IP flood budget. Both tables are fixed-capacity circular rings (`ttlRing`, default 4096
+slots) with a `key -> slot` map; overwriting a ring slot deletes the old key from the map only if it
+still maps to that slot, giving strict O(1) insert/lookup/eviction and bounded memory with no O(n)
+`evictOldest` scan under lock and expiry checked lazily on lookup. Budget checks run before semaphore
+acquisition, and a per-instance channel semaphore (default 8 slots, at most ~256 MiB in flight at
+32 MiB per derivation) caps simultaneous scrypt derivations, acquired via `select` on `ctx.Done()` so
+an RPC cancelled while queued aborts promptly without running scrypt.
+
+**Credential files are atomically written at 0600 and hot-reloaded fail-closed.** `WriteCredentialFile`
+creates a temp file in the same directory with mode 0600, writes and fsyncs it, renames it over the
+target, enforces 0600 on the result, and fsyncs the parent directory on non-Windows targets (a no-op
+on Windows, where directory handles cannot be fsynced). Concurrent readers of the path therefore
+never see partial JSON, and a pre-existing `0644` credential file is tightened to 0600. The
+`got daemon remote user` subcommands provide `add` (default when omitted, flag-only syntax
+compatible, refuses
+an existing user, `--admin` accepted only here), `rotate` (new password, `Enabled=true`, preserves the
+admin role, refuses a missing user or empty password), `revoke` (`Enabled=false` keeping the record
+and hash auditable, no password prompt), and `enable` (`Enabled=true` with the existing password, no
+prompt). `openRemoteListener` uses `NewFileThrottledVerifier`: startup loads strictly and fails on an
+invalid file, while each verify stats the file (size, mtime, and `os.SameFile` identity, which changes
+on every atomic rename) and synchronously reloads and swaps the store when it changes — rotation and
+revocation apply on the very next login without restarting the daemon. If the file is deleted,
+corrupt, or has invalid KDF parameters after startup, authentication fails *closed*: all remote
+logins are rejected (never falling back to the cached store, which could still hold revoked
+passwords), the failure is logged server-side once per broken file state with path and reason only
+(no secrets), and the daemon and local IPC stay healthy until a valid file is restored. Auth
+interceptors call `VerifyContext` and read `admin`/`Enabled` from the exact store snapshot that
+verified the password, never from a second unsynchronized lookup.
 
 **Remote role policy is default-deny: only an explicit allowlist is open to non-administrators.**
 Every remote method on both registered services (`Daemon` and `Publisher`) is classified by its

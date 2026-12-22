@@ -40,8 +40,8 @@ func startRemoteDaemonRemote(t *testing.T, mutate func(*RemoteAccess), extraServ
 	cert, key := generateTestCertificate(t, filepath.Join(dir, "tls"), "127.0.0.1")
 	basic := filepath.Join(dir, "basic.json")
 	if err := WriteCredentialFile(basic, []CredentialRecord{
-		NewCredentialRecord("admin", "admin-pw", true),
-		NewCredentialRecord("client", "client-pw", false),
+		mustCredentialRecord(t, "admin", "admin-pw", true),
+		mustCredentialRecord(t, "client", "client-pw", false),
 	}); err != nil {
 		t.Fatal(err)
 	}

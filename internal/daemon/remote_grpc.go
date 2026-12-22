@@ -42,8 +42,8 @@ func remoteGRPCServerOptions(cfg RemoteAccess, verifier *ThrottledVerifier, repl
 		grpc.MaxRecvMsgSize(remoteMaxRecvMsgBytes),
 		grpc.MaxSendMsgSize(remoteMaxSendMsgBytes),
 		grpc.MaxConcurrentStreams(maxConcurrentStreams),
-		// Recovery is outermost so it catches panics in handlers and in every
-		// inner interceptor (including the auth interceptor's scrypt KDF).
+		// Recovery is outermost defense-in-depth so it catches panics in handlers
+		// and inner interceptors (KDF errors return cleanly without panicking).
 		// Replay stays outer of PathScrub so cached replies are pre-scrubbed.
 		grpc.ChainUnaryInterceptor(
 			remoteRecoveryUnaryInterceptor,

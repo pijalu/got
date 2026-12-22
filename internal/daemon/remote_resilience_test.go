@@ -299,7 +299,7 @@ func startRemoteJobListener(t *testing.T, hsTimeout time.Duration) (addr, caPath
 	cert, key := generateTestCertificate(t, filepath.Join(dir, "tls"), "127.0.0.1")
 	basic := filepath.Join(dir, "basic.json")
 	if err := WriteCredentialFile(basic, []CredentialRecord{
-		NewCredentialRecord("client", "client-pw", false),
+		mustCredentialRecord(t, "client", "client-pw", false),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -425,13 +425,23 @@ func runRemotePanicChildChecks(t *testing.T) {
 
 func runRemotePanicChainChecks(t *testing.T) {
 	t.Helper()
-	// A non-power-of-two N >= 16384 passes CredentialRecord's pre-checks and
-	// makes scrypt.Key return an error -> deriveAuthenticator panics inside
-	// RemoteAuth*Interceptor. Recovery only catches it if outermost.
+	// Two distinct properties:
+	//  1. G6: a non-power-of-two N=16385 record NEVER panics; Verify returns false
+	//     cleanly after one dummy derivation and the RPC gets Unauthenticated.
+	//  2. G4: recovery stays outermost ahead of auth interceptors — proven with an
+	//     explicit derive hook panic on kdfpanic's salt (not via KDF params).
+	panicSalt := strings.Repeat("S", saltLen)
 	store := NewCredentialStore([]CredentialRecord{
-		NewCredentialRecord("client", "client-pw", false),
-		{User: "kdfpanic", Enabled: true, N: 16385, R: scryptR, P: 1, Salt: make([]byte, saltLen), Hash: make([]byte, keyLen)},
+		mustCredentialRecord(t, "client", "client-pw", false),
+		{User: "kdfbad", Enabled: true, N: 16385, R: scryptR, P: 1, Salt: make([]byte, saltLen), Hash: make([]byte, keyLen)},
+		{User: "kdfpanic", Enabled: true, N: scryptN, R: scryptR, P: 1, Salt: []byte(panicSalt), Hash: make([]byte, keyLen)},
 	})
+	store.derive = func(password string, salt []byte, n, r, p int) ([]byte, error) {
+		if string(salt) == panicSalt {
+			panic("boom secret-path /tmp/xyz")
+		}
+		return deriveAuthenticator(password, salt, n, r, p)
+	}
 	verifier := NewThrottledVerifier(store, 5, time.Minute)
 	gs := grpc.NewServer(remoteGRPCServerOptions(RemoteAccess{}, verifier, newReplayCache(remoteReplayCapacity), nil)...)
 	gotdv1.RegisterDaemonServer(gs, panicTestDaemonServer{})
@@ -461,7 +471,7 @@ func runRemotePanicChainChecks(t *testing.T) {
 	}
 	assertGenericInternal(t, "server stream handler panic", err)
 
-	// Panic inside the auth interceptor itself (scrypt KDF error): recovery
+	// Panic inside the auth interceptor (injected derive hook panic): recovery
 	// catches it only when it is outermost in both chains.
 	kdfCtx := remoteMetadataContext(ctx, basicAuth("kdfpanic", "pw"))
 	_, err = client.Health(kdfCtx, &gotdv1.HealthRequest{Header: header("kdf-u")})
@@ -472,4 +482,18 @@ func runRemotePanicChainChecks(t *testing.T) {
 		_, err = stream.Recv()
 	}
 	assertGenericInternal(t, "stream auth interceptor panic", err)
+
+	// Malformed KDF record: NO panic, clean Unauthenticated on unary and stream.
+	badCtx := remoteMetadataContext(ctx, basicAuth("kdfbad", "pw"))
+	_, err = client.Health(badCtx, &gotdv1.HealthRequest{Header: header("kdfbad-u")})
+	if status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("unary bad-KDF credential: code = %v, want Unauthenticated (err=%v)", status.Code(err), err)
+	}
+	stream, err = client.WatchJob(badCtx, &gotdv1.WatchJobRequest{Header: header("kdfbad-s"), JobId: "j1"})
+	if err == nil {
+		_, err = stream.Recv()
+	}
+	if status.Code(err) != codes.Unauthenticated {
+		t.Fatalf("stream bad-KDF credential: code = %v, want Unauthenticated (err=%v)", status.Code(err), err)
+	}
 }

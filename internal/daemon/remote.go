@@ -332,15 +332,13 @@ func authenticateRemote(ctx context.Context, verifier *ThrottledVerifier, source
 	if !ok || user == "" || source == "" {
 		return remoteUser{}, unauthenticatedError(nil)
 	}
-	if !verifier.Verify(user, password, source) {
-		// Throttled and wrong-password outcomes are indistinguishable (§6).
+	rec, ok := verifier.VerifyContext(ctx, user, password, source)
+	if !ok {
+		// Throttled, unknown, disabled, and wrong-password outcomes are all
+		// indistinguishable (§6); rec comes from the verifying store snapshot.
 		return remoteUser{}, unauthenticatedError(nil)
 	}
-	rec, exists := verifier.store.Lookup(user)
-	if !exists || !rec.Enabled {
-		return remoteUser{}, unauthenticatedError(nil)
-	}
-	return remoteUser{name: user, admin: rec.Admin}, nil
+	return remoteUser{name: rec.User, admin: rec.Admin}, nil
 }
 
 // Role authorization (authorizeRemote and the non-admin allowlists) lives in
@@ -372,11 +370,10 @@ func openRemoteListener(cfg RemoteAccess, srv *server) (*grpc.Server, net.Listen
 	if err != nil {
 		return nil, nil, "", nil, err
 	}
-	store, err := LoadCredentialStore(cfg.BasicFile)
+	verifier, err := NewFileThrottledVerifier(cfg.BasicFile, 5, throttleWindowValue)
 	if err != nil {
 		return nil, nil, "", nil, fmt.Errorf("load remote credentials: %w", err)
 	}
-	verifier := NewThrottledVerifier(store, 5, throttleWindowValue)
 	raw, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
 		return nil, nil, "", nil, fmt.Errorf("bind remote listener: %w", err)

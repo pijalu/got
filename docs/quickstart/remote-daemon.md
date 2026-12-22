@@ -26,8 +26,8 @@ destinations, and Windows.
 
 ## 2 · Provision the endpoint (on the host)
 
-Two commands write the material the remote listener needs. Neither contacts a daemon, and
-both refuse to overwrite an existing certificate, key, or user:
+Two commands write the material the remote listener needs. Neither contacts a daemon. `cert` refuses
+to overwrite an existing certificate or key; `user` defaults to `add`, which refuses an existing user:
 
 ```console
 $ got daemon remote cert --cert /etc/got/remote.crt --key /etc/got/remote.key \
@@ -42,6 +42,7 @@ Password for mirror:
 Repeat password for mirror:
 added mirror (admin) to /etc/got/credentials.json
 serve it with --remote-basic-file /etc/got/credentials.json
+a running daemon using --remote-basic-file /etc/got/credentials.json reloads changes automatically (no restart needed)
 ```
 
 - `--host` is every name and address a client dials: repeat it, or comma-separate several.
@@ -59,6 +60,45 @@ serve it with --remote-basic-file /etc/got/credentials.json
   status, statistics, limits, and the repository list, and list, show, cancel, and watch only
   jobs that exact account owns (another owner's job and an unknown job both report the same
   `no such job` refusal). An ordinary client cannot submit jobs or change node settings.
+
+### Rotate, revoke, and re-enable users (no restart)
+
+Run these on the host against the credential file the daemon serves. Each writes a fresh 0600 temp
+file in the same directory, fsyncs it, and atomically renames it over the file (tightening an existing
+0644 file to 0600, so concurrent readers never see partial JSON). A running daemon using that file as
+`--remote-basic-file` reloads it on the next login automatically:
+
+```console
+$ got daemon remote user rotate --file /etc/got/credentials.json --user mirror
+rotated password for mirror in /etc/got/credentials.json (enabled)
+a running daemon using --remote-basic-file /etc/got/credentials.json reloads changes automatically (no restart needed)
+$ got daemon remote user revoke --file /etc/got/credentials.json --user mirror
+revoked mirror in /etc/got/credentials.json (disabled)
+a running daemon using --remote-basic-file /etc/got/credentials.json reloads changes automatically (no restart needed)
+$ got daemon remote user enable --file /etc/got/credentials.json --user mirror
+enabled mirror in /etc/got/credentials.json
+a running daemon using --remote-basic-file /etc/got/credentials.json reloads changes automatically (no restart needed)
+```
+
+- `add` (or no subcommand at all, as in step 2) adds a new user and refuses an existing name; `--admin`
+  is accepted only with `add`. The name is `--user NAME` or positional `NAME` after the flags (for
+  example `got daemon remote user rotate --file /etc/got/credentials.json mirror`).
+- `rotate` reads the new password from the terminal or one stdin line (like `add`, never a flag),
+  replaces the salted scrypt hash, re-enables the account (`enabled=true`), and keeps the user's
+  existing admin role. It refuses a missing user or empty password and leaves the file unchanged.
+- `revoke` sets `enabled=false` without deleting the record or changing its hash, so you can audit and
+  later re-enable it; `enable` sets `enabled=true` with the existing password. Neither prompts for a
+  password or accepts `--admin`.
+- You never need `got daemon stop` or a restart after `add`, `rotate`, `revoke`, or `enable`. An
+  invalid or missing file at startup still fails startup. After startup, if the file is deleted,
+  unreadable, corrupt JSON, or has invalid scrypt parameters, the daemon fails **closed**: all remote
+  logins with that file are refused (never falling back to previously cached credentials), an error
+  is logged server-side once per broken file state without secrets, and the daemon and local IPC
+  keep running until a valid file is restored.
+- Keep the credential file and its directory writable only by the operator account. Scrypt parameters
+  are validated on every load (`N` power of two in `[16384, 1048576]`, `R` in `[8, 32]`, `P` in
+  `[1, 16]`, bounded salt and hash lengths) and KDF errors never panic; choosing malformed KDF
+  parameters requires local write access to the credential file.
 
 ## 3 · Start the protected daemon (on the host)
 
@@ -109,6 +149,17 @@ messages up to 1 MiB (push pack data streams in 64 KiB frames), and replies or e
 crashing the daemon. If you administer many operations, reuse one connection's concurrent
 streams rather than opening many TCP connections, and keep request metadata such as idempotency
 keys small.
+
+Authentication itself is bounded and constant-work per attempt: an unknown user, a disabled user
+(`enabled=false`), and a wrong password each run one scrypt derivation and return the same generic
+refusal, so timing and throttling do not reveal which usernames exist. Repeated failures are limited
+to 5 per minute per (user, source IP) and 50 per minute per source IP across all usernames (so one IP
+cycling invented usernames cannot exhaust CPU or memory). Each budget window expires after one minute
+— the per-IP aggregate decays on its own even while attempts continue, so shared-NAT users recover,
+while a user's own failures clear on their next successful login — and at most 8 scrypt derivations
+run concurrently (at most ~256 MiB in flight at the default 32 MiB per derivation). Throttle tables
+are fixed-size 4096-entry rings with O(1) eviction; attempts over budget are refused before any
+scrypt work starts.
 
 ## 5 · Ask it to seed a publication
 
@@ -200,6 +251,9 @@ private relay.
 - `got daemon stop` and `got daemon start` administer the machine they run on. They refuse
   a remote endpoint, so start or stop the host's daemon over SSH on the host itself;
   nothing about a remote failure ever starts a local daemon instead.
+- Credential maintenance (`got daemon remote user add|rotate|revoke|enable`) edits the local
+  credential file on the host atomically and never contacts a daemon; the running remote listener
+  hot-reloads it on the next login without restart. See [step 2](#rotate-revoke-and-re-enable-users-no-restart).
 - `got daemon statistics`, `got daemon repo list`, and `got daemon jobs list` work over the
   endpoint from any of your machines and print JSON with `--json`. A non-admin credential
   sees only its own jobs in `jobs list` (administrators see all) and gets `no such job` for

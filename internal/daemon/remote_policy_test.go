@@ -20,7 +20,7 @@ import (
 // Non-admin allowlisted RPCs stay usable over the real remote listener while
 // jobs and streams remain owner-scoped end to end.
 func TestRemoteNonAdminAllowlistedMethodsOnWire(t *testing.T) {
-	srv, addr, caPath := startAuthzRemoteListener(t, defaultAuthzCreds())
+	srv, addr, caPath := startAuthzRemoteListener(t, defaultAuthzCreds(t))
 	alice := dialTestRemote(t, addr, caPath, "alice", "alice-pw")
 	bob := dialTestRemote(t, addr, caPath, "bob", "bob-pw")
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

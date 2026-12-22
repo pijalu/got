@@ -30,7 +30,7 @@ func newRemoteFlagFixture(t *testing.T) *remoteFlagFixture {
 	cert, key := generateTestCertificate(t, filepath.Join(dir, "tls"), "127.0.0.1")
 	basic := filepath.Join(dir, "basic.json")
 	if err := WriteCredentialFile(basic, []CredentialRecord{
-		NewCredentialRecord("admin", "admin-pw", true),
+		mustCredentialRecord(t, "admin", "admin-pw", true),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +225,7 @@ func TestCLIRemoteStatusViaEndpoint(t *testing.T) {
 	cert, key := generateTestCertificate(t, filepath.Join(harnessDir, "tls"), "127.0.0.1")
 	basic := filepath.Join(harnessDir, "basic.json")
 	if err := WriteCredentialFile(basic, []CredentialRecord{
-		NewCredentialRecord("client", "client-pw", false),
+		mustCredentialRecord(t, "client", "client-pw", false),
 	}); err != nil {
 		t.Fatal(err)
 	}
