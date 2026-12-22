@@ -124,6 +124,9 @@ type Options struct {
 	// Seeder reuses one running foreground seeder for an automatic refresh.
 	// Nil starts a new seeder owned by the returned Result.
 	Seeder *torrentx.Seeder
+	// AllowLFSPointers opts in to publishing Git LFS pointer stubs without
+	// their LFS payloads. False (the default) refuses them before staging.
+	AllowLFSPointers bool
 }
 
 func publishPeerConfig(stateDir string, opts Options) torrentx.PeerConfig {

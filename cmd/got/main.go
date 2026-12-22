@@ -211,6 +211,7 @@ type seedFlags struct {
 	listen     string
 	torrent    string
 	chunkBytes string
+	allowLFS   bool
 	limits     limitFlags
 	dht        dhtFlags
 	daemon     daemonFlags
@@ -226,6 +227,7 @@ func parseSeedFlags(fs *flag.FlagSet, args []string) (seedFlags, error) {
 	fs.StringVar(&f.torrent, "torrent", "", "also write the publication as a .torrent file at this path")
 	fs.StringVar(&f.chunkBytes, "chunk-bytes", "",
 		"chunk size to aim for, e.g. 256k or 2M (default 512k, or GOT_CHUNK_BYTES)")
+	fs.BoolVar(&f.allowLFS, "allow-lfs-pointers", false, "publish Git LFS pointer stubs without their LFS payloads")
 	f.limits.register(fs)
 	f.dht.register(fs, true)
 	f.trackers.register(fs)
@@ -547,22 +549,23 @@ func runSeedCommand(args []string, command string, run func(context.Context, pub
 	relayEndpoint, relayKeyFile := relayFromDHTFlags(&flags.dht)
 	relayCertPin := relayCertPinFromDHTFlags(&flags.dht)
 	opts := publish.Options{
-		RepoPath:       flags.repo,
-		PointerPath:    flags.pointer,
-		ListenAddr:     flags.listen,
-		TorrentPath:    flags.torrent,
-		Limits:         limits,
-		ChunkBytes:     chunkBytes,
-		TorrentVersion: torrentVersion,
-		Trackers:       trackerTiers,
-		NoTrackers:     noTrackers,
-		NoAnnounce:     !flags.dht.announcing(),
-		Encryption:     encryption,
-		Advertise:      advertiseFromDHTFlags(&flags.dht),
-		RelayEndpoint:  relayEndpoint,
-		RelayKeyFile:   relayKeyFile,
-		RelayCertPin:   relayCertPin,
-		Warn:           warn,
+		RepoPath:         flags.repo,
+		PointerPath:      flags.pointer,
+		ListenAddr:       flags.listen,
+		TorrentPath:      flags.torrent,
+		Limits:           limits,
+		ChunkBytes:       chunkBytes,
+		TorrentVersion:   torrentVersion,
+		Trackers:         trackerTiers,
+		NoTrackers:       noTrackers,
+		NoAnnounce:       !flags.dht.announcing(),
+		Encryption:       encryption,
+		Advertise:        advertiseFromDHTFlags(&flags.dht),
+		RelayEndpoint:    relayEndpoint,
+		RelayKeyFile:     relayKeyFile,
+		RelayCertPin:     relayCertPin,
+		Warn:             warn,
+		AllowLFSPointers: flags.allowLFS,
 	}
 	handoffToDaemon := publishHandsOffToLocalDaemon(command, daemonSettings)
 	opts = publishSeedOptions(opts, handoffToDaemon)
