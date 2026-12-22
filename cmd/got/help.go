@@ -23,7 +23,7 @@ type helpEntry struct {
 }
 
 // daemonFlagsHelp is the shared flag block for the daemon policy that
-// archive/plan/daemon.md §8 gives every transfer/publication command plus
+// docs/archive/plan/daemon.md §8 gives every transfer/publication command plus
 // registration-only init. One variable keeps the six topics consistent.
 var daemonFlagsHelp = strings.Join([]string{
 	`--daemon MODE        daemon policy: auto, off, local, or remote (default "auto")`,
@@ -84,17 +84,22 @@ var helpTopics = map[string]helpEntry{
 			`got init [--repo PATH] [--branch NAME] [--bare] [--user "Name <email>"]`,
 		},
 		notes: []string{
-			"Creates the repository at PATH when there is none, sets its default branch, records",
-			"the --user identity in the repository config (so later `got commit` is attributable",
-			"without any environment variable), and mints independent Ed25519 BEP-44 discovery",
+			"Creates the repository at PATH when there is none (built-in engine, no git needed), sets",
+			"its default branch on creation, records the --user identity in the repository config",
+			"when given (so later `got commit` is attributable), and mints independent Ed25519 BEP-44",
 			"and ML-DSA-87 snapshot-authentication keys. Repositories use got1 from the start.",
 			"",
-			"It is idempotent and additive: on an existing repository it records the --user identity",
-			"when one is given, sets nothing else, and reuses the key already there — which is how a",
-			"`git init`-ed project becomes publishable.",
+			"It is idempotent and additive: on an existing repository it records --user identity only",
+			"when given, reuses the key already there and leaves history, refs and worktree alone —",
+			"which is how a `git init`-ed project becomes publishable.",
 			"",
-			"Prints the beacon and private-key path. A beacon is the stable, unique, public got1",
-			"key identifying this repository; it is safe to share. The private key never leaves the machine.",
+			"By default init also contacts the local daemon (auto-starting it when needed) and registers",
+			"the git dir in its registry; nothing is signed or published by init itself. The daemon",
+			"listens for swarm peers on :0 (all interfaces, OS-assigned port) unless configured. A",
+			"registration failure warns on stderr without failing init. --no-daemon (or --daemon off,",
+			"GOT_NO_DAEMON=1) skips daemon contact and registration.",
+			"",
+			"Prints the beacon and private-key path. A beacon is the stable, unique, public got1 key identifying this repository; it is safe to share. The private key never leaves the machine.",
 		},
 		flags: []string{
 			`--repo PATH          repository to initialise (default ".")`,
@@ -312,9 +317,9 @@ var helpTopics = map[string]helpEntry{
 			"got cache prune [--keep N] [--dry-run] [--cache DIR]",
 		},
 		notes: []string{
-			"A cache only grows by design: every verified snapshot stays so the clone keeps working",
-			"offline and so the rollback guard keeps its evidence. That is the right default and the wrong end",
-			"state for a subscriber to an active repository, which ends up holding every publication it ever saw.",
+			"A cache grows with every verified snapshot by default: snapshots stay so the clone keeps",
+			"working offline and so the rollback guard keeps its evidence. A subscriber to an active",
+			"repository accumulates every publication until it runs `got cache prune`.",
 			"",
 			"`info` prints the root, how many repositories and chunk packs it holds, and per repository the",
 			"highest verified sequence, the snapshots on disk and the bytes they occupy. `prune` keeps the",
@@ -326,10 +331,10 @@ var helpTopics = map[string]helpEntry{
 			"state record that enforces sequence monotonicity, the mirror of the newest verified snapshot",
 			"(offline work), and the torrent database. `--dry-run` reports what would go and changes nothing.",
 			"",
-			"With a compatible local daemon running, `prune` asks it to quiesce the selected cache, prune,",
-			"and resume the surviving seeds. Without a daemon it prunes directly. Daemon policy flags apply",
-			"only to `prune`; `--no-daemon` bypasses coordination explicitly. Pruning a remote daemon",
-			"requires an administrator credential.",
+			"By default `prune` coordinates with a running local daemon: it quiesces cache-root seeds,",
+			"prunes, and resumes surviving seeds. With no local daemon it prunes directly; once a daemon",
+			"answers, RPC failures are fatal (no direct fallback). `--no-daemon` prunes directly.",
+			"Remote endpoints are refused: `cache prune is a local operation` — run prune where the cache is.",
 		},
 		flags: []string{
 			`--cache DIR          cache root to work on (default: GOT_CACHE, else the user cache)`,
@@ -637,8 +642,8 @@ var helpTopics = map[string]helpEntry{
 			"",
 			"A push needs the daemon that holds the signing key: the local one for the repository,",
 			"or a remote daemon with administrator credentials (GOT_REMOTE_CA, GOT_REMOTE_USER,",
-			"GOT_DAEMON_PASSWORD). Deletes, non-fast-forward updates and unpublished refs are denied",
-			"by the default push policy (archive/plan/daemon.md §12).",
+			"GOT_DAEMON_PASSWORD). By default the push policy denies ref deletes and non-fast-forward",
+			"updates, and accepts only refs/heads/* and refs/tags/* (other namespaces refused).",
 			"",
 			"Push publishes before refs move, so a candidate containing committed Git LFS pointer",
 			"blobs is refused by default: the push fails with a per-ref reason naming the paths and",
