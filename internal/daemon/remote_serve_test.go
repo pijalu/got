@@ -40,8 +40,8 @@ func startRemoteDaemonRemote(t *testing.T, mutate func(*RemoteAccess), extraServ
 	cert, key := generateTestCertificate(t, filepath.Join(dir, "tls"), "127.0.0.1")
 	basic := filepath.Join(dir, "basic.json")
 	if err := WriteCredentialFile(basic, []CredentialRecord{
-		NewCredentialRecord("admin", "admin-pw", true),
-		NewCredentialRecord("client", "client-pw", false),
+		mustCredentialRecord(t, "admin", "admin-pw", true),
+		mustCredentialRecord(t, "client", "client-pw", false),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -338,15 +338,21 @@ func TestRemoteServeReplayedIdempotencyKey(t *testing.T) {
 	}
 	firstID := r1.GetRepository().GetRepositoryId()
 
-	// The same key with a different payload must replay the first response
-	// (§9) instead of registering pathB a second time.
-	r2, err := admin.AddRepository(ctx, remoteAddRequest(pathB, "replay-once"))
+	// The same key with the same payload replays the cached first response (§9)
+	// without executing AddRepository a second time.
+	rSame, err := admin.AddRepository(ctx, remoteAddRequest(pathA, "replay-once"))
 	if err != nil {
-		t.Fatalf("replayed add: %v", err)
+		t.Fatalf("same-payload replay: %v", err)
 	}
-	if r2.GetRepository().GetRepositoryId() != firstID {
-		t.Fatalf("replay executed again: got %q, want cached %q",
-			r2.GetRepository().GetRepositoryId(), firstID)
+	if rSame.GetRepository().GetRepositoryId() != firstID {
+		t.Fatalf("replay returned different repository: got %q, want cached %q",
+			rSame.GetRepository().GetRepositoryId(), firstID)
+	}
+
+	// The same key with a DIFFERENT payload must fail with InvalidArgument
+	// instead of returning the cached pathA reply or registering pathB.
+	if rDiff, err := admin.AddRepository(ctx, remoteAddRequest(pathB, "replay-once")); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("different payload with same key: rep=%v err=%v, want InvalidArgument", rDiff, err)
 	}
 
 	lst, err := admin.ListRepositories(ctx, &gotdv1.ListRepositoriesRequest{
@@ -355,12 +361,12 @@ func TestRemoteServeReplayedIdempotencyKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list after replay: %v", err)
 	}
-	if len(lst.GetRepositories()) != 1 {
+	if len(lst.GetRepositories()) != 1 || lst.GetRepositories()[0].GetRepositoryId() != firstID {
 		ids := make([]string, 0, len(lst.GetRepositories()))
 		for _, rec := range lst.GetRepositories() {
 			ids = append(ids, rec.GetRepositoryId())
 		}
-		t.Fatalf("replay registered a second repository: %v", ids)
+		t.Fatalf("replay registered a second repository or lost original: got %v, want [%s]", ids, firstID)
 	}
 }
 

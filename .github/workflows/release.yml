@@ -124,10 +124,10 @@ jobs:
 
   # Windows cannot run the unix gate (`make check` needs GNU make and a POSIX
   # shell), so it gates the release through its own job. A Windows artifact is
-  # only published after this job has built, vetted and unit-tested the tree on a
-  # real Windows kernel.
+  # only published after this job has built, vetted and staticchecked (default
+  # and e2e tags) and unit-tested the tree on a real Windows kernel.
   windows-gate:
-    name: windows gate (build, vet, unit tests)
+    name: windows gate (build, vet, staticcheck, unit tests)
     needs: prepare
     env:
       RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
@@ -144,12 +144,25 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Build both binaries natively
+      - name: Build all packages natively
         run: go build ./...
-      - name: Vet, e2e sources included
+      - name: Vet, default and e2e build tags
         run: |
           go vet ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go vet -tags e2e ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Staticcheck, default and e2e build tags
+        run: |
+          $pin = (Select-String -Path Makefile -Pattern '^STATICCHECK_VERSION\s*\?=\s*(\S+)').Matches.Groups[1].Value
+          if (-not $pin) { throw 'STATICCHECK_VERSION pin not found in Makefile' }
+          go install "honnef.co/go/tools/cmd/staticcheck@$pin"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $staticcheck = Join-Path (go env GOPATH) 'bin/staticcheck.exe'
+          & $staticcheck ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $staticcheck -tags e2e ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Unit tests
         # Match main CI: long test names and repository IDs exceed legacy
         # Windows path limits unless temporary roots stay short.
@@ -258,6 +271,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v4
@@ -273,6 +288,15 @@ jobs:
           cat ./*.sha256 | sort -k2 > SHA256SUMS
           rm ./*.sha256
           cat SHA256SUMS
+      # Keyless Sigstore/SLSA provenance for every archive digest listed in the
+      # final SHA256SUMS. SHA256SUMS is complete and never modified after this
+      # step; `gh release create` below uploads these exact bytes from dist/.
+      # Keep actions/attest-build-provenance pinned to a full commit SHA and use
+      # only inputs verified in its action.yml (`subject-checksums`).
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
       # There is no first-party release action; the official GitHub CLI is the
       # supported path, and it generates the notes from the commit history.
       - name: Publish the GitHub release

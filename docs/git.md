@@ -18,8 +18,9 @@ $ go install github.com/pijalu/got/cmd/got@latest
 $ go install github.com/pijalu/got/cmd/git-remote-got@latest
 ```
 
-Git finds a remote helper by name: a URL starting with `got::` is handled by a program called
-`git-remote-got`. Plain Git needs Git and `git-remote-got` on `PATH`; it does not need the `got` CLI.
+Git finds a remote helper by name: a URL starting with `got::` (the canonical form) or
+`got://` (the URL alias) is handled by a program called `git-remote-got`. Plain Git needs Git and
+`git-remote-got` on `PATH`; it does not need the `got` CLI.
 If Git is absent, `got clone` uses the built-in engine and needs neither Git nor the helper.
 For Git-backed `got clone` and `got push`, got looks next to itself first, then on `PATH`. Clone probes
 the helper before creating a destination and falls back to the same verified built-in checkout if it is
@@ -39,17 +40,38 @@ CLI about locators.
 
 ## URLs
 
-A `got::` URL is the locator you would otherwise pass to `got clone`. Every form works in every Git
-command that takes a remote:
+A `got::` URL is the canonical Git remote-helper form of a locator: the prefix is `got::` and what
+follows is the locator you would otherwise pass to `got clone`. `got://<locator>` is also accepted:
+it strips `got://` and treats the remainder as the same inner locator, so `got://got1…`,
+`got://file:///path/pointer.json` and `got:///path/pointer.json` (inner path `/path/pointer.json`)
+all work. Prefer `got::` when writing new remotes (`got clone` records `got::` origins); `got://` is
+the URL-shaped spelling. Both exist because Git hands helpers different argument forms: for
+`got::X` Git passes `X` to the helper, while for `got://…` Git passes the full URL string.
+`source.For` and the helper normalize both to the same inner locator. A bare `got://` with no inner
+locator is refused with `empty got:// locator; use got::<locator> (e.g. got::got1...)`.
+
+Every inner locator form works in every Git command that takes a remote:
 
 | URL | what it names | needs |
 | --- | --- | --- |
 | `got::/path/pointer.json` | a pointer file: the newest snapshot, plus peers | a path the process can read |
+| `got::file:///path/pointer.json` | a pointer file named by a local `file:` URI (percent-decoded path) | a local `file:` URI (host empty or `localhost`) |
 | `got::magnet:?xt=urn:btih:…` | one publication, by snapshot info-hash (`x.pe` peer hints optional) | reachable peers, or discovery when the link names none |
 | `got::gotp1:…` | the same publication in ~160 characters (ML-DSA-87 identity payload only) | reachable peers |
 | `got::/path/repo.torrent` | the same publication as a BitTorrent document, with the publisher's addresses | reachable peers |
 | `got::got1…` | the normal stable repository beacon, always resolving to the newest publication | discovery (see below) |
-| `got::follow:gotp1:…` | follow the newest publication, falling back to the pinned one | discovery, optionally |
+| `got::follow:gotp1:…` | follow the newest publication, falling back to the pinned one on availability failures only (never on integrity failures) | discovery, optionally |
+
+Inside a got locator, a `file:` URI (`got::file:///…`, `got://file:///…`, or `source.For`) is parsed
+with `net/url`, never by string trimming: percent escapes in the path are decoded exactly once
+(`file:///tmp/a%20b.json` reads `/tmp/a b.json`, and `%25` stays literal `%`), the authority must be
+empty or `localhost` (case-insensitive), and a relative form such as `file:dir/pointer.json` resolves
+relative to the working directory. On Windows `/C:/…` paths drop the URL-only leading slash
+(`C:\…`). A non-local authority such as `file://remotehost/share/x` is refused with
+`file URI host "remotehost" is not local; use a local file path` — got never turns a remote host
+into a UNC path (`//remotehost/…`) or ignores it. A bare `file://…` URL *without* a `got` prefix is
+not a got locator at all: it stays Git's own local-repository transport (see
+[`concepts.md`](concepts.md#named-sources-and-independent-forks)).
 
 `got publish` prints the stable `got1…` repository key as its normal `beacon` line. Cloning that key records it
 directly as `origin`; no new token is needed after later commits. Packed and other pinned forms keep
@@ -67,6 +89,10 @@ plus 128) instead of being searched for on the DHT.
 
 `got::follow:` is what `got clone` writes into `origin` when you clone from a link: the mirror is
 exactly the publication that was shared, and later fetches ask for the repository's newest one.
+Fetches fall back to the pinned publication when the newest beacon cannot be reached for
+availability reasons, and refuse without pin fallback on integrity failures (equivocation,
+unsigned items, bad signatures or key commitments). Beacon sequence rollback on a non-`follow:`
+beacon URL is refused non-zero by default (`GOT_ALLOW_STALE=1` opts into the verified cache).
 
 ## The Git commands that work
 
@@ -88,7 +114,7 @@ Everything below then behaves like any other remote:
 | `git ls-remote` | lists the snapshot's refs (`refs/heads/*`, `refs/tags/*`) without touching the worktree |
 | `git remote add NAME got::…` | works; `origin` is what `got clone` records, and additional names retain independent source beacons |
 | `git remote set-url origin got::…` | works; use it to upgrade an old clone to `got::follow:…` — or to the bare pointer path before a push |
-| `git clone --depth 1 got::…` | works: the helper serves the whole mirror and Git truncates locally |
+| `git clone --depth 1 got::…` | works: the helper serves a full mirror over `connect` and `git upload-pack` negotiates `deepen` with Git (`option depth 1` itself is `unsupported`) |
 | `git push` | through the key-holding daemon it publishes the next sequence and seeds it ([Push](#push)); without such a daemon it refuses with the remedy |
 
 A fetch is a contribution, not just a download: while the clone runs, this process serves and
@@ -280,6 +306,7 @@ down.
 | `GOT_DHT_BOOTSTRAP` | comma-separated DHT nodes to start from | the public routers |
 | `GOT_DHT_LISTEN` | UDP address the DHT node binds (empty ⇒ every interface) | all interfaces |
 | `GOT_PEERS` | comma-separated peer addresses to dial, merged with whatever discovery answers | none |
+| `GOT_ALLOW_STALE` | `1` serves the last verified cached snapshot on beacon sequence rollback (never on integrity errors; `state.json` `CheckSequence` still enforced); set automatically by `got clone --allow-stale` | unset (rollback refused non-zero) |
 | `GOT_WEBSEED` | comma-separated HTTP(S) origins (`--webseed`) a fetch may also read verified pieces from; every piece is hash-checked, and a metainfo's own `url-list` is never dialled | none |
 | `GOT_VERBOSE` | Numeric 0–3 helper verbosity (error/warn, info, debug, trace); `got` sets this automatically from `-v` flags | 0 |
 | `GOT_DEBUG` | `1` restores torrent libraries' debug logging when no explicit verbosity is selected | unset |
@@ -330,7 +357,12 @@ connect
 
 ```
 
-- `option` — every option Git probes for is accepted and ignored; no got behaviour depends on one.
+- `option` — advertised so Git can negotiate options, but got implements no optional helper options,
+  so every `option …` command is answered `unsupported` per Git's remote-helpers protocol instead of
+  replying `ok` and silently ignoring it. Git treats `unsupported` as normal and continues. Requests
+  that travel in the pack protocol over `connect` (such as `--depth 1` shallow fetches via `deepen`)
+  still work with `git upload-pack`; options got never implements (such as partial-clone `filter`)
+  are never falsely acknowledged.
 - `connect` — Git asks for `connect git-upload-pack`; the helper resolves the locator, fetches and
   verifies the mirror, then hands its stdin/stdout to `git upload-pack`. That is why fetching and
   cloning both work through one code path, and why serving a Git client still uses canonical Git:
@@ -350,11 +382,14 @@ verification, and mirror upload-pack setup. The direct built-in clone ends the s
 | `git push needs the repository's own pointer file: got::<git-dir>/got/pointer.json` | the origin is a pin (`follow:…`) or another locator; pushes read the pointer file — `git remote set-url origin got::<path>/pointer.json` ([Push](#push)) |
 | `git push needs a running daemon with the repository registered` | no daemon answered at the state root: start one and register the repository (the full remedy list in [`seeding.md`](seeding.md#advanced-pushing-through-the-daemon)) |
 | `remote is read-only: the daemon serving this pointer does not accept pushes` | the daemon reached does not hold this repository's writable registration with the signing key — push through the daemon that does ([Push](#push)) |
-| `git push needs a canonical git on PATH` / `receive-pack requires canonical git` | push is the one `got` flow that needs git, on both the client and the daemon host; install git ≥ 2.40 there |
+| `receive-pack requires canonical git; this host has only the built-in engine` | the publisher daemon host lacks canonical git ≥ 2.40 (missing, older than 2.40, or disabled via `GOT_NO_GIT=1` on that host); install/upgrade git ≥ 2.40 on the daemon host and restart its daemon. `got push` itself needs no git on the pushing client — without `git` on `PATH` (or with `GOT_NO_GIT=1`) it uses its built-in receive-pack client |
+| shell `git: command not found` on plain `git push` | plain `git push` always runs `git`: install git ≥ 2.40 and put `git-remote-got` on `PATH`, or use `GOT_NO_GIT=1 got push` / `got push` without git on `PATH` (built-in push client) |
 | `got: no dht item found for repository …` | name-only URLs need discovery: set `GOT_DHT_BOOTSTRAP`, or use a pointer/magnet/`gotp1:` link instead of `got1…` |
-| `got: cannot follow got1…: … dht discovery is disabled …; using the publication the origin pins` | a warning: `GOT_DHT=off` (or no reachable DHT) means the pinned publication answered from the cache. Nothing failed |
-| `got: following got1…: … timed out …; using the publication the origin pins (if the publisher is on this network, add --peer ADDR and run again)` | the name resolved to an address this machine cannot dial (typical on the publisher's own LAN). Add `GOT_PEERS=<lan-address:port>` |
-| `invalid magnet link: parameter "ws" is not supported in magnet v1` | got honours `tr=` only (trackers — see [`seeding.md`](seeding.md#advanced-trackers) for the tracker flags); it has no webseed or discovery service, so remove `ws`/`as`/`xs` rather than expecting them to be ignored |
+| `got: cannot follow <repo> (<err>); using the publication the origin pins` | a warning when DHT discovery fails to start or look up a follow target (other than `GOT_DHT=off` / `--offline`): the pinned publication answers from the pin instead. `GOT_DHT=off` and `--offline` stay silent and serve the pin without warning |
+| `got: following <repo>: <err>; using the publication the origin pins (if the publisher is on this network, add --peer ADDR and run again)` | the name resolved to an address this machine cannot dial (typical on the publisher's own LAN). Add `GOT_PEERS=<lan-address:port>` |
+| `beacon sequence rollback: beacon sequence <got> is older than verified sequence <want>; pass --allow-stale to use the cached verified snapshot` | the DHT beacon served an older sequence than your verified `state.json` — refused non-zero by default. Check the publisher's sequence out of band; pass `--allow-stale` to `got clone`/`got pull`/`got resolve`, or `GOT_ALLOW_STALE=1` to `git fetch`, to use the already-verified cached snapshot. Never bypasses integrity failures |
+| `follow newest beacon failed integrity check` | the newest beacon behind a `follow:` origin served an equivocating, unsigned, or badly signed item; got never falls back to the pin on integrity errors |
+| `invalid magnet link: parameter <name> is not supported in magnet v1` | got's magnet parser honours `tr=` (trackers — see [`seeding.md`](seeding.md#advanced-trackers) for the tracker flags) and refuses `ws`/`as`/`xs`; pass a webseed origin explicitly to `got clone` via `--webseed URL` (or `GOT_WEBSEED`), or remove `ws`/`as`/`xs` from the link |
 | clone hangs after `Cloning into …` | no reachable peer holding the bytes. Check a seeder is alive (`got daemon status`, or start one with `got serve`) and that its address is reachable from this machine; `GOT_PEERS` names one directly |
 
 ## Limits worth knowing before you plan around this

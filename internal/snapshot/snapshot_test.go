@@ -246,8 +246,8 @@ func TestValidateRejects(t *testing.T) {
 		mutate func(*Snapshot)
 	}{
 		{"format zero", func(s *Snapshot) { s.Format = 0 }},
-		{"format two", func(s *Snapshot) { s.Format = 2 }},
-		{"format future", func(s *Snapshot) { s.Format = 99 }},
+		{"format one (pre-JCS)", func(s *Snapshot) { s.Format = 1 }},
+		{"format future", func(s *Snapshot) { s.Format = Format + 1 }},
 		{"object format sha256", func(s *Snapshot) { s.ObjectFormat = "sha256" }},
 		{"empty repository", func(s *Snapshot) { s.Repository = "" }},
 		{"missing ML-DSA public key", func(s *Snapshot) { s.PublicKey = "" }},
@@ -303,7 +303,7 @@ func TestValidateRejects(t *testing.T) {
 }
 
 func TestDeltaArtifactsAreRejected(t *testing.T) {
-	// Decision (archive/plan.md §1.2 item 3): snapshot v1 carries full chunks only.
+	// Decision (docs/archive/plan.md §1.2 item 3): snapshots carry full chunks only.
 	// The delta role was declared but never implemented; it is refused loudly
 	// instead of being half-honoured, so a delta-emitting publisher fails at
 	// verification with the reason rather than at download with a generic one.

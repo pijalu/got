@@ -174,11 +174,14 @@ func assertLandingTasks(t *testing.T, landing string) {
 	for _, want := range []string{
 		`data-topic="getting-started"`, `data-topic="guides"`, `data-topic="operations"`,
 		"docs/quickstart/new-repository.html", "docs/quickstart/existing-git.html",
-		"docs/quickstart/consumer.html", "docs/reference.html", "topics/agents.html",
+		"docs/quickstart/consumer.html", "docs/reference.html", "topics/reference.html",
 	} {
 		if !strings.Contains(landing, want) {
 			t.Errorf("landing page lacks %q", want)
 		}
+	}
+	if strings.Contains(landing, "topics/agents.html") {
+		t.Error("landing page links the contributor topic hub topics/agents.html")
 	}
 	assertLandingDisclosure(t, landing)
 }

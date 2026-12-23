@@ -16,7 +16,7 @@ import (
 )
 
 // runDaemonRemote dispatches `got daemon remote ...`, the operator's
-// provisioning of the remote control plane (archive/plan/daemon.md §6): an ML-DSA-87
+// provisioning of the remote control plane (docs/archive/plan/daemon.md §6): an ML-DSA-87
 // TLS pair and a Basic credential file. Both are local files, so neither
 // command contacts a daemon; `got daemon start --remote-...` is what exposes
 // them, and it still refuses a remote listener until every artifact is named.
@@ -24,7 +24,7 @@ func runDaemonRemote(args []string) error {
 	args = consumeLeadingVerbosity(args)
 	if len(args) == 0 {
 		fmt.Fprint(os.Stderr, "usage: got daemon remote cert --cert FILE --key FILE --host NAME|IP\n")
-		fmt.Fprint(os.Stderr, "       got daemon remote user --file FILE --user NAME [--admin]\n")
+		fmt.Fprint(os.Stderr, "       got daemon remote user [add|rotate|revoke|enable] --file FILE (--user NAME | NAME) [--admin]\n")
 		return errors.New("no remote command given")
 	}
 	switch args[0] {
@@ -84,34 +84,156 @@ func runDaemonRemoteCert(args []string) error {
 	return nil
 }
 
-// runDaemonRemoteUser provisions one Basic credential record. The password
-// arrives without echo from a terminal, or as one line on stdin so automation
-// can pipe it from a protected file or secret store: there is no password flag,
-// because flags are visible in the process table.
+// runDaemonRemoteUser manages Basic credential records in a local file:
+// add (default when no subcommand is given, flag-only syntax compatible),
+// rotate, revoke (Enabled=false), and enable (Enabled=true). Passwords for add
+// and rotate arrive without echo from a terminal, or as one line on stdin so
+// automation can pipe them: there is no password flag, because flags are
+// visible in the process table. revoke/enable never prompt for a password.
+//
+// Writes are atomic 0600 replacements and a running daemon using --remote-basic-file
+// hot-reloads them on the next login without a restart.
 func runDaemonRemoteUser(args []string) error {
-	fs := newFlagSet("daemon remote user")
-	file := fs.String("file", "", "credential database to create or extend (--remote-basic-file)")
-	user := fs.String("user", "", "identity the client authenticates as (--remote-basic-user)")
-	admin := fs.Bool("admin", false, "grant administrator rights: register repositories and push")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if fs.NArg() != 0 {
-		return errors.New("usage: got daemon remote user --file FILE --user NAME [--admin]")
-	}
-	password, err := readProvisionedPassword(*user)
+	opts, err := parseRemoteUserArgs(args)
 	if err != nil {
 		return err
 	}
-	if err := daemon.AddCredentialRecord(*file, *user, password, *admin); err != nil {
+	switch opts.action {
+	case "add":
+		return runRemoteUserAdd(opts)
+	case "rotate":
+		return runRemoteUserRotate(opts)
+	case "revoke":
+		return runRemoteUserSetEnabled(opts, false)
+	case "enable":
+		return runRemoteUserSetEnabled(opts, true)
+	default:
+		return errors.New(remoteUserUsage)
+	}
+}
+
+type remoteUserOptions struct {
+	action string
+	file   string
+	user   string
+	admin  bool
+}
+
+const remoteUserUsage = "usage: got daemon remote user [add|rotate|revoke|enable] --file FILE (--user NAME | NAME) [--admin]"
+
+func isRemoteUserAction(s string) bool {
+	switch s {
+	case "add", "rotate", "revoke", "enable":
+		return true
+	default:
+		return false
+	}
+}
+
+func parseRemoteUserArgs(args []string) (remoteUserOptions, error) {
+	opts := remoteUserOptions{action: "add"}
+	actionSet := false
+	if len(args) > 0 && isRemoteUserAction(args[0]) {
+		opts.action, actionSet = args[0], true
+		args = args[1:]
+	}
+	fs := newFlagSet("daemon remote user")
+	file := fs.String("file", "", "credential database to create or update (--remote-basic-file)")
+	user := fs.String("user", "", "identity the client authenticates as (--remote-basic-user)")
+	admin := fs.Bool("admin", false, "grant administrator rights: register repositories and push (add only)")
+	if err := fs.Parse(args); err != nil {
+		return opts, err
+	}
+	posUser, err := resolveRemoteUserPositional(fs.Args(), &opts, actionSet)
+	if err != nil {
+		return opts, err
+	}
+	opts.file, opts.user, opts.admin = *file, *user, *admin
+	if posUser != "" {
+		if opts.user != "" && opts.user != posUser {
+			return opts, errors.New("conflicting user names: pass either --user NAME or positional NAME, not different values")
+		}
+		opts.user = posUser
+	}
+	if err := validateRemoteUserOptions(opts); err != nil {
+		return opts, err
+	}
+	return opts, nil
+}
+
+func resolveRemoteUserPositional(rest []string, opts *remoteUserOptions, actionSet bool) (string, error) {
+	posUser := ""
+	for _, a := range rest {
+		switch {
+		case isRemoteUserAction(a) && !actionSet:
+			opts.action, actionSet = a, true
+		case !strings.HasPrefix(a, "-") && posUser == "":
+			posUser = a
+		default:
+			return "", errors.New(remoteUserUsage + " (put flags before positional arguments)")
+		}
+	}
+	return posUser, nil
+}
+
+func validateRemoteUserOptions(opts remoteUserOptions) error {
+	if strings.TrimSpace(opts.file) == "" {
+		return errors.New("credential file path is required: pass --file FILE")
+	}
+	if opts.user == "" || strings.ContainsAny(opts.user, " \t\r\n") {
+		return errors.New("credential user name is required without spaces: pass --user NAME or positional NAME")
+	}
+	if opts.action != "add" && opts.admin {
+		return errors.New("--admin applies only to add; rotate keeps the user's existing role and revoke/enable only change enabled state")
+	}
+	return nil
+}
+
+func printCredentialReloadHint(file string) {
+	fmt.Printf("a running daemon using --remote-basic-file %s reloads changes automatically (no restart needed)\n", file)
+}
+
+func runRemoteUserAdd(opts remoteUserOptions) error {
+	password, err := readProvisionedPassword(opts.user)
+	if err != nil {
+		return err
+	}
+	if err := daemon.AddCredentialRecord(opts.file, opts.user, password, opts.admin); err != nil {
 		return err
 	}
 	role := "client"
-	if *admin {
+	if opts.admin {
 		role = "admin"
 	}
-	fmt.Printf("added %s (%s) to %s\n", *user, role, *file)
-	fmt.Printf("serve it with --remote-basic-file %s\n", *file)
+	fmt.Printf("added %s (%s) to %s\n", opts.user, role, opts.file)
+	fmt.Printf("serve it with --remote-basic-file %s\n", opts.file)
+	printCredentialReloadHint(opts.file)
+	return nil
+}
+
+func runRemoteUserRotate(opts remoteUserOptions) error {
+	password, err := readProvisionedPassword(opts.user)
+	if err != nil {
+		return err
+	}
+	if err := daemon.RotateCredentialRecord(opts.file, opts.user, password); err != nil {
+		return err
+	}
+	fmt.Printf("rotated password for %s in %s (enabled)\n", opts.user, opts.file)
+	printCredentialReloadHint(opts.file)
+	return nil
+}
+
+func runRemoteUserSetEnabled(opts remoteUserOptions, enabled bool) error {
+	if err := daemon.SetCredentialEnabled(opts.file, opts.user, enabled); err != nil {
+		return err
+	}
+	if enabled {
+		fmt.Printf("enabled %s in %s\n", opts.user, opts.file)
+	} else {
+		fmt.Printf("revoked %s in %s (disabled)\n", opts.user, opts.file)
+	}
+	printCredentialReloadHint(opts.file)
 	return nil
 }
 

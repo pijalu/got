@@ -28,7 +28,7 @@ var (
 func buildGot(t *testing.T) string {
 	t.Helper()
 	gotBinaryOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "got-daemon-bin-*")
+		dir, err := os.MkdirTemp(testBinRoot, "got-")
 		if err != nil {
 			gotBinaryErr = err
 			return
@@ -63,6 +63,7 @@ func runGot(t *testing.T, bin, stateDir string, args ...string) (string, error) 
 // (the daemon-policy variables the helper contract propagates).
 func runGotEnv(t *testing.T, bin, stateDir string, extra map[string]string, args ...string) (string, error) {
 	t.Helper()
+	trackCommandStateDirs(t, stateDir, extra, args)
 	cmd := exec.Command(bin, args...)
 	env := append(os.Environ(),
 		"GOT_DAEMON_STATE_DIR="+stateDir,
@@ -80,20 +81,17 @@ func runGotEnv(t *testing.T, bin, stateDir string, extra map[string]string, args
 // share a daemon.
 func stateDirForTest(t *testing.T) string {
 	t.Helper()
-	return t.TempDir()
+	dir := t.TempDir()
+	trackDaemonStateDir(t, dir)
+	return dir
 }
 
-// stopDaemon is the one cleanup a test needs after starting a detached
-// daemon: it registers a single stop-and-wait — the drain's last write must
-// be on disk before the test's TempDir removal runs, or RemoveAll fails with
-// "directory not empty". Cleanups run last-registered-first, so one closure
-// doing stop then wait keeps the order explicit.
-func stopDaemon(t *testing.T, bin, stateDir string) {
+// stopDaemon registers the shared daemon cleanup for stateDir: graceful
+// local stop, TERM/KILL backstop on daemon.pid, and process-exit wait before
+// TempDir removal runs.
+func stopDaemon(t *testing.T, _ string, stateDir string) {
 	t.Helper()
-	t.Cleanup(func() {
-		_, _ = runGot(t, bin, stateDir, "daemon", "stop")
-		waitDaemonExitAt(t, stateDir)
-	})
+	trackDaemonStateDir(t, stateDir)
 }
 
 // stopDaemonFunc is stopDaemon for tests whose stop must also assert, or

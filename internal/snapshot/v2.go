@@ -13,8 +13,9 @@ import (
 )
 
 const (
-	// V2ExtensionKey is the signed format-1 map from every artifact's v1
-	// infohash to its full, untruncated SHA-256 v2 infohash.
+	// V2ExtensionKey is the signed extension (extension format v2Format = 1)
+	// mapping every artifact's BitTorrent v1 infohash to its full, untruncated
+	// SHA-256 v2 infohash. Its version is independent of snapshot Format.
 	V2ExtensionKey = "got.bittorrent.v2"
 	v2Format       = 1
 )

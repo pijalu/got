@@ -1,10 +1,11 @@
 {{ $topicID := .Params.topic }}
+{{ $isContributor := .Params.contributor }}
 {{ range hugo.Data.navigation.topics }}{{ if eq .id $topicID }}{{ $.Scratch.Set "detailTopic" . }}{{ end }}{{ range .topics }}{{ if eq .id $topicID }}{{ $.Scratch.Set "detailTopic" . }}{{ end }}{{ end }}{{ end }}
 {{ with .Scratch.Get "detailTopic" }}<article class="document-content">
 <p class="topic-audience">{{ .audience }}</p>
 <h1>{{ .title }}</h1>
 <p class="lead">{{ .description }}</p>
-<ul class="topic-detail-list">{{ range .items }}{{ if not .secondary }}<li><a href="{{ .output | relURL }}{{ if .fragment }}#{{ .fragment }}{{ end }}">{{ .label }}</a>{{ if .description }}<p>{{ .description }}</p>{{ end }}</li>{{ end }}{{ end }}</ul>
-{{ $related := where .items "secondary" true }}{{ if $related }}<h2>Related elsewhere</h2><ul class="topic-detail-list topic-secondary">{{ range $related }}<li><a href="{{ .output | relURL }}{{ if .fragment }}#{{ .fragment }}{{ end }}">{{ .label }}</a>{{ if .description }}<p>{{ .description }}</p>{{ end }}</li>{{ end }}</ul>{{ end }}
-{{ range .topics }}<section class="subtopic" data-topic="{{ .id }}"><p class="topic-audience">{{ .audience }}</p><h2><a href="{{ .output | relURL }}">{{ .title }}</a></h2><p>{{ .description }}</p></section>{{ end }}
+<ul class="topic-detail-list">{{ range .items }}{{ if and (not .secondary) (or (not .contributor) $isContributor) }}<li><a href="{{ .output | relURL }}{{ if .fragment }}#{{ .fragment }}{{ end }}">{{ .label }}</a>{{ if .description }}<p>{{ .description }}</p>{{ end }}</li>{{ end }}{{ end }}</ul>
+{{ $related := where .items "secondary" true }}{{ if and (not $isContributor) $related }}{{ $related = where $related "contributor" false }}{{ end }}{{ if $related }}<h2>Related elsewhere</h2><ul class="topic-detail-list topic-secondary">{{ range $related }}<li><a href="{{ .output | relURL }}{{ if .fragment }}#{{ .fragment }}{{ end }}">{{ .label }}</a>{{ if .description }}<p>{{ .description }}</p>{{ end }}</li>{{ end }}</ul>{{ end }}
+{{ $children := .topics }}{{ if and (not $isContributor) .topics }}{{ $children = where .topics "contributor" false }}{{ end }}{{ range $children }}<section class="subtopic" data-topic="{{ .id }}"><p class="topic-audience">{{ .audience }}</p><h2><a href="{{ .output | relURL }}">{{ .title }}</a></h2><p>{{ .description }}</p></section>{{ end }}
 </article>{{ end }}

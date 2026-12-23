@@ -6,14 +6,16 @@
 package e2e
 
 // M24.3 acceptance over the real topology and the shipped binaries: an
-// operator starts a remote daemon CLI with the TLS/Basic artifacts, a client
-// with only GOT_DAEMON_ENDPOINT and credentials submits a named repository
-// pull job, the client process exits, and the remote cache keeps seeding — a
-// separate fresh peer then retrieves and verifies the signed publication from
-// the daemon alone. The security half proves the refusals (bad TLS, wrong
-// password, unknown user, missing credentials) stay generic, that the remote
-// helper path never falls back to a direct fork or a local daemon, and that a
-// stopped remote fails its clients cleanly.
+// operator starts a remote daemon CLI with the TLS/Basic artifacts; an
+// ordinary client with only GOT_DAEMON_ENDPOINT and credentials can read status
+// and list jobs but is refused job submission and cross-owner access, an
+// administrator credential submits a named repository pull job, that client
+// process exits, and the remote cache keeps seeding — a separate fresh peer then
+// retrieves and verifies the signed publication from the daemon alone. The
+// security half proves the refusals (bad TLS, wrong password, unknown user,
+// missing credentials) stay generic, that the remote helper path never falls
+// back to a direct fork or a local daemon, and that a stopped remote fails its
+// clients cleanly.
 
 import (
 	"context"
@@ -56,9 +58,9 @@ type remoteFixture struct {
 }
 
 // TestE2ERemoteDaemonPullJobPersistsAndServes is the M24.3 topology: the
-// client's pull job materializes the remote cache, the submitting process is
-// gone, and a separate fresh peer still downloads and verifies the signed
-// publication from the daemon's persistent seed.
+// administrator's pull job materializes the remote cache, the submitting
+// process is gone, and a separate fresh peer still downloads and verifies the
+// signed publication from the daemon's persistent seed.
 func TestE2ERemoteDaemonPullJobPersistsAndServes(t *testing.T) {
 	if testing.Short() {
 		t.Skip("remote daemon E2E starts real subprocesses")
@@ -76,10 +78,13 @@ func TestE2ERemoteDaemonPullJobPersistsAndServes(t *testing.T) {
 			f := startRemoteDaemon(t, h)
 			clientEnv := remoteClientEnv(f)
 			assertRemoteClientSeesDaemon(t, f, clientEnv)
+			assertNonAdminRemoteSubmitRefused(t, clientEnv, locator)
 
+			adminEnv := remoteAdminEnv(f)
 			jobID := submitRemotePull(t, f, locator)
-			assertWatchReportsCompletion(t, clientEnv, jobID)
-			assertJobShowIsTerminal(t, clientEnv, jobID)
+			assertNonAdminForeignJobHidden(t, clientEnv, jobID)
+			assertWatchReportsCompletion(t, adminEnv, jobID)
+			assertJobShowIsTerminal(t, adminEnv, jobID)
 			assertRemoteCachePersisted(t, f)
 			assertRemotePublicationFiles(t, f, first)
 
@@ -145,7 +150,8 @@ func writeRemoteCredentials(t *testing.T, path string) string {
 // extra command-line arguments (the remote flags the operator passes).
 func startDaemonArgs(t *testing.T, bin, stateDir, envPair string, args ...string) *daemonProc {
 	t.Helper()
-	env := envWith(os.Environ(), "GOT_DAEMON_STATE_DIR="+stateDir, "GOT_DHT=off", envPair)
+	trackDaemonDir(t, stateDir)
+	env := envWith(os.Environ(), "GOT_DAEMON_STATE_DIR="+stateDir, "GOT_DAEMON_ENDPOINT=", "GOT_DHT=off", envPair)
 	d := &daemonProc{t: t, bin: bin, stateDir: stateDir, env: env}
 	cmd := exec.Command(bin, args...)
 	cmd.Env = env
@@ -221,13 +227,60 @@ func assertRemoteClientSeesDaemon(t *testing.T, f *remoteFixture, clientEnv []st
 	}
 }
 
-// submitRemotePull submits the pull job with the client CLI over the
-// authenticated TLS channel: `got daemon jobs submit pull` is the command a
-// remote client or mirror runs, and the job id it reports names the work the
-// daemon scheduled — the submitting process is gone a moment later.
+// remoteAdminEnv is remoteClientEnv for the provisioned administrator account.
+func remoteAdminEnv(f *remoteFixture) []string {
+	return envWith(os.Environ(),
+		"GOT_DAEMON_ENDPOINT="+f.listen,
+		"GOT_REMOTE_CA="+f.cert,
+		"GOT_REMOTE_USER="+remoteAdminUser,
+		"GOT_DAEMON_PASSWORD="+remoteAdminPassword,
+	)
+}
+
+// assertNonAdminRemoteSubmitRefused proves an ordinary non-admin credential
+// cannot submit a remote Pull job: PermissionDenied naming administrator, and
+// no job created for that non-admin caller to list.
+func assertNonAdminRemoteSubmitRefused(t *testing.T, clientEnv []string, locator string) {
+	t.Helper()
+	out, err := runGot(t, clientEnv, "daemon", "jobs", "submit", "pull", locator, "--json")
+	if err == nil {
+		t.Fatalf("non-admin remote pull submit succeeded, want PermissionDenied:\n%s", out)
+	}
+	if !strings.Contains(strings.ToLower(out), "administrator") {
+		t.Fatalf("non-admin pull refusal does not explain administrator requirement:\n%s", out)
+	}
+	list, lerr := runGot(t, clientEnv, "daemon", "jobs", "list")
+	if lerr != nil || !strings.Contains(list, "no jobs") {
+		t.Fatalf("refused non-admin submit still queued a job (err=%v):\n%s", lerr, list)
+	}
+}
+
+// assertNonAdminForeignJobHidden proves owner scoping over real TLS: another
+// user's job is invisible in list, show, and cancel with the same NotFound as a
+// nonexistent job, and non-admin list stays empty while admin sees it.
+func assertNonAdminForeignJobHidden(t *testing.T, clientEnv []string, jobID string) {
+	t.Helper()
+	showOut, err := runGot(t, clientEnv, "daemon", "jobs", "show", jobID)
+	if err == nil || !strings.Contains(showOut, "no such job") {
+		t.Fatalf("non-admin jobs show on foreign job %s: err=%v, want no such job failure:\n%s", jobID, err, showOut)
+	}
+	cancelOut, err := runGot(t, clientEnv, "daemon", "jobs", "cancel", jobID)
+	if err == nil || !strings.Contains(cancelOut, "no such job") {
+		t.Fatalf("non-admin jobs cancel on foreign job %s: err=%v, want no such job failure:\n%s", jobID, err, cancelOut)
+	}
+	listOut, err := runGot(t, clientEnv, "daemon", "jobs", "list")
+	if err != nil || strings.Contains(listOut, jobID) {
+		t.Fatalf("non-admin jobs list leaked foreign job %s (err=%v):\n%s", jobID, err, listOut)
+	}
+}
+
+// submitRemotePull submits the pull job with the administrator CLI over the
+// authenticated TLS channel: `got daemon jobs submit pull` needs an admin
+// credential remotely, and the job id it reports names the work the daemon
+// scheduled — the submitting process is gone a moment later.
 func submitRemotePull(t *testing.T, f *remoteFixture, locator string) string {
 	t.Helper()
-	out, err := runGot(t, remoteClientEnv(f), "daemon", "jobs", "submit", "pull", locator, "--json")
+	out, err := runGot(t, remoteAdminEnv(f), "daemon", "jobs", "submit", "pull", locator, "--json")
 	if err != nil {
 		t.Fatalf("submit pull job: %v\n%s", err, out)
 	}

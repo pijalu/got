@@ -4,7 +4,8 @@
 // health, status, statistics, stop, registry administration, and named
 // repository jobs. BitTorrent payload bytes never cross this protocol; they
 // stay on the BitTorrent wire. Every request carries a RequestHeader with the
-// protocol version and, where a mutation can repeat, an idempotency key.
+// protocol version and, where a mutation can repeat, an idempotency key bound
+// to that caller and request payload.
 //
 // Compatibility rules: callers and servers refuse to mutate across an
 // incompatible major protocol version before any state changes; unknown
@@ -22,7 +23,11 @@ option go_package = "github.com/pijalu/got/internal/gotd/v1;gotdv1";
 message RequestHeader {
   // Protocol version the caller was built against.
   int32 protocol = 1;
-  // Idempotency key for repeatable mutations (may be empty for reads).
+  // Idempotency key for repeatable mutations (may be empty for reads). Keys
+  // are scoped per authenticated user and method and bound to the canonical
+  // request payload hash: an identical retry replays the first successful
+  // result, reusing the key with a different payload fails with
+  // InvalidArgument, and errors or non-OK replies are never cached.
   string idempotency_key = 2;
 }
 
@@ -136,7 +141,7 @@ message TorrentProgress {
   int64 uploaded_bytes = 10;
   // peers lists the live connections, ordered by address. The daemon bounds
   // how many it reports; peers_truncated says the bound was reached, so a
-  // caller never reads a cut list as the whole swarm (archive/plan/daemon.md §9: a
+  // caller never reads a cut list as the whole swarm (docs/archive/plan/daemon.md §9: a
   // status request is not an unbounded metrics-cardinality endpoint).
   repeated TorrentPeer peers = 11;
   bool peers_truncated = 12;
@@ -162,7 +167,7 @@ message StatusReply {
   // machines should be told: a dialable host with the actual bound port.
   // Unspecified hosts (a wildcard bind) are never serialized; a daemon with
   // no dialable hint reports an empty list and discovery-only operation
-  // rather than inventing an address (bugs.md §8.3). Raw bind addresses stay
+  // rather than inventing an address. Raw bind addresses stay
   // under swarm_bind_addrs.
   repeated string swarm_addrs = 11;
   // Raw swarm bind addresses, diagnostics only: a wildcard bind appears
@@ -200,7 +205,7 @@ message StatusReply {
   // torrents reports each mounted torrent's piece progress and its live peers,
   // so one status call answers "what is seeding and who is connected". The
   // daemon bounds the list: a status request must not become an unbounded
-  // data-exfiltration or metrics-cardinality endpoint (archive/plan/daemon.md §9), so
+  // data-exfiltration or metrics-cardinality endpoint (docs/archive/plan/daemon.md §9), so
   // both the torrent count and each peer list have a fixed ceiling and a cut
   // peer list says so in peers_truncated.
   repeated TorrentProgress torrents = 20;
@@ -216,6 +221,11 @@ message StatusReply {
   // effective posture is the answer to "is my daemon obfuscating handshakes",
   // and an operator who never set the flag still has one.
   string encryption = 22;
+  // relay_route_conflicts counts hash routes on this publisher's got-relay
+  // session currently refused because another publisher session holds them
+  // under default exclusive route ownership. Zero (the ordinary state) is
+  // omitted from status JSON; replenishment retries with bounded backoff.
+  int32 relay_route_conflicts = 23;
 }
 
 // StatisticsRequest asks for cumulative counters and interval gauges.
@@ -259,11 +269,11 @@ message StatisticsReply {
   int64 jobs_failed = 9;
   int32 restart_recovery_failures = 10;
   // Mounted torrents that carry at least one announce URL: the live gauge
-  // that tracker announcing is in force (archive/plan/tracker.md §6). It counts
+  // that tracker announcing is in force (docs/archive/plan/tracker.md §6). It counts
   // torrents, not announce requests; the announce schedule is the torrent
   // client library's.
   int64 tracker_announcing = 11;
-  // Torrents the daemon wants advertised on the DHT (bugs.md §8): the
+  // Torrents the daemon wants advertised on the DHT: the
   // announce set, including entries still retrying their first successful
   // announce. A publication mid-retry is wanted, not gone.
   int64 announces_live = 12;
@@ -485,15 +495,15 @@ message WatchJobRequest {
   int64 after_sequence = 3;
 }
 
-// Publisher is the authenticated receive-pack service (archive/plan/daemon.md §12).
+// Publisher is the authenticated receive-pack service (docs/archive/plan/daemon.md §12).
 // It is enabled only for a daemon that holds a writable publisher repository's
-// signing key, authenticated like every other remote call, and bounded by
-// frame, pack, and session limits.
+// signing key, requires an administrator credential from remote callers, and
+// is bounded by frame, pack, and session limits.
 service Publisher {
   // ReceivePack runs one authenticated push session. The client streams the
   // Git receive-pack protocol bytes after its header; the server streams the
   // advertisement and report-status bytes back. Payload bytes are never
-  // transcoded into JSON.
+  // transcoded into JSON. Remote callers need an administrator credential.
   rpc ReceivePack(stream ReceiveFrame) returns (stream ReceiveEvent);
 }
 
@@ -597,7 +607,12 @@ message SetLimitsRequest {
 
 // Daemon is the got daemon control service. Deadlines, bounded message
 // sizes, bounded concurrent streams, cancellation, and authentication are
-// mandatory at both ends.
+// mandatory at both ends. Over the remote TLS listener, non-administrator
+// credentials may call only Health, Status, Statistics, GetLimits,
+// ListRepositories, GetJob, ListJobs, CancelJob (unary) and WatchJob
+// (stream), and only for jobs they own (administrators and local IPC see
+// all jobs); every other remote method requires an administrator
+// credential, and PruneRoot is local IPC only. Local IPC is unrestricted.
 service Daemon {
   // Health reports readiness and protocol compatibility.
   rpc Health(HealthRequest) returns (HealthReply);
@@ -607,36 +622,55 @@ service Daemon {
   rpc Statistics(StatisticsRequest) returns (StatisticsReply);
   // GetLimits reports the bandwidth policy in force.
   rpc GetLimits(GetLimitsRequest) returns (LimitsReply);
-  // SetLimits re-limits the running seeder without a restart.
+  // SetLimits re-limits the running seeder without a restart. Remote callers
+  // need an administrator credential (checked in the handler as well as the
+  // interceptor).
   rpc SetLimits(SetLimitsRequest) returns (LimitsReply);
-  // Stop performs a graceful drain and shuts the daemon down.
+  // Stop performs a graceful drain and shuts the daemon down. Remote callers
+  // need an administrator credential.
   rpc Stop(StopRequest) returns (StopReply);
 
-  // ListRepositories lists the registry.
+  // ListRepositories lists the registry. Remote replies omit server-local
+  // source paths for all callers.
   rpc ListRepositories(ListRepositoriesRequest) returns (ListRepositoriesReply);
   // AddRepository registers one source and schedules verified recovery.
+  // Remote callers need an administrator credential.
   rpc AddRepository(AddRepositoryRequest) returns (RepositoryReply);
   // RemoveRepository unregisters one source without deleting content.
+  // Remote callers need an administrator credential.
   rpc RemoveRepository(RemoveRepositoryRequest) returns (RepositoryReply);
   // RescanRepository re-verifies one (or every) registered source.
+  // Remote callers need an administrator credential.
   rpc RescanRepository(RescanRepositoryRequest) returns (JobReply);
 
-  // Pull runs a daemon-local fetch/verify/materialize job.
+  // Pull runs a daemon-local fetch/verify/materialize job. Remote callers
+  // need an administrator credential because the job consumes daemon
+  // disk/network and persists a cache registration; local IPC is unrestricted.
   rpc Pull(PullRequest) returns (JobReply);
   // Publish stages, verifies, and resumes publication of a registered source.
+  // Remote callers need an administrator credential (spends signing keys and
+  // advances sequences); local IPC is unrestricted.
   rpc Publish(PublishRequest) returns (JobReply);
-  // GetJob queries one job.
+  // GetJob queries one job. Non-admin remote callers get only their own jobs
+  // (NotFound otherwise); administrators and local IPC can read any job.
   rpc GetJob(GetJobRequest) returns (JobReply);
-  // ListJobs lists known jobs.
+  // ListJobs lists known jobs. Non-admin remote callers see only their own
+  // jobs; administrators and local IPC see all.
   rpc ListJobs(ListJobsRequest) returns (ListJobsReply);
-  // CancelJob cancels one job.
+  // CancelJob cancels one job. Non-admin remote callers may cancel only their
+  // own jobs (NotFound otherwise); administrators and local IPC can cancel any.
   rpc CancelJob(CancelJobRequest) returns (JobReply);
-  // WatchJob streams progress events for one job.
+  // WatchJob streams progress events for one job. Non-admin remote callers
+  // may watch only their own jobs (NotFound otherwise).
   rpc WatchJob(WatchJobRequest) returns (stream JobEvent);
 
+  // Prune prunes owned cache roots. Remote callers need an administrator
+  // credential.
   rpc Prune(PruneRequest) returns (PruneReply);
   // PruneRoot is the local-IPC form that selects the exact cache root.
   // A separate method makes an older daemon fail closed as unimplemented
   // instead of ignoring an unknown cache_root and pruning its default root.
+  // Its handler refuses every remote caller, administrator or not, with
+  // PermissionDenied.
   rpc PruneRoot(PruneRequest) returns (PruneReply);
 }

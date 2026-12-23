@@ -7,6 +7,8 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -75,17 +77,40 @@ func ephemeralCertificate() (tls.Certificate, error) {
 }
 
 // clientTransport returns the publisher's TLS client configuration. It skips
-// certificate verification on purpose: an ephemeral relay certificate has no
-// authority to chain to, and treating one as an identity would claim an
-// authentication this project does not perform. The handshake buys encryption
-// and forward secrecy for the leg that crosses whatever network blocks the
-// publisher; repository trust stays with the signed snapshot.
-func clientTransport() *tls.Config {
-	return &tls.Config{
-		InsecureSkipVerify: true, //nolint:gosec // no relay identity exists to verify; see above
+// PKI chain verification because a relay's self-signed certificate has no CA to
+// chain to. When pins are supplied, VerifyConnection checks the leaf DER's
+// SHA-256 against them in constant time before the publisher proves its key or
+// opens any registration stream. With no pins, behavior is unchanged: encryption
+// and forward secrecy against passive observers, and repository trust stays with
+// the signed snapshot.
+func clientTransport(pins ...[32]byte) *tls.Config {
+	config := &tls.Config{
+		InsecureSkipVerify: true, //nolint:gosec // pinning, when configured, is enforced in VerifyConnection
 		MinVersion:         tls.VersionTLS13,
 		NextProtos:         []string{publisherALPN},
 	}
+	if len(pins) > 0 {
+		expected := append([][32]byte(nil), pins...)
+		config.VerifyConnection = func(cs tls.ConnectionState) error {
+			return verifyCertificatePins(cs, expected)
+		}
+	}
+	return config
+}
+
+func verifyCertificatePins(cs tls.ConnectionState, expected [][32]byte) error {
+	if len(cs.PeerCertificates) == 0 {
+		return fmt.Errorf("%w: relay presented no certificate", ErrCertPinMismatch)
+	}
+	leaf := sha256.Sum256(cs.PeerCertificates[0].Raw)
+	matched := 0
+	for _, pin := range expected {
+		matched |= subtle.ConstantTimeCompare(leaf[:], pin[:])
+	}
+	if matched != 1 {
+		return fmt.Errorf("%w: expected SHA-256 of relay leaf certificate to match configured pin", ErrCertPinMismatch)
+	}
+	return nil
 }
 
 // acceptPublisherTransport runs the server side of the publisher handshake on an
@@ -100,9 +125,10 @@ func acceptPublisherTransport(conn net.Conn, config *tls.Config, first byte) (ne
 
 // dialPublisherTransport runs the client side of the publisher handshake on a
 // freshly dialled connection. The caller's deadline on conn bounds it.
-func dialPublisherTransport(ctx context.Context, conn net.Conn) (net.Conn, error) {
-	secure := tls.Client(conn, clientTransport())
+func dialPublisherTransport(ctx context.Context, conn net.Conn, pins ...[32]byte) (net.Conn, error) {
+	secure := tls.Client(conn, clientTransport(pins...))
 	if err := secure.HandshakeContext(ctx); err != nil {
+		_ = conn.Close()
 		return nil, fmt.Errorf("publisher transport handshake: %w", err)
 	}
 	return secure, nil

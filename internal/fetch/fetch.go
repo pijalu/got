@@ -5,7 +5,7 @@
 // pointer, verify the signed snapshot, download artifacts over torrents, and
 // apply them to a verified bare mirror that is only then served to Git.
 //
-// Verification order is fixed by archive/plan.md §3.1 and is load-bearing: signature,
+// Verification order is fixed by docs/archive/plan.md §3.1 and is load-bearing: signature,
 // repository/format, sequence monotonicity, artifact info-hash and digest, then
 // `git bundle verify` + `git fsck --strict` + exact ref equality.
 package fetch
@@ -64,7 +64,7 @@ type Options struct {
 	Source Source
 	// Peers are explicit peer hints (--peer, GOT_PEERS). They are merged into the
 	// set every artifact dials, so a node that knows one address never needs
-	// discovery at all (archive/plan.md §9.6).
+	// discovery at all (docs/archive/plan.md §9.6).
 	Peers []string
 	// Webseeds are operator-chosen BEP 19 origins (--webseed, GOT_WEBSEED). They
 	// are an addition to the swarm, never a substitute for it: every piece they
@@ -72,7 +72,7 @@ type Options struct {
 	// back to GOT_WEBSEED, so the remote helper and the daemon read the same
 	// variable without a flag ever crossing a process boundary. A url-list
 	// carried by a metainfo is never dialled — provenance decides that, not this
-	// field (archive/plan/reachability-implementation.md §5).
+	// field (docs/archive/plan/reachability-implementation.md §5).
 	Webseeds []string
 	// Limits bound what the fetch peer consumes. A zero value reads GOT_MAX_*,
 	// so an operator's cap governs the consumer path as it governs a seeder, and
@@ -80,7 +80,7 @@ type Options struct {
 	// of adding a second allowance.
 	Limits torrentx.Limits
 	// Announce, when set, advertises every chunk this run verifies, so a clone
-	// is a contribution rather than a pure download (archive/plan.md §9.6). A nil
+	// is a contribution rather than a pure download (docs/archive/plan.md §9.6). A nil
 	// announcer still fetches and still seeds: it just cannot say where.
 	Announce swarm.Announcer
 	// NoAnnounce is the --no-announce switch: with it set, the serving peer
@@ -96,7 +96,7 @@ type Options struct {
 	// Trackers are the announce tiers the locator carried (pointer array,
 	// magnet tr=), set by the run from its resolution — never a user flag.
 	// They are merged into the serving peer's announce set alongside
-	// GOT_TRACKERS (archive/plan/tracker.md §3, §5).
+	// GOT_TRACKERS (docs/archive/plan/tracker.md §3, §5).
 	Trackers [][]string
 	// Warn receives degraded-discovery and serving complaints. Git protocol
 	// traffic owns stdout, so a caller passes something that writes to stderr.
@@ -105,6 +105,11 @@ type Options struct {
 	// before it fails. It is not a deadline on the total work, so a slow but
 	// progressing transfer finishes however long it needs.
 	Timeout time.Duration
+	// AllowStale lets a source that supports rollback opt-in serve its verified
+	// cached snapshot when the beacon sequence rolls back (flag --allow-stale).
+	// Default false refuses rollback. Integrity checks and state.json
+	// CheckSequence always still apply.
+	AllowStale bool
 }
 
 // Result reports a completed fetch.
@@ -214,7 +219,7 @@ func fetchRun(ctx context.Context, opts Options) (*Result, error) {
 	}
 	// The locator's trackers govern every torrent this run mounts: the
 	// serving peer announces chunk fetches to the same URLs the snapshot was
-	// found through (archive/plan/tracker.md §3 consumer contract).
+	// found through (docs/archive/plan/tracker.md §3 consumer contract).
 	opts.Trackers = resolved.Trackers
 	cacheHeld := false
 	defer func() {
@@ -268,12 +273,19 @@ func resolveLocked(ctx context.Context, opts Options) (pointer.Snapshot, func(),
 	if err != nil {
 		return pointer.Snapshot{}, nil, err
 	}
-	resolved, err := opts.Source.Resolve(ctx)
+	resolved, err := resolveWithPolicy(ctx, opts)
 	if err != nil {
 		unlock()
 		return pointer.Snapshot{}, nil, err
 	}
 	return resolved, unlock, nil
+}
+
+func resolveWithPolicy(ctx context.Context, opts Options) (pointer.Snapshot, error) {
+	if opts.AllowStale {
+		EnableStaleCache(opts.Source, true)
+	}
+	return opts.Source.Resolve(ctx)
 }
 
 // apply brings the cache up to the verified snapshot while holding the lock.

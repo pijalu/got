@@ -85,6 +85,21 @@ func packedLink(key *identity.Key, sequence int64, snapDesc artifact.Descriptor,
 // publisher's dialable addresses, which is what makes the file work for a receiver
 // that cannot resolve the repository name.
 func writeTorrent(path string, snapDesc artifact.Descriptor, peers []string) (string, error) {
+	abs, err := resolveTorrentPath(path)
+	if err != nil || abs == "" {
+		return "", err
+	}
+	data, err := encodeTorrent(snapDesc, peers)
+	if err != nil {
+		return "", err
+	}
+	if err := fsx.WriteFileAtomic(abs, data, 0o644); err != nil {
+		return "", fmt.Errorf("write torrent file: %w", err)
+	}
+	return abs, nil
+}
+
+func resolveTorrentPath(path string) (string, error) {
 	if path == "" {
 		return "", nil
 	}
@@ -92,9 +107,14 @@ func writeTorrent(path string, snapDesc artifact.Descriptor, peers []string) (st
 	if err != nil {
 		return "", fmt.Errorf("resolve torrent path %s: %w", path, err)
 	}
+	return abs, nil
+}
+
+// encodeTorrent renders the snapshot torrent document bytes without touching disk.
+func encodeTorrent(snapDesc artifact.Descriptor, peers []string) ([]byte, error) {
 	mi, err := metainfo.Load(bytes.NewReader(snapDesc.Metainfo))
 	if err != nil {
-		return "", fmt.Errorf("read staged snapshot metainfo: %w", err)
+		return nil, fmt.Errorf("read staged snapshot metainfo: %w", err)
 	}
 	mi.Nodes = make([]metainfo.Node, 0, len(peers))
 	for _, peer := range peers {
@@ -102,30 +122,43 @@ func writeTorrent(path string, snapDesc artifact.Descriptor, peers []string) (st
 	}
 	var buf bytes.Buffer
 	if err := mi.Write(&buf); err != nil {
-		return "", fmt.Errorf("encode torrent file: %w", err)
+		return nil, fmt.Errorf("encode torrent file: %w", err)
 	}
-	if err := fsx.WriteFileAtomic(abs, buf.Bytes(), 0o644); err != nil {
-		return "", fmt.Errorf("write torrent file: %w", err)
-	}
-	return abs, nil
+	return buf.Bytes(), nil
 }
 
-// writePointer publishes the mutable pointer last, after the artifacts it names
-// are staged, hashed, and seeded. It links the metainfo of every chunk; the
-// snapshot document travels by magnet, so it is not repeated here. trackers are
-// the publisher-chosen announce tiers recorded alongside peers as availability
-// hints; empty leaves the pointer trackerless.
+// writePointer atomically writes the mutable pointer file. Callers that also
+// advance publisher state must order their commits (got publish uses
+// commitOutputs: .torrent, then pointer, then state.json last; daemon pushes use
+// the §12.3 transaction record).
 func writePointer(path, stateDir string, key *identity.Key, sequence int64, digest string,
 	chunks []artifact.Descriptor, peers []string, trackers [][]string,
 ) error {
-	dir := filepath.Dir(path)
-	snapshotLocation, err := relativeTo(dir, filepath.Join(stateDir, snapshotRel(sequence)))
+	data, err := encodePointer(path, stateDir, key, sequence, digest, chunks, peers, trackers)
 	if err != nil {
 		return err
 	}
+	if err := fsx.WriteFileAtomic(path, data, 0o644); err != nil {
+		return fmt.Errorf("write pointer: %w", err)
+	}
+	return nil
+}
+
+// encodePointer renders the pointer JSON bytes without touching disk. It links
+// the metainfo of every chunk; the snapshot document travels by magnet, so it is
+// not repeated here. trackers are the publisher-chosen announce tiers recorded
+// alongside peers as availability hints; empty leaves the pointer trackerless.
+func encodePointer(path, stateDir string, key *identity.Key, sequence int64, digest string,
+	chunks []artifact.Descriptor, peers []string, trackers [][]string,
+) ([]byte, error) {
+	dir := filepath.Dir(path)
+	snapshotLocation, err := relativeTo(dir, filepath.Join(stateDir, snapshotRel(sequence)))
+	if err != nil {
+		return nil, err
+	}
 	links, err := artifactLinks(dir, chunks)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	p := pointer.Pointer{
 		Format:         pointer.Format,
@@ -139,12 +172,9 @@ func writePointer(path, stateDir string, key *identity.Key, sequence int64, dige
 	}
 	data, err := json.Marshal(p)
 	if err != nil {
-		return fmt.Errorf("encode pointer: %w", err)
+		return nil, fmt.Errorf("encode pointer: %w", err)
 	}
-	if err := fsx.WriteFileAtomic(path, append(data, '\n'), 0o644); err != nil {
-		return fmt.Errorf("write pointer: %w", err)
-	}
-	return nil
+	return append(data, '\n'), nil
 }
 
 // artifactLinks expresses every chunk's metainfo path relative to the pointer.

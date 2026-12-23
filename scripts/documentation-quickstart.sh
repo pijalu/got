@@ -23,12 +23,14 @@ export PATH="$BIN:$PATH"
 export GIT_TERMINAL_PROMPT=0
 
 pub() {
-  env GOT_CACHE="$PUB_CACHE" GOT_DAEMON_STATE_DIR="$PUB_STATE" \
+  env -u GOT_DAEMON_ENDPOINT -u GOT_DAEMON -u GOT_NO_DAEMON \
+    GOT_CACHE="$PUB_CACHE" GOT_DAEMON_STATE_DIR="$PUB_STATE" \
     GOT_DHT=off GOT_DAEMON_PROFILE=loopback GOT_NO_TRACKER=1 GOT_FETCH_TIMEOUT=90s GIT_TERMINAL_PROMPT=0 "$@"
 }
 
 con() {
-  env GOT_CACHE="$CON_CACHE" GOT_DAEMON_STATE_DIR="$CON_STATE" \
+  env -u GOT_DAEMON_ENDPOINT -u GOT_DAEMON -u GOT_NO_DAEMON \
+    GOT_CACHE="$CON_CACHE" GOT_DAEMON_STATE_DIR="$CON_STATE" \
     GOT_DHT=off GOT_DAEMON_PROFILE=loopback GOT_NO_TRACKER=1 GOT_FETCH_TIMEOUT=90s GIT_TERMINAL_PROMPT=0 "$@"
 }
 
@@ -115,14 +117,53 @@ publisher_peer() {
     sed 's/ (private)$//; s/ (public)$//' | tr ',' '\n' | sed 's/^ *//' | grep '^127\.0\.0\.1:' | head -n 1
 }
 
-cleanup() {
-  if [ -n "$BG_PID" ]; then
-    kill -KILL "$BG_PID" 2>/dev/null || true
+stop_state_pid_backstop() {
+  sd=$1
+  pidfile="$sd/daemon.pid"
+  [ -f "$pidfile" ] || return 0
+  pid=$(cat "$pidfile" 2>/dev/null || true)
+  case "$pid" in
+    ''|*[!0-9]*) return 0 ;;
+  esac
+  kill -0 "$pid" 2>/dev/null || return 0
+  kill -TERM "$pid" 2>/dev/null || true
+  i=0
+  while [ "$i" -lt 20 ] && kill -0 "$pid" 2>/dev/null; do
+    sleep 0.1
+    i=$((i + 1))
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    kill -KILL "$pid" 2>/dev/null || true
   fi
-  pub got daemon stop >/dev/null 2>&1 || true
-  con got daemon stop >/dev/null 2>&1 || true
 }
-trap cleanup EXIT INT TERM
+
+cleanup() {
+  status=$?
+  if [ -n "${CLEANED:-}" ]; then
+    return 0
+  fi
+  CLEANED=1
+  if [ -n "${BG_PID:-}" ]; then
+    kill -TERM "$BG_PID" 2>/dev/null || true
+  fi
+  for dir in "$PUB_STATE" "$CON_STATE"; do
+    env -u GOT_DAEMON_ENDPOINT -u GOT_DAEMON -u GOT_NO_DAEMON \
+      PATH="$BIN:$PATH" GOT_DAEMON_STATE_DIR="$dir" \
+      got daemon stop >/dev/null 2>&1 || true
+  done
+  for dir in "$PUB_STATE" "$CON_STATE"; do
+    stop_state_pid_backstop "$dir"
+  done
+  if [ -n "${BG_PID:-}" ]; then
+    kill -KILL "$BG_PID" 2>/dev/null || true
+    wait "$BG_PID" 2>/dev/null || true
+    BG_PID=
+  fi
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 mkdir -p "$ROOT"
 printf '# Publisher: initialise and commit\n'
@@ -134,7 +175,8 @@ run_pub got commit --repo "$PUB" -m "first commit"
 printf '\n# Publisher: publish, copy the exact packed line, and seed\n'
 PUBLISH_LOG="$ROOT/publish.log"
 show_command got publish --repo "$PUB" --pointer "$POINTER" --listen 127.0.0.1:0 --offline --no-tracker
-env GOT_CACHE="$PUB_CACHE" GOT_DAEMON_STATE_DIR="$PUB_STATE" \
+env -u GOT_DAEMON_ENDPOINT -u GOT_DAEMON -u GOT_NO_DAEMON \
+  GOT_CACHE="$PUB_CACHE" GOT_DAEMON_STATE_DIR="$PUB_STATE" \
   GOT_DHT=off GOT_NO_TRACKER=1 GOT_FETCH_TIMEOUT=90s GIT_TERMINAL_PROMPT=0 \
   got publish --repo "$PUB" --pointer "$POINTER" --listen 127.0.0.1:0 --offline --no-tracker >"$PUBLISH_LOG" 2>&1 &
 BG_PID=$!
@@ -211,7 +253,8 @@ run_git -C "$CONSUMER" fsck --strict --no-dangling --no-progress
 printf '\n# Consumer: explicit cache seeding and final monitoring\n'
 SEED_LOG="$ROOT/seed.log"
 show_command got seed --cache "$CON_CACHE" --listen 127.0.0.1:0 --offline --no-tracker
-env GOT_CACHE="$CON_CACHE" GOT_DAEMON_STATE_DIR="$CON_STATE" \
+env -u GOT_DAEMON_ENDPOINT -u GOT_DAEMON -u GOT_NO_DAEMON \
+  GOT_CACHE="$CON_CACHE" GOT_DAEMON_STATE_DIR="$CON_STATE" \
   GOT_DHT=off GOT_NO_TRACKER=1 GOT_FETCH_TIMEOUT=90s GIT_TERMINAL_PROMPT=0 \
   got seed --cache "$CON_CACHE" --listen 127.0.0.1:0 --offline --no-tracker >"$SEED_LOG" 2>&1 &
 BG_PID=$!
@@ -226,7 +269,8 @@ printf '\n# Publisher: explicit serve recovery after stopping the daemon\n'
 run_pub got daemon stop
 SERVE_LOG="$ROOT/serve.log"
 show_command got serve --repo "$PUB" --pointer "$POINTER" --listen 127.0.0.1:0 --offline --no-tracker
-env GOT_CACHE="$PUB_CACHE" GOT_DAEMON_STATE_DIR="$PUB_STATE" \
+env -u GOT_DAEMON_ENDPOINT -u GOT_DAEMON -u GOT_NO_DAEMON \
+  GOT_CACHE="$PUB_CACHE" GOT_DAEMON_STATE_DIR="$PUB_STATE" \
   GOT_DHT=off GOT_NO_TRACKER=1 GOT_FETCH_TIMEOUT=90s GIT_TERMINAL_PROMPT=0 \
   got serve --repo "$PUB" --pointer "$POINTER" --listen 127.0.0.1:0 --offline --no-tracker >"$SERVE_LOG" 2>&1 &
 BG_PID=$!

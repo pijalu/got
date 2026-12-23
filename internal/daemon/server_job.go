@@ -16,7 +16,7 @@ import (
 	"github.com/pijalu/got/internal/trackerlist"
 )
 
-// The job RPCs (archive/plan/daemon.md §9): Pull and Publish are scheduled daemon
+// The job RPCs (docs/archive/plan/daemon.md §9): Pull and Publish are scheduled daemon
 // work with bounded concurrency; Get/List/Cancel/Watch observe and steer it.
 // Terminal job states are immutable, and watch streams end at the terminal
 // event so clients never guess when a job finished.
@@ -42,6 +42,8 @@ func callerIsRemote(ctx context.Context) bool {
 // Pull schedules one daemon-local fetch/verify/materialize job for one
 // locator (§3). It never mutates a caller checkout: the materialized mirror
 // lives in the daemon's own cache, and verified artifacts keep seeding.
+// Remote callers need an administrator credential because the job consumes
+// daemon disk/network and persists a cache registration (remote_authz.go).
 func (s *server) Pull(ctx context.Context, req *gotdv1.PullRequest) (*gotdv1.JobReply, error) {
 	if err := checkVersion(req.GetHeader()); err != nil {
 		return nil, err
@@ -58,11 +60,9 @@ func (s *server) Pull(ctx context.Context, req *gotdv1.PullRequest) (*gotdv1.Job
 		return nil, status.Errorf(codes.InvalidArgument,
 			"locator is too long (%d > %d characters)", len(locator), maxLocatorChars)
 	}
-	job, err := s.jobs.Submit(kindPull, req.GetHeader().GetIdempotencyKey(), s.pullBody(locator))
-	if err != nil {
-		return nil, err
-	}
-	return job.snapshot(), nil
+	key, hash := jobKeyAndHash(req)
+	job, err := s.jobs.Submit(ctx, kindPull, key, hash, s.pullBody(locator))
+	return pullReply(job, err)
 }
 
 // pullBody runs one fetch into the daemon's own cache and keeps the verified
@@ -105,7 +105,8 @@ func (s *server) pullBody(locator string) jobBody {
 
 // Publish schedules one registered publisher refresh as a daemon job. Changed
 // public refs produce a new signed publication; unchanged refs are re-verified
-// and re-seeded without minting another sequence.
+// and re-seeded without minting another sequence. Remote callers need an admin
+// credential (spends the daemon's signing key and advances sequences).
 func (s *server) Publish(ctx context.Context, req *gotdv1.PublishRequest) (*gotdv1.JobReply, error) {
 	if err := checkVersion(req.GetHeader()); err != nil {
 		return nil, err
@@ -127,11 +128,9 @@ func (s *server) Publish(ctx context.Context, req *gotdv1.PublishRequest) (*gotd
 	if id == "" {
 		return nil, status.Error(codes.InvalidArgument, "publish needs a repository id")
 	}
-	job, err := s.jobs.Submit(kindPublish, req.GetHeader().GetIdempotencyKey(), s.publishBody(id))
-	if err != nil {
-		return nil, err
-	}
-	return job.snapshot(), nil
+	key, hash := jobKeyAndHash(req)
+	job, err := s.jobs.Submit(ctx, kindPublish, key, hash, s.publishBody(id))
+	return pullReply(job, err)
 }
 
 // publishBody uses the same serialized refresh as the source watcher, then
@@ -154,46 +153,87 @@ func (s *server) publishBody(id string) jobBody {
 	}
 }
 
-// GetJob reports one job's reply.
+// jobKeyAndHash returns the idempotency key paired with the canonical request
+// payload hash. If a request cannot be deterministically hashed, the key is
+// dropped rather than risk colliding distinct payloads under one key.
+func jobKeyAndHash(req any) (string, [32]byte) {
+	hash, ok := requestPayloadHash(req)
+	if !ok {
+		return "", [32]byte{}
+	}
+	key := ""
+	if h, ok := req.(headered); ok && h.GetHeader() != nil {
+		key = h.GetHeader().GetIdempotencyKey()
+	}
+	return key, hash
+}
+
+func pullReply(job *Job, err error) (*gotdv1.JobReply, error) {
+	if err != nil {
+		return nil, err
+	}
+	return job.snapshot(), nil
+}
+
+// GetJob reports one job's reply (own jobs only for non-admin remote callers).
 func (s *server) GetJob(ctx context.Context, req *gotdv1.GetJobRequest) (*gotdv1.JobReply, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	reply, err := s.jobs.Get(req.GetJobId())
+	reply, err := s.jobs.Get(ctx, req.GetJobId())
 	if err != nil {
 		return nil, err
 	}
 	return reply, nil
 }
 
-// ListJobs lists the retained jobs, newest first.
+// ListJobs lists retained jobs newest first: own jobs for non-admin remote
+// callers, all jobs for administrators and local IPC.
 func (s *server) ListJobs(ctx context.Context, req *gotdv1.ListJobsRequest) (*gotdv1.ListJobsReply, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	return &gotdv1.ListJobsReply{Jobs: s.jobs.List()}, nil
+	return &gotdv1.ListJobsReply{Jobs: s.jobs.List(ctx)}, nil
 }
 
-// CancelJob cancels one job: queued jobs never run, running jobs are
-// cancelled through their context, and terminal jobs report their immutable
-// state.
+// CancelJob cancels one job owned by the caller (or any job for admin / local
+// IPC): queued jobs never run, running jobs are cancelled through their context,
+// and terminal jobs report their immutable state.
 func (s *server) CancelJob(ctx context.Context, req *gotdv1.CancelJobRequest) (*gotdv1.JobReply, error) {
 	if err := checkVersion(req.GetHeader()); err != nil {
 		return nil, err
 	}
-	reply, err := s.jobs.Cancel(req.GetJobId())
+	reply, err := s.jobs.Cancel(ctx, req.GetJobId())
 	if err != nil {
 		return nil, err
 	}
 	return reply, nil
 }
 
-// WatchJob streams one job's progress events until its terminal event.
-// History replay is bounded by the job's ring; a client that fell behind
-// reconnects with after_sequence instead of the job buffering for it.
+// WatchJob streams one job's progress events until its terminal event. Owner
+// scoping is enforced inside the stream handler via stream.Context() (which
+// carries the authenticated remote identity): non-admin callers may watch only
+// their own jobs. History replay is bounded by the job's ring; a client that
+// fell behind reconnects with after_sequence instead of buffering for it.
 func (s *server) WatchJob(req *gotdv1.WatchJobRequest, stream gotdv1.Daemon_WatchJobServer) error {
-	if err := stream.Context().Err(); err != nil {
+	ctx := stream.Context()
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return s.jobs.Watch(stream.Context(), req.GetJobId(), req.GetAfterSequence(), stream.Send)
+	if err := requireJobWatchAccess(ctx, s.jobs, req.GetJobId()); err != nil {
+		return err
+	}
+	return s.jobs.Watch(ctx, req.GetJobId(), req.GetAfterSequence(), stream.Send)
+}
+
+// requireJobWatchAccess checks ownership up front in the WatchJob stream
+// handler itself (also enforced inside jobManager.Watch).
+func requireJobWatchAccess(ctx context.Context, m *jobManager, id string) error {
+	m.mu.Lock()
+	job := m.jobs[id]
+	m.mu.Unlock()
+	if job == nil || !jobAccessibleTo(job, ctx) {
+		return jobNotFoundError()
+	}
+	return nil
 }

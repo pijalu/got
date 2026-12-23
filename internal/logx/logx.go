@@ -56,8 +56,13 @@ func Level() log.Level {
 // With GOT_DEBUG set it is the process default, so upstream detail is preserved. Without
 // it, only errors pass: a message the library classifies as an error means a transfer or
 // a lookup failed, and that is worth showing next to got's own diagnostic.
+//
+// The default level is pinned to Warning because anacrolix/log leaves it NotSet when
+// GO_LOG_DEFAULT_LEVEL is unset, and NotSet.LessThan is always false: without a concrete
+// default level, libraries' Printf/Print/Log calls bypass filterLevel entirely and write
+// NIL-level records straight to stderr.
 func Logger() log.Logger {
-	return log.Default.WithFilterLevel(Level())
+	return log.Default.WithDefaultLevel(log.Warning).WithFilterLevel(Level())
 }
 
 // Slogger is the same policy for the torrent client, whose configuration takes an

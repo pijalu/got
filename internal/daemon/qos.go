@@ -108,6 +108,9 @@ func (s *server) GetLimits(ctx context.Context, req *gotdv1.GetLimitsRequest) (*
 // and every named repository's caps are written to its registry record and installed
 // on the torrents it owns.
 func (s *server) SetLimits(ctx context.Context, req *gotdv1.SetLimitsRequest) (*gotdv1.LimitsReply, error) {
+	if err := requireAdminForRemote(ctx, gotdv1.Daemon_SetLimits_FullMethodName); err != nil {
+		return nil, err
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

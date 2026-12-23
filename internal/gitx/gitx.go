@@ -5,7 +5,7 @@
 // when a `git` binary is on PATH and GOT_NO_GIT does not forbid it. Every
 // command goes through this package with an argument array and no shell.
 //
-// Since M18 (archive/plan.md §3.4) canonical git is no longer the only engine: when it
+// Since M18 (docs/archive/plan.md §3.4) canonical git is no longer the only engine: when it
 // is absent or disabled, internal/gitlocal answers the same gitops.Ops contract
 // on go-git.
 // Both engines satisfy gitops.Ops, which is what makes the transition invisible

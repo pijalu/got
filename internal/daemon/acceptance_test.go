@@ -3,11 +3,11 @@
 
 package daemon
 
-// M25 operational acceptance (archive/plan/daemon.md §11 M25.1–M25.2): the
-// service-wrapper foreground unit drains on its termination signal, a killed
-// daemon's state is recovered by the next start (soaked over repeated
-// cycles), an unwritable state root fails startup cleanly instead of leaving
-// debris, and a low file-descriptor budget still yields a working daemon.
+// M25 operational acceptance (docs/archive/plan/daemon.md §11 M25.1–M25.2): the
+// service-wrapper foreground unit drains on its termination signal, an
+// unwritable state root fails startup cleanly instead of leaving debris, and
+// a low file-descriptor budget still yields a working daemon. The SIGKILL
+// crash-recovery soak lives in acceptance_unix_test.go.
 
 import (
 	"context"
@@ -66,80 +66,16 @@ func TestForegroundSignalDrainReleasesState(t *testing.T) {
 	}
 	waitDaemonExitAt(t, root)
 
-	// The drained state must be startable again without human cleanup.
+	// The drained state must be startable again without human cleanup. Stop it
+	// before returning so no replacement daemon outlives the test; stateDirForTest
+	// also tracks root so a failure above still stops the replacement.
 	if out, err := runGot(t, bin, root, "daemon", "start"); err != nil {
 		t.Fatalf("restart after foreground drain: %v\n%s", err, out)
 	}
-}
-
-// TestCrashRecoverySoakAfterSigkill soaks the §10 crash contract: a daemon
-// killed without any drain leaves socket and PID debris behind, and the next
-// start recovers — registry intact, seeds re-verified and re-registered —
-// over repeated cycles, not just one lucky restart.
-func TestCrashRecoverySoakAfterSigkill(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("SIGKILL semantics are the unix crash model")
+	if err := StopLocal(root, 10*time.Second); err != nil {
+		t.Fatalf("stop restarted daemon: %v", err)
 	}
-	if testing.Short() {
-		t.Skip("crash soak needs the real binary")
-	}
-	bin := buildGot(t)
-	root := stateDirForTest(t)
 	waitDaemonExitAt(t, root)
-
-	gitDir := publisherFixture(t, root, "repo", "demo")
-	dataDir := publishDataDir(gitDir)
-	ingestArtifact(t, dataDir, "soak.pack", 8192)
-
-	const cycles = 3
-	for cycle := 1; cycle <= cycles; cycle++ {
-		if out, err := runGot(t, bin, root, "daemon", "start"); err != nil {
-			t.Fatalf("cycle %d: daemon start: %v\n%s", cycle, err, out)
-		}
-		c := dialForTest(t, root)
-		if cycle == 1 {
-			mustAddRepository(t, c, gitDir)
-		}
-		awaitTorrents(t, c, 1)
-		st, err := c.Status(context.Background())
-		if err != nil {
-			t.Fatalf("cycle %d: status: %v", cycle, err)
-		}
-		_ = c.Close()
-		if st.Registry.Repositories != 1 {
-			t.Fatalf("cycle %d: registry shows %d repositories, want 1", cycle, st.Registry.Repositories)
-		}
-
-		// The crash: no stop, no drain, SIGKILL to the detached process.
-		pid, err := ReadPID(root)
-		if err != nil {
-			t.Fatalf("cycle %d: ReadPID before crash: %v", cycle, err)
-		}
-		killPID(t, pid)
-		waitProcessGone(t, pid)
-		assertCrashDebrisPresent(t, root)
-
-		// The restart must recover everything without human cleanup.
-		if out, err := runGot(t, bin, root, "daemon", "start"); err != nil {
-			t.Fatalf("cycle %d: restart after crash: %v\n%s", cycle, err, out)
-		}
-		c2 := dialForTest(t, root)
-		awaitTorrents(t, c2, 1)
-		_ = c2.Close()
-	}
-
-	// Cleanup runs the graceful drain over the recovered state.
-	stopDaemon(t, bin, root)
-}
-
-// assertCrashDebrisPresent proves the crash was real: the debris a crash
-// leaves behind is exactly what the next start must clean up.
-func assertCrashDebrisPresent(t *testing.T, root string) {
-	t.Helper()
-	l := NewLayout(root)
-	if _, err := os.Stat(l.PID); err != nil {
-		t.Fatalf("crash left no PID debris: %v", err)
-	}
 }
 
 // TestServeStartupFailsCleanWhenStateUnwritable is the disk-full relay: a

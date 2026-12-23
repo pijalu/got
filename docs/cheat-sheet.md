@@ -12,7 +12,7 @@ peer addresses and have no access control. Print this page (Ctrl/Cmd+P) for a pa
 | `got version` | Print the build version. |
 | `got help` / `got help COMMAND` | Every command, or one command with all flags. |
 
-Git ≥ 2.40 is needed only for plain-git interop and `got push`; everything else runs without Git.
+Git ≥ 2.40 is needed for plain-git interop and on the publisher daemon host receiving pushes; `got push` itself runs without Git on the client via its built-in engine.
 
 ## Create and publish
 
@@ -25,6 +25,7 @@ Git ≥ 2.40 is needed only for plain-git interop and `got push`; everything els
 | `got status` | What differs from HEAD. |
 | `got publish` | Sign and seed the next snapshot; prints the `beacon got1…` line to send. |
 | `got publish --torrent repo.torrent` | Also write a `.torrent` file for file-based sharing. |
+| `got publish --allow-lfs-pointers` | Publish Git LFS pointer stubs explicitly (default refuses them); warns on stderr, clones get pointer files not LFS payloads. |
 
 Keep `<git-dir>/got/keys/` private and backed up. Losing it makes the project a different repository.
 
@@ -100,7 +101,7 @@ Closing the terminal does not stop daemon seeding; `got publish` returns after t
 | `git remote set-url origin 'got::<pointer>.json'` | Point the push remote at the publisher's pointer (once). |
 | `got push origin main` | Commit through the daemon: it verifies, signs the next sequence, seeds. |
 
-Needs Git ≥ 2.40 on both ends and the daemon holding the signing key. Refusals and remedies:
+Needs the daemon holding the signing key and Git ≥ 2.40 on that daemon host; `got push` runs without client Git via its built-in engine (plain `git push` to `got::` needs Git ≥ 2.40 and `git-remote-got` on the client). Refusals and remedies:
 [push guide](quickstart/push.md).
 
 ## Environment variables
@@ -130,6 +131,7 @@ Needs Git ≥ 2.40 on both ends and the daemon holding the signing key. Refusals
 | --- | --- |
 | `Repository is not initialised for publishing; initializing automatically.` | Normal first publish/serve in an existing Git repository; no prompt or action is needed. |
 | `unsupported git object format: "sha256"` | SHA-256 repositories are out of scope; use SHA-1. |
+| `publish refused: repository contains Git LFS pointer blobs` | Fetch LFS outside got, or run `got publish --allow-lfs-pointers` to publish pointer stubs explicitly (stderr warning; clones get pointer files). |
 | Only your own machine can clone | NAT: pass `--peer <public-host>:<port>` or forward the port. |
 | `dht discovery is disabled …` | Set `GOT_DHT=on`, pass `--peer`, or use the `packed` line. |
 | `remote is read-only …` | Push through the daemon that holds the signing key. |

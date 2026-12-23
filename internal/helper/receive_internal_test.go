@@ -8,6 +8,7 @@ import (
 	"context"
 	"io"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,9 +20,12 @@ import (
 )
 
 // fakeReceiveStream replays canned events and errors: the helper-side twin of
-// the daemon tests' fake server stream.
+// the daemon tests' fake server stream. Fields are guarded by mu because
+// pumpReceivePack runs streamGitRequest on a goroutine concurrent with the
+// test's CloseSend polling.
 type fakeReceiveStream struct {
 	grpc.ClientStream
+	mu        sync.Mutex
 	events    []*gotdv1.ReceiveEvent
 	errs      []error
 	sent      []*gotdv1.ReceiveFrame
@@ -29,28 +33,42 @@ type fakeReceiveStream struct {
 }
 
 func (f *fakeReceiveStream) Send(frame *gotdv1.ReceiveFrame) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.sent = append(f.sent, frame)
 	return nil
 }
 
 func (f *fakeReceiveStream) CloseSend() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.closeSend++
 	return nil
 }
 
+func (f *fakeReceiveStream) closeCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.closeSend
+}
+
 func (f *fakeReceiveStream) Recv() (*gotdv1.ReceiveEvent, error) {
+	f.mu.Lock()
 	if len(f.events) > 0 {
 		ev := f.events[0]
 		f.events = f.events[1:]
+		f.mu.Unlock()
 		return ev, nil
 	}
 	if len(f.errs) > 0 {
 		err := f.errs[0]
 		f.errs = f.errs[1:]
+		f.mu.Unlock()
 		return nil, err
 	}
+	f.mu.Unlock()
 	// Over-reading parks forever, so a stray extra Recv fails the test as a
-	// timeout instead of silently returning success.
+	// timeout instead of silently returning success. Never hold mu while parked.
 	<-make(chan struct{})
 	return nil, nil
 }
@@ -115,7 +133,7 @@ func TestPumpForwardsAdvertisementThenStatus(t *testing.T) {
 	if !strings.Contains(out.String(), "advertisement pkt-lines") {
 		t.Fatalf("advertisement never reached Git: %q", out.String())
 	}
-	waitFor(t, func() bool { return stream.closeSend == 1 }, "the pack delimiter (CloseSend)")
+	waitFor(t, func() bool { return stream.closeCount() == 1 }, "the pack delimiter (CloseSend)")
 }
 
 // TestPumpReportsPackPhaseRefusal pins the pack-phase contract: the

@@ -14,7 +14,12 @@ when_to_use: >
 # got agent operating manual
 
 `got` publishes verified Git snapshots over BitTorrent. `git-remote-got` is the helper used by
-Git-backed `got clone`, `got push`, and plain Git with `got::` URLs. ML-DSA-87 authenticates repositories and
+Git-backed `got clone`, `got push`, and plain Git with `got::` URLs (canonical) or `got://` URLs
+(accepted alias). It replies `unsupported` to every helper `option` command because it implements
+no optional helper options; Git continues over `connect` (including `--depth 1` shallow fetches).
+Inside `got::`/`got://` URLs and `source.For` locators, a `file:` URI (`got::file:///…`) is parsed
+with `net/url` (percent-decoded once; host must be empty or `localhost` — remote `file://host/…`
+authorities are refused, never mapped to UNC paths). ML-DSA-87 authenticates repositories and
 snapshots; Ed25519 is used only to sign BEP-44 discovery records. There is no legacy repository
 authentication mode and no anonymous write path.
 
@@ -62,7 +67,9 @@ Commits use the existing Git identity configuration. If no identity is configure
 resulting actionable error; never invent an identity or output.
 
 For an existing Git checkout, `got init` is additive and idempotent. Preserve its history, refs,
-remotes, config, and worktree; continue using familiar Git commands before publication:
+remotes, config, and worktree. By default `got init` also
+auto-starts (or reuses) the local daemon and registers the git dir with it — pass `--no-daemon` to skip
+daemon contact and registration. Continue using familiar Git commands before publication:
 
 ```console
 $ cd existing-checkout
@@ -81,13 +88,18 @@ the consumer uses the untruncated beacon as the locator. The same beacon clones 
 publication and remains the origin for later pulls. Registered daemons automatically publish changed
 commits, branches, and tags; a foreground `--no-daemon` publisher does so while it keeps running. The
 `packed gotp1:…` diagnostic remains available when an immutable publication pin or an offline locator
-is needed. The default pointer is `.git/got/pointer.json`; do not send it as an off-machine address
-because it contains local paths.
+is needed. The default pointer is `.git/got/pointer.json`. Its `snapshot` and artifact `torrent`
+fields hold paths **relative** to the pointer file (such as `snapshots/<sequence>.json` and
+`data/<hash>.torrent`), resolved against the pointer's directory with `..` escapes refused; absolute
+paths are used only when explicitly present in a custom pointer. Do not hand a bare pointer file to
+an off-machine peer without those referenced files — share the `got1…` beacon, magnet, or `gotp1:` link
+for remote fetch, and pass a pointer path or `got::` pointer URL when the consumer can read that
+pointer and its sibling state files.
 
 Publication defaults to v1. For an explicitly hybrid sequence, run
 `got publish --torrent-version=hybrid` (reapply it on each explicit hybrid update). This retains the v1
 layer and adds the full 64-hex v2 SHA-256 identity/proof layers; v2-only publication is refused. The
-beacon, snapshot format 1, ML-DSA-87 signature, and consumer commands do not change. Output keeps the
+beacon, snapshot format 2, ML-DSA-87 signature, and consumer commands do not change. Output keeps the
 legacy-only `magnet` line and adds `magnet-v2`, whose dual URI carries
 both `urn:btih` and `urn:btmh` exact topics, while `gotp1:` remains a legacy-v1 pin. Got accepts a
 v2-only locator only after exact metadata matches valid hybrid metadata. `got serve` and `got seed`
@@ -96,6 +108,17 @@ Daemon-driven `got push` has no format flag and publishes v1; use explicit `got 
 --torrent-version=hybrid` in the registered source when hybrid is required. Never truncate a 64-hex v2
 identity in a signed record, cache key, or verification call. See
 [the hybrid publication guide](../../docs/bittorrent-v2.md).
+
+`got publish` refuses committed Git LFS v1 pointer blobs by default: real LFS payloads live
+outside Git and got never transfers them. The check inspects small blob content (not
+`.gitattributes` filenames) on both Git engines for blobs reachable from published
+`refs/heads/*` and `refs/tags/*`, runs before staging or committing pointer/state files, and
+fails with `publish refused: repository contains Git LFS pointer blobs that got does not transfer (paths: big.bin); fetch LFS objects outside got or use got publish --allow-lfs-pointers if publishing pointer stubs is intentional`.
+Pass `got publish --allow-lfs-pointers` to opt into publishing pointer stubs explicitly: it
+prints a warning on stderr (never stdout, keeping locators clean) and clones receive pointer
+files, not LFS payloads. Daemon auto-publish (source watcher and publish jobs) and push
+always refuse LFS pointers; run `got publish --allow-lfs-pointers` in the registered source
+to opt in each update that still contains pointers.
 
 Use a second terminal to inspect the publisher:
 
@@ -135,19 +158,65 @@ publishers, provision a key with `got-relay -keygen PRIVATE_PATH`, run the relay
 the 32-byte key; Unix rejects group/world access. The publisher leg is always encrypted by a
 handshake key, so no flag enables encryption. Do not
 combine relay configuration with `--advertise`. To disable a persisted daemon relay, stop the daemon and
-start it with the explicitly empty `--relay=`; this clears both saved fields, while omission preserves them.
+start it with the explicitly empty `--relay=`; this clears the saved endpoint, key-file path, and pin,
+while omission preserves them. To clear only a saved pin, use `--relay-cert-pin=`.
+
+Relay publisher TLS is always TLS 1.3 with forward secrecy against passive observers, but unpinned by
+default (the relay uses a self-signed certificate, so `InsecureSkipVerify` skips PKI chains). Add
+publisher-only `--relay-cert-pin HEX` (or `GOT_RELAY_CERT_PIN`) to pin the SHA-256 of the relay's leaf
+certificate DER and mitigate active man-in-the-middle impersonation of the relay to the publisher. Format:
+64 hex characters with optional `sha256:` prefix, or a comma-separated list of pins for rotation. The pin
+is checked in `VerifyConnection` with constant-time comparison during the TLS handshake — a mismatch
+fails with `relay certificate pin mismatch` before the publisher sends its HMAC key proof or any
+registration stream — and malformed pins are refused before any TCP dial. Compute the pin with
+`openssl s_client -connect RELAY:PORT -alpn got-relay/2 </dev/null 2>/dev/null | openssl x509 -outform DER | shasum -a 256`
+(first field). Limit: default `got-relay` generates a fresh ephemeral certificate on every process
+start, so a pin must be recomputed and updated on the publisher after every `got-relay` restart. Pin is
+never a consumer flag; content integrity still comes from chunk SHA-256 hashes and snapshot signatures.
 
 The relay stores **no repository payload or metadata**. It accepts publisher registration — demanding
 a key only when it runs private — and relays ordinary BitTorrent packets by exact 20-byte route over one
 outbound publisher TCP session.
-A hybrid artifact registers both its legacy route and truncated-v2 route as one initially atomic group;
-two hybrid artifacts therefore mean four routes, not four TCP sessions. Capacity, key, timeout, and
-ambiguous-route failures never justify direct dialing through the relay. Consumers use the same
-beacon/locator, no relay flag, and no key. Check `got daemon status --json` for `relayEndpoint`,
-`relayConnected`, and `relayRegisteredHashes`, which counts
-routes, not physical torrents. Text status says `registered routes`. Connected plus registered routes is
-readiness evidence, not proof of public Internet reachability. A relay failure is an availability
-failure and never a reason to relax repository verification.
+A hybrid artifact registers both its legacy route and truncated-v2 route over one publisher session;
+two hybrid artifacts therefore mean four routes, not four TCP sessions. Non-conflict initial failures
+roll back the new routes from that call; an exclusive route conflict refuses only the conflicting
+hashes while non-conflicting routes in the same group stay live. Capacity, key, timeout,
+route-conflict, and local ambiguity failures never justify direct dialing through the relay. Consumers
+use the same beacon/locator, no relay flag, and no key. Check `got daemon status --json` for
+`relayEndpoint`, `relayConnected`, and `relayRegisteredHashes`: `relayConnected` is yamux session
+liveness, while `relayRegisteredHashes` counts currently held, ACKed idle ready routes, not physical
+torrents or workers in backoff. When all routes are backing off you can see `connected=true` with
+`registered routes 0`. Text status says `registered routes`. A single route's registration stream
+failure closes only that stream and backs off (1s–30s) on the same session; the shared session is
+replaced only when it is actually closed. Snapshot magnet/packed links and per-snapshot peer hints
+include the relay only while that infohash's route is ready (`RouteReady`), so dropping a torrent
+immediately drops its relay hint; multi-hash pointers and unscoped `AdvertiseAddrs` include the relay
+only when connected, conflict-free, and holding at least one ready route.
+
+By default on both public and private relays, one publisher session owns an infohash route exclusively
+while it has idle or active claimed streams for it; a different publisher session registering the same
+infohash gets an explicit wire route-conflict status (`got-relay route conflict`, `IsRouteConflict` in
+`gotrelay`), released once the holder's last stream closes or disconnects. `gotrelay.Publisher.Register`
+returns `errRouteConflict` on a conflicted initial route but keeps healthy sibling routes alive and
+retries conflicted hashes with 1s–30s backoff until they reclaim the route automatically. At the
+`torrentx` level a route conflict never fails `Hold`, daemon `Seed`, or fetch `track`: bytes keep
+seeding/fetching over direct paths, `relayRouteConflicts` reports the count in `got daemon status`, and
+the relay endpoint is withheld from peer hints while `RouteConflicts() > 0` so consumers of a conflicted
+infohash never reach another holder's streams. Local `got publish` daemon handoff registers relay
+routes from the daemon's publisher session only (foreground reattaches only if handoff fails). The
+publisher's local `checkRelayRoutesLocked`
+check is separate: it refuses mapping two different local identities onto one route (`ambiguous got-relay
+route ...`). The relay operator can opt into multi-publisher co-seeding with `got-relay -allow-shared-routes`
+(default `false`): warn that shared routes let co-holders attract consumers and see peer IPs/infohashes but
+cannot forge chunk SHA-256 hashes or ML-DSA-87 snapshot signatures. `got-relay` quota flags and defaults:
+`-max-publishers` (512) / `-max-publishers-per-ip` (16) cap live publisher sessions; `-max-idle` (1024) and
+`-max-idle-per-publisher` (256, per source IP across all its sessions) cap idle routes; `-max-setup` (64) and
+`-max-setup-per-ip` (8, held across `claimRoute` until claim resolves) cap setups; `-max-active` (128) and
+`-max-active-per-ip` (32) cap active consumer relays; `-consumer-idle-timeout` (90s) closes a claimed relay
+only when no bytes flow in either direction, so active transfers never expire. Publisher replenishment
+backs off 1s–30s on conflict without closing other healthy routes on the shared session.
+Connected plus registered routes is readiness evidence, not proof of public Internet reachability. A
+relay failure is an availability failure and never a reason to relax repository verification.
 
 A **remote Got daemon seedbox** is different: configure authenticated remote control, submit a remote
 clone/pull, and let that full daemon verify and persist its own mirror, chunks, metainfo, jobs, and
@@ -159,8 +228,10 @@ prove a public deployment; final acceptance uses a fresh consumer HOME/cache, on
 matching HEAD/content.
 
 For authenticated push, use the focused [publisher push guide](../../docs/quickstart/push.md). It
-requires Git 2.40+ on the client and daemon host, a running publisher daemon, and the signing key in
-its registered source. From the second publisher checkout:
+requires a running publisher daemon holding the signing key in its registered source and Git 2.40+
+on that daemon host for receive-pack. On the pushing client, `got push` needs only `got` without git
+(built-in receive-pack engine) and uses `git push` when Git 2.40+ is installed; plain `git push` to
+`got::` needs Git 2.40+ and `git-remote-got` on the client. From the second publisher checkout:
 
 ```console
 $ got push origin main
@@ -292,16 +363,28 @@ Give exactly one locator to `got clone`, `got pull`, or `got resolve`:
 | Pointer | `got clone --pointer P.json [DIR]`; `got resolve --pointer P.json` | Local/shared-file convenience; names machine-local paths. An existing positional file is always treated as a file. |
 | Torrent metainfo | `got clone --torrent REPO.torrent [DIR]`; `got resolve --torrent REPO.torrent` | File transport for the pinned publication; clone records its magnet origin. |
 | Repository identity | `got clone --id got1… [DIR]`; `got clone got1… [DIR]` | Follows the newest BEP-44 publication; requires DHT discovery. `--id` also verifies an expected identity with another locator. |
-| Stable origin | `got pull` after `got clone got1…` | The bare `got::got1…` origin resolves the newest signed publication and synchronizes every published branch and tag. |
-| Packed follow origin | `got pull` on an origin recorded as `got::follow:…`; `got pull --follow --packed 'gotp1:…'` | Resolve newest first, then use the pin as a fallback. A failed fallback is still an error. |
+| Stable origin | `got pull` after `got clone got1…` | The bare `got::got1…` origin resolves the newest signed publication and synchronizes every published branch and tag. Beacon sequence rollback is refused non-zero by default (`--allow-stale` opts into the verified cache); availability failure uses the verified cache with a `stale but authentic` warning. |
+| Packed follow origin | `got pull` on an origin recorded as `got::follow:…`; `got pull --follow --packed 'gotp1:…'` | Resolve newest first, then use the pin as a fallback on availability failure only — never on equivocation, unsigned items, bad signatures/key commitments, or equal-sequence conflicts. Integrity failures return immediately; if a pin fallback also fails, both errors are reported. `MetainfoFor` uses the branch `Resolve` selected. |
 | Push remote | `git remote set-url origin 'got::/absolute/path/pointer.json'`; `(cd DIR && got push origin main)` | Writable only through the publisher daemon holding the key. A `follow:` origin is not a push target. |
 
-All content still passes signature and repository checks, sequence monotonicity, every requested full
-identity plus SHA-256/size and hybrid proof-layer checks, Git pack/index validation, `git fsck --strict`,
+All content still passes signature and repository checks, sequence monotonicity against `state.json`,
+every requested full identity plus SHA-256/size and hybrid proof-layer checks, Git pack/index
+validation, `git fsck --strict`,
 and an exact signed-ref comparison. Hybrid snapshots bind legacy/full-v2 pairs through the existing
 `got.bittorrent.v2` extension; DHT `got/v1` and `got/v2` records are routing hints, not trust anchors.
 A locator is untrusted routing input, not a reason to skip verification. Never delete cache state to
-bypass a rollback refusal.
+bypass a rollback refusal — `--allow-stale` is the explicit, non-destructive opt-in for beacon rollback
+and never relaxes integrity or `CheckSequence`.
+
+Freshness has three classes: (1) **integrity/authenticity** failures (equivocation, unsigned or
+malformed items, bad ML-DSA signatures/key commitments, equal-sequence different-digest conflicts)
+are always fatal and never fall back to cache or pin, even with `--allow-stale`; (2) **beacon sequence
+rollback** (beacon item sequence lower than `state.json`'s verified sequence) is refused with a
+non-zero exit by default (`beacon sequence rollback`, `dhtx.ErrStaleBeacon`), with `--allow-stale` on
+clone/pull/resolve as the explicit opt-in that serves the verified cached snapshot with a stderr
+warning; (3) **availability/eclipse** (DHT unreachable, lookup timeout, non-integrity item miss)
+uses the last verified local snapshot (`stale but authentic`) with a distinct stderr warning, while
+caller cancellation (`context.Canceled`) never falls back.
 
 ## Command map
 
@@ -309,13 +392,13 @@ bypass a rollback refusal.
 
 | Goal | Command and important controls |
 | --- | --- |
-| Create a repository/key pair | `got init [--repo PATH] [--branch main] [--bare] [--user "Name <email>"]`; additive on an existing repository and reuses its key. |
-| Publish and seed | `got publish [--repo PATH] [--pointer P.json] [--listen ADDR] [--torrent OUT.torrent] [--torrent-version v1|hybrid]`; every run mints the next sequence. Default v1; hybrid keeps v1 and adds full v2; v2-only is refused. Returns after verified daemon handoff unless foreground/no-daemon mode is selected. |
+| Create a repository/key pair | `got init [--repo PATH] [--branch main] [--bare] [--user "Name <email>"]`; additive on an existing repository and reuses its key. By default auto-starts (or reuses) the local daemon and registers the git dir with it (warns without failing init if registration fails); `--no-daemon` or `GOT_NO_DAEMON=1` skips daemon contact/registration. Does not sign or publish a snapshot. |
+| Publish and seed | `got publish [--repo PATH] [--pointer P.json] [--listen ADDR] [--torrent OUT.torrent] [--torrent-version v1|hybrid] [--allow-lfs-pointers]`; every run mints the next sequence. Default v1; hybrid keeps v1 and adds full v2; v2-only is refused. Returns after verified daemon handoff unless foreground/no-daemon mode is selected. Refuses committed Git LFS pointer blobs by default; `--allow-lfs-pointers` publishes pointer stubs with a stderr warning. |
 | Re-seed recorded publications | `got serve [--repo PATH] [--pointer P.json] [--listen ADDR]`; does not pack or increment the sequence. |
 | Seed a whole cache | `got seed [--cache DIR] [--listen ADDR]`; no checkout required. |
-| Clone/update a target | `got clone LOCATOR [DIR]`; omit DIR for the signed source directory name. Rerunning on an existing clone fetches the next snapshot. |
-| Pull without Git | `got pull [REMOTE] [--repo PATH] [--follow] [--merge] [--timeout 5m]`; select origin or one named source, or use an explicit locator flag without a remote name. |
-| Resolve without checkout changes | `got resolve --pointer P.json`, `--packed gotp1:…`, `--magnet 'magnet:…'`, `--torrent FILE`, or `--id got1…`. |
+| Clone/update a target | `got clone LOCATOR [DIR] [--allow-stale]`; omit DIR for the signed source directory name. Rerunning on an existing clone fetches the next snapshot. `--allow-stale` opts into verified cache on beacon sequence rollback only and passes `GOT_ALLOW_STALE=1` to `git-remote-got`. |
+| Pull without Git | `got pull [REMOTE] [--repo PATH] [--follow] [--merge] [--allow-stale] [--timeout 5m]`; select origin or one named source, or use an explicit locator flag without a remote name. `--allow-stale` serves verified cache on beacon rollback only (never integrity errors). |
+| Resolve without checkout changes | `got resolve --pointer P.json`, `--packed gotp1:…`, `--magnet 'magnet:…'`, `--torrent FILE`, or `--id got1…`; add `--allow-stale` to serve the verified cache on beacon sequence rollback (refused non-zero by default). |
 | Authenticated push | `(cd DIR && got push [REMOTE] [REFSPEC…] [--force])`. With git on PATH, other arguments pass to canonical `git push`; without git, the built-in engine speaks receive-pack itself (plain refspecs, `--force`, `--repo PATH`). Default policy denies deletes and non-fast-forward updates. |
 | Cache inventory/retention | `got cache info [--cache DIR]`; `got cache prune [--keep 2] [--dry-run] [--cache DIR]`. State, the newest mirror, and the torrent database are retained. |
 | Version/help | `got version`; `got help`; `got help publish`; `got COMMAND --help`. |
@@ -332,8 +415,8 @@ and dropped. The alt-speed window (`GOT_ALT_SPEED_UPLOAD`, `GOT_ALT_SPEED_DOWNLO
 `GOT_ALT_SPEED_START`, `GOT_ALT_SPEED_END`) reduces both caps between two local times and wraps over
 midnight when the end is at or before the start; it is refused unless a reduced cap and both times are
 given. These limits do not weaken content verification. Publish/serve/seed also
-accept the publisher-only `--relay HOST:PORT` and `--relay-key-file PATH` flags (`--relay-key-file`
-only for a private relay); consumers reject
+accept the publisher-only `--relay HOST:PORT`, `--relay-key-file PATH`, and `--relay-cert-pin HEX` flags
+(`--relay-key-file` only for a private relay, `--relay-cert-pin` only with `--relay`); consumers reject
 those flags.
 
 ### Local Git operations without a `git` executable
@@ -357,7 +440,7 @@ Normal init/clone/pull/publish/serve/seed operations automatically start or reus
 idle shutdown.
 
 ```text
-got daemon start [--foreground] [--relay HOST:PORT [--relay-key-file PATH]]
+got daemon start [--foreground] [--relay HOST:PORT [--relay-key-file PATH] [--relay-cert-pin HEX]]
 got daemon start [--metrics-listen HOST:PORT|PORT]
 got daemon start [--encryption MODE]
 got daemon start [--max-upload RATE --max-download RATE --alt-speed-start HH:MM ...]
@@ -395,6 +478,15 @@ recorded publications. Job IDs come from `jobs list` or a submitted background o
 requests cancellation; `watch` follows one job; `show` retrieves its current state. Add `--json` only
 where the command help lists it, and parse fields rather than matching human-aligned whitespace.
 
+Against a remote endpoint, authorization is default-deny. An ordinary (non-admin) credential may
+call only status, statistics, read-only limits, repository list, and job
+`list`/`show`/`cancel`/`watch` for jobs that exact account owns — another owner's job and an
+unknown job both fail with `no such job` (`NotFound`). `jobs submit` (`pull` or `publish`),
+setting `limits`, `repo add`/`remove`/`rescan`, `cache prune`, and pushing through the daemon
+(`ReceivePack`) all require a credential provisioned with `--admin`. Local IPC is unrestricted.
+Idempotency keys are per user and bound to the request payload: reusing a key with different
+arguments is `InvalidArgument`, and failed requests are not replayed from cache.
+
 For remote administration, explicitly configure TLS and Basic authentication on the server:
 
 ```text
@@ -410,8 +502,42 @@ got daemon start \
 `--remote-public` is required confirmation for a wildcard bind (`0.0.0.0` or `[::]`) exposed beyond
 loopback. Restrict remotely registrable sources with `--remote-source-roots`; separate multiple roots
 with the platform path-list separator (`:` on Unix, `;` on Windows). `start` and `stop` always
-administer the local host and refuse a selected remote endpoint. Clients select the endpoint and
-credentials with:
+administer the local host and refuse a selected remote endpoint. The remote listener enforces fixed
+bounds: 64 simultaneous TCP connections (extras closed immediately), concurrent TLS 1.3 handshakes
+per connection with a 10s deadline cleared on success (established RPCs and streams are not cut off),
+64 concurrent streams per connection, 1 MiB max inbound and 16 MiB max outbound gRPC messages (push
+packs stream in 64 KiB frames), and panic recovery returning generic `Internal` errors. Reuse one
+connection's streams and keep request metadata small rather than opening many TCP connections.
+
+Manage Basic credentials on the host with `got daemon remote user` (local file operation; never
+contacts a daemon):
+
+```text
+got daemon remote user [add] --file FILE (--user NAME | NAME) [--admin]
+got daemon remote user rotate --file FILE (--user NAME | NAME)
+got daemon remote user revoke --file FILE (--user NAME | NAME)
+got daemon remote user enable --file FILE (--user NAME | NAME)
+```
+
+Passwords for `add` and `rotate` come from an echo-free terminal prompt or one stdin line, never a
+flag, and are stored only as salted scrypt hashes. `add` (also the default with no subcommand) refuses
+an existing user and is the only subcommand accepting `--admin`. `rotate` replaces the password,
+sets `enabled=true`, keeps the existing admin role, and refuses a missing user. `revoke` sets
+`enabled=false` (keeping the record/hash) and `enable` sets `enabled=true` with the existing password;
+neither prompts for a password. All writes are atomic 0600 temp-file + fsync + rename replacements.
+A running daemon using that `--remote-basic-file` hot-reloads changes on the next login without a
+restart. An invalid or missing file at startup fails startup; after startup, a deleted, corrupt, or
+invalid-KDF file fails **closed** (remote logins refused until a valid file is restored, never falling
+back to cached credentials, daemon and local IPC keep running). Every record's KDF parameters are
+validated at load (`N` power of two in `[16384, 1048576]`, `R` in `[8, 32]`, `P` in `[1, 16]`) and KDF
+errors never panic (abusing KDF parameters requires local write access to the credential file).
+Unknown and disabled users run one dummy scrypt derivation with identical throttle counting and the
+same generic refusal so timing and throttles do not enumerate usernames. Throttling allows 5 failures
+per minute per (user, IP) and 50 failures per minute per IP aggregate (decaying each window so shared
+NATs recover; success clears only the user budget), with at most 8 concurrent scrypt derivations and
+bounded O(1) 4096-entry rings; over-budget attempts fail before scrypt.
+
+Clients select the endpoint and credentials with:
 
 ```console
 $ export GOT_DAEMON_ENDPOINT=daemon.example:7073
@@ -427,7 +553,9 @@ prompt: environment values can be visible to process or service inspection. Neve
 repository files, transcripts, or URLs. Remote fetches still construct and verify a local
 mirror; an endpoint does not turn the remote daemon into an unverified file proxy. A remote daemon
 used as a seedbox deliberately retains that verified mirror and cache and keeps serving it after
-the submitting client exits; this persistent storage role is not the stateless `got-relay` addon.
+the submitting client exits; submitting that seedbox pull (`jobs submit pull`) requires an
+administrator credential over the remote endpoint because it consumes daemon disk/network and
+persists a cache registration. This persistent storage role is not the stateless `got-relay` addon.
 
 ## Discovery, trackers, and offline operation
 
@@ -516,6 +644,7 @@ configuration through the environment because canonical Git cannot pass CLI flag
 | `GOT_METRICS_LISTEN` | Bind the Prometheus text-format scrape endpoint at `/metrics` (`--metrics-listen`): a port or `:port` binds loopback, a wildcard host is refused. Unset/off; an empty value clears a saved endpoint. |
 | `GOT_ENCRYPTION` | BitTorrent header obfuscation posture (`--encryption`): `prefer` (default, obfuscate first, still serve plaintext peers), `require` (refuse a peer whose handshake is not obfuscated), or `disable` (plaintext first, never require obfuscation). Unset means `prefer`; a mistyped value is refused. |
 | `GOT_PEERS` | Comma-separated direct peer hints merged with discovered peers for both snapshot and chunk transfers; `--peer` sets it. No version-specific consumer setting exists; default none. |
+| `GOT_ALLOW_STALE` | `1` lets `git-remote-got` serve the verified cached snapshot on beacon sequence rollback (never on integrity errors; `state.json` `CheckSequence` still enforced). `got clone --allow-stale` sets it automatically for the helper; clone, pull, and resolve themselves take `--allow-stale`. |
 | `GOT_RELAY` | Publisher-only got-relay endpoint `HOST:PORT`; unset/direct. |
 | `GOT_RELAY_KEY_FILE` | Owner-only 32-byte publisher key path for a private relay, paired with `GOT_RELAY`; never a consumer setting or logged value. |
 | `GOT_NO_GIT` | `1` forbids canonical Git subprocesses and forces built-in engine/clone/push paths; Git-only operations refuse. Set it on each existing daemon that must also avoid Git. |
@@ -540,8 +669,9 @@ configuration through the environment because canonical Git cannot pass CLI flag
 consumer needs; it contains the stable, unique public `got1` repository key. `packed` pins one sequence instead.
 `sequence` must increase for changed source; `seeders` must be dialable by the intended consumer. `infohash` is
 the snapshot torrent's hash, while `chunks` reports total/new/already-staged counts. Daemon status
-adds `relayEndpoint`, `relayConnected`, and `relayRegisteredHashes` without exposing the key file
-contents. `got serve` can also print
+adds `relayEndpoint`, `relayConnected`, and `relayRegisteredHashes` (currently ready idle routes)
+without exposing the key file contents (`relayCertPin` is a non-secret public fingerprint persisted in
+policy, never printed by status). `got serve` can also print
 `publications` when old pinned sequences are available again. During serving, `upload <info-hash> <bytes>`
 reports growing verified upload totals as peer activity occurs.
 
@@ -601,16 +731,21 @@ re-run its gates, stamp binaries, package archives, and publish checksums.
 | `invalid packed link` | The `gotp1:` token was truncated/edited. Ask for the entire `packed` line again; never substitute an ellipsis. |
 | Wildcard peer `0.0.0.0` is not dialable | The publisher advertised a bind address, not a routable host. It must publish with a reachable listener/address. |
 | Snapshot is for a different repository | The supplied `--id got1…` expectation does not match the signed repository; do not bypass it. |
-| Rollback/sequence refusal | Cache state already verified a newer sequence. Preserve state and investigate the stale publication; never delete `state.json` as a fix. |
+| Rollback/sequence refusal | Cache state already verified a newer sequence: either `CheckSequence` refused applying an older or equal-sequence-different-digest snapshot to `state.json` (always fatal), or a DHT beacon served a lower sequence than verified (`beacon sequence rollback` / `ErrStaleBeacon`, non-zero exit by default). Preserve `state.json` and investigate the stale publication; never delete `state.json` as a fix. If the operator explicitly chooses to use the already-verified cached snapshot for a beacon rollback, rerun with `--allow-stale` (or `GOT_ALLOW_STALE=1` for `git-remote-got`); it never bypasses equivocation, unsigned items, or bad signatures. DHT unavailability instead warns `beacon unavailable (...); using last verified local snapshot sequence N (stale but authentic)` automatically. |
+| Follow integrity refusal (`follow newest beacon failed integrity check`) | The newest beacon under a `follow:` origin failed an integrity check; got never falls back to the pin on integrity errors. Compare the publisher's sequence/digest out of band and investigate equivocation or a compromised/forged beacon; do not try to force a pin fallback. |
+| `got publish` output target refusal (`... output target ... is a directory` or preflight error) | `--pointer` and `--torrent` must be file paths (missing parent directories are created); choose file paths and re-run. Preflight runs before packing/seeding, commits run `.torrent` then pointer then `state.json` last with rollback, so a failed publish leaves `state.json` and `pointer.json` unchanged. |
+| `publish refused: repository contains Git LFS pointer blobs that got does not transfer` | Committed LFS v1 pointer blobs are reachable from published refs and their LFS payloads are never transferred by got. Fetch LFS objects outside got, or run `got publish --allow-lfs-pointers` to publish pointer stubs explicitly (warns on stderr; clones get pointer files, not LFS payloads). Daemon auto-publish and push keep refusing LFS pointers on later updates. |
 | Divergent pull | Choose `got rebase` or `got pull --merge`; the fetched tip is recorded under `refs/remotes/REMOTE/` (`origin` by default; name the ref for `got rebase refs/remotes/NAME/<branch>`). |
 | Pull refused: tag points inside another remote's history | Two beacons published one tag name with different targets. Keep the current tag or drop it with `got tag -d NAME` and pull again; no ref was written. |
 | `got remote add` refuses the name | Same rules as git: not empty, `.`, `..`, a leading `-`, or an invalid ref namespace. `got pull NAME` refuses such a hand-edited name before resolving anything. |
 | Key requires mode `0600` | On Unix, restrict `.git/got/keys/repository.mldsa87.pem` or the configured got-relay key file with `chmod 600`; never weaken key handling. |
-| Relay endpoint/key pair is refused | Give `--relay` a dialable `HOST:PORT` and remove `--advertise`. Add `--relay-key-file` only when that relay is private; a key path without `--relay` is refused. Check key permissions and `got daemon status`; never pass relay credentials to a consumer. |
+| Relay endpoint/key pair is refused | Give `--relay` a dialable `HOST:PORT` and remove `--advertise`. Add `--relay-key-file` only when that relay is private; a key path or `--relay-cert-pin` without `--relay` is refused. Pin must be 64 hex chars (optional `sha256:`) or a comma-separated list with no empty entries. Check key permissions and `got daemon status`; never pass relay credentials or pins to a consumer. |
+| `relay certificate pin mismatch` | Publisher's `--relay-cert-pin`/`GOT_RELAY_CERT_PIN` does not match the relay's current leaf certificate SHA-256, and the handshake is aborted before key proof. Default `got-relay` creates a fresh ephemeral cert on each start, so recompute the pin from the running relay and restart the publisher daemon with the updated pin (use `--relay-cert-pin=` to clear a saved pin). |
+| `relayRouteConflicts` in `daemon status` or `got-relay route conflict` in logs/`gotrelay` errors | Another publisher session holds that infohash on this relay (exclusive ownership default). Verified data still seeds/serves over direct paths, relay hint is withheld while conflicted, and routes auto-recover (1s–30s backoff) once the holder disconnects. Check who else registers that hash on a public relay, or start `got-relay -allow-shared-routes` only for intentional community co-seeding. Distinct from `ambiguous got-relay route` (one local `Peer` mapping two distinct identities to one route hash). |
 | Push needs a running/registered daemon | Run `got daemon start`, inspect `got daemon repo list`, and use the daemon host holding the signing key. `GOT_NO_DAEMON=1` intentionally disables this path. |
 | Remote is read-only | Expected for a stranger or a daemon without the writable registration/key. Publish a separate fork identity instead of bypassing authentication. |
 | Push needs the repository's own pointer | Set `origin` to `got::/absolute/path/pointer.json`; a `follow:` origin is for reading. |
-| Receive-pack requires canonical Git | Install Git 2.40+ on both push client and publisher daemon host. Other local operations can remain Git-free. |
+| `receive-pack requires canonical git; this host has only the built-in engine` | The publisher daemon host lacks usable canonical Git 2.40+ (missing, too old, or `GOT_NO_GIT=1` on the daemon). Install/upgrade Git 2.40+ on the daemon host and restart that daemon without `GOT_NO_GIT`. The `got push` client does not need Git — it uses its built-in receive-pack client when git is absent; only plain `git push` needs git on the client too. |
 | Daemon repo add rejects a path | Register only a repository with `got` records or a cache source. Check existing registrations with `got daemon repo list`. |
 | Windows cannot access `.torrent.db` | Another `got` process still holds the cache. Let it exit; do not delete the database. |
 

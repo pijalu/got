@@ -1,8 +1,8 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// This file is the daemon's one persistent network policy (bugs.md §8 phase
-// 8.2): what the swarm socket binds, whether discovery runs and against which
+// This file is the daemon's one persistent network policy: what the swarm
+// socket binds, whether discovery runs and against which
 // nodes, and whether the daemon announces at all. It is the configuration the
 // detached daemon actually serves, so it is resolved the same way on every
 // path that starts one — explicit `daemon start`, and the automatic handoff
@@ -88,6 +88,7 @@ const EnvSuperSeed = "GOT_SUPER_SEED"
 // key contents never enter policy, status, logs, or detached arguments.
 const EnvRelay = "GOT_RELAY"
 const EnvRelayKeyFile = "GOT_RELAY_KEY_FILE"
+const EnvRelayCertPin = "GOT_RELAY_CERT_PIN"
 
 // EnvBlocklist is GOT_BLOCKLIST: the IP blocklist file the daemon refuses peers
 // from. Unset leaves the daemon unlisted.
@@ -146,10 +147,12 @@ type NetworkPolicy struct {
 	SuperSeed bool `json:"superSeed,omitempty"`
 	// RelayEndpoint is the public got-relay host:port. RelayKeyFile is the
 	// non-secret path to the 32-byte publisher authentication key.
+	// RelayCertPin optionally pins the SHA-256 of the relay leaf certificate.
 	RelayEndpoint string `json:"relayEndpoint,omitempty"`
 	RelayKeyFile  string `json:"relayKeyFile,omitempty"`
+	RelayCertPin  string `json:"relayCertPin,omitempty"`
 	// WebseedListen is the opt-in publisher webseed origin: host:port the
-	// daemon serves staged artifacts on (archive/plan/reachability-implementation.md
+	// daemon serves staged artifacts on (docs/archive/plan/reachability-implementation.md
 	// §6). Empty is the default and means no listener at all. The host must be
 	// explicit — a wildcard bind would publish every staged artifact on every
 	// interface, so it is refused rather than assumed.
@@ -220,9 +223,11 @@ type PolicyOverrides struct {
 	LocalDiscovery *bool
 	// SuperSeed is an explicit --super-seed / GOT_SUPER_SEED request. Explicit
 	// false is meaningful: it turns off a saved super-seeding policy.
-	SuperSeed     *bool
-	RelayEndpoint string
-	RelayKeyFile  string
+	SuperSeed         *bool
+	RelayEndpoint     string
+	RelayKeyFile      string
+	RelayCertPin      string
+	ClearRelayCertPin bool
 	// WebseedListen is an explicit --webseed-listen / GOT_WEBSEED_LISTEN
 	// value. Explicit false is meaningful: an empty value with ClearWebseed
 	// turns off a saved webseed origin.
@@ -258,8 +263,7 @@ func (ov PolicyOverrides) Empty() bool {
 func (ov PolicyOverrides) emptyAddresses() bool {
 	return ov.Profile == "" && ov.Listen == "" && len(ov.Bootstrap) == 0 &&
 		ov.Advertise == "" && ov.WebseedListen == "" && ov.Blocklist == "" &&
-		ov.MetricsListen == "" && ov.Encryption == "" &&
-		ov.RelayEndpoint == "" && ov.RelayKeyFile == ""
+		ov.MetricsListen == "" && ov.Encryption == "" && ov.emptyRelay()
 }
 
 // emptySwitches reports that no switch was named, whether it set a value or
@@ -267,7 +271,7 @@ func (ov PolicyOverrides) emptyAddresses() bool {
 func (ov PolicyOverrides) emptySwitches() bool {
 	return ov.Offline == nil && ov.NoAnnounce == nil && ov.LocalDiscovery == nil &&
 		ov.SuperSeed == nil && !ov.ClearRelay && !ov.ClearWebseed && !ov.ClearBlocklist &&
-		!ov.ClearMetrics
+		!ov.ClearMetrics && !ov.ClearRelayCertPin
 }
 
 // OverridesFromEnv reads the network policy the environment names explicitly.
@@ -302,6 +306,7 @@ func OverridesFromEnv() PolicyOverrides {
 		ov.ClearRelay = ov.RelayEndpoint == ""
 	}
 	ov.RelayKeyFile = strings.TrimSpace(os.Getenv(EnvRelayKeyFile))
+	ov.applyEnvRelayPin()
 	if listen, present := os.LookupEnv(EnvWebseedListen); present {
 		ov.WebseedListen = strings.TrimSpace(listen)
 		ov.ClearWebseed = ov.WebseedListen == ""
@@ -324,7 +329,7 @@ func OverridesFromEnv() PolicyOverrides {
 // the saved policy (or the internet default on a first start) with the
 // environment applied underneath and explicit overrides applied on top.
 //
-// Precedence, per bugs.md §8 phase 8.2: an explicit flag beats a first-start
+// Precedence: an explicit flag beats a first-start
 // environment value, and both beat defaults; a later start of a stopped
 // daemon reloads the saved effective policy unless the operator explicitly
 // supplies a replacement — the environment of a later start does not silently
@@ -355,6 +360,7 @@ func ResolveNetworkPolicy(root string, ov PolicyOverrides) (NetworkPolicy, error
 		}
 		policy.RelayEndpoint = strings.TrimSpace(os.Getenv(EnvRelay))
 		policy.RelayKeyFile = strings.TrimSpace(os.Getenv(EnvRelayKeyFile))
+		policy.RelayCertPin = strings.TrimSpace(os.Getenv(EnvRelayCertPin))
 		policy.WebseedListen = strings.TrimSpace(os.Getenv(EnvWebseedListen))
 		policy.MetricsListen = strings.TrimSpace(os.Getenv(EnvMetricsListen))
 		policy.Blocklist = strings.TrimSpace(os.Getenv(EnvBlocklist))
@@ -477,12 +483,13 @@ func envTruthy(value string) bool {
 // applyRelayOverrides distinguishes an unset relay from an explicit return to
 // direct mode, which must remove the saved key-file path as well as endpoint.
 func applyRelayOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolicy, error) {
-	if ov.ClearRelay && (ov.RelayEndpoint != "" || ov.RelayKeyFile != "") {
-		return NetworkPolicy{}, fmt.Errorf("%w: explicit relay disable cannot be combined with an endpoint or key file", ErrBadNetworkPolicy)
+	if ov.ClearRelay && (ov.RelayEndpoint != "" || ov.RelayKeyFile != "" || ov.RelayCertPin != "") {
+		return NetworkPolicy{}, fmt.Errorf("%w: explicit relay disable cannot be combined with an endpoint, key file, or cert pin", ErrBadNetworkPolicy)
 	}
 	if ov.ClearRelay {
 		policy.RelayEndpoint = ""
 		policy.RelayKeyFile = ""
+		policy.RelayCertPin = ""
 		return policy, nil
 	}
 	if ov.RelayEndpoint != "" {
@@ -491,7 +498,7 @@ func applyRelayOverrides(policy NetworkPolicy, ov PolicyOverrides) (NetworkPolic
 	if ov.RelayKeyFile != "" {
 		policy.RelayKeyFile = ov.RelayKeyFile
 	}
-	return policy, nil
+	return applyRelayPinOverrides(policy, ov)
 }
 
 // applyWebseedOverrides folds an explicit webseed origin onto the policy. Two
@@ -727,6 +734,7 @@ func (ov PolicyOverrides) carrierArgs() []string {
 	if ov.RelayKeyFile != "" {
 		args = append(args, "--relay-key-file="+ov.RelayKeyFile)
 	}
+	args = append(args, ov.relayPinArgs()...)
 	if ov.ClearWebseed {
 		args = append(args, "--webseed-listen=")
 	} else if ov.WebseedListen != "" {
@@ -813,7 +821,7 @@ func policyConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 // They live apart from policyConflicts so the list stays one line per field.
 func clearedConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	var conflicts []string
-	if ov.ClearRelay && (saved.RelayEndpoint != "" || saved.RelayKeyFile != "") {
+	if ov.ClearRelay && (saved.RelayEndpoint != "" || saved.RelayKeyFile != "" || saved.RelayCertPin != "") {
 		conflicts = append(conflicts, "relay is configured but this request names --relay=")
 	}
 	if ov.ClearWebseed && saved.WebseedListen != "" {
@@ -825,7 +833,7 @@ func clearedConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	if ov.ClearBlocklist && saved.Blocklist != "" {
 		conflicts = append(conflicts, "a blocklist is configured but this request turns it off")
 	}
-	return conflicts
+	return append(conflicts, relayClearConflicts(ov, saved)...)
 }
 
 // scalarConflicts names the pinned string fields a request may re-pin with a
@@ -842,6 +850,7 @@ func scalarConflicts(ov PolicyOverrides, saved NetworkPolicy) []string {
 	pair("swarm listen", saved.Listen, ov.Listen)
 	pair("relay endpoint", saved.RelayEndpoint, ov.RelayEndpoint)
 	pair("relay key file", saved.RelayKeyFile, ov.RelayKeyFile)
+	pair("relay cert pin", saved.RelayCertPin, ov.RelayCertPin)
 	pair("webseed listen", saved.WebseedListen, ov.WebseedListen)
 	pair("metrics listen", saved.MetricsListen, ov.MetricsListen)
 	pair("blocklist", saved.Blocklist, ov.Blocklist)

@@ -57,7 +57,7 @@ func (f *fakeAnnouncer) stopCount(infoHash string) int {
 // TestEngineAnnounceLifecycle proves the engine advertises what it seeds and
 // stops advertising what it no longer seeds: registration and release are
 // dynamic, and the cancellation of one announcement is per info-hash
-// (archive/plan/daemon.md §11, M21).
+// (docs/archive/plan/daemon.md §11, M21).
 func TestEngineAnnounceLifecycle(t *testing.T) {
 	root := t.TempDir()
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)

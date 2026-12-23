@@ -70,9 +70,15 @@ a head. Unknown or ambiguous selections
 are errors, and so is a name `git remote add` would refuse. Use `got remote set-url` to replace a
 retained locator's first URL and `got remote remove` to forget it.
 
-A remote's URL may instead be an ordinary Git URL — `https://`, `ssh://`, `git://`, `file://` or
-`user@host:path` — because a repository got publishes can still have an `https` origin. `got pull` routes
-such a remote through canonical Git's own `git fetch --prune`: tracking heads under
+A remote's URL may be a got remote — canonical `got::<locator>` (or the accepted `got://<locator>`
+alias, which strips `got://` to the inner locator in `source.For` and the helper) — or an ordinary
+Git URL — `https://`, `ssh://`, `git://`, `file://` or `user@host:path` — because a repository got
+publishes can still have an `https` origin. In got URLs, a `file:` inner URI (`got::file:///path/pointer.json`,
+`got://file:///path/pointer.json`) names a local pointer or `.torrent` document: its path is
+percent-decoded once via `net/url` and its host must be empty or `localhost` (a remote
+`file://host/…` authority is refused with `file URI host … is not local` rather than ignored or
+turned into a UNC path). A plain `file://` remote URL without `got` routing is an ordinary Git URL:
+`got pull` routes such a remote through canonical Git's own `git fetch --prune`: tracking heads under
 `refs/remotes/REMOTE/`, tags auto-followed into the shared tag namespace, deleted heads pruned, and the
 same fast-forward or `--merge` integration as a beacon pull. The tag mirror is written there too. This
 path needs `git` on PATH and is refused with the beacon remedy without it; credentials, ssh
@@ -189,8 +195,14 @@ then allow later pulls to follow the repository. Got records both by writing a m
 a clone from a pin records `got::follow:<locator>`. A later `got pull` or `git pull` reads `follow:`,
 asks the DHT for `<repoID>`'s newest snapshot, and — this is the part that makes it work on a LAN —
 carries the link's peer hints into that lookup, because the DHT can only advertise the address it
-sees from outside. If the name cannot be answered (offline, publisher unreachable) the pinned
-publication answers from the cache and the pull says so. Following is an improvement over the pin,
+sees from outside. If the name cannot be answered for availability reasons (offline, publisher
+unreachable, lookup timeout) the pinned publication answers from the cache and the pull says so.
+An integrity failure on the newest beacon — equivocation, an unsigned or malformed item, a bad
+signature or key commitment, or an equal-sequence conflict — is fatal and never falls back to the
+pin (caller cancellation never falls back either); if a pin fallback on availability failure also
+fails, the pull reports both errors. Once `Resolve` chooses a branch, `MetainfoFor` asks that
+branch's resolver directly, so a pinned fallback never stalls on per-artifact DHT lookups.
+Following is an improvement over the pin,
 never a requirement, so no locator form is made mandatory. `got pull --follow` applies the same
 behavior to a locator you typed, and `got remote set-url origin got::follow:<locator>` makes it
 permanent for an existing clone.
@@ -270,11 +282,12 @@ repository (7 MB of history) plans 13 chunks at the default.
 
 Fixed and load-bearing — every consumer runs it before a single object reaches Git:
 
-1. Repository ID, snapshot format 1 and the ML-DSA-87 public key's SHA-384 commitment.
-2. ML-DSA-87 signature over the canonical snapshot v1 bytes with that committed public key.
-   Ed25519 repository signatures and all other formats are rejected.
-3. Sequence monotonicity — a lower sequence, or an equal sequence with a different digest, is
-   fatal.
+1. Repository ID, snapshot format 2, and the ML-DSA-87 public key's SHA-384 commitment.
+2. ML-DSA-87 signature over the RFC 8785 JCS canonical snapshot bytes with that committed public key.
+   Ed25519 repository signatures and all other formats (including format 1) are rejected.
+3. Sequence monotonicity against `state.json` — applying a snapshot lower than the recorded
+   sequence, or an equal sequence with a different digest, is always fatal. (For a beacon naming
+   an older sequence than `state.json`, see [Freshness policy](#freshness-policy).)
 4. Per-chunk info-hash plus the signed sha256 and size.
 5. `git index-pack` for every chunk and `git fsck --strict` (or the built-in engine's equivalent,
    which enforces the same rules — the parity suite runs every crafted hostile object past both
@@ -288,6 +301,84 @@ and a renamed snapshot torrent fails the name/content cross-check.
 Discovery never becomes a verification step: anything that finds content may only decide what to
 *request*. Availability failures are reported as availability failures, never as integrity
 failures, or the reverse.
+
+### Snapshot canonical bytes (RFC 8785 JCS)
+
+Snapshot format 2 signs **RFC 8785 JSON Canonicalization Scheme (JCS)** bytes, not Go struct field
+order. A non-Go implementation following RFC 8785 verifies the same signature.
+
+The exact signed message is:
+
+1. The 16-byte domain separator `got/snapshot/v1` followed by one NUL byte (`0x00`) — a fixed signature
+   key-use tag kept unchanged; the schema version is the signed `"format":2` member.
+2. Immediately followed (no separator byte between NUL and `{`) by the UTF-8 bytes of the JCS canonical
+   JSON object **with `signature` omitted** (the field is absent, not `""` and not `null`).
+
+JCS canonical rules for snapshots:
+
+- **Keys sort by UTF-16 code units** in every object (`head`, `refs`, `extensions` including nested
+  extension objects, and each artifact object). Astral characters like `😀` (U+1F600, lead surrogate
+  `D83D`) sort before BMP characters `U+E000`–`U+FFFF` such as U+FFFD — the reverse of UTF-8 byte order.
+- **Strings use minimal ECMAScript escaping:** `\"`, `\\`, `\b`, `\f`, `\n`, `\r`, `\t`, and lowercase
+  `\u00xx` only for other characters below U+0020. `<`, `>`, `&`, U+2028, U+2029, and non-ASCII text
+  (for example `é` or `日本語`) appear as literal UTF-8, never `\u003c` or `\u2028`.
+- **Numbers are integers only:** optional `-`, digits with no leading zero, and `-0` normalized to `0`.
+  `int64` and `uint64` values serialize as exact decimal digits (no `float64` rounding). Floats and
+  exponents (`1.0`, `1e3`) are refused because no snapshot field is a float.
+- **Arrays keep their element order** (the artifact list order is signed); separators are `,` and `:`
+  with no spaces, and there is no trailing newline. `previous` and `upstream` are `null` when unset;
+  `extensions` is `{}` when empty.
+
+Malformed inputs fail before verification, never silently normalized: invalid UTF-8 in raw JSON or in
+any Go string/key is rejected instead of replaced with U+FFFD; unpaired `\ud800`-style surrogate escapes
+are rejected (so `"\ud800"` and literal U+FFFD cannot canonicalize identically); duplicate object keys
+(including escape spellings like `"a"` and `"\u0061"`) are refused; nesting deeper than 64, unknown
+top-level fields, trailing JSON values, and documents over 1 MiB are refused.
+
+On the wire or on disk, the snapshot file is readable indented JSON that includes `"signature"` and a
+trailing newline. The signature binds the **JCS value**, so a relay or tool reformatting whitespace,
+reordering keys, or writing `\u0065` for `e` does not break verification. `Digest()` is SHA-256 over
+the domain-prefixed JCS bytes and is what equal-sequence conflict checks compare.
+
+Format 2 is a clean versioned break from format 1 (whose canonical bytes used Go struct field order and
+an empty `"signature":""` member). Format-1 snapshots fail format validation immediately with
+`unsupported snapshot: format 1, this build supports 2` before signature checking — there is no
+legacy verifier or `--allow-stale` override for them (`--allow-stale` only relaxes sequence freshness,
+never format or signature checks). Other version numbers are independent and unchanged: Git
+`objectFormat` is still `"sha1"`, BitTorrent `--torrent-version` is still `v1` or `hybrid` (and the
+`got.bittorrent.v2` extension `format` is still `1`), pointer files still use `format: 1`, and `got1`
+identities and `gotp1:` links are unchanged. The normative byte-level specification and a fixed
+cross-language test vector are in `docs/decisions.md` under *Snapshot bytes are RFC 8785 JCS with
+format 2*.
+
+### Freshness policy
+
+Consumers distinguish three freshness failure classes; the normative rule is recorded in
+[`decisions.md`](decisions.md):
+
+1. **Integrity and authenticity failures — always fatal.** Equivocation (conflicting items at one
+   DHT sequence, or equal snapshot sequence with a different digest), unsigned or malformed signed
+   DHT items, bad ML-DSA-87 signatures, key-commitment mismatches, and snapshot digest or
+   repository mismatches exit non-zero. They never serve from the cache or fall back to a `follow:`
+   pin, and `--allow-stale` never overrides them.
+2. **Beacon sequence rollback — refused non-zero by default, explicit `--allow-stale` opt-in.**
+   When a DHT beacon names a sequence lower than the highest sequence `state.json` already
+   verified, `got resolve`, `got pull`, and `got clone` fail with `beacon sequence rollback:
+   beacon sequence X is older than verified sequence Y; pass --allow-stale to use the cached
+   verified snapshot`. With `--allow-stale` (or `GOT_ALLOW_STALE=1` for `git-remote-got`, which
+   `got clone --allow-stale` passes to the helper), they use the verified cached snapshot at the
+   recorded sequence with a stderr warning naming both sequences and `--allow-stale`. The
+   `state.json` `CheckSequence` guard is unchanged, so an older snapshot is never applied to local
+   state.
+3. **Availability and eclipse — last verified cache with a distinct warning.** When the DHT is
+   unreachable, lookup times out, or the item is missing for non-integrity reasons, the resolver
+   serves the last verified local snapshot (*stale but authentic*) and warns
+   `beacon unavailable (...); using last verified local snapshot sequence N (stale but authentic)`.
+   A caller cancellation (`context.Canceled`) never falls back to the cache.
+
+`follow:` origins follow the same split for their pinned fallback: availability failures may use
+the pin with a warning, integrity failures never do, and `MetainfoFor` queries the branch that
+answered `Resolve`.
 
 ## The consumer cache
 
@@ -309,11 +400,13 @@ failures, or the reverse.
 ```
 
 `state.json` is the rollback guard: a snapshot whose sequence is lower than the recorded one, or
-equal with a different digest, is refused before any artifact is touched.
+equal with a different digest, is refused before any artifact is touched (`CheckSequence`).
+`--allow-stale` never relaxes that guard: beacon rollback opt-in serves this already-verified
+cached snapshot rather than applying an older one.
 
-That layout only grows, by design: a verified snapshot stays so the clone keeps working offline and
-so the guard keeps its evidence. A subscriber to an active repository therefore ends up holding every
-publication it ever saw, one cumulative chunk pack each. `got cache info` shows what is there:
+That layout grows with every verified snapshot by default: without pruning, a verified snapshot
+stays so the clone keeps working offline and so the guard keeps its evidence. A subscriber to an
+active repository therefore accumulates snapshots until it runs `got cache prune`. `got cache info` shows what is there:
 
 ```console
 $ got cache info
@@ -332,14 +425,15 @@ deleted pack's torrent document. It never touches `state.json`, the mirror of th
 snapshot, or the torrent database, so the guard still refuses an older sequence and offline work
 still answers afterwards. A prune also waits for you: it takes the cache's exclusive lock, so it
 will not start while a clone, fetch, `got seed` or `got serve` is using the cache, and the
-serving commands hold that same lock so prune cannot delete a pack they have open. One resident
-is invisible to that lock today: the daemon. `got daemon` seeds cache roots without holding the
-cache lock — and a plain `got clone` with default daemon policy registers its own cache root as
-a side effect — so a prune can delete packs the daemon is serving: the daemon's statistics keep
-counting the deleted torrent and a consumer that asks for it starves
-([#38](https://github.com/pijalu/got/issues/38)).
-Until that is fixed, coordinate by hand: `got daemon stop`, prune, then `got daemon start` —
-the restart rescans the roots, so what the daemon serves matches what the prune left behind.
+serving commands hold that same lock so prune cannot delete a pack they have open. A running local
+daemon is coordinated with as well: by default `got cache prune` asks it to quiesce its cache-root
+seeds, run the prune under the exclusive cache lock, and rescan and resume surviving seeds (publisher
+seeds in their own directories keep serving throughout). When no local daemon is running, prune
+falls back to pruning directly; once a daemon answers or another daemon probe error occurs, that
+error is reported rather than falling back to an uncoordinated direct prune. `--no-daemon` (or
+`--daemon off` / `GOT_NO_DAEMON=1`) bypasses the daemon and prunes directly (reporting a lock
+conflict if another process holds the cache). A remote `--daemon-endpoint` is refused: `cache prune`
+is a local operation (`cache prune is a local operation; unset the remote daemon endpoint and retry`).
 
 ## Git is optional
 
@@ -349,14 +443,19 @@ the restart rescans the roots, so what the daemon serves matches what the prune 
 `git` binary on `PATH`. If git is installed it is used, because it is the reference implementation
 and the authoritative path; on a machine without git the built-in
 [go-git](https://github.com/go-git/go-git) engine answers the same questions — pack assembly, pack
-indexing, ref reconciliation and a re-hash-based integrity check, in the same verification order,
+indexing, ref reconciliation and strict fsck parity (object re-hash, ref-root resolution and
+reachability, plus `git fsck --strict`-parity content checks on tree modes/sort order/duplicate and
+invalid names and commit/tag headers and identity-date grammar, in `internal/gitlocal/fsck_strict.go`), in the same verification order,
 with the same refusals.
 
-Two operations still need canonical git. Serving `git clone got://<repo>` to a third party needs
+Two server-side wire operations still need canonical git. Serving `git clone got::<locator>` (canonical) or
+`git clone got://<locator>` (alias) to a third party needs
 it because that client *is* git — the helper serves the verified mirror through `git upload-pack`.
-And a push (`got push`, or `git push` against a `got::` remote) needs it **on both ends**: the
-client drives `git push`, and the daemon receiving the pack runs `git receive-pack` plumbing
-([`git.md`](git.md) §Push). `got clone` and `got pull` have no such requirement.
+And the publisher daemon receiving a push needs canonical git ≥ 2.40 on its host to run `git receive-pack`
+plumbing. On the pushing client, by contrast, `got push` works without `git` through its built-in
+receive-pack client and drives `git push` (which needs canonical git ≥ 2.40 and the helper on the
+client) only when canonical git is installed; plain `git push` against a `got::` remote always needs
+canonical git and the helper on the client ([`git.md`](git.md#push)). `got clone` and `got pull` have no such requirement.
 
 A repository `got` writes is an ordinary repository: canonical `git` opens it without repair and
 `git fsck --strict` stays clean, which the test suite checks rather than asserts.
@@ -388,7 +487,13 @@ their sources per chunk, so the chunks you happen to have count.
 Trust rests on the repository key, not on the transport:
 
 - a pointer or a magnet link is unauthenticated input, so a hostile one cannot inject content;
-- rollback and equal-sequence conflicts are fatal;
+- equal-sequence conflicts, equivocation, unsigned or malformed items, and bad signatures or key
+  commitments are integrity failures: always fatal, never served from cache or a `follow:` pin,
+  never overridden by `--allow-stale`;
+- a beacon naming a sequence lower than `state.json` is refused non-zero by default (`--allow-stale`
+  opts into the already-verified cached snapshot with a stderr warning);
+- DHT unavailability or eclipse serves the last verified local snapshot (stale but authentic) with
+  a distinct stderr warning, while `state.json` `CheckSequence` still guards every applied snapshot;
 - the swarm is read-only and writes are keyed: a push (`got push`) authenticates with the
   repository's own signing key, so there is no anonymous write path to attack — a stranger
   gets a refusal, not a write;
@@ -397,7 +502,24 @@ Trust rests on the repository key, not on the transport:
 - torrents add no privacy: publishing reveals peer addresses and there is no access control.
 
 Refused loudly, never partially published: SHA-256 repositories, shallow or partial repositories,
-alternates, symlinks inside artifacts, thin packs, LFS payload expectations, oversized metainfo.
+alternates, symlinks inside artifacts, thin packs, Git LFS pointer blobs, oversized metainfo.
+
+**Git LFS pointers.** Real LFS payloads live outside Git (in `.git/lfs/objects`) and got never
+transfers them, so by default `got publish` refuses a repository whose Git objects contain committed
+LFS v1 pointer blobs. Detection checks blob content, not `.gitattributes` filenames, and runs
+identically on both Git engines through the shared `gitops` boundary: only blobs of 1–4096 bytes
+whose content is a strict LFS v1 header (`version https://git-lfs.github.com/spec/v1`, `oid sha256:`
+with 64 lowercase hex digits, `size` with non-negative decimal digits, optional LF or CRLF line
+endings and optional `ext-` extension lines) match. Real binary payloads at LFS-tracked filenames and
+ordinary text mentioning `git-lfs` publish normally. The scan covers blobs reachable from published
+`refs/heads/*` and `refs/tags/*` (including non-HEAD branches, tags and older commits, never
+unreachable or dangling objects). The error names offending paths (`oid <hex>` for blobs found only
+in historical commits). The check runs before packing, staging, seeding or committing state and
+pointer files, so a refused publish advances nothing. `--allow-lfs-pointers` is the explicit opt-in:
+it prints a warning on stderr (never stdout) and publishes pointer stubs whose clones contain
+pointer files, not LFS payloads. Daemon auto-publish (source watcher and publish jobs) and push
+always refuse LFS pointers; run `got publish --allow-lfs-pointers` in the registered source to
+publish a sequence containing pointers explicitly.
 
 ## What is proven, and what is not
 
@@ -409,7 +531,11 @@ a clone crossing a real NAT through a forwarded port (`make e2e-nat`), a publish
 becoming reachable through its own UPnP mapping (`make e2e-nat`), a mainstream third-party
 BitTorrent client fetching a publication byte for byte (`make e2e-interop`), two dozen concurrent
 consumers served by three seeders within their peer cap (`make e2e`), and the per-target build/test
-matrix in [`platforms.md`](platforms.md).
+matrix in [`platforms.md`](platforms.md). These proofs run in CI, not only on a developer's machine:
+`network proofs (docker)` in `.github/workflows/ci.yml` runs `make e2e-nat` and `make e2e-interop`
+on `ubuntu-latest` on every pull request and push to `main` (with container images defaulting to
+AWS Public ECR's Docker Hub mirror, and optional Docker Hub login only when repository credentials
+are configured), and the `e2e` jobs run `make e2e` on `ubuntu-latest` and `macos-latest`.
 
 Not proven: real-internet scale (thousands of peers across networks), carrier-grade or symmetric
 NAT traversal, and clients that would have to reach the seeder by magnet or DHT alone. `got` listens

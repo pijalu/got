@@ -18,7 +18,7 @@ torrents); **vet** = `go vet` including the `e2e`-tagged sources.
 | darwin/amd64 | green | green | not run | not run | cross-compiled only; no runner in CI |
 | linux/amd64 | green | green | green | green | CI `ubuntu-latest`, `make check` / `make e2e` |
 | linux/arm64 | green | green | green | green | `golang:1.27` linux/arm64 container (docker on Apple silicon), loopback-only |
-| windows/amd64 | green | green | green | not run | CI `windows-latest` job (`go build`, `go vet`, `go test`) |
+| windows/amd64 | green | green | green | not run | CI `windows-latest` job (`go build`, `go vet`, `staticcheck`, `go test`) |
 | windows/arm64 | green | green | not run | not run | cross-compiled only; no runner in CI |
 
 "Not run" is honest status, not a claim. A `GOOS`/`GOARCH` that differs from the host is normally
@@ -88,8 +88,8 @@ These are real differences in what the platform can express, not bugs to be fixe
 - **git ≥ 2.40** (`internal/gitx.MinVersion`) is a *test and interop* requirement, not a runtime
   one: `got` runs its whole local vocabulary — including `got clone`, `got pull` and `got daemon`
   — with no git on `PATH`. The paths that stay canonical-only are `upload-pack`, i.e. serving
-  `git clone got://` to a third party, and `receive-pack`, i.e. a push through `got push`, which
-  needs git ≥ 2.40 on both ends (the client drives `git push`; the daemon runs the plumbing).
+  `git clone got::<locator>` (or its `got://<locator>` alias) to a third party, and the publisher
+  daemon's `receive-pack` plumbing (`receive-pack requires canonical git; this host has only the built-in engine` when the daemon host has no canonical git ≥ 2.40). `got push` itself needs no git on the pushing client: it uses its built-in receive-pack client when git is absent and drives `git push` through `git-remote-got` only when git ≥ 2.40 is on `PATH`; plain `git push` to a `got::` remote always needs git ≥ 2.40 and the helper on the client.
 - Nothing else: no shell, no `bash`, no unix socket, no `/tmp` assumption — temporary files come from
   `os.MkdirTemp`/`t.TempDir()`, and every path is `filepath.Join`ed.
 
@@ -103,7 +103,7 @@ this page, cross-compilation is not a claim that Windows runtime behavior passed
 the native Windows CI job must execute it.
 
 Private-UDP beacon-only hybrid fetch, concurrent relay routes, and persistent remote-daemon hybrid
-seeding are measured. Not measured: a public macOS-to-Segfault beacon-only clone, because no
+seeding are measured. Not measured: a public beacon-only clone from a macOS host to an external NATted test host, because no
 mutually reachable public route has been established. Third-party v1 fallback remains the compatibility
 claim; third-party BEP-52 interoperability must be measured per client. See
 [hybrid publications](bittorrent-v2.md).
@@ -112,8 +112,8 @@ claim; third-party BEP-52 interoperability must be measured per client. See
 
 ```console
 $ make cross        # compiles darwin/linux/windows on amd64+arm64, then vets windows (tests included)
-$ make check        # vet + lint + license + unit tests + cross (the gate)
-$ make e2e          # real git over local torrents (CI runs it on macOS, Ubuntu and Windows)
+$ make check        # vet + lint + license + test + release-tag-test + cross + terminals-check + site
+$ make e2e          # real git over local torrents (CI runs it on macOS and Ubuntu)
 $ make e2e-network  # real network: publish here, clone from a Linux container over the LAN
 ```
 

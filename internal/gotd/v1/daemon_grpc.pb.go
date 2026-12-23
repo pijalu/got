@@ -6,7 +6,8 @@
 // health, status, statistics, stop, registry administration, and named
 // repository jobs. BitTorrent payload bytes never cross this protocol; they
 // stay on the BitTorrent wire. Every request carries a RequestHeader with the
-// protocol version and, where a mutation can repeat, an idempotency key.
+// protocol version and, where a mutation can repeat, an idempotency key bound
+// to that caller and request payload.
 //
 // Compatibility rules: callers and servers refuse to mutate across an
 // incompatible major protocol version before any state changes; unknown
@@ -40,15 +41,15 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// Publisher is the authenticated receive-pack service (archive/plan/daemon.md §12).
+// Publisher is the authenticated receive-pack service (docs/archive/plan/daemon.md §12).
 // It is enabled only for a daemon that holds a writable publisher repository's
-// signing key, authenticated like every other remote call, and bounded by
-// frame, pack, and session limits.
+// signing key, requires an administrator credential from remote callers, and
+// is bounded by frame, pack, and session limits.
 type PublisherClient interface {
 	// ReceivePack runs one authenticated push session. The client streams the
 	// Git receive-pack protocol bytes after its header; the server streams the
 	// advertisement and report-status bytes back. Payload bytes are never
-	// transcoded into JSON.
+	// transcoded into JSON. Remote callers need an administrator credential.
 	ReceivePack(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ReceiveFrame, ReceiveEvent], error)
 }
 
@@ -77,15 +78,15 @@ type Publisher_ReceivePackClient = grpc.BidiStreamingClient[ReceiveFrame, Receiv
 // All implementations must embed UnimplementedPublisherServer
 // for forward compatibility.
 //
-// Publisher is the authenticated receive-pack service (archive/plan/daemon.md §12).
+// Publisher is the authenticated receive-pack service (docs/archive/plan/daemon.md §12).
 // It is enabled only for a daemon that holds a writable publisher repository's
-// signing key, authenticated like every other remote call, and bounded by
-// frame, pack, and session limits.
+// signing key, requires an administrator credential from remote callers, and
+// is bounded by frame, pack, and session limits.
 type PublisherServer interface {
 	// ReceivePack runs one authenticated push session. The client streams the
 	// Git receive-pack protocol bytes after its header; the server streams the
 	// advertisement and report-status bytes back. Payload bytes are never
-	// transcoded into JSON.
+	// transcoded into JSON. Remote callers need an administrator credential.
 	ReceivePack(grpc.BidiStreamingServer[ReceiveFrame, ReceiveEvent]) error
 	mustEmbedUnimplementedPublisherServer()
 }
@@ -173,7 +174,12 @@ const (
 //
 // Daemon is the got daemon control service. Deadlines, bounded message
 // sizes, bounded concurrent streams, cancellation, and authentication are
-// mandatory at both ends.
+// mandatory at both ends. Over the remote TLS listener, non-administrator
+// credentials may call only Health, Status, Statistics, GetLimits,
+// ListRepositories, GetJob, ListJobs, CancelJob (unary) and WatchJob
+// (stream), and only for jobs they own (administrators and local IPC see
+// all jobs); every other remote method requires an administrator
+// credential, and PruneRoot is local IPC only. Local IPC is unrestricted.
 type DaemonClient interface {
 	// Health reports readiness and protocol compatibility.
 	Health(ctx context.Context, in *HealthRequest, opts ...grpc.CallOption) (*HealthReply, error)
@@ -183,34 +189,53 @@ type DaemonClient interface {
 	Statistics(ctx context.Context, in *StatisticsRequest, opts ...grpc.CallOption) (*StatisticsReply, error)
 	// GetLimits reports the bandwidth policy in force.
 	GetLimits(ctx context.Context, in *GetLimitsRequest, opts ...grpc.CallOption) (*LimitsReply, error)
-	// SetLimits re-limits the running seeder without a restart.
+	// SetLimits re-limits the running seeder without a restart. Remote callers
+	// need an administrator credential (checked in the handler as well as the
+	// interceptor).
 	SetLimits(ctx context.Context, in *SetLimitsRequest, opts ...grpc.CallOption) (*LimitsReply, error)
-	// Stop performs a graceful drain and shuts the daemon down.
+	// Stop performs a graceful drain and shuts the daemon down. Remote callers
+	// need an administrator credential.
 	Stop(ctx context.Context, in *StopRequest, opts ...grpc.CallOption) (*StopReply, error)
-	// ListRepositories lists the registry.
+	// ListRepositories lists the registry. Remote replies omit server-local
+	// source paths for all callers.
 	ListRepositories(ctx context.Context, in *ListRepositoriesRequest, opts ...grpc.CallOption) (*ListRepositoriesReply, error)
 	// AddRepository registers one source and schedules verified recovery.
+	// Remote callers need an administrator credential.
 	AddRepository(ctx context.Context, in *AddRepositoryRequest, opts ...grpc.CallOption) (*RepositoryReply, error)
 	// RemoveRepository unregisters one source without deleting content.
+	// Remote callers need an administrator credential.
 	RemoveRepository(ctx context.Context, in *RemoveRepositoryRequest, opts ...grpc.CallOption) (*RepositoryReply, error)
 	// RescanRepository re-verifies one (or every) registered source.
+	// Remote callers need an administrator credential.
 	RescanRepository(ctx context.Context, in *RescanRepositoryRequest, opts ...grpc.CallOption) (*JobReply, error)
-	// Pull runs a daemon-local fetch/verify/materialize job.
+	// Pull runs a daemon-local fetch/verify/materialize job. Remote callers
+	// need an administrator credential because the job consumes daemon
+	// disk/network and persists a cache registration; local IPC is unrestricted.
 	Pull(ctx context.Context, in *PullRequest, opts ...grpc.CallOption) (*JobReply, error)
 	// Publish stages, verifies, and resumes publication of a registered source.
+	// Remote callers need an administrator credential (spends signing keys and
+	// advances sequences); local IPC is unrestricted.
 	Publish(ctx context.Context, in *PublishRequest, opts ...grpc.CallOption) (*JobReply, error)
-	// GetJob queries one job.
+	// GetJob queries one job. Non-admin remote callers get only their own jobs
+	// (NotFound otherwise); administrators and local IPC can read any job.
 	GetJob(ctx context.Context, in *GetJobRequest, opts ...grpc.CallOption) (*JobReply, error)
-	// ListJobs lists known jobs.
+	// ListJobs lists known jobs. Non-admin remote callers see only their own
+	// jobs; administrators and local IPC see all.
 	ListJobs(ctx context.Context, in *ListJobsRequest, opts ...grpc.CallOption) (*ListJobsReply, error)
-	// CancelJob cancels one job.
+	// CancelJob cancels one job. Non-admin remote callers may cancel only their
+	// own jobs (NotFound otherwise); administrators and local IPC can cancel any.
 	CancelJob(ctx context.Context, in *CancelJobRequest, opts ...grpc.CallOption) (*JobReply, error)
-	// WatchJob streams progress events for one job.
+	// WatchJob streams progress events for one job. Non-admin remote callers
+	// may watch only their own jobs (NotFound otherwise).
 	WatchJob(ctx context.Context, in *WatchJobRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[JobEvent], error)
+	// Prune prunes owned cache roots. Remote callers need an administrator
+	// credential.
 	Prune(ctx context.Context, in *PruneRequest, opts ...grpc.CallOption) (*PruneReply, error)
 	// PruneRoot is the local-IPC form that selects the exact cache root.
 	// A separate method makes an older daemon fail closed as unimplemented
 	// instead of ignoring an unknown cache_root and pruning its default root.
+	// Its handler refuses every remote caller, administrator or not, with
+	// PermissionDenied.
 	PruneRoot(ctx context.Context, in *PruneRequest, opts ...grpc.CallOption) (*PruneReply, error)
 }
 
@@ -417,7 +442,12 @@ func (c *daemonClient) PruneRoot(ctx context.Context, in *PruneRequest, opts ...
 //
 // Daemon is the got daemon control service. Deadlines, bounded message
 // sizes, bounded concurrent streams, cancellation, and authentication are
-// mandatory at both ends.
+// mandatory at both ends. Over the remote TLS listener, non-administrator
+// credentials may call only Health, Status, Statistics, GetLimits,
+// ListRepositories, GetJob, ListJobs, CancelJob (unary) and WatchJob
+// (stream), and only for jobs they own (administrators and local IPC see
+// all jobs); every other remote method requires an administrator
+// credential, and PruneRoot is local IPC only. Local IPC is unrestricted.
 type DaemonServer interface {
 	// Health reports readiness and protocol compatibility.
 	Health(context.Context, *HealthRequest) (*HealthReply, error)
@@ -427,34 +457,53 @@ type DaemonServer interface {
 	Statistics(context.Context, *StatisticsRequest) (*StatisticsReply, error)
 	// GetLimits reports the bandwidth policy in force.
 	GetLimits(context.Context, *GetLimitsRequest) (*LimitsReply, error)
-	// SetLimits re-limits the running seeder without a restart.
+	// SetLimits re-limits the running seeder without a restart. Remote callers
+	// need an administrator credential (checked in the handler as well as the
+	// interceptor).
 	SetLimits(context.Context, *SetLimitsRequest) (*LimitsReply, error)
-	// Stop performs a graceful drain and shuts the daemon down.
+	// Stop performs a graceful drain and shuts the daemon down. Remote callers
+	// need an administrator credential.
 	Stop(context.Context, *StopRequest) (*StopReply, error)
-	// ListRepositories lists the registry.
+	// ListRepositories lists the registry. Remote replies omit server-local
+	// source paths for all callers.
 	ListRepositories(context.Context, *ListRepositoriesRequest) (*ListRepositoriesReply, error)
 	// AddRepository registers one source and schedules verified recovery.
+	// Remote callers need an administrator credential.
 	AddRepository(context.Context, *AddRepositoryRequest) (*RepositoryReply, error)
 	// RemoveRepository unregisters one source without deleting content.
+	// Remote callers need an administrator credential.
 	RemoveRepository(context.Context, *RemoveRepositoryRequest) (*RepositoryReply, error)
 	// RescanRepository re-verifies one (or every) registered source.
+	// Remote callers need an administrator credential.
 	RescanRepository(context.Context, *RescanRepositoryRequest) (*JobReply, error)
-	// Pull runs a daemon-local fetch/verify/materialize job.
+	// Pull runs a daemon-local fetch/verify/materialize job. Remote callers
+	// need an administrator credential because the job consumes daemon
+	// disk/network and persists a cache registration; local IPC is unrestricted.
 	Pull(context.Context, *PullRequest) (*JobReply, error)
 	// Publish stages, verifies, and resumes publication of a registered source.
+	// Remote callers need an administrator credential (spends signing keys and
+	// advances sequences); local IPC is unrestricted.
 	Publish(context.Context, *PublishRequest) (*JobReply, error)
-	// GetJob queries one job.
+	// GetJob queries one job. Non-admin remote callers get only their own jobs
+	// (NotFound otherwise); administrators and local IPC can read any job.
 	GetJob(context.Context, *GetJobRequest) (*JobReply, error)
-	// ListJobs lists known jobs.
+	// ListJobs lists known jobs. Non-admin remote callers see only their own
+	// jobs; administrators and local IPC see all.
 	ListJobs(context.Context, *ListJobsRequest) (*ListJobsReply, error)
-	// CancelJob cancels one job.
+	// CancelJob cancels one job. Non-admin remote callers may cancel only their
+	// own jobs (NotFound otherwise); administrators and local IPC can cancel any.
 	CancelJob(context.Context, *CancelJobRequest) (*JobReply, error)
-	// WatchJob streams progress events for one job.
+	// WatchJob streams progress events for one job. Non-admin remote callers
+	// may watch only their own jobs (NotFound otherwise).
 	WatchJob(*WatchJobRequest, grpc.ServerStreamingServer[JobEvent]) error
+	// Prune prunes owned cache roots. Remote callers need an administrator
+	// credential.
 	Prune(context.Context, *PruneRequest) (*PruneReply, error)
 	// PruneRoot is the local-IPC form that selects the exact cache root.
 	// A separate method makes an older daemon fail closed as unimplemented
 	// instead of ignoring an unknown cache_root and pruning its default root.
+	// Its handler refuses every remote caller, administrator or not, with
+	// PermissionDenied.
 	PruneRoot(context.Context, *PruneRequest) (*PruneReply, error)
 	mustEmbedUnimplementedDaemonServer()
 }

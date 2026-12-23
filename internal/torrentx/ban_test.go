@@ -59,7 +59,7 @@ func openPeerWith(t *testing.T, root, name string, cfg torrentx.PeerConfig) *tor
 
 // corruptSeededFile flips one byte in the middle of a seeded artifact on disk,
 // so the seeder keeps advertising every piece as complete while serving bytes
-// that do not match the metainfo. That is the hostile-peer shape archive/plan.md §9.7
+// that do not match the metainfo. That is the hostile-peer shape docs/archive/plan.md §9.7
 // describes.
 func corruptSeededFile(t *testing.T, dir, name string) {
 	t.Helper()
@@ -74,7 +74,7 @@ func corruptSeededFile(t *testing.T, dir, name string) {
 	}
 }
 
-// TestCorruptSeederIsBannedAndNamed is the hostile-peer row of archive/plan.md §9.7 on
+// TestCorruptSeederIsBannedAndNamed is the hostile-peer row of docs/archive/plan.md §9.7 on
 // loopback: a seeder that serves corrupted chunks is banned by the peer and
 // named by BadPeerIPs, and the ban is that client's own — a fresh peer is not
 // tainted and the honest seeder still delivers the artifact byte for byte.

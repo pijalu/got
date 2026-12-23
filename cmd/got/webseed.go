@@ -11,7 +11,7 @@ package main
 // by a metainfo is decided by provenance in internal/artifact and dropped for any
 // peer-supplied document, so this flag cannot be used to make a third party's URL
 // list trusted, and a metainfo cannot be used to make this flag unnecessary
-// (archive/plan/reachability-implementation.md §5).
+// (docs/archive/plan/reachability-implementation.md §5).
 
 import (
 	"flag"

@@ -92,7 +92,7 @@ type TerminalEvent struct {
 
 // Capture labels distinguish the disclosed test substitutions from ordinary
 // recorded workflows. A private-DHT capture is never presented as a
-// public-Internet capture (bugs.md item 12), and loopback/offline executions
+// public-Internet capture, and loopback/offline executions
 // are always labeled as the local/test variant they are.
 const (
 	CapturePrivateDHT = "private DHT + private tracker"

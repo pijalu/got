@@ -66,7 +66,7 @@ Tests against the publisher's current gateway found no usable automatic IPv4 map
 
 These are observations for that gateway only. They do not justify removing support from routers where these protocols work. They do justify keeping bounded fallback and providing a relay path instead of repeatedly retrying an unsupported service.
 
-The local host also has direct global IPv6, but the tested Segfault consumer has no IPv6 route. Per the maintainer's direction, IPv6 is not an accepted unblock for that pair. Dual-stack support remains required wherever both peers can use it.
+The local publisher host also has direct global IPv6, but the tested external consumer host on the second network has no IPv6 route, so there is no end-to-end IPv6 path between that publisher-consumer pair. An IPv6 connection needs both endpoints to have IPv6 reachability, so IPv6 cannot carry a clone for that pair while the consumer has no IPv6 route. Dual-stack support remains required wherever both peers can use it.
 
 ## How Transmission seeds on a normal PC
 

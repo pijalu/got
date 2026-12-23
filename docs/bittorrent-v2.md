@@ -5,8 +5,8 @@ widest existing-client compatibility. Publishers that want BEP-52 SHA-256 conten
 retaining v1 compatibility can explicitly create a **hybrid** publication.
 
 This choice does not change repository authentication. The beacon is still the same `got1…` key,
-snapshots still use format 1 and ML-DSA-87, and the full Git verification chain still runs before any
-object enters a checkout.
+snapshots use format 2 (RFC 8785 JCS canonical bytes) and ML-DSA-87, and the full Git verification chain
+still runs before any object enters a checkout.
 
 ## Choose the publication format
 
@@ -71,8 +71,8 @@ peer route is unavailable, usable peers returned by the other route are retained
 These records and every magnet/pointer/peer hint remain **untrusted routing information**. Got checks the
 requested full identity against the exact BEP-9 info bytes before snapshot decoding. It then verifies the
 beacon's key commitment and ML-DSA-87 signature as before. In a hybrid snapshot, the existing
-`extensions["got.bittorrent.v2"]` map binds each signed legacy chunk hash to its full v2 hash; this adds
-no snapshot format or repository-key version.
+`extensions["got.bittorrent.v2"]` map binds each signed legacy chunk hash to its full v2 hash; it works
+under snapshot format 2 and changes neither the snapshot format nor the repository-key version.
 
 For hybrid content, both the legacy piece data and the v2 proof layers must hash correctly. The existing
 signed SHA-256, size, pack-index, Git-integrity, and ref checks remain mandatory. Truncated v2 values are
@@ -90,8 +90,11 @@ The three availability roles remain distinct:
 
 A hybrid artifact needs two 20-byte relay routes: its legacy hash and the first 20 bytes of its full v2
 hash. Two hybrid artifacts therefore produce **four routes**, all carried by **one authenticated
-publisher TCP session**. Registration is acknowledged as a group before the relay becomes a ready route;
-a capacity, key, timeout, or ambiguous-route failure does not advertise partial initial readiness.
+publisher TCP session**. Each route is acknowledged on its stream before it can carry a consumer.
+Local route-ambiguity checks run before opening routes, and a capacity, key, or timeout failure rolls
+back the new routes opened by that call. An exclusive route conflict refuses only the conflicting
+hashes: non-conflicting routes from the same call stay registered and conflicted hashes are retried in
+the background with 1s–30s backoff until the other holder disconnects.
 Consumed and dropped routes replenish or close independently, including after relay reconnection.
 
 `got daemon status --json` reports `relayRegisteredHashes`, whose value is
@@ -113,7 +116,7 @@ original publisher stops. Those tests are not evidence that a particular third-p
 BEP-52 hybrid exchange, nor are they a claim of public-Internet scale.
 
 A successful loopback, LAN, or private-DHT test also does not prove that two NATed hosts can meet. A
-public macOS-to-Segfault beacon-only clone remains unmeasured until a mutually reachable public route
+public beacon-only clone from a macOS host to an external NATted test host remains unmeasured until a mutually reachable public route
 exists and the recorded HEAD/content checks pass. See
 [platform readiness](platforms.md) and [production readiness](production-readiness.md) for the measured
 boundary and remedies.

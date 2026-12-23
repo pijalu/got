@@ -3,7 +3,7 @@
 
 // Package gitlocal is the go-git backend for local repository operations.
 //
-// Boundary (archive/plan.md §3.4, normative): go-git owns everything that reads or
+// Boundary (docs/archive/plan.md §3.4, normative): go-git owns everything that reads or
 // writes a local repository — init, object and ref reading, the index, the
 // worktree, commit/branch/tag bookkeeping, status, log, diff, remote
 // bookkeeping. Canonical Git, reached through internal/gitx, keeps the

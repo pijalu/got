@@ -36,8 +36,11 @@ $ got init
 </code></pre><p class="terminal-status">Expected and actual exit status: 0; <span class="terminal-copy-status" aria-live="polite"></span></p></div>
 <!-- /GOT_TERMINAL -->
 
-`got init` is additive and idempotent: running it again reuses the same beacon. It does not
-rewrite refs, replace `.git/config`, clean the worktree, or create a commit. Your normal local or
+`got init` is additive and idempotent: running it again reuses the same beacon. It leaves `.git/config`
+untouched unless you explicitly ask it to set an identity override; it never rewrites refs, cleans the
+worktree, or creates a commit. By default it also
+auto-starts (or reuses) the local daemon and registers the git dir with it — pass `--no-daemon` to
+skip daemon contact and registration. Your normal local or
 global Git identity continues to supply later commit authorship. If you skip this step and run
 `got publish` or `got serve`, the command initializes the publisher automatically without prompting.
 

@@ -34,7 +34,7 @@ func TestJobManagerSubmitCompletes(t *testing.T) {
 	defer cancel()
 	go m.Serve(ctx)
 
-	job, err := m.Submit("pull", "", func(ctx context.Context, emit jobEmit) error {
+	job, err := m.Submit(context.Background(), "pull", "", [32]byte{}, func(ctx context.Context, emit jobEmit) error {
 		emit(JobUpdate{State: gotdv1.JobState_JOB_STATE_RESOLVING, Phase: "resolve"})
 		return nil
 	})
@@ -49,7 +49,7 @@ func TestJobManagerSubmitCompletes(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("job never finished")
 	}
-	got, err := m.Get(job.ID)
+	got, err := m.Get(context.Background(), job.ID)
 	if err != nil {
 		t.Fatalf("get job: %v", err)
 	}
@@ -58,7 +58,7 @@ func TestJobManagerSubmitCompletes(t *testing.T) {
 	}
 	// Terminal states are immutable (§9): cancelling a done job changes
 	// nothing.
-	reply, err := m.Cancel(job.ID)
+	reply, err := m.Cancel(context.Background(), job.ID)
 	if err != nil {
 		t.Fatalf("cancel of a done job: %v", err)
 	}
@@ -74,14 +74,14 @@ func TestJobManagerSameKeyReturnsSameJob(t *testing.T) {
 	go m.Serve(ctx)
 
 	release := make(chan struct{})
-	first, err := m.Submit("publish", "key-1", func(ctx context.Context, emit jobEmit) error {
+	first, err := m.Submit(context.Background(), "publish", "key-1", [32]byte{}, func(ctx context.Context, emit jobEmit) error {
 		<-release
 		return nil
 	})
 	if err != nil {
 		t.Fatalf("first submit: %v", err)
 	}
-	again, err := m.Submit("publish", "key-1", func(ctx context.Context, emit jobEmit) error {
+	again, err := m.Submit(context.Background(), "publish", "key-1", [32]byte{}, func(ctx context.Context, emit jobEmit) error {
 		return errors.New("second run must never execute")
 	})
 	if err != nil {
@@ -107,7 +107,7 @@ func TestJobManagerQueueSaturation(t *testing.T) {
 	release := make(chan struct{})
 	// The blocker occupies the only worker slot, so the dispatcher has no
 	// free capacity and everything else genuinely queues.
-	blocker, err := m.Submit("pull", "blocker", func(ctx context.Context, emit jobEmit) error {
+	blocker, err := m.Submit(context.Background(), "pull", "blocker", [32]byte{}, func(ctx context.Context, emit jobEmit) error {
 		<-release
 		return nil
 	})
@@ -125,7 +125,7 @@ func TestJobManagerQueueSaturation(t *testing.T) {
 	}
 
 	// The queue holds exactly one job.
-	queued, err := m.Submit("pull", "b", func(ctx context.Context, emit jobEmit) error { return nil })
+	queued, err := m.Submit(context.Background(), "pull", "b", [32]byte{}, func(ctx context.Context, emit jobEmit) error { return nil })
 	if err != nil {
 		t.Fatalf("queued submit: %v", err)
 	}
@@ -133,7 +133,7 @@ func TestJobManagerQueueSaturation(t *testing.T) {
 	// still count against MaxQueued; this ordering previously failed on Windows.
 	runtime.Gosched()
 	// The queue is full: backpressure is an explicit error (§9).
-	_, err = m.Submit("pull", "c", func(ctx context.Context, emit jobEmit) error { return nil })
+	_, err = m.Submit(context.Background(), "pull", "c", [32]byte{}, func(ctx context.Context, emit jobEmit) error { return nil })
 	if status.Code(err) != codes.ResourceExhausted {
 		t.Fatalf("queue overflow: %v, want ResourceExhausted", err)
 	}
@@ -142,7 +142,7 @@ func TestJobManagerQueueSaturation(t *testing.T) {
 	<-blocker.Done()
 	<-queued.Done()
 	// Freed capacity admits new work again.
-	job, err := m.Submit("pull", "d", func(ctx context.Context, emit jobEmit) error { return nil })
+	job, err := m.Submit(context.Background(), "pull", "d", [32]byte{}, func(ctx context.Context, emit jobEmit) error { return nil })
 	if err != nil {
 		t.Fatalf("submit after drain: %v", err)
 	}
@@ -156,7 +156,7 @@ func TestJobManagerCancelRunning(t *testing.T) {
 	go m.Serve(ctx)
 
 	started := make(chan struct{})
-	job, err := m.Submit("pull", "", func(ctx context.Context, emit jobEmit) error {
+	job, err := m.Submit(context.Background(), "pull", "", [32]byte{}, func(ctx context.Context, emit jobEmit) error {
 		close(started)
 		<-ctx.Done()
 		return ctx.Err()
@@ -165,7 +165,7 @@ func TestJobManagerCancelRunning(t *testing.T) {
 		t.Fatalf("submit: %v", err)
 	}
 	<-started
-	reply, err := m.Cancel(job.ID)
+	reply, err := m.Cancel(context.Background(), job.ID)
 	if err != nil {
 		t.Fatalf("cancel: %v", err)
 	}
@@ -177,7 +177,7 @@ func TestJobManagerCancelRunning(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("cancel never landed")
 		}
-		final, err := m.Get(job.ID)
+		final, err := m.Get(context.Background(), job.ID)
 		if err != nil {
 			t.Fatalf("get job: %v", err)
 		}
@@ -194,7 +194,7 @@ func TestJobManagerCancelQueued(t *testing.T) {
 	go m.Serve(ctx)
 
 	release := make(chan struct{})
-	active, err := m.Submit("pull", "a", func(ctx context.Context, emit jobEmit) error {
+	active, err := m.Submit(context.Background(), "pull", "a", [32]byte{}, func(ctx context.Context, emit jobEmit) error {
 		<-release
 		return nil
 	})
@@ -202,14 +202,14 @@ func TestJobManagerCancelQueued(t *testing.T) {
 		t.Fatal(err)
 	}
 	ran := make(chan struct{})
-	queued, err := m.Submit("pull", "b", func(ctx context.Context, emit jobEmit) error {
+	queued, err := m.Submit(context.Background(), "pull", "b", [32]byte{}, func(ctx context.Context, emit jobEmit) error {
 		close(ran)
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Cancel(queued.ID); err != nil {
+	if _, err := m.Cancel(context.Background(), queued.ID); err != nil {
 		t.Fatalf("cancel queued: %v", err)
 	}
 	close(release)
@@ -220,7 +220,7 @@ func TestJobManagerCancelQueued(t *testing.T) {
 		t.Fatal("cancelled queued job still executed")
 	case <-time.After(200 * time.Millisecond):
 	}
-	final, err := m.Get(queued.ID)
+	final, err := m.Get(context.Background(), queued.ID)
 	if err != nil {
 		t.Fatalf("get job: %v", err)
 	}
@@ -235,7 +235,7 @@ func TestJobManagerFailedJobKeepsStableError(t *testing.T) {
 	defer cancel()
 	go m.Serve(ctx)
 
-	job, err := m.Submit("pull", "", func(ctx context.Context, emit jobEmit) error {
+	job, err := m.Submit(context.Background(), "pull", "", [32]byte{}, func(ctx context.Context, emit jobEmit) error {
 		emit(JobUpdate{State: gotdv1.JobState_JOB_STATE_DOWNLOADING, Phase: "fetch"})
 		return errors.New("locator did not resolve")
 	})
@@ -243,7 +243,7 @@ func TestJobManagerFailedJobKeepsStableError(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-job.Done()
-	reply, err := m.Get(job.ID)
+	reply, err := m.Get(context.Background(), job.ID)
 	if err != nil {
 		t.Fatalf("get job: %v", err)
 	}
@@ -261,7 +261,7 @@ func TestJobManagerEventsRingAndResume(t *testing.T) {
 	defer cancel()
 	go m.Serve(ctx)
 
-	job, err := m.Submit("pull", "", func(ctx context.Context, emit jobEmit) error {
+	job, err := m.Submit(context.Background(), "pull", "", [32]byte{}, func(ctx context.Context, emit jobEmit) error {
 		for i := 0; i < 300; i++ {
 			emit(JobUpdate{State: gotdv1.JobState_JOB_STATE_DOWNLOADING, Phase: "chunk", VerifiedBytes: int64(i)})
 		}
@@ -302,7 +302,7 @@ func TestJobManagerEventsRingAndResume(t *testing.T) {
 	}
 
 	// Unknown jobs are a clean NotFound.
-	if _, err := m.Get("missing"); status.Code(err) != codes.NotFound {
+	if _, err := m.Get(context.Background(), "missing"); status.Code(err) != codes.NotFound {
 		t.Fatalf("unknown job: %v, want NotFound", err)
 	}
 	if err := m.Watch(context.Background(), "missing", 0, func(*gotdv1.JobEvent) error { return nil }); status.Code(err) != codes.NotFound {
@@ -316,7 +316,7 @@ func TestJobManagerSlowWatcherDropped(t *testing.T) {
 	defer cancel()
 	go m.Serve(ctx)
 
-	job, err := m.Submit("pull", "", func(ctx context.Context, emit jobEmit) error {
+	job, err := m.Submit(context.Background(), "pull", "", [32]byte{}, func(ctx context.Context, emit jobEmit) error {
 		for i := 0; i < 200; i++ {
 			emit(JobUpdate{State: gotdv1.JobState_JOB_STATE_DOWNLOADING, Phase: "chunk"})
 		}
@@ -347,7 +347,7 @@ func TestJobManagerTerminalRetentionBounded(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := 0; i < 40; i++ {
 		wg.Add(1)
-		job, err := m.Submit("pull", "", func(ctx context.Context, emit jobEmit) error { return nil })
+		job, err := m.Submit(context.Background(), "pull", "", [32]byte{}, func(ctx context.Context, emit jobEmit) error { return nil })
 		if err != nil {
 			t.Fatalf("submit %d: %v", i, err)
 		}

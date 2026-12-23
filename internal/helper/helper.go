@@ -32,7 +32,7 @@ import (
 // ErrRemoteEndpoint reports a helper invocation that carries a remote daemon
 // endpoint: the helper's ordinary fetch works on the shared local verified
 // mirror, so remote-state administration is refused with a remedy instead of
-// silently downloading around it (archive/plan/daemon.md §7).
+// silently downloading around it (docs/archive/plan/daemon.md §7).
 var ErrRemoteEndpoint = errors.New("git-remote-got works on the local verified mirror")
 
 // ErrUnsupportedCommand reports a helper command this build does not implement.
@@ -52,6 +52,9 @@ type Options struct {
 	// gives the helper no flags, so the caller reads GOT_ENCRYPTION and passes
 	// it; prefer (the zero value) is the default posture.
 	Encryption torrentx.EncryptionPolicy
+	// AllowStale permits serving the verified local cache when a beacon sequence
+	// rolls back (got clone --allow-stale, passed via GOT_ALLOW_STALE=1).
+	AllowStale bool
 }
 
 // Serve runs the remote-helper loop for one Git invocation.
@@ -88,23 +91,31 @@ func readCommand(in *bufio.Reader) (string, error) {
 // handleCommand dispatches one helper command. It reports whether the loop must
 // stop because the connection was handed to a child process.
 func handleCommand(ctx context.Context, url, line string, in *bufio.Reader, out *bufio.Writer, opts Options) (bool, error) {
+	// Git strips scheme:: before passing argv[2] for scheme:: URLs, but passes the
+	// full string for scheme:// URLs. Normalise both here so connect, source.For
+	// and receive-pack all see the inner locator. For a bare path or file: URI
+	// (already stripped argv[2]) StripGotPrefix is a no-op.
+	target, err := source.StripGotPrefix(url)
+	if err != nil {
+		return false, err
+	}
 	switch {
 	case line == "capabilities":
 		return false, writeFlush(out, "option\nconnect\n\n")
 	case strings.HasPrefix(line, "option "):
-		// Accept and ignore every option Git probes for; got has no optional
-		// behaviour that depends on them.
-		return false, writeFlush(out, "ok\n")
+		// got implements no optional helper options: reply unsupported per the
+		// Git remote-helpers protocol rather than claiming support and ignoring it.
+		return false, writeFlush(out, "unsupported\n")
 	case line == "connect git-upload-pack":
 		// The helper's ordinary fetch works on the shared local verified
 		// mirror, so a remote daemon endpoint is refused with the remedy
-		// instead of silently downloading around it (archive/plan/daemon.md §7).
+		// instead of silently downloading around it (docs/archive/plan/daemon.md §7).
 		if endpoint, bypassed := daemon.RemoteEndpointRequest(); endpoint != "" && !bypassed {
 			return true, fmt.Errorf("%w: GOT_DAEMON_ENDPOINT=%s names a remote daemon; unset the endpoint or set GOT_NO_DAEMON=1 to fetch locally", ErrRemoteEndpoint, endpoint)
 		}
-		return true, connect(ctx, url, in, out, opts)
+		return true, connect(ctx, target, in, out, opts)
 	case line == "connect git-receive-pack":
-		return true, connectReceivePack(ctx, url, in, out, opts)
+		return true, connectReceivePack(ctx, target, in, out, opts)
 	case line == "":
 		return true, nil
 	default:
@@ -132,6 +143,7 @@ func connect(ctx context.Context, url string, in *bufio.Reader, out *bufio.Write
 		Warn:       warnStderr,
 		Timeout:    opts.Timeout,
 		Encryption: opts.Encryption,
+		AllowStale: opts.AllowStale,
 	})
 	if err != nil {
 		return err

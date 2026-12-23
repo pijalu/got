@@ -7,6 +7,7 @@ package e2e
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -80,6 +81,54 @@ func TestE2EDaemonSeedsTwoTorrentsThroughOneRelaySession(t *testing.T) {
 	stats := relay.Stats()
 	if stats.PublisherSessions != 1 || stats.IdleRegistrations != 2 {
 		t.Fatalf("daemon relay stats = %+v, want one session and two routes", stats)
+	}
+}
+
+func TestE2EPublishRelayHandsOffToDaemon(t *testing.T) {
+	if testing.Short() {
+		t.Skip("daemon E2E starts real subprocesses")
+	}
+	h := newHarness(t)
+	gittest.Commit(t, h.repoDir, "relay-handoff.txt", "publish relay handoff payload\n", "relay handoff")
+	relay, keyPath := startE2ERelay(t, h)
+	stateDir := filepath.Join(h.root, "publish-relay-daemon-state")
+	trackDaemonDir(t, stateDir)
+	env := envWith(h.gitEnv(),
+		"GOT_NO_DAEMON=",
+		"GOT_DAEMON_ENDPOINT=",
+		"GOT_DAEMON_STATE_DIR="+stateDir,
+		"GOT_CACHE="+filepath.Join(h.root, "publish-relay-cache"),
+		"GOT_DHT=off",
+	)
+	pub := startProcess(t, env, filepath.Join(binaries, "got"),
+		"publish", "--repo", h.repoDir, "--pointer", h.pointer, "--listen", "127.0.0.1:0",
+		"--relay", relay.Addr().String(), "--relay-key-file", keyPath)
+	if err := pub.waitForOutput("daemon is seeding repository; publish complete", 25*time.Second); err != nil {
+		t.Fatalf("got publish --relay did not hand off to local daemon: %v\n%s", err, pub.output())
+	}
+	if err := pub.wait(); err != nil {
+		t.Fatalf("publisher did not exit after handoff: %v\n%s", err, pub.output())
+	}
+
+	statusOut, err := runDaemonJSON(t, daemonEnv(h, stateDir), "daemon", "status", "--json")
+	if err != nil {
+		t.Fatalf("daemon status after relay publish handoff: %v\n%s", err, statusOut)
+	}
+	var status struct {
+		RelayEndpoint   string `json:"relayEndpoint"`
+		RelayConnected  bool   `json:"relayConnected"`
+		RelayRegistered int    `json:"relayRegisteredHashes"`
+		Conflicts       int    `json:"relayRouteConflicts"`
+	}
+	if err := json.Unmarshal(statusOut, &status); err != nil {
+		t.Fatalf("decode daemon status: %v\n%s", err, statusOut)
+	}
+	if status.RelayEndpoint != relay.Addr().String() || !status.RelayConnected || status.RelayRegistered < 2 || status.Conflicts != 0 {
+		t.Fatalf("daemon relay status after handoff = %+v, want relay %s connected with >=2 routes and 0 conflicts",
+			status, relay.Addr())
+	}
+	if got := relay.Stats().PublisherSessions; got != 1 {
+		t.Fatalf("relay publisher sessions after handoff = %d, want 1 (only daemon session)", got)
 	}
 }
 

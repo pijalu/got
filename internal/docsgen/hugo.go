@@ -184,6 +184,9 @@ func addHugoNavigationFields(fields map[string]any, current document, navigation
 	if parent != nil {
 		fields["parenttopic"] = parent.ID
 	}
+	if contributorOutputs(navigation, false)[current.Output] {
+		fields["contributor"] = true
+	}
 	prev, next := readingNeighbors(current, navigation)
 	addHugoNeighbor(fields, "prev", current.Output, prev)
 	addHugoNeighbor(fields, "next", current.Output, next)

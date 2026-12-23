@@ -6,7 +6,8 @@
 // health, status, statistics, stop, registry administration, and named
 // repository jobs. BitTorrent payload bytes never cross this protocol; they
 // stay on the BitTorrent wire. Every request carries a RequestHeader with the
-// protocol version and, where a mutation can repeat, an idempotency key.
+// protocol version and, where a mutation can repeat, an idempotency key bound
+// to that caller and request payload.
 //
 // Compatibility rules: callers and servers refuse to mutate across an
 // incompatible major protocol version before any state changes; unknown
@@ -189,7 +190,11 @@ type RequestHeader struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Protocol version the caller was built against.
 	Protocol int32 `protobuf:"varint,1,opt,name=protocol,proto3" json:"protocol,omitempty"`
-	// Idempotency key for repeatable mutations (may be empty for reads).
+	// Idempotency key for repeatable mutations (may be empty for reads). Keys
+	// are scoped per authenticated user and method and bound to the canonical
+	// request payload hash: an identical retry replays the first successful
+	// result, reusing the key with a different payload fails with
+	// InvalidArgument, and errors or non-OK replies are never cached.
 	IdempotencyKey string `protobuf:"bytes,2,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
@@ -657,7 +662,7 @@ type TorrentProgress struct {
 	UploadedBytes   int64 `protobuf:"varint,10,opt,name=uploaded_bytes,json=uploadedBytes,proto3" json:"uploaded_bytes,omitempty"`
 	// peers lists the live connections, ordered by address. The daemon bounds
 	// how many it reports; peers_truncated says the bound was reached, so a
-	// caller never reads a cut list as the whole swarm (archive/plan/daemon.md §9: a
+	// caller never reads a cut list as the whole swarm (docs/archive/plan/daemon.md §9: a
 	// status request is not an unbounded metrics-cardinality endpoint).
 	Peers          []*TorrentPeer `protobuf:"bytes,11,rep,name=peers,proto3" json:"peers,omitempty"`
 	PeersTruncated bool           `protobuf:"varint,12,opt,name=peers_truncated,json=peersTruncated,proto3" json:"peers_truncated,omitempty"`
@@ -800,7 +805,7 @@ type StatusReply struct {
 	// machines should be told: a dialable host with the actual bound port.
 	// Unspecified hosts (a wildcard bind) are never serialized; a daemon with
 	// no dialable hint reports an empty list and discovery-only operation
-	// rather than inventing an address (bugs.md §8.3). Raw bind addresses stay
+	// rather than inventing an address. Raw bind addresses stay
 	// under swarm_bind_addrs.
 	SwarmAddrs []string `protobuf:"bytes,11,rep,name=swarm_addrs,json=swarmAddrs,proto3" json:"swarm_addrs,omitempty"`
 	// Raw swarm bind addresses, diagnostics only: a wildcard bind appears
@@ -838,7 +843,7 @@ type StatusReply struct {
 	// torrents reports each mounted torrent's piece progress and its live peers,
 	// so one status call answers "what is seeding and who is connected". The
 	// daemon bounds the list: a status request must not become an unbounded
-	// data-exfiltration or metrics-cardinality endpoint (archive/plan/daemon.md §9), so
+	// data-exfiltration or metrics-cardinality endpoint (docs/archive/plan/daemon.md §9), so
 	// both the torrent count and each peer list have a fixed ceiling and a cut
 	// peer list says so in peers_truncated.
 	Torrents []*TorrentProgress `protobuf:"bytes,20,rep,name=torrents,proto3" json:"torrents,omitempty"`
@@ -853,9 +858,14 @@ type StatusReply struct {
 	// prefer, require, or disable. It is always reported, never empty: the
 	// effective posture is the answer to "is my daemon obfuscating handshakes",
 	// and an operator who never set the flag still has one.
-	Encryption    string `protobuf:"bytes,22,opt,name=encryption,proto3" json:"encryption,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Encryption string `protobuf:"bytes,22,opt,name=encryption,proto3" json:"encryption,omitempty"`
+	// relay_route_conflicts counts hash routes on this publisher's got-relay
+	// session currently refused because another publisher session holds them
+	// under default exclusive route ownership. Zero (the ordinary state) is
+	// omitted from status JSON; replenishment retries with bounded backoff.
+	RelayRouteConflicts int32 `protobuf:"varint,23,opt,name=relay_route_conflicts,json=relayRouteConflicts,proto3" json:"relay_route_conflicts,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *StatusReply) Reset() {
@@ -1040,6 +1050,13 @@ func (x *StatusReply) GetEncryption() string {
 		return x.Encryption
 	}
 	return ""
+}
+
+func (x *StatusReply) GetRelayRouteConflicts() int32 {
+	if x != nil {
+		return x.RelayRouteConflicts
+	}
+	return 0
 }
 
 // StatisticsRequest asks for cumulative counters and interval gauges.
@@ -1269,11 +1286,11 @@ type StatisticsReply struct {
 	JobsFailed              int64                  `protobuf:"varint,9,opt,name=jobs_failed,json=jobsFailed,proto3" json:"jobs_failed,omitempty"`
 	RestartRecoveryFailures int32                  `protobuf:"varint,10,opt,name=restart_recovery_failures,json=restartRecoveryFailures,proto3" json:"restart_recovery_failures,omitempty"`
 	// Mounted torrents that carry at least one announce URL: the live gauge
-	// that tracker announcing is in force (archive/plan/tracker.md §6). It counts
+	// that tracker announcing is in force (docs/archive/plan/tracker.md §6). It counts
 	// torrents, not announce requests; the announce schedule is the torrent
 	// client library's.
 	TrackerAnnouncing int64 `protobuf:"varint,11,opt,name=tracker_announcing,json=trackerAnnouncing,proto3" json:"tracker_announcing,omitempty"`
-	// Torrents the daemon wants advertised on the DHT (bugs.md §8): the
+	// Torrents the daemon wants advertised on the DHT: the
 	// announce set, including entries still retrying their first successful
 	// announce. A publication mid-retry is wanted, not gone.
 	AnnouncesLive      int64                         `protobuf:"varint,12,opt,name=announces_live,json=announcesLive,proto3" json:"announces_live,omitempty"`
@@ -3652,7 +3669,7 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\x0euploaded_bytes\x18\n" +
 	" \x01(\x03R\ruploadedBytes\x12*\n" +
 	"\x05peers\x18\v \x03(\v2\x14.gotd.v1.TorrentPeerR\x05peers\x12'\n" +
-	"\x0fpeers_truncated\x18\f \x01(\bR\x0epeersTruncated\"\xb9\x06\n" +
+	"\x0fpeers_truncated\x18\f \x01(\bR\x0epeersTruncated\"\xed\x06\n" +
 	"\vStatusReply\x12\x18\n" +
 	"\arunning\x18\x01 \x01(\bR\arunning\x12\x10\n" +
 	"\x03pid\x18\x02 \x01(\x05R\x03pid\x12\x18\n" +
@@ -3681,7 +3698,8 @@ const file_gotd_v1_daemon_proto_rawDesc = "" +
 	"\x0emetrics_listen\x18\x15 \x01(\tR\rmetricsListen\x12\x1e\n" +
 	"\n" +
 	"encryption\x18\x16 \x01(\tR\n" +
-	"encryption\"C\n" +
+	"encryption\x122\n" +
+	"\x15relay_route_conflicts\x18\x17 \x01(\x05R\x13relayRouteConflicts\"C\n" +
 	"\x11StatisticsRequest\x12.\n" +
 	"\x06header\x18\x01 \x01(\v2\x16.gotd.v1.RequestHeaderR\x06header\"\xdc\x04\n" +
 	"\x1aServedRepositoryStatistics\x12#\n" +

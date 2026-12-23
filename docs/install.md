@@ -13,8 +13,10 @@ for operators of a public publisher-exit service; consumers never need it.
 - Use **Go 1.27 or newer** when installing from source with `go install`.
 - Use **macOS 13 or newer** on Apple platforms. Release archives are also available for Linux and
   Windows on amd64 and arm64.
-- Canonical **Git 2.40 or newer** is optional for got-only workflows. You need Git to run the test
-  suite, use plain Git with `got::` URLs, or follow the authenticated-push workflow.
+- Canonical **Git 2.40 or newer** is optional for got-only workflows, including `got push` on a
+  pushing client without Git. You need Git to run the test suite, use plain Git with `got::` URLs,
+  or drive `git push` through the helper — and on the publisher daemon host, whose `receive-pack`
+  always needs canonical Git 2.40+.
 
 ### Workflow requirements
 
@@ -23,7 +25,8 @@ for operators of a public publisher-exit service; consumers never need it.
 | Got-only local commands, `got publish`, `got serve`, `got seed`, `got resolve`, and `got pull` | `got` only; these commands use the built-in repository and transfer engines |
 | `got clone` with no `git` on `PATH` | `got` only; its built-in engine verifies the transfer and creates the checkout |
 | `got clone` when `git` is available | `got`; it uses Git 2.40+ and a usable `git-remote-got` when present, otherwise its built-in engine |
-| `got push` | `got`, Git 2.40 or newer, and `git-remote-got`; the publisher daemon and key requirements are in the [push guide](quickstart/push.md) |
+| `got push` | Client: `got` only by default (built-in receive-pack engine without `git`); client needs Git 2.40+ and `git-remote-got` only when `got push` drives Git's `git push`. Publisher daemon host: `got`, canonical Git 2.40+, and the daemon holding the signing key ([push guide](quickstart/push.md)) |
+| Plain `git push` to a `got::` remote | Client: Git 2.40 or newer and `git-remote-got` on `PATH`; publisher daemon host: `got`, canonical Git 2.40+, and the daemon holding the signing key |
 | Plain `git clone`, `fetch`, `pull`, or `ls-remote` with a `got::` URL | Git 2.40 or newer and `git-remote-got`; `got` is optional for this client |
 | Run a community publisher-exit endpoint | `got-relay` only; no Git, repository engine, or consumer credentials on the relay host |
 
@@ -82,13 +85,92 @@ installer uses `%LOCALAPPDATA%\Programs\got\bin` and `%LOCALAPPDATA%\Programs\go
 the binary directory to the current and persistent user `PATH` when absent.
 
 Set `GOT_VERSION` to a release tag to pin that version, or `GOT_INSTALL_DIR` and `GOT_DATA_DIR` to
-change the destinations. PowerShell also accepts `-Version`, `-InstallDir`, and `-DataDir` when run
-as a downloaded script. Set `GOT_NO_PATH_UPDATE=1`, or pass `-NoPathUpdate`, to leave the Windows
-`PATH` unchanged. The Bash installer never modifies shell profiles or the persistent `PATH`.
+change the destinations (`GOT_RELEASE_BASE_URL` overrides the default GitHub releases base URL).
+PowerShell also accepts `-Version`, `-InstallDir`, `-DataDir`, and `-ReleaseBaseUrl` when run as a
+downloaded script. Set `GOT_NO_PATH_UPDATE=1`, or pass `-NoPathUpdate`, to leave the Windows `PATH`
+unchanged. The Bash installer never modifies shell profiles or the persistent `PATH`.
 
-Download and inspect the script first instead of piping it if your security policy requires review.
 The checksum check proves that the archive matches the release's `SHA256SUMS`; it is not an
-independent signature or a substitute for reviewing a downloaded installer.
+independent signature or a substitute for reviewing a downloaded installer. Releases that emit SLSA
+build provenance can also be verified independently with `gh attestation verify` (see
+[Verifying build provenance](#verifying-build-provenance)).
+
+### Tag-pinned installer (pin script and binary to the same tag)
+
+The one-liners above fetch `install.sh` or `install.ps1` from the mutable `main` branch. Even when
+you set `GOT_VERSION`, the installer script itself still comes from `main`, so a later change to
+`main` can alter what an old-tag install runs. To pin **both** the installer script URL and the
+release binary to one tag — and inspect the script before executing it — download the script from
+`https://raw.githubusercontent.com/pijalu/got/<tag>/install.sh` (or `install.ps1`) and pass `<tag>`
+in `GOT_VERSION`.
+
+macOS and Linux (using real tag `v0.1.145`; substitute any `vX.Y.Z` release tag):
+
+```console
+$ TAG=v0.1.145
+$ curl -fsSLO "https://raw.githubusercontent.com/pijalu/got/$TAG/install.sh"
+$ less install.sh
+$ GOT_VERSION="$TAG" bash install.sh
+```
+
+In `install.sh`, `version=${GOT_VERSION:-}` reads `GOT_VERSION` directly (it only queries `/latest`
+when `GOT_VERSION` is unset) and validates the `vX.Y.Z` form. To skip `less` once you have reviewed
+it, run `GOT_VERSION="$TAG" bash install.sh` non-interactively.
+
+Windows PowerShell (`install.ps1` defaults `-Version` from `$env:GOT_VERSION`, or accepts `-Version`
+explicitly when run as a file):
+
+```console
+PS> $Tag = "v0.1.145"
+PS> Invoke-WebRequest -Uri "https://raw.githubusercontent.com/pijalu/got/$Tag/install.ps1" -OutFile "install.ps1"
+PS> Get-Content .\install.ps1
+PS> $env:GOT_VERSION = $Tag
+PS> powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+Alternatively, with script execution allowed in your session, run `& .\install.ps1 -Version $Tag`
+directly after inspecting the file.
+
+### Verifying build provenance
+
+Releases published with provenance attestation run `actions/attest-build-provenance` (pinned to a full
+commit SHA) in `.github/workflows/release.yml` after the final `SHA256SUMS` is assembled and before
+the release assets are uploaded. Each archive digest listed in `SHA256SUMS` is attested with SLSA
+provenance signed by a short-lived Sigstore certificate bound to this repository's GitHub Actions
+OIDC identity and recorded in the public Sigstore transparency log. That ties an archive to the
+repository and release workflow that built it, instead of trusting only a checksum file hosted in
+the same place as the binaries.
+
+`gh attestation verify` (GitHub CLI) is an independent check performed by you on a downloaded archive:
+
+```console
+$ VERSION=vX.Y.Z
+$ curl -fsSLO "https://github.com/pijalu/got/releases/download/$VERSION/got-$VERSION-darwin-arm64.tar.gz"
+$ gh attestation verify "got-$VERSION-darwin-arm64.tar.gz" --repo pijalu/got
+```
+
+Or directly with an archive filename (`<file>` is the local `.tar.gz` or `.zip` path):
+`gh attestation verify got-vX.Y.Z-darwin-arm64.tar.gz --repo pijalu/got`.
+For Linux use `got-vX.Y.Z-linux-amd64.tar.gz` (or `linux-arm64`); on Windows PowerShell:
+
+```console
+PS> gh attestation verify got-vX.Y.Z-windows-amd64.zip --repo pijalu/got
+```
+
+What it proves on success: the local archive's SHA-256 digest matches a verified attestation whose
+signer identity is GitHub Actions in `pijalu/got` (specifically the release workflow when you also
+pass `--signer-workflow pijalu/got/.github/workflows/release.yml`), and its predicate attests
+`https://slsa.dev/provenance/v1` build provenance.
+
+Prerequisites and boundaries:
+
+- Requires the GitHub CLI `gh` (`gh auth login` / `GH_TOKEN`) and network access to GitHub's
+  attestation API and Sigstore's transparency log / TUF root endpoints. It is an online check.
+- `install.sh` and `install.ps1` intentionally keep their offline-compatible `SHA256SUMS` verification
+  and do not require `gh` or network attestation lookups; run `gh attestation verify` yourself when
+  you want the independent provenance check.
+- Releases published before provenance attestation was enabled have only `SHA256SUMS`, so
+  `gh attestation verify` finds no attestations for those older tags.
 
 ### Manual archive installation
 

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// This file owns the persistent registry (archive/plan/daemon.md §3): the daemon's
+// This file owns the persistent registry (docs/archive/plan/daemon.md §3): the daemon's
 // record of every repository and cache root it serves. Records are durable:
 // a daemon restart re-reads them, recovery re-verifies the sources they name,
 // and nothing here publishes unsigned content.
@@ -38,7 +38,7 @@ var (
 	// ErrNotFound reports a repository the registry does not know.
 	ErrNotFound = errors.New("repository is not registered")
 	// ErrBadSource reports a path that is not a supported got repository or
-	// cache source (archive/plan/daemon.md §3: add validates before it records).
+	// cache source (docs/archive/plan/daemon.md §3: add validates before it records).
 	ErrBadSource = errors.New("path is not a got repository or cache source")
 )
 
@@ -346,7 +346,7 @@ func (r *Registry) RefreshRepositories(id string, names []string) error {
 // CheckSources walks every record, validates that its source still exists and
 // still carries its got records, and updates the degraded state accordingly.
 // Missing or temporarily unavailable sources are marked degraded, never
-// silently forgotten (archive/plan/daemon.md §3).
+// silently forgotten (docs/archive/plan/daemon.md §3).
 func (r *Registry) CheckSources() error {
 	for _, rec := range r.List() {
 		err := checkSource(rec)

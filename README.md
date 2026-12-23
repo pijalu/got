@@ -106,7 +106,9 @@ The other publication fields are an immutable `packed gotp1:…` pin, total/new/
 [command reference](docs/reference.md#normal-output-and-slow-work-activity) explains every result field.
 
 For an existing checkout, got adds publication state without replacing Git history, refs, remotes,
-config, or the worktree:
+config, or the worktree. By default `got init` also auto-starts (or reuses) the local daemon and
+registers the repository's git dir with it — the daemon listens for swarm peers per its network
+defaults — while `--no-daemon` (or `--daemon off`) skips all daemon contact and registration:
 
 ```console
 $ cd existing-checkout
@@ -185,7 +187,10 @@ After local commits, a divergent pull records the new origin tip without discard
 ### Push, recovery, and advanced controls
 
 `got push origin main` is an optional keyed-publisher workflow, not a requirement for publication.
-It needs Git 2.40+ on the client and daemon host and the writable publisher daemon holding the key.
+It needs the writable publisher daemon holding the key and canonical Git 2.40+ on that daemon host
+(for `receive-pack` plumbing). On the client, `got push` needs no Git: without `git` on `PATH` it uses
+its built-in receive-pack engine; with canonical Git 2.40+ installed it drives `git push` through
+`git-remote-got`. Plain `git push` to a `got::` remote always needs Git 2.40+ and the helper on the client.
 Follow the [authenticated push guide](docs/quickstart/push.md). A consumer without that key receives
 a read-only refusal; running `got init` there creates a separate fork identity while preserving the
 upstream `origin`. The consumer can commit and publish under its new beacon without the upstream
@@ -202,7 +207,9 @@ sequence. `got daemon stop` deliberately stops daemon seeding. Explicit reposito
 listener, discovery, tracker, and daemon overrides belong to the
 [publishing guide](docs/seeding.md) and [command reference](docs/reference.md), not the ordinary path.
 If inbound connections are blocked, configure the publisher with `--relay HOST:PORT`, adding
-`--relay-key-file PATH` only when that relay is private; direct public seeding remains the default.
+`--relay-key-file PATH` only when that relay is private (and optionally `--relay-cert-pin HEX` to pin
+the relay's TLS certificate SHA-256 against active man-in-the-middle impersonation); direct public
+seeding remains the default.
 Alternatively, a remote daemon
 can retain and reseed its own verified copy. The [relay and seedbox guide](docs/relay.md) explains the
 boundary: the relay forwards packets and stores nothing, while the remote daemon stores verified data.
@@ -235,12 +242,21 @@ available for library debug logging when no explicit level is selected. See the
 1. **A key commitment is the identity.** `got init` creates an ML-DSA-87 authentication key and a
    separate Ed25519 BEP-44 discovery key (one 132-character `got1…` name per repository). Lose the
    key pair and consumers treat the project as a different repository; never commit it. Snapshot
-   format 1 always requires ML-DSA-87; there is no legacy repository-authentication mode.
+   format 2 (RFC 8785 JCS canonical bytes) always requires ML-DSA-87; there is no legacy
+   repository-authentication mode.
 2. **Content, not copies.** A publication is split into Git pack **chunks** named after the
-   SHA-256 of their bytes, so identical objects are always the same torrent. A fork republishes
-   only the chunks it added, and a peer holding only the upstream's chunks helps its clone.
-3. **Freshness is a number.** Each publication signs a snapshot with a `sequence`. Rollback and
-   equal-sequence conflicts are refused — timestamps never decide anything.
+   SHA-256 of their bytes. Within the same Git engine and chunk layout, identical objects produce
+   the same chunk torrent, so a fork publishes only the chunks it added and a peer holding only
+   the upstream's chunks helps its clone. Pack bytes are deterministic per engine, not across
+   engines: canonical `git` and built-in `go-git` pack bytes differ, so cross-engine forks re-pack
+   and share upstream chunks only when packed with the same engine.
+3. **Freshness is a number, with three failure classes.** Each publication signs a snapshot with
+   a `sequence` — timestamps never decide anything. Integrity failures (equivocation, unsigned
+   items, bad signatures or key commitments, equal-sequence different-digest conflicts) are always
+   fatal. A beacon naming a sequence lower than this client already verified is refused with a
+   non-zero exit by default (`--allow-stale` opts into the verified cache and never bypasses
+   integrity). DHT unavailability or eclipse falls back to the last verified cache as "stale but
+   authentic" with a warning. Details: [Freshness policy](docs/concepts.md#freshness-policy).
 4. **One stable beacon, with explicit pins when needed.** The 132-character `got1…` beacon is
    the normal handoff and follows the newest publication through its DHT announcement. A packed
    `gotp1:…`
@@ -249,9 +265,10 @@ available for library debug logging when no explicit level is selected. See the
    signature decides what is accepted.
 5. **Git is optional.** `got` is an all-in-one client: `init`, `add`, `commit`, `log`, `diff`,
    `branch`, `merge`, `rebase`, `tag`, `publish`, `clone`, `pull`, `daemon` work with **no `git`
-   binary on `PATH`**. When git is installed, `got` uses it as the authoritative engine. The one
-   flow that needs git on both ends is a push: `got push` drives canonical `git push` on the
-   client, and the receiving daemon runs git's receive-pack.
+   binary on `PATH`**. When git is installed, `got` uses it as the authoritative engine. For a
+   push, the receiving publisher daemon host always needs canonical Git 2.40+ for its receive-pack
+   plumbing, while on the client `got push` drives `git push` when canonical Git is installed and
+   falls back to its built-in receive-pack client when it is not.
 
 ## Install
 
@@ -269,12 +286,40 @@ PS> irm https://raw.githubusercontent.com/pijalu/got/main/install.ps1 | iex
 ```
 
 Both installers verify the release archive against `SHA256SUMS` and install `got`, `git-remote-got`,
-and `got-relay` for the current user. The guide covers install locations, pinned versions, and PATH
-behavior.
+and `got-relay` for the current user. Those one-liners fetch the mutable `main` branch script while
+installing a release, so they carry version skew risk; to pin both script and binary to the same tag
+and review before running:
+
+```console
+$ TAG=v0.1.145
+$ curl -fsSLO "https://raw.githubusercontent.com/pijalu/got/$TAG/install.sh"
+$ less install.sh
+$ GOT_VERSION="$TAG" bash install.sh
+```
+
+On Windows PowerShell (pinning the script URL and `GOT_VERSION`, or passing `-Version $Tag` when running
+the downloaded file directly):
+
+```console
+PS> $Tag = "v0.1.145"
+PS> Invoke-WebRequest -Uri "https://raw.githubusercontent.com/pijalu/got/$Tag/install.ps1" -OutFile "install.ps1"
+PS> Get-Content .\install.ps1
+PS> $env:GOT_VERSION = $Tag
+PS> powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+`SHA256SUMS` alone is not an independent signature because it is hosted next to the binaries. Releases
+that include build provenance also attest every archive digest listed in `SHA256SUMS` via SLSA / Sigstore
+keyless OIDC. Verify a downloaded archive independently with GitHub CLI (`gh auth login` first, network
+to GitHub and Sigstore required; installers themselves keep working offline against `SHA256SUMS`),
+run `gh attestation verify got-vX.Y.Z-darwin-arm64.tar.gz --repo pijalu/got` on macOS/Linux or
+`gh attestation verify got-vX.Y.Z-windows-amd64.zip --repo pijalu/got` on Windows PowerShell against
+the downloaded archive.
+The guide covers install locations, pinned versions, provenance verification, and PATH behavior.
 
 Installing from source requires **Go 1.27 or newer** for ML-DSA-87 signing and TLS. Apple platforms
 require **macOS 13 or newer**. The `got` binary does not need Git for ordinary workflows, but the
-test suite and `git clone got://…` require **Git 2.40 or newer**.
+test suite and plain-Git interop (`git clone got::…` canonical, `git clone got://…` alias) require **Git 2.40 or newer**.
 
 ```console
 $ go install github.com/pijalu/got/cmd/got@latest
@@ -298,7 +343,7 @@ also contain it.
 
 | you want to… | command |
 | --- | --- |
-| start a repository (and its signing key pair) | `got init` (uses your Git identity; `--user` is an optional local override) |
+| start a repository (and its signing key pair) | `got init` (uses your Git identity; `--user` is an optional local override; auto-starts and registers with the local daemon unless `--no-daemon`) |
 | work as usual | `got add .` · `got commit -m "msg"` · `got status` · `got log --oneline` · `got diff` |
 | branch, merge, tag, remotes | `got branch topic` · `got checkout topic` · `got merge topic` · `got tag -m "release" v1` · `got remote add origin URL` |
 | publish and automatically follow source changes | `got publish` (then the registered daemon keeps publishing; `--no-daemon` watches in the foreground) |
@@ -307,9 +352,9 @@ also contain it.
 | re-seed every recorded publication | `got serve` |
 | serve everything this cache holds | `got seed` |
 | keep seeding after ctrl-c | the daemon does it — check with `got daemon status` · `got daemon statistics`, stop with `got daemon stop`, run one explicitly with `got daemon start` |
-| give a blocked publisher a public exit | `got daemon start --relay HOST:PORT` (add `--relay-key-file PATH` only for a private relay); no relay credential or flag on consumers |
+| give a blocked publisher a public exit | `got daemon start --relay HOST:PORT` (add `--relay-key-file PATH` only for a private relay, `--relay-cert-pin HEX` to pin its TLS certificate); no relay credential or flag on consumers |
 | keep a persistent community seedbox | Run a full remote Got daemon and submit a verified remote clone/pull; this is not `got-relay` |
-| push a commit into the swarm | `got push origin main` (drives `git push`; the publisher's daemon holds the key) |
+| push a commit into the swarm | `got push origin main` (drives `git push` when Git is installed, built-in receive-pack client otherwise; the publisher's daemon holding the key runs canonical Git receive-pack) |
 | share it with someone | send the stable `beacon got1…` line; use `packed gotp1:…` only for an immutable/offline pin |
 | clone from a key, link, pointer, or torrent file | `got clone got1…` · `got clone gotp1:…` · `got clone --pointer p.json` · `got clone 'magnet:?xt=…'` · `got clone --torrent repo.torrent` (append a directory to override the inferred destination) |
 | update a clone | `got pull` (in the clone; add `--merge` when it diverged, or `got rebase`) · `git pull` when git is installed |
@@ -338,34 +383,43 @@ The README stops at "it works, here is how to drive it". Everything else has its
 | know why there is no server and what that costs | [`docs/decentralization.md`](docs/decentralization.md) — identity, discovery, threat model, offline behaviour |
 | run it on macOS, Linux or Windows | [`docs/platforms.md`](docs/platforms.md) — per-target test status and platform-specific code |
 | judge whether it is ready for work you depend on | [`docs/production-readiness.md`](docs/production-readiness.md) — what holds today, and what is not proven |
-| drive `got` from an AI agent | [`skills/got/SKILL.md`](skills/got/SKILL.md) — a ready-made agent skill |
-| change the code | [`AGENTS.md`](AGENTS.md) + [`docs/decisions.md`](docs/decisions.md) — ground rules, normative decisions and their reasons |
+| drive `got` from an AI agent | `skills/got/SKILL.md` — a ready-made agent skill |
+| change the code | `AGENTS.md` + [`docs/decisions.md`](docs/decisions.md) — ground rules, normative decisions and their reasons |
 | check the dependency licenses | [`docs/licensing.md`](docs/licensing.md) — audit of every compiled module |
 
 ## Status and limits
 
-Early (`v0.1.2`) but honest: the whole vertical slice is implemented and tested end to end
+Pre-1.0 but honest: the whole vertical slice is implemented and tested end to end
 against real `git`. These limits are deliberate scope, not bugs:
 
 - **Read-only swarm; writes are keyed, not anonymous.** Peers without the signing key can only
   read. `got push`/`git push` into a `got::` remote publishes the next sequence through the daemon
-  that holds the key (canonical git required on both ends); with no daemon, it refuses with an
-  explicit error.
+  that holds the key (canonical Git 2.40+ always required on that daemon host; `git push` also needs
+  Git 2.40+ on the client, whereas `got push` works without client Git via its built-in engine);
+  with no daemon, it refuses with an explicit error.
 - **SHA-1 repositories only.** SHA-256 repositories are refused at init and at publish.
 - **Networking works, and the proof has widened.** `got` listens on every interface by default,
   advertises a routable address (a bound host, the host's outbound address, or the router's
   external address over UPnP, PCP, or NAT-PMP) and discovers peers through the DHT. Four things are
-  now measured
-  rather than asserted: a clone that crosses a real NAT through a forwarded port (`make e2e-nat`),
-  a publisher behind a NAT becoming reachable through its own UPnP mapping with the consumer
-  holding nothing but a share string (same target), a mainstream third-party BitTorrent client
-  fetching a publication byte for byte (`make e2e-interop`), and three seeders serving two dozen
-  concurrent consumers without exceeding their peer cap. What is still **not proven**: real
-  internet scale, carrier-grade or symmetric NATs, and clients that speak only magnet/DHT. See
-  [`docs/platforms.md`](docs/platforms.md) for the transcripts and the exact boundary.
+  now measured rather than asserted: a clone that crosses a real NAT through a forwarded port
+  (`make e2e-nat`), a publisher behind a NAT becoming reachable through its own UPnP mapping with
+  the consumer holding nothing but a share string (same target), a mainstream third-party
+  BitTorrent client fetching a publication byte for byte (`make e2e-interop`), and three seeders
+  serving two dozen concurrent consumers without exceeding their peer cap (`make e2e`). The NAT,
+  UPnP, and interop proofs run in CI on every pull request and push to `main` in the
+  `network proofs (docker)` job (`ubuntu-latest`), which runs `make e2e-nat` and `make e2e-interop`
+  with container images defaulting to a public ECR Docker Hub mirror; the three-seeder swarm proof
+  runs in the `e2e` jobs (`make e2e` on `ubuntu-latest` and `macos-latest`). What is still **not
+  proven**: real internet scale, carrier-grade or symmetric NATs, and clients that speak only
+  magnet/DHT. See [`docs/platforms.md`](docs/platforms.md) for the transcripts and the exact
+  boundary.
 - **Nothing is private.** Publishing exposes peer addresses; there is no access control.
 - **Refused loudly, never half-published:** shallow or partial repositories, alternates, symlinks
-  inside artifacts, LFS payloads, oversized metainfo.
+  inside artifacts, committed Git LFS pointer blobs, oversized metainfo. LFS payloads live outside
+  Git and are never transferred by `got`; by default `got publish` refuses repositories containing
+  committed LFS pointer blobs (naming their paths) unless you explicitly pass
+  `--allow-lfs-pointers`, which prints a warning on stderr and publishes pointer stubs only —
+  clones then contain pointer files, not LFS payloads.
 
 [`docs/production-readiness.md`](docs/production-readiness.md) states the support boundaries: what
 holds today and what is not proven, so you can judge whether a deployment can depend on it.
@@ -379,19 +433,30 @@ the two behaviours behind build tags and the per-target test matrix:
 
 ## Contributing
 
-Read [`AGENTS.md`](AGENTS.md) first, then:
+Read `AGENTS.md` first, then:
 
 ```console
-$ make tools    # pinned lint toolchain
-$ make check    # vet + lint + license + unit tests + cross-build + site validation
+$ make tools    # pinned lint toolchain (staticcheck, gocognit, gocyclo, actionlint, buf, protoc plugins, Hugo)
+$ make check    # vet + lint + license + test + release-tag-test + cross + terminals-check + site
 $ make e2e      # clone/fetch/pull against real git over torrent
 $ make site     # render every document and crawl the local GitHub Pages artifact
 ```
 
-Both must be green before a commit is proposed; CI runs exactly those commands on
-`ubuntu-latest`, `macos-latest` and `windows-latest`. Complexity and file size are enforced, every
-Go file needs an SPDX header, and dependency changes require updating
-[`docs/licensing.md`](docs/licensing.md) in the same commit.
+Both `make check` and `make e2e` must be green before a commit is proposed. `lint` inside `make check`
+runs `loc` (file-size budget), `staticcheck` (default and `e2e` tags), `gocognit -over 15 -exact-recursion`,
+`gocyclo -over 12`, and pinned `actionlint` (workflow syntax plus shellcheck on embedded shell).
+
+CI (`.github/workflows/ci.yml`) runs those gates per platform, not identical `make` commands everywhere:
+
+- `check (ubuntu-latest)` and `check (macos-latest)` run `make tools` and `make check`.
+- `e2e (ubuntu-latest)` and `e2e (macos-latest)` run `make e2e`.
+- `network proofs (docker)` on `ubuntu-latest` runs `make e2e-nat` and `make e2e-interop`.
+- `windows (build, vet, staticcheck, unit tests)` on `windows-latest` does not use GNU make; it runs
+  PowerShell `go build ./...`, `go vet` (default and `e2e` tags), pinned `staticcheck` (default and
+  `e2e` tags), and `go test ./... -count=1` with short temp paths.
+
+Complexity and file size are enforced, every Go file needs an SPDX header, and dependency changes
+require updating [`docs/licensing.md`](docs/licensing.md) in the same commit.
 
 ## License
 

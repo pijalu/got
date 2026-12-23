@@ -198,6 +198,10 @@ func serveUntilStopped(ctx context.Context, root string, srv *server, listener n
 		}
 	}
 
+	// Stop and join jobs and watchers before closing webseed, counters, and the
+	// engine; the deferred stopWorkers above is an idempotent backstop.
+	stopWorkers()
+
 	_ = listener.Close()
 	removeEndpoint()
 	// The webseed origin stops before the counters flush: an HTTP read in
@@ -223,11 +227,16 @@ func serveUntilStopped(ctx context.Context, root string, srv *server, listener n
 const countersFlushInterval = 30 * time.Second
 
 // startWorkers launches the job dispatcher, source-ref watcher, and counters
-// flusher. The returned stop function cancels and joins the source watcher so
-// it cannot seed through an engine that is already closing.
+// flusher. The returned idempotent stop function cancels and joins the job
+// dispatcher, running job bodies, and source watcher so none can write through
+// an engine that is already closing.
 func startWorkers(srv *server, ctx context.Context) func() {
 	jobCtx, stopJobs := context.WithCancel(ctx)
-	go srv.jobs.Serve(jobCtx)
+	jobsDone := make(chan struct{})
+	go func() {
+		defer close(jobsDone)
+		srv.jobs.Serve(jobCtx)
+	}()
 	flushDone := make(chan struct{})
 	go flushCountersLoop(srv, ctx, flushDone)
 	sourcesDone := make(chan struct{})
@@ -243,10 +252,15 @@ func startWorkers(srv *server, ctx context.Context) func() {
 		// slow DHT put delays the names, never the control plane's readiness.
 		go srv.reconcileNamesContext(jobCtx)
 	}
+	var once sync.Once
 	return func() {
-		stopJobs()
-		<-sourcesDone
-		close(flushDone)
+		once.Do(func() {
+			stopJobs()
+			<-jobsDone
+			srv.jobs.wait()
+			<-sourcesDone
+			close(flushDone)
+		})
 	}
 }
 
@@ -404,7 +418,7 @@ type serveOpts struct {
 // ServeOption adjusts one daemon startup.
 type ServeOption func(*serveOpts)
 
-// WithRemote enables the remote TLS listener (archive/plan/daemon.md §6). The
+// WithRemote enables the remote TLS listener (docs/archive/plan/daemon.md §6). The
 // configuration must be complete; Serve refuses to start a partial one.
 func WithRemote(cfg RemoteAccess) ServeOption {
 	return func(o *serveOpts) { o.remote = &cfg }
@@ -556,6 +570,7 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 		Advertise:        network.Advertise,
 		RelayEndpoint:    network.RelayEndpoint,
 		RelayKeyFile:     network.RelayKeyFile,
+		RelayCertPin:     network.RelayCertPin,
 		LocalDiscovery:   network.LocalDiscovery,
 		SuperSeed:        network.SuperSeed,
 		Encryption:       network.EncryptionPolicy(),
@@ -592,7 +607,7 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 		network:      network,
 		qos:          o.qos,
 		discovery:    disc,
-		names:        newNamePublisherFor(disc, o.itemRefreshInterval, engine.AdvertiseAddrs),
+		names:        newNamePublisherFor(disc, o.itemRefreshInterval, engine.AdvertiseAddrsFor),
 		pushSems:     newPushSessions(),
 		pushPolicy:   mergePushPolicy(o.push),
 		pushLockWait: pushLockWait,
@@ -854,6 +869,11 @@ func (s *server) Prune(ctx context.Context, req *gotdv1.PruneRequest) (*gotdv1.P
 // original Prune RPC makes old daemons fail closed as Unimplemented when a new
 // CLI names --cache; they cannot silently ignore the root and prune another.
 func (s *server) PruneRoot(ctx context.Context, req *gotdv1.PruneRequest) (*gotdv1.PruneReply, error) {
+	// Local-only for every remote caller including administrators: guard inside
+	// the handler itself, never relying on an interceptor's placement.
+	if callerIsRemote(ctx) {
+		return nil, status.Error(codes.PermissionDenied, "PruneRoot is available only over local IPC")
+	}
 	if req.GetCacheRoot() == "" {
 		return &gotdv1.PruneReply{
 			Code: gotdv1.ErrorCode_ERROR_CODE_INVALID_ARGUMENT, Message: "PruneRoot requires cache_root",

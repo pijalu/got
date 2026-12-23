@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/pijalu/got/internal/gotrelay"
 )
@@ -42,9 +43,14 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 	setupTimeout := flags.Duration("setup-timeout", gotrelay.DefaultSetupLimit, "transport, authentication, and route setup timeout")
 	maxSetup := flags.Int("max-setup", 64, "maximum concurrent setup handshakes")
 	maxSetupIP := flags.Int("max-setup-per-ip", 8, "maximum concurrent setups per source IP")
-	maxIdle := flags.Int("max-idle", 1024, "maximum registered idle streams")
-	maxIdlePublisher := flags.Int("max-idle-per-publisher", 256, "maximum idle streams per publisher")
-	maxActive := flags.Int("max-active", 128, "maximum active relayed peers")
+	maxIdle := flags.Int("max-idle", 1024, "maximum registered idle streams globally")
+	maxIdlePublisher := flags.Int("max-idle-per-publisher", 256, "maximum idle streams per publisher source IP")
+	maxActive := flags.Int("max-active", 128, "maximum active relayed peers globally")
+	maxActivePerIP := flags.Int("max-active-per-ip", 32, "maximum active relayed peers per source IP")
+	maxPublishers := flags.Int("max-publishers", 512, "maximum live publisher sessions globally")
+	maxPublishersPerIP := flags.Int("max-publishers-per-ip", 16, "maximum live publisher sessions per source IP")
+	consumerIdleTimeout := flags.Duration("consumer-idle-timeout", 90*time.Second, "close a relayed peer after this long without traffic in either direction")
+	allowSharedRoutes := flags.Bool("allow-shared-routes", false, "allow multiple publisher sessions to co-register the same infohash (default exclusive ownership per publisher session)")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -79,6 +85,9 @@ func run(ctx context.Context, args []string, stdout io.Writer) error {
 		ListenAddr: *listen, Key: key, SetupTimeout: *setupTimeout,
 		MaxSetup: *maxSetup, MaxSetupPerIP: *maxSetupIP, MaxIdle: *maxIdle,
 		MaxIdlePerPublisher: *maxIdlePublisher, MaxActive: *maxActive,
+		MaxActivePerIP: *maxActivePerIP, MaxPublishers: *maxPublishers,
+		MaxPublishersPerIP: *maxPublishersPerIP, ConsumerIdleTimeout: *consumerIdleTimeout,
+		AllowSharedRoutes: *allowSharedRoutes,
 	})
 	if err != nil {
 		return err

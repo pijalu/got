@@ -25,6 +25,18 @@ type Source interface {
 	MetainfoFor(ctx context.Context, identity torrentx.Identity) ([]byte, error)
 }
 
+// EnableStaleCache opts a source into serving its verified local cache when a
+// beacon item's sequence rolls back below the verified sequence. Sources that do
+// not implement the policy hook ignore it. It never relaxes integrity checks or
+// the state.json CheckSequence backstop.
+func EnableStaleCache(source Source, allow bool) {
+	setter, ok := source.(interface{ SetAllowStale(bool) })
+	if !ok {
+		return
+	}
+	setter.SetAllowStale(allow)
+}
+
 // CloseSource releases whatever a resolver opened. Only a discovery-backed source
 // holds a socket and a torrent peer; a pointer file keeps nothing open, so it is
 // simply not a closer. Leaving that peer to process exit costs the cache lock for

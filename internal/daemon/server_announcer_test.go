@@ -125,7 +125,7 @@ func enginePort(t *testing.T, root string) int {
 // TestNetworkPolicyDrivesEngineListener proves the policy decides the swarm
 // socket: the loopback posture binds 127.0.0.1 (the library default the
 // tests rely on), while the internet posture binds every interface — the
-// daemon a production handoff gets (bugs.md §8 root cause 1).
+// daemon a production handoff gets.
 func TestNetworkPolicyDrivesEngineListener(t *testing.T) {
 	loopbackRoot := t.TempDir()
 	serveStateRoot(t, loopbackRoot, WithCacheRoot(loopbackRoot+"/cache"),
@@ -291,7 +291,7 @@ func TestInjectedAnnouncerAnnouncesRegisteredSeeds(t *testing.T) {
 }
 
 // TestNoTrackerDaemonStillAnnouncesToDHT pins the opt-out matrix's tracker
-// boundary (bugs.md §8.7): --no-tracker removes tracker carriers only. The
+// boundary: --no-tracker removes tracker carriers only. The
 // engine's DHT announcer is independent of tracker selection, so a
 // no-tracker daemon still advertises every verified seed to discovery —
 // the exact opposite of the --no-announce silence pinned above it.

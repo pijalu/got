@@ -301,7 +301,9 @@ func TestResolverPeersRetainLegacyRouteWhenExtendedLookupFails(t *testing.T) {
 }
 
 // TestResolveRejectsRollbackAgainstVerifiedState covers §9.7: a stale item never
-// replaces work this client already verified, and the cache keeps answering.
+// replaces work this client already verified. By default rollback is refused
+// with an error (so CLI callers exit non-zero); only explicit --allow-stale serves
+// the cached verified snapshot, with a warning.
 func TestResolveRejectsRollbackAgainstVerifiedState(t *testing.T) {
 	fx := newResolveFixture(t)
 	resolver := fx.resolver(t, logLine(t))
@@ -321,11 +323,22 @@ func TestResolveRejectsRollbackAgainstVerifiedState(t *testing.T) {
 	var warned []string
 	resolver.Warn = func(line string) { warned = append(warned, line) }
 	got, err := resolver.Resolve(testContext(t))
+	if err == nil || len(got.Bytes) != 0 {
+		t.Fatalf("default Resolve on stale item = (cached=%t, err=%v), want non-nil refusal and no stale bytes", got.Cached, err)
+	}
+	if !strings.Contains(err.Error(), "--allow-stale") {
+		t.Fatalf("refusal %q does not name --allow-stale remedy", err)
+	}
+
+	if !trySetAllowStale(resolver, true) {
+		t.Fatal("Resolver has no SetAllowStale opt-in")
+	}
+	got, err = resolver.Resolve(testContext(t))
 	if err != nil {
-		t.Fatalf("Resolve with a stale item: %v", err)
+		t.Fatalf("Resolve with AllowStale on a stale item: %v", err)
 	}
 	if !got.Cached {
-		t.Fatal("a stale item must be answered from the cache, not accepted")
+		t.Fatal("--allow-stale must be answered from the cache, not accepted from the stale item")
 	}
 	if len(warned) == 0 {
 		t.Fatal("the stale item was not reported")

@@ -211,6 +211,7 @@ type seedFlags struct {
 	listen     string
 	torrent    string
 	chunkBytes string
+	allowLFS   bool
 	limits     limitFlags
 	dht        dhtFlags
 	daemon     daemonFlags
@@ -226,6 +227,7 @@ func parseSeedFlags(fs *flag.FlagSet, args []string) (seedFlags, error) {
 	fs.StringVar(&f.torrent, "torrent", "", "also write the publication as a .torrent file at this path")
 	fs.StringVar(&f.chunkBytes, "chunk-bytes", "",
 		"chunk size to aim for, e.g. 256k or 2M (default 512k, or GOT_CHUNK_BYTES)")
+	fs.BoolVar(&f.allowLFS, "allow-lfs-pointers", false, "publish Git LFS pointer stubs without their LFS payloads")
 	f.limits.register(fs)
 	f.dht.register(fs, true)
 	f.trackers.register(fs)
@@ -346,7 +348,7 @@ func runServeWithInit(ctx context.Context, opts publish.Options, in io.Reader, o
 
 // registerWithDaemon runs the automatic registration hook for one finished
 // got command, under the policy the command's daemon flags resolved to, and
-// with the network desires the command itself carries (bugs.md §8.2): a
+// with the network desires the command itself carries: a
 // publishing command's --offline/--no-announce/--bootstrap are the daemon's
 // preflight contract, and transfer commands contribute their environment's
 // discovery settings. Registration failure never fails the command: the
@@ -434,7 +436,7 @@ func reportPublishResult(result *publish.Result, trackerList []string) {
 	}
 	// One line per tracker the publication names, parseable like every other
 	// `key value` line — a publisher confirms at a glance where the swarm
-	// also lives (archive/plan/tracker.md §5).
+	// also lives (docs/archive/plan/tracker.md §5).
 	for _, url := range trackerList {
 		fmt.Printf("tracker %s\n", url)
 	}
@@ -469,6 +471,34 @@ func resolveSeedFormats(chunkValue, versionValue string) (int64, string, error) 
 		return 0, "", err
 	}
 	return chunkBytes, version, nil
+}
+
+func publishHandsOffToLocalDaemon(command string, settings daemon.Settings) bool {
+	return command == "publish" && settings.UseDaemon && !settings.IsRemote()
+}
+
+// publishSeedOptions strips the relay pair from the foreground seeder when a
+// local `got publish` hands off to the daemon: the daemon's single publisher
+// session owns the relay routes instead of two competing local sessions.
+func publishSeedOptions(opts publish.Options, handoffToDaemon bool) publish.Options {
+	if handoffToDaemon {
+		opts.RelayEndpoint = ""
+		opts.RelayKeyFile = ""
+		opts.RelayCertPin = ""
+	}
+	return opts
+}
+
+// restoreForegroundRelayFallback reattaches the relay listener to the
+// foreground seeder when local daemon handoff failed so fallback serving still
+// includes the relay route.
+func restoreForegroundRelayFallback(ctx context.Context, result *publish.Result, endpoint, keyFile, certPin string, handoff, registered bool) {
+	if !handoff || registered || endpoint == "" || result == nil || result.Seeder == nil {
+		return
+	}
+	if err := result.Seeder.AttachRelay(ctx, endpoint, keyFile, certPin); err != nil {
+		warnf("foreground relay fallback could not attach got-relay: %v", err)
+	}
 }
 
 func runSeedCommand(args []string, command string, run func(context.Context, publish.Options) (*publish.Result, error)) error {
@@ -517,23 +547,28 @@ func runSeedCommand(args []string, command string, run func(context.Context, pub
 	}
 
 	relayEndpoint, relayKeyFile := relayFromDHTFlags(&flags.dht)
+	relayCertPin := relayCertPinFromDHTFlags(&flags.dht)
 	opts := publish.Options{
-		RepoPath:       flags.repo,
-		PointerPath:    flags.pointer,
-		ListenAddr:     flags.listen,
-		TorrentPath:    flags.torrent,
-		Limits:         limits,
-		ChunkBytes:     chunkBytes,
-		TorrentVersion: torrentVersion,
-		Trackers:       trackerTiers,
-		NoTrackers:     noTrackers,
-		NoAnnounce:     !flags.dht.announcing(),
-		Encryption:     encryption,
-		Advertise:      advertiseFromDHTFlags(&flags.dht),
-		RelayEndpoint:  relayEndpoint,
-		RelayKeyFile:   relayKeyFile,
-		Warn:           warn,
+		RepoPath:         flags.repo,
+		PointerPath:      flags.pointer,
+		ListenAddr:       flags.listen,
+		TorrentPath:      flags.torrent,
+		Limits:           limits,
+		ChunkBytes:       chunkBytes,
+		TorrentVersion:   torrentVersion,
+		Trackers:         trackerTiers,
+		NoTrackers:       noTrackers,
+		NoAnnounce:       !flags.dht.announcing(),
+		Encryption:       encryption,
+		Advertise:        advertiseFromDHTFlags(&flags.dht),
+		RelayEndpoint:    relayEndpoint,
+		RelayKeyFile:     relayKeyFile,
+		RelayCertPin:     relayCertPin,
+		Warn:             warn,
+		AllowLFSPointers: flags.allowLFS,
 	}
+	handoffToDaemon := publishHandsOffToLocalDaemon(command, daemonSettings)
+	opts = publishSeedOptions(opts, handoffToDaemon)
 	result, err := run(ctx, opts)
 	if err != nil {
 		return err
@@ -546,6 +581,7 @@ func runSeedCommand(args []string, command string, run func(context.Context, pub
 	// The daemon registers the git dir — where the staged bytes live — not
 	// the working-copy path the command was given.
 	registered := registerPublication(ctx, command, daemonSettings, result, &flags)
+	restoreForegroundRelayFallback(ctx, result, relayEndpoint, relayKeyFile, relayCertPin, handoffToDaemon, registered)
 	reportPublishResult(result, trackerList)
 	// A resume that revived more than the newest publication says so: each of
 	// these sequences answers the pinned links that name it.
@@ -627,6 +663,7 @@ func runResolve(args []string) error {
 	flags.register(fs, false)
 	var trackers trackerFlags
 	trackers.register(fs)
+	allowStale := fs.Bool("allow-stale", false, "use the last verified cached snapshot on beacon sequence rollback (never bypasses integrity checks)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -647,6 +684,7 @@ func runResolve(args []string) error {
 		return err
 	}
 	defer fetch.CloseSource(source)
+	fetch.EnableStaleCache(source, *allowStale)
 	resolved, err := fetch.Resolve(context.Background(), source, wantRepository)
 	if err != nil {
 		return err
@@ -688,6 +726,7 @@ func runClone(args []string) error {
 	daemonPolicy.register(fs)
 	var encryption encryptionFlags
 	encryption.register(fs)
+	allowStale := fs.Bool("allow-stale", false, "use the last verified cached snapshot on beacon sequence rollback (never bypasses integrity checks)")
 	if err := fs.Parse(flagsBeforeArgs(fs, args)); err != nil {
 		return err
 	}
@@ -722,14 +761,14 @@ func runClone(args []string) error {
 	defer stop()
 	ctx = withPhaseActivity(ctx, os.Stderr)
 	progress.Report(ctx, "preparing clone", "")
-	target, cacheRoot, err := prepareCloneTarget(ctx, location, target, &flags)
+	target, cacheRoot, err := prepareCloneTarget(ctx, location, target, &flags, *allowStale)
 	if err != nil {
 		return err
 	}
 	logx.Infof("clone requested; destination=%s", target)
 	logx.Debugf("clone cache=%s", cacheRoot)
 	help := encryptionPolicy
-	helperDir, builtIn, err := cloneWithAvailableHelper(ctx, location, target, cacheRoot, &flags, daemonSettings, help)
+	helperDir, builtIn, err := cloneWithAvailableHelper(ctx, location, target, cacheRoot, &flags, daemonSettings, help, *allowStale)
 	if builtIn {
 		return err
 	}
@@ -737,7 +776,7 @@ func runClone(args []string) error {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Stdin = os.Stdin
-	cmd.Env = helperEnv(helperDir, cacheRoot, &flags, &webseeds, &daemonPolicy, encryption)
+	cmd.Env = helperEnv(helperDir, cacheRoot, &flags, &webseeds, &daemonPolicy, encryption, *allowStale)
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("git clone got::%s: %w", location, err)
 	}
@@ -758,7 +797,7 @@ func runClone(args []string) error {
 // the built helper on PATH, the shared cache root, and every discovery and daemon
 // switch the user passed, so the child resolves the same policy the starter
 // promised. Command-line flags win over whatever the shell exported.
-func helperEnv(helperDir, cacheRoot string, flags *dhtFlags, webseeds *webseedFlags, daemonPolicy *daemonFlags, encryption encryptionFlags) []string {
+func helperEnv(helperDir, cacheRoot string, flags *dhtFlags, webseeds *webseedFlags, daemonPolicy *daemonFlags, encryption encryptionFlags, allowStale bool) []string {
 	env := append(os.Environ(),
 		"PATH="+helperDir+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"GOT_CACHE="+cacheRoot,
@@ -775,7 +814,10 @@ func helperEnv(helperDir, cacheRoot string, flags *dhtFlags, webseeds *webseedFl
 		env = append(env, value)
 	}
 	// git-remote-got is a child process, so its daemon policy travels in its
-	// environment too (archive/plan/daemon.md §8).
+	// environment too (docs/archive/plan/daemon.md §8).
+	if allowStale {
+		env = append(env, "GOT_ALLOW_STALE=1")
+	}
 	return applyDaemonFlagsToEnv(env, daemonPolicy)
 }
 

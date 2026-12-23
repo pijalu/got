@@ -13,14 +13,14 @@ import (
 	"time"
 )
 
-// The remote Basic credential tests (archive/plan/daemon.md §6): a salted,
+// The remote Basic credential tests (docs/archive/plan/daemon.md §6): a salted,
 // memory-hard password store the operator provisions as a file, verified
 // with constant-time comparison, throttled per user and source, and never
 // rendered into logs or status.
 
 func TestAuthStoreRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "basic.json")
-	if err := WriteCredentialFile(path, []CredentialRecord{NewCredentialRecord("alice", "s3cret", true)}); err != nil {
+	if err := WriteCredentialFile(path, []CredentialRecord{mustCredentialRecord(t, "alice", "s3cret", true)}); err != nil {
 		t.Fatalf("WriteCredentialFile: %v", err)
 	}
 	store, err := LoadCredentialStore(path)
@@ -47,7 +47,7 @@ func TestAuthStoreRoundTrip(t *testing.T) {
 
 func TestAuthStoreRejectsDisabledUser(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "basic.json")
-	rec := NewCredentialRecord("carol", "pw", false)
+	rec := mustCredentialRecord(t, "carol", "pw", false)
 	rec.Enabled = false
 	if err := WriteCredentialFile(path, []CredentialRecord{rec}); err != nil {
 		t.Fatalf("WriteCredentialFile: %v", err)
@@ -83,7 +83,7 @@ func TestAuthStoreRejectsBadFiles(t *testing.T) {
 	}
 	dupe := filepath.Join(dir, "dupe.json")
 	if err := WriteCredentialFile(dupe, []CredentialRecord{
-		NewCredentialRecord("dave", "pw", false), NewCredentialRecord("dave", "other", false),
+		mustCredentialRecord(t, "dave", "pw", false), mustCredentialRecord(t, "dave", "other", false),
 	}); err == nil {
 		t.Fatal("duplicate user accepted by WriteCredentialFile")
 	}
@@ -93,8 +93,8 @@ func TestAuthStoreRejectsBadFiles(t *testing.T) {
 // records for the same password share neither salt nor hash, and the stored
 // material never contains the password itself.
 func TestAuthStoreHashesAreUniqueAndSalted(t *testing.T) {
-	a := NewCredentialRecord("a", "same-password", false)
-	b := NewCredentialRecord("b", "same-password", false)
+	a := mustCredentialRecord(t, "a", "same-password", false)
+	b := mustCredentialRecord(t, "b", "same-password", false)
 	if string(a.Salt) == string(b.Salt) {
 		t.Fatal("two records share a salt")
 	}
@@ -118,7 +118,7 @@ func TestAuthStoreHashesAreUniqueAndSalted(t *testing.T) {
 // or formatted rendering: the §6 rule that credentials and their hashes must
 // not appear in logs or diagnostics.
 func TestCredentialRedaction(t *testing.T) {
-	rec := NewCredentialRecord("eve", "hunter2", false)
+	rec := mustCredentialRecord(t, "eve", "hunter2", false)
 	rendered := rec.String() + CredentialRecord{}.String()
 	for _, secret := range []string{"hunter2", string(rec.Hash), string(rec.Salt)} {
 		if strings.Contains(rendered, secret) {
@@ -172,12 +172,24 @@ func TestAuthThrottling(t *testing.T) {
 // entries are dropped and verification still works (§6 finite limits).
 func TestAuthThrottleBoundedMemory(t *testing.T) {
 	store := newTestStore(t, "alice", "pw")
+	// Table-bound/eviction test: stub derive for the 16k invented users so the
+	// loop doesn't run 16k real 32 MiB scrypt hashes; alice uses real KDF.
+	aliceSalt := store.byUser["alice"].Salt
+	store.derive = func(password string, salt []byte, n, r, p int) ([]byte, error) {
+		if string(salt) == string(aliceSalt) {
+			return deriveAuthenticator(password, salt, n, r, p)
+		}
+		return make([]byte, keyLen), nil // dummy output never equals alice's hash
+	}
 	verifier := NewThrottledVerifier(store, 1, time.Minute)
 	for i := 0; i < 4*throttleMaxSources; i++ {
 		verifier.Verify(userForFuzz(i), "bad", addrForFuzz(i))
 	}
-	if got := len(verifier.failures); got > throttleMaxSources {
-		t.Fatalf("failure table holds %d sources, want at most %d", got, throttleMaxSources)
+	if got := len(verifier.userFailures.positions); got > throttleMaxSources {
+		t.Fatalf("user failure ring holds %d entries, want at most %d", got, throttleMaxSources)
+	}
+	if got := len(verifier.ipFailures.positions); got > throttleMaxSources {
+		t.Fatalf("IP failure ring holds %d entries, want at most %d", got, throttleMaxSources)
 	}
 	if !verifier.Verify("alice", "pw", "10.9.9.9") {
 		t.Fatal("legitimate verify broken by the bounded table")
@@ -188,10 +200,19 @@ func newTestStore(t *testing.T, users ...string) *CredentialStore {
 	t.Helper()
 	var recs []CredentialRecord
 	for i := 0; i+1 < len(users); i += 2 {
-		recs = append(recs, NewCredentialRecord(users[i], users[i+1], false))
+		recs = append(recs, mustCredentialRecord(t, users[i], users[i+1], false))
 	}
 	return NewCredentialStore(recs)
 }
 
 func userForFuzz(i int) string { return "u" + string(rune('a'+i%26)) + strconv.Itoa(i) }
 func addrForFuzz(i int) string { return "10.0.0." + strconv.Itoa(i%200+1) + ":" + strconv.Itoa(i) }
+
+// mustCredentialRecord derives a record in tests, failing the test on error.
+func mustCredentialRecord(t testingTB, user, password string, admin bool) CredentialRecord {
+	rec, err := NewCredentialRecord(user, password, admin)
+	if err != nil {
+		t.Fatalf("NewCredentialRecord(%q): %v", user, err)
+	}
+	return rec
+}

@@ -285,24 +285,25 @@ func Probe(stateDir string) (*HealthSnapshot, error) {
 		return nil, err
 	}
 	return &HealthSnapshot{
-		PID:             int(st.Pid),
-		Version:         st.Version,
-		Protocol:        int(ProtocolVersion),
-		UptimeSeconds:   st.UptimeSeconds,
-		Ready:           st.Running,
-		SwarmAddrs:      st.SwarmAddrs,
-		SwarmBindAddrs:  st.SwarmBindAddrs,
-		RelayEndpoint:   st.RelayEndpoint,
-		RelayConnected:  st.RelayConnected,
-		RelayRegistered: int(st.RelayRegisteredHashes),
-		LocalDiscovery:  st.LocalDiscovery,
-		SuperSeeding:    st.SuperSeeding,
-		WebseedListen:   st.WebseedListen,
-		MetricsListen:   st.MetricsListen,
-		Encryption:      st.Encryption,
-		Torrents:        st.Torrents,
-		BannedPeerIPs:   st.BannedPeerIps,
-		Listen:          st.Listen,
+		PID:                 int(st.Pid),
+		Version:             st.Version,
+		Protocol:            int(ProtocolVersion),
+		UptimeSeconds:       st.UptimeSeconds,
+		Ready:               st.Running,
+		SwarmAddrs:          st.SwarmAddrs,
+		SwarmBindAddrs:      st.SwarmBindAddrs,
+		RelayEndpoint:       st.RelayEndpoint,
+		RelayConnected:      st.RelayConnected,
+		RelayRegistered:     int(st.RelayRegisteredHashes),
+		RelayRouteConflicts: int(st.RelayRouteConflicts),
+		LocalDiscovery:      st.LocalDiscovery,
+		SuperSeeding:        st.SuperSeeding,
+		WebseedListen:       st.WebseedListen,
+		MetricsListen:       st.MetricsListen,
+		Encryption:          st.Encryption,
+		Torrents:            st.Torrents,
+		BannedPeerIPs:       st.BannedPeerIps,
+		Listen:              st.Listen,
 	}, nil
 }
 
@@ -319,6 +320,9 @@ type HealthSnapshot struct {
 	RelayEndpoint   string
 	RelayConnected  bool
 	RelayRegistered int
+	// RelayRouteConflicts counts infohash routes currently refused because
+	// another publisher session holds them under exclusive route ownership.
+	RelayRouteConflicts int
 	// LocalDiscovery is the daemon's BEP 14 multicast state, so a status can
 	// say why LAN peers appeared without a tracker or a hint (P2 of the
 	// reachability plan).
@@ -351,7 +355,7 @@ type HealthSnapshot struct {
 }
 
 // EnsureLocal returns a healthy local daemon, starting one when none is
-// answering (archive/plan/daemon.md §5). Reuse is the fast path: a compatible daemon
+// answering (docs/archive/plan/daemon.md §5). Reuse is the fast path: a compatible daemon
 // is left exactly as it is, so start is idempotent and concurrent starters
 // share one process through the single-starter lock inside StartDetached.
 // An unreachable or failed auto-start is the caller's error to surface; it

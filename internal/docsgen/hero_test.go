@@ -11,7 +11,7 @@ import (
 )
 
 // TestHeroRavenHasOwnGridColumn pins the hero layout against regressions where
-// the floated raven overlapped the title pill (bugs.md item 13): the raven sits
+// the floated raven overlapped the title pill: the raven sits
 // in its own complete grid column, the title pill is content-sized, the SVG
 // keeps its intrinsic aspect ratio without hiding or cropping, and the layout
 // collapses to a single column on mobile.

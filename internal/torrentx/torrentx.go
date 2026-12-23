@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Package torrentx runs got's torrent clients: a hybrid peer that downloads and
-// serves at the same time (archive/plan.md §9.6), a seeder built on it, and the
+// serves at the same time (docs/archive/plan.md §9.6), a seeder built on it, and the
 // deterministic loopback configuration every test depends on.
 //
 // Every client here is deliberately offline by itself — no DHT, no trackers, no
@@ -46,7 +46,7 @@ var (
 // reuses it instead of reading every artifact twice over before serving one byte
 // (verified.go, issue #127). The index is written atomically under a per-directory
 // lock, which is what makes it safe for a live publisher and the daemon that takes
-// its seed over to hold the same directory (archive/plan/daemon.md §4).
+// its seed over to hold the same directory (docs/archive/plan/daemon.md §4).
 // Part files are off, so the layout stays exactly what publish staged: <name>
 // and its <name>.torrent beside it, both human-editable.
 func DirStorage(dir string) storage.ClientImplCloser {
@@ -225,7 +225,7 @@ func Seed(ctx context.Context, dataDir, listenAddr string, metainfos ...[]byte) 
 // call rather than through package state. trackers are announce URL tiers merged into
 // every torrent the seeder mounts; empty keeps it trackerless. noAnnounce is the
 // --no-announce switch: it silences tracker announcing even when the mounted
-// metainfos name trackers (archive/plan/tracker.md §3). advertise pins the host or
+// metainfos name trackers (docs/archive/plan/tracker.md §3). advertise pins the host or
 // host:port consumers should dial; empty keeps automatic address selection.
 func SeedWithLimits(ctx context.Context, dataDir, listenAddr string, limits Limits,
 	trackers [][]string, noTrackers, noAnnounce bool, advertise string, metainfos ...[]byte) (*Seeder, error) {
@@ -275,7 +275,7 @@ func (s *Seeder) Addrs() []string {
 	if s.announcedAt == nil {
 		s.announcedAt = s.peer.announceAddrs(s.listenHost, s.peer.natProver(true))
 	}
-	return append([]string(nil), s.announcedAt...)
+	return s.refreshRelayAddrs(s.announcedAt)
 }
 
 // Port returns the dialable port announcements must carry.

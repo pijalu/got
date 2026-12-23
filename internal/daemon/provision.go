@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-// Remote provisioning (archive/plan/daemon.md §6, M25 item 3): the operator creates the
+// Remote provisioning (docs/archive/plan/daemon.md §6, M25 item 3): the operator creates the
 // TLS pair and the Basic credential file from the CLI, so nothing about remote
 // access needs a hand-written file or a Go helper. Provisioning grants nothing
 // by itself — `got daemon start` still refuses remote access until the operator
@@ -184,33 +184,116 @@ func writeExclusiveFile(path string, data []byte) error {
 	return nil
 }
 
-// AddCredentialRecord provisions one Basic credential in an operator file,
-// creating the file when it does not exist yet and extending it when it does.
-// An identity that already exists is refused: the file is the authorization
-// policy, so changing a password is a deliberate rewrite of that record, never
-// a side effect of adding a user.
-//
-// The password is the caller's secret: it is hashed with a fresh salt here and
-// never stored, logged, or echoed back.
-func AddCredentialRecord(path, user, password string, admin bool) error {
+func validateCredentialIdentity(path, user string) error {
 	if strings.TrimSpace(path) == "" {
 		return errors.New("credential provisioning needs a credential file path")
 	}
 	if user == "" || strings.ContainsAny(user, " \t\r\n") {
 		return errors.New("credential provisioning needs a user name without spaces")
 	}
+	return nil
+}
+
+func validateCredentialPassword(password string) error {
 	if password == "" {
 		return errors.New("refusing to provision an empty password")
+	}
+	return nil
+}
+
+func credentialIndex(records []CredentialRecord, user string) int {
+	for i, record := range records {
+		if record.User == user {
+			return i
+		}
+	}
+	return -1
+}
+
+// readExistingCredentialRecords reads an existing policy for update, naming the
+// remedy (`add`) when the file does not exist yet.
+func readExistingCredentialRecords(path, action string) ([]CredentialRecord, error) {
+	records, err := ReadCredentialRecords(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("credential file %s does not exist for %s: %w; use add to create it", path, action, err)
+		}
+		return nil, err
+	}
+	return records, nil
+}
+
+// AddCredentialRecord provisions one Basic credential in an operator file,
+// creating the file when it does not exist yet and extending it when it does.
+// An identity that already exists is refused: changing a password is an
+// explicit `rotate`, never a side effect of `add`.
+//
+// The password is the caller's secret: it is hashed with a fresh salt here and
+// never stored, logged, or echoed back. The file is written atomically at 0600.
+func AddCredentialRecord(path, user, password string, admin bool) error {
+	if err := validateCredentialIdentity(path, user); err != nil {
+		return err
+	}
+	if err := validateCredentialPassword(password); err != nil {
+		return err
 	}
 	records, err := ReadCredentialRecords(path)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	for _, record := range records {
-		if record.User == user {
-			return fmt.Errorf("user %q already exists in %s; choose another name", user, path)
-		}
+	if credentialIndex(records, user) >= 0 {
+		return fmt.Errorf("user %q already exists in %s; use rotate to change its password", user, path)
 	}
-	records = append(records, NewCredentialRecord(user, password, admin))
+	rec, err := NewCredentialRecord(user, password, admin)
+	if err != nil {
+		return err
+	}
+	records = append(records, rec)
+	return WriteCredentialFile(path, records)
+}
+
+// RotateCredentialRecord replaces an existing user's password with a fresh
+// salted scrypt authenticator, re-enables the account (Enabled=true), and keeps
+// its existing admin role. It refuses a missing user or file (use `add`), and
+// writes atomically so a running daemon hot-reloads the new password.
+func RotateCredentialRecord(path, user, password string) error {
+	if err := validateCredentialIdentity(path, user); err != nil {
+		return err
+	}
+	if err := validateCredentialPassword(password); err != nil {
+		return err
+	}
+	records, err := readExistingCredentialRecords(path, "rotate")
+	if err != nil {
+		return err
+	}
+	idx := credentialIndex(records, user)
+	if idx < 0 {
+		return fmt.Errorf("user %q not found in %s; use add to create it", user, path)
+	}
+	rec, err := NewCredentialRecord(user, password, records[idx].Admin)
+	if err != nil {
+		return err
+	}
+	records[idx] = rec
+	return WriteCredentialFile(path, records)
+}
+
+// SetCredentialEnabled sets Enabled=false (revoke) or Enabled=true (enable) on
+// an existing record without touching its salt, hash, KDF params, or admin
+// role, and writes atomically so running daemons pick it up on next login.
+func SetCredentialEnabled(path, user string, enabled bool) error {
+	if err := validateCredentialIdentity(path, user); err != nil {
+		return err
+	}
+	records, err := readExistingCredentialRecords(path, "enable/revoke")
+	if err != nil {
+		return err
+	}
+	idx := credentialIndex(records, user)
+	if idx < 0 {
+		return fmt.Errorf("user %q not found in %s; use add to create it", user, path)
+	}
+	records[idx].Enabled = enabled
 	return WriteCredentialFile(path, records)
 }

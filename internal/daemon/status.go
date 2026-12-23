@@ -54,6 +54,7 @@ func (s *server) Status(ctx context.Context, req *gotdv1.StatusRequest) (*gotdv1
 		RelayEndpoint:         relayEndpoint,
 		RelayConnected:        relayConnected,
 		RelayRegisteredHashes: int32(relayRegistered),
+		RelayRouteConflicts:   int32(s.engine.RelayRouteConflicts()),
 		LocalDiscovery:        s.engine.LocalDiscovery(),
 		SuperSeeding:          s.engine.SuperSeeding(),
 		WebseedListen:         s.webseed.Addr(),

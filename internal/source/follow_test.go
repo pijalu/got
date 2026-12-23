@@ -5,11 +5,14 @@ package source_test
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/anacrolix/torrent/bencode"
 	"github.com/anacrolix/torrent/metainfo"
@@ -19,7 +22,9 @@ import (
 	"github.com/pijalu/got/internal/magnet"
 	"github.com/pijalu/got/internal/packed"
 	"github.com/pijalu/got/internal/pointer"
+	"github.com/pijalu/got/internal/snapshot"
 	"github.com/pijalu/got/internal/source"
+	"github.com/pijalu/got/internal/torrentx"
 )
 
 // testRepository is the identity every fixture link below carries.
@@ -209,9 +214,9 @@ func TestFollowOnARepositoryKeepsBothHalves(t *testing.T) {
 	if !ok {
 		t.Fatalf("%T renders no location", resolved)
 	}
-	want := source.FollowPrefix + testRepository()
+	want := source.FollowPrefix + link
 	if named.String() != want {
-		t.Fatalf("location %q, want %q", named.String(), want)
+		t.Fatalf("location %q, want %q (must preserve pin locator)", named.String(), want)
 	}
 }
 
@@ -233,13 +238,13 @@ func TestFollowWrapsAPointerFile(t *testing.T) {
 	if len(hinted.Peers()) != 1 {
 		t.Fatalf("hints %v, want the pointer's peer", hinted.Peers())
 	}
-	want := source.FollowPrefix + testRepository()
+	want := source.FollowPrefix + path
 	named, ok := resolved.(interface{ String() string })
 	if !ok {
 		t.Fatalf("%T renders no location", resolved)
 	}
 	if named.String() != want {
-		t.Fatalf("location %q, want %q", named.String(), want)
+		t.Fatalf("location %q, want %q (must preserve pin locator)", named.String(), want)
 	}
 }
 
@@ -273,6 +278,132 @@ func TestForRejectsAnEmptyFollowTarget(t *testing.T) {
 	if _, err := source.For(source.FollowPrefix, t.TempDir(), 0, nil); err == nil {
 		t.Fatal("For(\"follow:\") accepted an empty target")
 	}
+}
+
+// localFollowPointerFixture writes a pointer file plus its local snapshot.json
+// so pin fallback resolves entirely from local disk without touching peers.
+func localFollowPointerFixture(t *testing.T) (string, []byte, string) {
+	t.Helper()
+	key, err := identity.Generate()
+	if err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+	const infoHash = "b73d4b9215cf138fc16d56bae909f494df863696"
+	snap := &snapshot.Snapshot{
+		Format: snapshot.Format, Repository: key.ID(), Name: "follow-roundtrip", Sequence: 4,
+		ObjectFormat: snapshot.ObjectFormatSHA1,
+		Head:         snapshot.Head{Ref: "refs/heads/main", OID: strings.Repeat("a", 40)},
+		Refs:         map[string]string{"refs/heads/main": strings.Repeat("a", 40)},
+		Artifacts: []snapshot.Artifact{{
+			Kind: snapshot.KindGitPack, Role: snapshot.RoleBase, InfoHash: infoHash,
+			SHA256: strings.Repeat("c", 64), Size: 128, CreationToken: 1,
+		}},
+		PublishedAt: "2026-11-27T00:00:00Z",
+	}
+	if err := snap.Sign(key); err != nil {
+		t.Fatalf("sign snapshot: %v", err)
+	}
+	snapBytes, err := snap.Encode()
+	if err != nil {
+		t.Fatalf("encode snapshot: %v", err)
+	}
+	digest, err := snap.Digest()
+	if err != nil {
+		t.Fatalf("digest: %v", err)
+	}
+	doc := pointer.Pointer{
+		Format: pointer.Format, Repository: key.ID(), Sequence: 4,
+		Snapshot: "snapshot.json", SnapshotSHA256: digest,
+		Artifacts: []pointer.ArtifactLink{{InfoHash: infoHash, Torrent: "artifact.torrent"}},
+		Peers:     []string{"127.0.0.1:58540"},
+	}
+	docBytes, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatalf("marshal pointer: %v", err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "snapshot.json"), snapBytes, 0o600); err != nil {
+		t.Fatalf("write snapshot: %v", err)
+	}
+	path := filepath.Join(dir, "pointer.json")
+	if err := os.WriteFile(path, docBytes, 0o600); err != nil {
+		t.Fatalf("write pointer: %v", err)
+	}
+	return path, snapBytes, digest
+}
+
+func localBootstrapDHTEnv(t *testing.T) {
+	t.Helper()
+	t.Setenv("GOT_DHT", "on")
+	t.Setenv("GOT_DHT_LISTEN", "127.0.0.1:0")
+	t.Setenv("GOT_DHT_BOOTSTRAP", "127.0.0.1:9")
+}
+
+// TestFollowStringRoundTripsPackedPinLocator proves String() on a packed pin emits
+// follow:<packed-pin> and re-parses to the identical locator and peer hints.
+func TestFollowStringRoundTripsPackedPinLocator(t *testing.T) {
+	localBootstrapDHTEnv(t)
+	link := testPackedLink(t)
+	src := mustFollowSource(t, source.FollowPrefix+link)
+	want := source.FollowPrefix + link
+	if got := followSourceString(t, src); got != want {
+		t.Fatalf("String() = %q, want %q (follow marker plus exact pin locator)", got, want)
+	}
+	src2 := mustFollowSource(t, followSourceString(t, src))
+	if got := followSourceString(t, src2); got != followSourceString(t, src) {
+		t.Fatalf("round-trip String() = %q, want %q", got, followSourceString(t, src))
+	}
+	if len(src2.(interface{ Peers() []string }).Peers()) != 1 {
+		t.Fatalf("round-trip lost pin peer hints: %v", src2.(interface{ Peers() []string }).Peers())
+	}
+}
+
+// TestFollowStringRoundTripsPointerPinAndResolvesSamePin proves a re-parsed
+// follow: locator keeps the exact pointer pin and falls back to resolving it.
+func TestFollowStringRoundTripsPointerPinAndResolvesSamePin(t *testing.T) {
+	localBootstrapDHTEnv(t)
+	path, snapBytes, digest := localFollowPointerFixture(t)
+	want := source.FollowPrefix + path
+	src := mustFollowSource(t, want)
+	named := followSourceString(t, src)
+	if named != want || !strings.Contains(named, path) {
+		t.Fatalf("String() = %q, want %q preserving pin locator", named, want)
+	}
+
+	src2 := mustFollowSource(t, named)
+	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Millisecond)
+	defer cancel()
+	got, err := src2.Resolve(ctx)
+	if err != nil {
+		t.Fatalf("round-tripped source Resolve on pin fallback: %v", err)
+	}
+	if !bytes.Equal(got.Bytes, snapBytes) || got.SnapshotSHA256 != digest {
+		t.Fatalf("round-tripped source fell back to a different pin (digest %q, want %q)", got.SnapshotSHA256, digest)
+	}
+}
+
+func mustFollowSource(t *testing.T, locator string) sourceResolver {
+	t.Helper()
+	resolved, err := source.For(locator, t.TempDir(), 2*time.Second, nil)
+	if err != nil {
+		t.Fatalf("source.For(%q): %v", locator, err)
+	}
+	t.Cleanup(func() { closeSource(t, resolved) })
+	return resolved
+}
+
+func followSourceString(t *testing.T, resolved sourceResolver) string {
+	t.Helper()
+	named, ok := resolved.(interface{ String() string })
+	if !ok {
+		t.Fatalf("%T renders no location", resolved)
+	}
+	return named.String()
+}
+
+type sourceResolver interface {
+	Resolve(context.Context) (pointer.Snapshot, error)
+	MetainfoFor(context.Context, torrentx.Identity) ([]byte, error)
 }
 
 // closeSource releases a resolver the way the CLI does.

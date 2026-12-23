@@ -6,138 +6,26 @@ package torrentx
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
-	"net"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/anacrolix/torrent"
-	"github.com/anacrolix/torrent/iplist"
 	"github.com/anacrolix/torrent/metainfo"
-	"github.com/anacrolix/torrent/storage"
 	"github.com/anacrolix/torrent/types/infohash"
 	"golang.org/x/time/rate"
 
 	"github.com/pijalu/got/internal/artifact"
-	"github.com/pijalu/got/internal/fsx"
 	"github.com/pijalu/got/internal/gotrelay"
-	"github.com/pijalu/got/internal/progress"
 )
-
-// ErrNoPeers reports a torrent nobody offered to serve: discovery was given its
-// time and returned nobody, or the caller supplied no addresses at all. It is an
-// availability failure, never an integrity one (archive/plan.md §9.5, §9.7).
-var ErrNoPeers = errors.New("no peers available for torrent")
-
-// peerRefresh is how often a running transfer asks discovery for more peers. It
-// is short enough that a seeder appearing mid-transfer is used, and long enough
-// that a swarm does not turn discovery into a busy loop.
-const peerRefresh = 700 * time.Millisecond
-
-// PeerConfig describes one hybrid peer: a data directory, a listen address, and
-// whether it uploads what it holds.
-type PeerConfig struct {
-	// DataDir holds every file the peer serves or downloads.
-	DataDir string
-	// ListenAddr is the TCP listen address; empty means every interface on a random
-	// port, so a peer started by a publisher accepts inbound connections.
-	ListenAddr string
-	// NoSeed keeps the peer from uploading. A swarm peer seeds, because a node
-	// that verified bytes is exactly what the network needs (§9.6).
-	NoSeed bool
-	// Public listens on every interface and enables discovery (DHT, PEX, uTP,
-	// IPv6) plus router port mapping, which is what a real swarm needs. Without
-	// it the peer stays on loopback with discovery off, which is what tests and
-	// offline runs need: a transfer must never depend on the network around the
-	// machine.
-	Public bool
-	// Limits bounds what this peer may consume. Zero fields mean the library's
-	// defaults, which are unlimited: a laptop seeding a small repository should not
-	// have to think about it, and a service sets them once.
-	Limits Limits
-	// Storage replaces the peer's default data-directory storage when set: the
-	// daemon transfer engine routes each torrent to the directory that owns its
-	// bytes (archive/plan/daemon.md §4). Zero value keeps the plain per-directory
-	// storage every direct-mode caller uses.
-	Storage storage.ClientImpl
-	// Trackers are announce URL tiers (BEP 12) merged into every torrent this
-	// peer mounts, on top of whatever announce lists the mounted metainfos
-	// carry. They are availability hints only: announce failures are logged,
-	// never returned. Empty keeps the peer trackerless, which is the default.
-	Trackers [][]string
-	// NoTrackers disables tracker announcing without disabling DHT announces.
-	// It is --no-tracker: configured, locator, and metainfo carriers are all
-	// suppressed, while the rest of discovery keeps its normal behavior.
-	NoTrackers bool
-	// NoAnnounce forces tracker announcing off for this peer, even when a
-	// mounted metainfo names trackers. It is the --no-announce switch: seed
-	// silently overrides every announce carrier.
-	NoAnnounce bool
-	// NATMapper replaces the default UPnP mapping a public wildcard peer
-	// establishes so its advertised public edge is dialable. Zero value keeps
-	// the production UPnP mapper; tests inject fakes to pin the advertise
-	// ladder without touching a router.
-	NATMapper NATMapper
-	// Advertise pins the address publications announce — the operator's
-	// statement "this is the address peers reach me on" (transmission calls
-	// it announce-ip): a static public IP behind a router with a manually
-	// configured forward, where UPnP can prove nothing. It outranks every
-	// rung of the ladder; an empty value keeps the automatic ladder.
-	Advertise string
-	// RelayEndpoint and RelayKeyFile opt into an authenticated outbound
-	// got-relay session on the first held hash. They must be set together and
-	// cannot be combined with an Advertise override.
-	RelayEndpoint string
-	RelayKeyFile  string
-	// LocalDiscovery enables BEP 14 local service discovery: multicast
-	// announces on the LAN, so two machines on one network find each other
-	// with no tracker, DHT entry, or hand-supplied hint. Off by default
-	// because it is the one discovery carrier that broadcasts to a network got
-	// does not otherwise touch, and it only applies to a public listener — the
-	// loopback config never gets it, since a hermetic peer must not multicast.
-	// got's torrents are non-private, so the library's private-torrent guard
-	// does not suppress announces here.
-	LocalDiscovery bool
-	// SuperSeed serves as a BEP 16 initial seeder: each peer is offered one
-	// piece at a time and gets the next only after another peer is seen with
-	// the offered one, so a single publisher uploads each piece about once
-	// instead of once per consumer. Off by default, and it is a one-seeder-swarm
-	// optimization: with few peers it costs throughput, because every consumer
-	// waits its turn for a single offered piece. It applies to complete
-	// (seeding) torrents and is cleared on Drop and Close, so a torrent object
-	// reused by the client is never left in a mode nobody asked for.
-	SuperSeed bool
-	// Webseeds lets this peer fetch pieces over HTTP (BEP 19) from origins a
-	// caller names per transfer (FetchSpec.Webseeds). Off by default: a peer
-	// that dials HTTP origins is a consumer-side capability, so only the fetch
-	// client turns it on, and it never turns itself on from a metainfo alone —
-	// the url-list of a document that arrives with a torrent is dropped in
-	// register, so the only origins this peer ever dials are the ones an
-	// operator passed in (archive/plan/reachability-implementation.md §5).
-	Webseeds bool
-	// IPBlocklist is the operator's refusal list (torrentx.LoadBlocklist): an
-	// address inside a listed range is never dialled or accepted. Nil keeps the
-	// client unlisted, which is the default — a blocklist is a policy the
-	// operator names, never one got invents.
-	IPBlocklist iplist.Ranger
-	// Encryption is the BitTorrent header obfuscation posture: prefer (the zero
-	// value and library default), require, or disable; see encryption.go.
-	Encryption EncryptionPolicy
-	// QoSInterval is how often the peer re-reads the alt-speed window; zero
-	// means DefaultQoSInterval. It exists so a test can pin a window boundary
-	// without waiting half a minute.
-	QoSInterval time.Duration
-}
 
 // Peer is one torrent client on one data directory. Unlike a throwaway download
 // client it is a hybrid: it uploads every torrent it holds while it downloads
 // the ones it still needs, which is what makes a verified cache servable and the
-// network self-sustaining (archive/plan.md §9.6, G10 item 4).
+// network self-sustaining (docs/archive/plan.md §9.6, G10 item 4).
 type Peer struct {
 	client   *torrent.Client
 	dataDir  string
@@ -210,8 +98,8 @@ type Peer struct {
 	// bind must never reach a pointer or a magnet link.
 	listenHost string
 
-	// nat owns the router mapping behind a wildcard public bind (bugs.md
-	// §8.3): the ladder advertises the edge it proves, and Release on Close
+	// nat owns the router mapping behind a wildcard public bind: the ladder
+	// advertises the edge it proves, and Release on Close
 	// unpunches the hole. nil means the peer never asks for a mapping.
 	nat NATMapper
 	// outboundAddrs discovers interface addresses through route selection.
@@ -226,6 +114,7 @@ type Peer struct {
 	relay         *gotrelay.Publisher
 	relayEndpoint string
 	relayKey      []byte
+	relayCertPin  string
 	relayRoutes   map[[20]byte]Identity
 	liveRelay     atomic.Pointer[gotrelay.Publisher]
 }
@@ -260,6 +149,7 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		advertiseOverride: cfg.Advertise,
 		relayEndpoint:     relayEndpoint,
 		relayKey:          relayKey,
+		relayCertPin:      cfg.RelayCertPin,
 	}
 	previousHandshake := clientCfg.Callbacks.CompletedHandshake
 	clientCfg.Callbacks.CompletedHandshake = func(conn *torrent.PeerConn, hash infohash.T) {
@@ -285,196 +175,6 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 	return peer, nil
 }
 
-// clientConfigFor assembles the library config this peer runs on: the hermetic
-// loopback base unless a public listener was asked for, then the operator's
-// switches in precedence order. It is separate from OpenPeer because deciding
-// what the client may do and then starting it are two different questions, and
-// the switch ladder alone is deep enough to obscure the lifecycle.
-func clientConfigFor(cfg PeerConfig) *torrent.ClientConfig {
-	clientCfg := LoopbackConfig(cfg.DataDir, cfg.ListenAddr)
-	if cfg.Public {
-		// BEP 14 is opt-in and only for a public listener: the loopback config
-		// is the hermetic one, and a peer that must not leave the host must not
-		// multicast either.
-		if cfg.LocalDiscovery {
-			clientCfg = PublicConfigWithLocalDiscovery(cfg.DataDir, cfg.ListenAddr)
-		} else {
-			clientCfg = PublicConfig(cfg.DataDir, cfg.ListenAddr)
-		}
-	}
-	clientCfg.Seed = !cfg.NoSeed
-	cfg.Limits.Apply(clientCfg)
-	if cfg.Webseeds {
-		// The only place webseeds are enabled: the library defaults them off, and
-		// got's publisher and loopback configs keep them off.
-		clientCfg.DisableWebseeds = false
-	}
-	if cfg.Storage != nil {
-		clientCfg.DefaultStorage = cfg.Storage
-	}
-	if cfg.IPBlocklist != nil {
-		clientCfg.IPBlocklist = cfg.IPBlocklist
-	}
-	// Set unconditionally: the zero policy is the library's own default, so
-	// every mode is stated rather than left to whatever the base config held.
-	clientCfg.HeaderObfuscationPolicy = cfg.Encryption.HeaderObfuscationPolicy()
-	applyTrackerSwitches(clientCfg, cfg)
-	return clientCfg
-}
-
-// applyTrackerSwitches sets the announce policy in precedence order: configure
-// trackers, then --no-trackers, then --no-announce, which outranks every
-// carrier.
-func applyTrackerSwitches(clientCfg *torrent.ClientConfig, cfg PeerConfig) {
-	if len(cfg.Trackers) > 0 {
-		// A configured tracker turns announcing on even for a loopback peer,
-		// where a test pins a tracker on 127.0.0.1.
-		clientCfg.DisableTrackers = false
-	}
-	if cfg.NoTrackers {
-		clientCfg.DisableTrackers = true
-		cfg.Trackers = nil
-	}
-	if cfg.NoAnnounce {
-		// The --no-announce switch outranks every carrier: seed silently means
-		// no tracker announce either, whatever the metainfo names.
-		clientCfg.DisableTrackers = true
-	}
-}
-
-// ListenAddrs returns the raw addresses the peer's sockets are bound to. With
-// a wildcard bind these carry unspecified hosts ("0.0.0.0:port"): useful
-// diagnostics, never peer hints. AdvertiseAddrs is what other machines get told.
-func (p *Peer) ListenAddrs() []string { return append([]string(nil), p.addrs...) }
-
-const maxConnectedPeerDiagnostics = 64
-
-// recordConnected keeps completed handshakes after a connection closes. Current
-// PeerConns alone cannot explain a failed transfer because finished or refused
-// connections may already have disappeared by the time the error is rendered.
-func (p *Peer) recordConnected(infoHash string, addr fmt.Stringer) {
-	if addr == nil {
-		return
-	}
-	p.connMu.Lock()
-	defer p.connMu.Unlock()
-	peers := p.connected[infoHash]
-	if peers == nil {
-		peers = make(map[string]struct{})
-		p.connected[infoHash] = peers
-	}
-	if len(peers) >= maxConnectedPeerDiagnostics {
-		return
-	}
-	peers[addr.String()] = struct{}{}
-}
-
-func (p *Peer) connectedPeers(infoHash string) []string {
-	p.connMu.RLock()
-	defer p.connMu.RUnlock()
-	peers := p.connected[infoHash]
-	out := make([]string, 0, len(peers))
-	for addr := range peers {
-		out = append(out, addr)
-	}
-	return out
-}
-
-// AdvertiseAddrs returns the addresses other machines should be told, best
-// first: the explicitly bound host, the primary outbound address, or the
-// router-reported external address — always with the actual bound port, and
-// never an unspecified host. An empty result means "no dialable hint is
-// known": the caller omits x.pe and reports discovery-only operation instead
-// of inventing an address (bugs.md §8.3).
-func (p *Peer) AdvertiseAddrs() []string {
-	return p.announceAddrs(p.listenHost, p.natProver(true))
-}
-
-// AdvertiseAddrsCached is AdvertiseAddrs without the router: it answers from
-// what a previous Map proved and never knocks on the gateway. Status views
-// use it — a control RPC must not block on UPnP discovery inside its dial
-// timeout — which means the edge appears there once some announce, pointer,
-// or fetch path proved it, and honestly absent before that.
-func (p *Peer) AdvertiseAddrsCached() []string {
-	return p.announceAddrs(p.listenHost, p.natProver(false))
-}
-
-// AdvertisedPort returns the port publications must announce: the mapped
-// external port when the router proves one, else the bound port. It is the
-// same split transmission's session keeps between local_peer_port and
-// advertised_peer_port — a remapping router hands out an edge port that
-// differs from the socket's, and the announce payload names the edge.
-func (p *Peer) AdvertisedPort() int {
-	return p.advertisedPortOf(p.natProver(true))
-}
-
-// AdvertisedPortCached is AdvertisedPort without the router: the mapped
-// external port only if one is already proven, else the bound port.
-func (p *Peer) AdvertisedPortCached() int {
-	return p.advertisedPortOf(p.natProver(false))
-}
-
-// advertisedPortOf resolves the announce port through one mapper face. A nil
-// prover keeps the bound port, which is exactly what the socket got.
-func (p *Peer) advertisedPortOf(prove func(int) (string, int, bool)) int {
-	if port, err := p.Port(); err == nil && prove != nil {
-		if _, extPort, ok := prove(port); ok {
-			return extPort
-		}
-		return port
-	}
-	port, _ := p.Port()
-	return port
-}
-
-// natProver picks which mapper face the ladder uses: the blocking Map where
-// a wait is honest (pointer, magnet, announce payload), the cached TryMap
-// where an RPC must answer immediately. A nil mapper contributes nothing
-// either way.
-func (p *Peer) natProver(blocking bool) func(int) (string, int, bool) {
-	if p.nat == nil {
-		return nil
-	}
-	if blocking {
-		return p.nat.Map
-	}
-	return p.nat.TryMap
-}
-
-// DataDir returns the directory this peer holds its files in.
-func (p *Peer) DataDir() string { return p.dataDir }
-
-// Port returns the dialable port announcements must carry.
-func (p *Peer) Port() (int, error) {
-	if len(p.addrs) == 0 {
-		return 0, errors.New("torrent peer is not listening")
-	}
-	_, port, err := net.SplitHostPort(p.addrs[0])
-	if err != nil {
-		return 0, fmt.Errorf("parse peer address %q: %w", p.addrs[0], err)
-	}
-	value, err := strconv.Atoi(port)
-	if err != nil {
-		return 0, fmt.Errorf("parse peer port %q: %w", port, err)
-	}
-	return value, nil
-}
-
-// Hashes returns every info-hash this peer holds, in registration order.
-func (p *Peer) Hashes() []string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return append([]string(nil), p.hashes...)
-}
-
-// AnnounceHashes returns every full identity held by the peer. Wire routing
-// truncates only at the discovery boundary; Hashes retains legacy enumeration.
-func (p *Peer) AnnounceHashes() []string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return append([]string(nil), p.announceHashes...)
-}
-
 func remainingHashes(hashes []string, removed map[string]bool) []string {
 	kept := hashes[:0]
 	for _, hash := range hashes {
@@ -483,80 +183,6 @@ func remainingHashes(hashes []string, removed map[string]bool) []string {
 		}
 	}
 	return kept
-}
-
-// TrackerAnnouncing reports how many mounted torrents this peer announces to
-// trackers, so a statistics consumer can see tracker announcing is live. It
-// is a gauge of torrents with trackers, not an announce success count: the
-// announce schedule belongs to the client library. A NoAnnounce peer reports
-// zero even when its torrents carry announce URLs — the gauge measures
-// announcing, and the carriers live in the pointer and metainfo on disk.
-func (p *Peer) TrackerAnnouncing() int64 {
-	if !p.announceEnabled {
-		return 0
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	var n int64
-	for _, t := range p.byHash {
-		mi := t.Metainfo()
-		if mi.Announce != "" || len(mi.AnnounceList) > 0 {
-			n++
-		}
-	}
-	return n
-}
-
-// TrackersEnabled reports whether this peer announces to trackers at all:
-// configured trackers turn announcing on (a loopback test pins a tracker on
-// 127.0.0.1), and NoAnnounce outranks every carrier. Like the peer cap, the
-// switch has no other externally visible effect, so it is observed directly.
-func (p *Peer) TrackersEnabled() bool { return p.announceEnabled }
-
-// LocalDiscovery reports whether BEP 14 multicast announcing is live: a
-// requested switch is only honoured on a public listener, so this answers what
-// the client actually got rather than what the caller asked for.
-func (p *Peer) LocalDiscovery() bool { return p.localDiscovery }
-
-// SuperSeeding lives in superseed.go, beside the policy it reports.
-
-// Uploaded reports the payload bytes this peer has sent for one info-hash. It is
-// the only honest way to say a peer contributed to a transfer.
-func (p *Peer) Uploaded(infoHash string) int64 {
-	t := p.torrentFor(infoHash)
-	if t == nil {
-		return 0
-	}
-	stats := t.Stats()
-	return stats.BytesWrittenData.Int64()
-}
-
-// Downloaded reports the payload bytes this peer has received for one info-hash.
-func (p *Peer) Downloaded(infoHash string) int64 {
-	t := p.torrentFor(infoHash)
-	if t == nil {
-		return 0
-	}
-	stats := t.Stats()
-	return stats.BytesReadData.Int64()
-}
-
-// ActivePeers reports how many peer connections this torrent holds right now. It exists
-// so a test can observe that a configured peer cap is actually enforced: the cap has no
-// other externally visible effect.
-func (p *Peer) ActivePeers(infoHash string) int {
-	t := p.torrentFor(infoHash)
-	if t == nil {
-		return 0
-	}
-	return t.Stats().ActivePeers
-}
-
-// torrentFor looks up a registered torrent by info-hash.
-func (p *Peer) torrentFor(infoHash string) *torrent.Torrent {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.byHash[infoHash]
 }
 
 // Hold registers a torrent whose bytes this peer has and verifies them against
@@ -568,7 +194,7 @@ func (p *Peer) Hold(ctx context.Context, miBytes []byte) (artifact.Info, error) 
 
 // HoldIn is Hold for bytes that live outside the peer's own data directory,
 // which is how the transfer engine seeds a repository in place from the
-// directory that owns it (archive/plan/daemon.md §4).
+// directory that owns it (docs/archive/plan/daemon.md §4).
 func (p *Peer) HoldIn(ctx context.Context, dir string, miBytes []byte) (artifact.Info, error) {
 	// Holding is a serving decision, not a fetching one: the bytes are validated
 	// here and dialled by nobody. A url-list is therefore tolerated so a
@@ -716,165 +342,6 @@ func (p *Peer) register(miBytes []byte, info artifact.Info, extraTiers [][]strin
 	return t, nil
 }
 
-// boundFetch applies the transfer's own lifetime bound, and returns the cancel
-// function for it. NoTimeout is the caller saying it owns the run: fetch bounds a
-// whole publication with an inactivity deadline it resets on progress, and a
-// fixed per-transfer clock would cut a slow chunk that is still delivering bytes.
-func (p *Peer) boundFetch(ctx context.Context, spec FetchSpec) (context.Context, context.CancelFunc) {
-	if spec.NoTimeout {
-		return ctx, func() {}
-	}
-	return context.WithTimeout(ctx, timeoutOr(spec.Timeout))
-}
-
-// Fetch downloads one torrent on this peer, keeping it seeded afterwards. The
-// peer stays open, so the next transfer reuses the same connections, the same
-// socket and the same port that was announced.
-func (p *Peer) Fetch(ctx context.Context, spec FetchSpec) (string, error) {
-	spec.peer = p
-	spec, err := p.exactFetchSpec(ctx, spec)
-	if err != nil {
-		return "", err
-	}
-	target, peers, err := p.prepareFetch(spec)
-	if err != nil {
-		return "", err
-	}
-	ctx, cancel := p.boundFetch(ctx, spec)
-	defer cancel()
-	t, err := p.attach(ctx, spec, target)
-	if err != nil {
-		return "", err
-	}
-	p.addWebseeds(t, spec, labelFor(spec, target.info))
-	t.AddPeers(p.dropSelf(peers))
-	watch := startDiscovery(ctx, t, spec, p.dropSelf(peers))
-	defer watch.stop()
-	label := labelFor(spec, target.info)
-	progress.Report(ctx, "waiting for artifact metadata", label)
-	if err := waitForCompleteMetainfo(ctx, t, label); err != nil {
-		return "", watch.explain(err, t)
-	}
-	complete, err := infoFromTorrent(t)
-	if err != nil {
-		return "", err
-	}
-	verifyDir := p.dataDir
-	if spec.DataDir != "" {
-		verifyDir = spec.DataDir
-	}
-	progress.Report(ctx, "checking cached artifact", label)
-	if path, cacheErr := verifyArtifact(verifyDir, complete, spec.WantSHA256); cacheErr == nil {
-		progress.Report(ctx, "using cached artifact", label)
-		progress.Report(ctx, "verified artifact", label)
-		if err := p.track(ctx, complete, t); err != nil {
-			return "", err
-		}
-		return path, nil
-	}
-	t.DownloadAll()
-	stopProgress := watchFetchProgress(ctx, t, label)
-	defer stopProgress()
-	if err := waitForComplete(ctx, t, label); err != nil {
-		return "", watch.explain(err, t)
-	}
-	stopProgress()
-	progress.Report(ctx, "verifying artifact", label)
-	return p.finishFetch(ctx, spec, verifyDir, complete, t, label)
-}
-
-func (p *Peer) finishFetch(ctx context.Context, spec FetchSpec, verifyDir string,
-	complete artifact.Info, t *torrent.Torrent, label string,
-) (string, error) {
-	path, err := verifyArtifact(verifyDir, complete, spec.WantSHA256)
-	if err != nil {
-		return "", err
-	}
-	progress.Report(ctx, "verified artifact", label)
-	if err := p.track(ctx, complete, t); err != nil {
-		return "", err
-	}
-	if spec.OnDone != nil {
-		spec.OnDone(complete)
-	}
-	return path, nil
-}
-
-func (p *Peer) exactFetchSpec(ctx context.Context, spec FetchSpec) (FetchSpec, error) {
-	if len(spec.Metainfo) != 0 {
-		return spec, nil
-	}
-	info, miBytes, err := p.Metadata(ctx, spec)
-	if err != nil {
-		return FetchSpec{}, err
-	}
-	identity, err := IdentityFromInfo(info)
-	if err != nil {
-		return FetchSpec{}, err
-	}
-	spec.Identity = identity
-	spec.Metainfo = miBytes
-	return spec, nil
-}
-
-// attach registers the torrent to fetch, either from exact metainfo or by
-// info-hash alone when the info dict still has to be exchanged.
-type fetchTarget struct {
-	identity Identity
-	info     artifact.Info
-}
-
-func (p *Peer) attach(ctx context.Context, spec FetchSpec, target fetchTarget) (*torrent.Torrent, error) {
-	if len(spec.Metainfo) > 0 {
-		return p.register(spec.Metainfo, target.info, spec.Trackers)
-	}
-	opts, err := target.identity.AttachOptions()
-	if err != nil {
-		return nil, err
-	}
-	// AddTorrentSpec, not AddTorrentOpt: the spec's tracker tiers are merged
-	// into the bare info-hash torrent, which is how a magnet with only tr=
-	// hints finds a swarm before any info dict exists (BEP-9 needs peers).
-	t, _, err := p.client.AddTorrentSpec(&torrent.TorrentSpec{
-		AddTorrentOpts: opts,
-		Trackers:       p.trackerTiers(spec.Trackers),
-	})
-	label := labelFor(spec, target.info)
-	if err != nil {
-		return nil, fmt.Errorf("add torrent %s to peer: %w", label, err)
-	}
-	if t == nil {
-		return nil, fmt.Errorf("add torrent %s to peer", label)
-	}
-	_ = ctx
-	return t, nil
-}
-
-// trackerTiers is the announce tier set for one torrent: the peer's configured
-// trackers first, then the transfer's own.
-func (p *Peer) trackerTiers(extra [][]string) [][]string {
-	if len(p.trackers) == 0 {
-		return extra
-	}
-	if len(extra) == 0 {
-		return p.trackers
-	}
-	return append(append([][]string(nil), p.trackers...), extra...)
-}
-
-// mergeTrackers adds tiers to an already mounted torrent. Announcing is a hint
-// upgrade, so a failure is reported but never undoes the mount itself.
-func (p *Peer) mergeTrackers(t *torrent.Torrent, extra [][]string) error {
-	tiers := p.trackerTiers(extra)
-	if len(tiers) == 0 {
-		return nil
-	}
-	if err := t.MergeSpec(&torrent.TorrentSpec{Trackers: tiers}); err != nil {
-		return fmt.Errorf("merge trackers into torrent: %w", err)
-	}
-	return nil
-}
-
 // track records a torrent the peer now holds, so it can be served, announced and
 // counted like any other. A torrent whose metadata arrived mid-transfer is
 // registered here rather than in register().
@@ -920,26 +387,6 @@ func (p *Peer) rememberLocked(info artifact.Info, t *torrent.Torrent) error {
 	return nil
 }
 
-// FetchByInfoHash fetches a torrent the caller knows only by info-hash: BEP-9
-// metadata first, then the bytes, both on this peer.
-func (p *Peer) FetchByInfoHash(ctx context.Context, spec FetchSpec) (artifact.Info, []byte, string, error) {
-	info, miBytes, err := p.Metadata(ctx, spec)
-	if err != nil {
-		return artifact.Info{}, nil, "", err
-	}
-	identity, err := IdentityFromInfo(info)
-	if err != nil {
-		return artifact.Info{}, nil, "", err
-	}
-	spec.Metainfo = miBytes
-	spec.Identity = identity
-	path, err := p.Fetch(ctx, spec)
-	if err != nil {
-		return artifact.Info{}, nil, "", err
-	}
-	return info, miBytes, path, nil
-}
-
 // Close stops serving and releases the client. It is safe to call twice.
 func (p *Peer) Close() error {
 	var err error
@@ -965,35 +412,4 @@ func (p *Peer) Close() error {
 		}
 	})
 	return err
-}
-
-// verifyArtifact checks downloaded bytes against the metainfo and the digest the
-// caller holds. The digest is what a signed snapshot names, so it is checked
-// before anything downstream trusts the file.
-func verifyArtifact(dataDir string, info artifact.Info, wantSHA256 string) (string, error) {
-	path := filepath.Join(dataDir, info.Name)
-	digest, size, err := fsx.HashFile(path)
-	if err != nil {
-		return "", fmt.Errorf("hash downloaded artifact %s: %w", info.Name, err)
-	}
-	if size != info.Length {
-		return "", fmt.Errorf("%w: %s is %d bytes, metainfo says %d", ErrArtifactMismatch, info.Name, size, info.Length)
-	}
-	if wantSHA256 != "" && digest != wantSHA256 {
-		return "", fmt.Errorf("%w: %s has sha256 %s, signed snapshot says %s",
-			ErrArtifactMismatch, info.Name, digest, wantSHA256)
-	}
-	// The bytes are verified in full, so the directory's index can say so: a
-	// seeder that starts on this cache later serves it without reading it again.
-	recordVerifiedState(dataDir, info, digest)
-	return path, nil
-}
-
-// infoFromTorrent reads the validated view of a completed torrent.
-func infoFromTorrent(t *torrent.Torrent) (artifact.Info, error) {
-	miBytes, err := encodeMetainfo(t)
-	if err != nil {
-		return artifact.Info{}, err
-	}
-	return artifact.ParsePeerMetainfo(miBytes)
 }

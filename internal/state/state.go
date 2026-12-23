@@ -64,7 +64,7 @@ type Publisher struct {
 	// SnapshotName is the file and torrent name of the snapshot document.
 	SnapshotName string `json:"snapshotName"`
 	// SnapshotInfoHash is the info-hash of the snapshot document's own torrent,
-	// which is what a magnet link carries (archive/plan.md §3.2c).
+	// which is what a magnet link carries (docs/archive/plan.md §3.2c).
 	SnapshotInfoHash string `json:"snapshotInfoHash"`
 	// SnapshotTorrent is that torrent's metainfo path relative to the state dir.
 	SnapshotTorrent string            `json:"snapshotTorrent"`
@@ -75,7 +75,7 @@ type Publisher struct {
 	// PointerPath is where the signed pointer for the newest sequence lives.
 	// Empty means the default <git-dir>/got/pointer.json. Every later push
 	// rewrites the pointer at this recorded location, so the copy consumers
-	// hold advances with each sequence (archive/plan/daemon.md §12.3).
+	// hold advances with each sequence (docs/archive/plan/daemon.md §12.3).
 	PointerPath string `json:"pointerPath,omitempty"`
 }
 
@@ -106,14 +106,23 @@ func LoadPublisher(dir string) (*Publisher, error) {
 	return &p, nil
 }
 
-// Save writes the publisher record atomically.
-func (p *Publisher) Save(dir string) error {
+// Marshal encodes the publisher record in its exact on-disk representation.
+func (p *Publisher) Marshal() ([]byte, error) {
 	p.Format = Format
 	data, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {
-		return fmt.Errorf("encode publisher state: %w", err)
+		return nil, fmt.Errorf("encode publisher state: %w", err)
 	}
-	if err := fsx.WriteFileAtomic(filepath.Join(dir, PublisherFile), append(data, '\n'), 0o600); err != nil {
+	return append(data, '\n'), nil
+}
+
+// Save writes the publisher record atomically.
+func (p *Publisher) Save(dir string) error {
+	data, err := p.Marshal()
+	if err != nil {
+		return err
+	}
+	if err := fsx.WriteFileAtomic(filepath.Join(dir, PublisherFile), data, 0o600); err != nil {
 		return fmt.Errorf("write publisher state: %w", err)
 	}
 	return nil

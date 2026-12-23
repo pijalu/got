@@ -4,8 +4,8 @@
 package gotrelay
 
 // Stats is a point-in-time operator/test view of relay resource use.
-// PublisherSessions is cumulative authenticated sessions since Listen; the
-// other fields are current gauges.
+// Every field is a current live gauge: PublisherSessions counts established
+// publisher sessions currently connected, not cumulative handshakes.
 type Stats struct {
 	PublisherSessions    int64
 	IdleRegistrations    int
@@ -21,6 +21,6 @@ func (s *Server) Stats() Stats {
 		PublisherSessions:    s.publisherSessions,
 		IdleRegistrations:    s.idle,
 		PendingRegistrations: s.pending,
-		ActiveRelays:         len(s.active),
+		ActiveRelays:         s.active,
 	}
 }

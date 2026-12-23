@@ -27,6 +27,10 @@ const (
 	btHandshakeSize   = 68
 	registrationSize  = 21
 
+	statusRefused       byte = 0
+	statusOK            byte = 1
+	statusRouteConflict byte = 2
+
 	// publisherProofDomain keeps its original spelling: it separates the
 	// authentication string from any other HMAC input, and a publisher built
 	// before the rename must still authenticate against a renamed relay.
@@ -37,8 +41,9 @@ var (
 	// The trailing byte is the transport version: version 2 puts the publisher
 	// leg inside a TLS 1.3 session (transport.go) and makes the publisher key
 	// optional. A build from another version fails that handshake.
-	publisherMagic = [8]byte{'G', 'O', 'T', 'P', 'X', 0, 0, 2}
-	errRefused     = errors.New("got-relay request refused")
+	publisherMagic   = [8]byte{'G', 'O', 'T', 'P', 'X', 0, 0, 2}
+	errRefused       = errors.New("got-relay request refused")
+	errRouteConflict = errors.New("got-relay route conflict")
 )
 
 // serverAuthenticate completes the publisher handshake on the encrypted
@@ -46,7 +51,10 @@ var (
 // still runs so both sides keep one framing, and any proof is accepted. A
 // 32-byte key marks a private relay, where possession of the key is what
 // authorizes registration.
-func serverAuthenticate(conn net.Conn, key []byte) error {
+// admit, when non-nil, reserves a bounded live publisher session slot after
+// proof verification and before the status byte is written, so an over-cap
+// publisher receives the same clean refusal status as a bad credential.
+func serverAuthenticate(conn net.Conn, key []byte, admit func() bool) error {
 	var magic [8]byte
 	if _, err := io.ReadFull(conn, magic[:]); err != nil {
 		return fmt.Errorf("read publisher magic: %w", err)
@@ -66,10 +74,14 @@ func serverAuthenticate(conn net.Conn, key []byte) error {
 		return fmt.Errorf("read publisher proof: %w", err)
 	}
 	if len(key) == KeySize && !hmac.Equal(proof, publisherProof(key, challenge)) {
-		_, _ = conn.Write([]byte{0})
+		_, _ = conn.Write([]byte{statusRefused})
 		return errors.New("publisher authentication failed")
 	}
-	if _, err := conn.Write([]byte{1}); err != nil {
+	if admit != nil && !admit() {
+		_, _ = conn.Write([]byte{statusRefused})
+		return errors.New("live publisher session limit reached")
+	}
+	if _, err := conn.Write([]byte{statusOK}); err != nil {
 		return fmt.Errorf("write publisher status: %w", err)
 	}
 	return nil
@@ -115,10 +127,21 @@ func readStatus(reader io.Reader, operation string) error {
 	if _, err := io.ReadFull(reader, status[:]); err != nil {
 		return fmt.Errorf("%s status: %w", operation, err)
 	}
-	if status[0] != 1 {
+	switch status[0] {
+	case statusOK:
+		return nil
+	case statusRouteConflict:
+		return fmt.Errorf("%w: %s", errRouteConflict, operation)
+	default:
 		return fmt.Errorf("%w: %s", errRefused, operation)
 	}
-	return nil
+}
+
+// IsRouteConflict reports whether err is a relay route-ownership conflict:
+// another publisher session currently holds the requested infohash. It is
+// distinct from a generic capacity or authentication refusal.
+func IsRouteConflict(err error) bool {
+	return errors.Is(err, errRouteConflict)
 }
 
 func readConsumerHandshake(conn net.Conn) ([]byte, [20]byte, error) {
@@ -144,6 +167,19 @@ func multiplexConfig(timeout time.Duration, backlog int) *yamux.Config {
 	config.StreamCloseTimeout = timeout
 	config.LogOutput = io.Discard
 	return config
+}
+
+// closeStreamNow stops local reads and writes on a relay stream immediately and
+// closes its write side toward the peer. yamux Stream.Close is half-close only,
+// so a plain Close leaves a blocked local Read waiting on peer FIN.
+func closeStreamNow(stream net.Conn) {
+	if stream == nil {
+		return
+	}
+	now := time.Now()
+	_ = stream.SetReadDeadline(now)
+	_ = stream.SetWriteDeadline(now)
+	_ = stream.Close()
 }
 
 func closeWrite(conn net.Conn) {

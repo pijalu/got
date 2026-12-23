@@ -48,7 +48,7 @@ func PrepareCandidate(ctx context.Context, opts Options, key *identity.Key, refS
 		return nil, err
 	}
 	opts.TorrentVersion = version
-	staged, err := stageChunks(ctx, runner, repo, refSet, stateDir, sequence, opts.ChunkBytes, opts.Trackers, hybridMode(opts.TorrentVersion), opts.WebseedBase)
+	staged, err := stageChunks(ctx, runner, repo, refSet, stateDir, sequence, opts)
 	if err != nil {
 		return nil, err
 	}

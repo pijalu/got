@@ -90,6 +90,7 @@ func runGot(t *testing.T, env []string, args ...string) (string, error) {
 
 func runGotDir(t *testing.T, env []string, dir string, args ...string) (string, error) {
 	t.Helper()
+	trackDaemonEnv(t, env, args...)
 	cmd := exec.Command(filepath.Join(binaries, "got"), args...)
 	cmd.Dir = dir
 	if cmd.Dir == "" {

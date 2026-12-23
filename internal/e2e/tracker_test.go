@@ -201,6 +201,7 @@ func TestE2EDaemonTracker(t *testing.T) {
 
 	daemonRoot := filepath.Join(h.root, "daemon")
 	stateDir := filepath.Join(daemonRoot, "state")
+	trackDaemonDir(t, stateDir)
 	env := envWith(os.Environ(),
 		"GOT_DAEMON_STATE_DIR="+stateDir,
 		"GOT_CACHE="+filepath.Join(daemonRoot, "cache"),
@@ -239,7 +240,7 @@ func TestE2EDaemonTracker(t *testing.T) {
 	// Hand the daemon the published repository and let it seed: its own
 	// process announces started, distinct from the (now closed) publisher.
 	gitDir := strings.TrimSpace(gittest.Git(t, h.repoDir, "rev-parse", "--absolute-git-dir"))
-	addOut, err := runDaemonGot(env, filepath.Join(binaries, "got"), "daemon", "repo", "add", gitDir)
+	addOut, err := runDaemonGot(t, env, filepath.Join(binaries, "got"), "daemon", "repo", "add", gitDir)
 	if err != nil || !strings.Contains(addOut, "got1") {
 		t.Fatalf("daemon repo add: %v\n%s", err, addOut)
 	}
@@ -262,14 +263,14 @@ func TestE2EDaemonTracker(t *testing.T) {
 // tracker set: the machine document and the human line.
 func assertDaemonStatusReportsTrackers(t *testing.T, env []string, trackerURL string) {
 	t.Helper()
-	statusOut, err := runDaemonGot(env, filepath.Join(binaries, "got"), "daemon", "status", "--json")
+	statusOut, err := runDaemonGot(t, env, filepath.Join(binaries, "got"), "daemon", "status", "--json")
 	if err != nil {
 		t.Fatalf("daemon status --json: %v\n%s", err, statusOut)
 	}
 	if !strings.Contains(statusOut, trackerURL) {
 		t.Fatalf("daemon status --json = %s, does not name the tracker", statusOut)
 	}
-	textOut, err := runDaemonGot(env, filepath.Join(binaries, "got"), "daemon", "status")
+	textOut, err := runDaemonGot(t, env, filepath.Join(binaries, "got"), "daemon", "status")
 	if err != nil {
 		t.Fatalf("daemon status: %v\n%s", err, textOut)
 	}
@@ -384,7 +385,9 @@ func loadPointerJSON(t *testing.T, path string, into any) {
 }
 
 // runDaemonGot runs one got command with a daemon environment.
-func runDaemonGot(env []string, bin string, args ...string) (string, error) {
+func runDaemonGot(t *testing.T, env []string, bin string, args ...string) (string, error) {
+	t.Helper()
+	trackDaemonEnv(t, env, args...)
 	cmd := exec.Command(bin, args...)
 	cmd.Env = env
 	out, err := cmd.CombinedOutput()

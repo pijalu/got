@@ -20,6 +20,8 @@ func TestE2EDocumentationQuickstarts(t *testing.T) {
 		t.Skip("documentation quickstarts start real subprocesses")
 	}
 	root := t.TempDir()
+	trackDaemonDir(t, filepath.Join(root, "publisher-state"))
+	trackDaemonDir(t, filepath.Join(root, "consumer-state"))
 	command := exec.Command("sh", filepath.Join(moduleRoot, "scripts", "documentation-quickstart.sh"), root, binaries)
 	command.Env = envWith(os.Environ(), "LC_ALL=C")
 	output, err := command.CombinedOutput()

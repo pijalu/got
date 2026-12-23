@@ -5,7 +5,7 @@
 // that seeds every repository the daemon knows, from wherever its bytes live,
 // and that fetches on behalf of client commands without ever letting those
 // commands own — or stop — the swarm participation the daemon is for
-// (archive/plan/daemon.md §4).
+// (docs/archive/plan/daemon.md §4).
 //
 // The ownership inversion from direct mode is the package's reason to exist.
 // A direct fetch result owns its serving peer and closes it; the engine owns
@@ -86,6 +86,7 @@ type Config struct {
 	// outbound got-relay listener. Both must be set together.
 	RelayEndpoint string
 	RelayKeyFile  string
+	RelayCertPin  string
 	// LocalDiscovery turns on BEP 14 LAN discovery (multicast) for the engine's
 	// peer. It is the daemon's --local-discovery switch, off by default and
 	// only honoured on a public listener.
@@ -160,6 +161,7 @@ func New(cfg Config) (*Engine, error) {
 		Advertise:      cfg.Advertise,
 		RelayEndpoint:  cfg.RelayEndpoint,
 		RelayKeyFile:   cfg.RelayKeyFile,
+		RelayCertPin:   cfg.RelayCertPin,
 		LocalDiscovery: cfg.LocalDiscovery,
 		SuperSeed:      cfg.SuperSeed,
 		IPBlocklist:    cfg.IPBlocklist,
@@ -430,6 +432,12 @@ func (e *Engine) ListenAddrs() []string { return e.peer.ListenAddrs() }
 // dialable hint is known and the daemon operates discovery-only (§8.3).
 func (e *Engine) AdvertiseAddrs() []string { return e.peer.AdvertiseAddrs() }
 
+// AdvertiseAddrsFor is AdvertiseAddrs with the relay hint gated on live route
+// readiness for infoHash.
+func (e *Engine) AdvertiseAddrsFor(infoHash string) []string {
+	return e.peer.AdvertiseAddrsFor(infoHash)
+}
+
 // AdvertiseAddrsCached is AdvertiseAddrs without the router: the status view.
 // A control RPC must answer inside the dial timeout, so it reports the
 // proven-so-far advertisement and never waits on a gateway round-trip.
@@ -437,6 +445,9 @@ func (e *Engine) AdvertiseAddrsCached() []string { return e.peer.AdvertiseAddrsC
 
 // RelayState exposes publisher relay readiness without blocking control RPCs.
 func (e *Engine) RelayState() (string, bool, int) { return e.peer.RelayState() }
+
+// RelayRouteConflicts exposes active relay route conflicts without blocking.
+func (e *Engine) RelayRouteConflicts() int { return e.peer.RelayRouteConflicts() }
 
 // Port is the port the engine's BitTorrent socket listens on.
 func (e *Engine) Port() int { return e.port }

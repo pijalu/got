@@ -32,15 +32,38 @@ func newJobTestServer(t *testing.T) *server {
 	if err != nil {
 		t.Fatalf("newServer: %v", err)
 	}
-	t.Cleanup(func() { _ = srv.engine.Close() })
 	if err := srv.recoverState(); err != nil {
 		t.Fatalf("recoverState: %v", err)
 	}
 	// The RPC methods submit into the same dispatcher the daemon loop runs;
-	// drive it here so staged jobs actually execute.
+	// drive it here so staged jobs actually execute. Cleanup cancels and joins
+	// the dispatcher and every running job body BEFORE closing the engine or
+	// letting t.TempDir remove root: cancel alone does not wait for in-flight
+	// job goroutines, which otherwise write cache files during RemoveAll.
 	ctx, cancel := context.WithCancel(context.Background())
-	go srv.jobs.Serve(ctx)
-	t.Cleanup(cancel)
+	jobsDone := make(chan struct{})
+	go func() {
+		defer close(jobsDone)
+		srv.jobs.Serve(ctx)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		joined := make(chan struct{})
+		go func() {
+			<-jobsDone
+			srv.jobs.wait()
+			close(joined)
+		}()
+		select {
+		case <-joined:
+		case <-time.After(15 * time.Second):
+			t.Error("job manager did not drain jobs within 15s of cancel")
+		}
+		_ = srv.engine.Close()
+		if srv.discovery != nil {
+			_ = srv.discovery.Close()
+		}
+	})
 	return srv
 }
 
@@ -260,22 +283,22 @@ func stageBlockedQueue(t *testing.T, srv *server, release chan struct{}) (b1, b2
 		}
 	}
 	var err error
-	b1, err = srv.jobs.Submit("pull", "", blockerBody)
+	b1, err = srv.jobs.Submit(context.Background(), "pull", "", [32]byte{}, blockerBody)
 	if err != nil {
 		t.Fatalf("submit blocker 1: %v", err)
 	}
-	b2, err = srv.jobs.Submit("pull", "", blockerBody)
+	b2, err = srv.jobs.Submit(context.Background(), "pull", "", [32]byte{}, blockerBody)
 	if err != nil {
 		t.Fatalf("submit blocker 2: %v", err)
 	}
 	waitUntil(t, "blockers running", 2*time.Second, func() bool {
-		s1, _ := srv.jobs.Get(b1.ID)
-		s2, _ := srv.jobs.Get(b2.ID)
+		s1, _ := srv.jobs.Get(context.Background(), b1.ID)
+		s2, _ := srv.jobs.Get(context.Background(), b2.ID)
 		return s1.GetState() == gotdv1.JobState_JOB_STATE_RESOLVING &&
 			s2.GetState() == gotdv1.JobState_JOB_STATE_RESOLVING
 	})
 	ran := false
-	queued, err = srv.jobs.Submit("pull", "", func(context.Context, jobEmit) error {
+	queued, err = srv.jobs.Submit(context.Background(), "pull", "", [32]byte{}, func(context.Context, jobEmit) error {
 		ran = true
 		return nil
 	})
@@ -316,7 +339,7 @@ func assertQueuedJobLifecycle(t *testing.T, srv *server, queued *Job) {
 
 func TestServeJobCompletionIsListed(t *testing.T) {
 	srv := newJobTestServer(t)
-	job, err := srv.jobs.Submit("publish", "", func(ctx context.Context, emit jobEmit) error {
+	job, err := srv.jobs.Submit(context.Background(), "publish", "", [32]byte{}, func(ctx context.Context, emit jobEmit) error {
 		emit(JobUpdate{State: gotdv1.JobState_JOB_STATE_VERIFYING, Phase: "verify"})
 		return nil
 	})
@@ -351,7 +374,7 @@ func TestServeWatchJobStreamsAndResumes(t *testing.T) {
 // blocks until release closes.
 func submitTwoPhaseJob(t *testing.T, srv *server, release chan struct{}) *Job {
 	t.Helper()
-	job, err := srv.jobs.Submit("pull", "", func(ctx context.Context, emit jobEmit) error {
+	job, err := srv.jobs.Submit(context.Background(), "pull", "", [32]byte{}, func(ctx context.Context, emit jobEmit) error {
 		emit(JobUpdate{State: gotdv1.JobState_JOB_STATE_RESOLVING, Phase: "resolve"})
 		emit(JobUpdate{State: gotdv1.JobState_JOB_STATE_DOWNLOADING, Phase: "download"})
 		select {
@@ -427,7 +450,7 @@ func TestServeWatchJobUnknownJob(t *testing.T) {
 // client's context ends.
 func TestServeWatchSlowClientDoesNotBlockJob(t *testing.T) {
 	srv := newJobTestServer(t)
-	job, err := srv.jobs.Submit("pull", "", func(ctx context.Context, emit jobEmit) error {
+	job, err := srv.jobs.Submit(context.Background(), "pull", "", [32]byte{}, func(ctx context.Context, emit jobEmit) error {
 		for i := 0; i < 200; i++ {
 			emit(JobUpdate{State: gotdv1.JobState_JOB_STATE_DOWNLOADING})
 		}
@@ -442,7 +465,7 @@ func TestServeWatchSlowClientDoesNotBlockJob(t *testing.T) {
 	go func() { watchErr <- srv.WatchJob(&gotdv1.WatchJobRequest{Header: header(""), JobId: job.ID}, stream) }()
 
 	waitUntil(t, "job finishes despite the stuck watcher", 5*time.Second, func() bool {
-		reply, err := srv.jobs.Get(job.ID)
+		reply, err := srv.jobs.Get(context.Background(), job.ID)
 		return err == nil && reply.GetState() == gotdv1.JobState_JOB_STATE_DONE
 	})
 	cancel()
@@ -460,7 +483,7 @@ func TestServeJobWorkItemsRunAfterQueue(t *testing.T) {
 	srv := newJobTestServer(t)
 	// Two quick jobs run to completion through the real dispatcher loop.
 	for i := 0; i < 2; i++ {
-		job, err := srv.jobs.Submit("pull", "", func(ctx context.Context, emit jobEmit) error { return nil })
+		job, err := srv.jobs.Submit(context.Background(), "pull", "", [32]byte{}, func(ctx context.Context, emit jobEmit) error { return nil })
 		if err != nil {
 			t.Fatalf("submit %d: %v", i, err)
 		}
@@ -470,7 +493,7 @@ func TestServeJobWorkItemsRunAfterQueue(t *testing.T) {
 			t.Fatalf("job %d never completed", i)
 		}
 	}
-	list := srv.jobs.List()
+	list := srv.jobs.List(context.Background())
 	if len(list) < 2 {
 		t.Fatalf("List returned %d jobs, want at least the 2 completed", len(list))
 	}
@@ -518,7 +541,7 @@ func mustGetJob(t *testing.T, srv *server, id string) *gotdv1.JobReply {
 // the wanted state.
 func assertListShowsJob(t *testing.T, srv *server, id string, state gotdv1.JobState) []*gotdv1.JobReply {
 	t.Helper()
-	list := srv.jobs.List()
+	list := srv.jobs.List(context.Background())
 	for _, r := range list {
 		if r.GetJobId() == id {
 			if r.GetState() != state {

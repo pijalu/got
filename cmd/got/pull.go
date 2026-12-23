@@ -32,6 +32,7 @@ type pullFlags struct {
 	loc        locators
 	follow     bool
 	merge      bool
+	allowStale bool
 	timeout    time.Duration
 	discovery  dhtFlags
 	trackers   trackerFlags
@@ -58,6 +59,8 @@ func runPull(args []string) error {
 		"follow the newest publication of the selected remote instead of the one it pins")
 	fs.BoolVar(&opts.merge, "merge", false,
 		"merge the snapshot into a diverged branch instead of refusing it (a merge commit the next publish distributes)")
+	fs.BoolVar(&opts.allowStale, "allow-stale", false,
+		"use the last verified cached snapshot on beacon sequence rollback (never bypasses integrity checks)")
 	fs.DurationVar(&opts.timeout, "timeout", 0, "inactivity window for discovery and transfer (default 5m)")
 	opts.discovery.register(fs, false)
 	opts.trackers.register(fs)
@@ -134,6 +137,7 @@ func pullFromBeacon(ctx context.Context, repo *gitlocal.Repo, opts *pullFlags, l
 		Warn:     warn,
 		// The pull joins the swarm under the posture this command resolved.
 		Encryption: opts.resolved,
+		AllowStale: opts.allowStale,
 	})
 	if err != nil {
 		return err

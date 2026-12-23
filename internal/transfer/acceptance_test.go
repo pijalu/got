@@ -26,7 +26,7 @@ import (
 // whole test binary, the way the e2e harness does. The acceptance test below
 // runs the real consumer CLI against an engine-seeded publication, which is
 // the loopback BitTorrent+Git gate the daemon must clear before anything
-// auto-starts (archive/plan/daemon.md §11, M21).
+// auto-starts (docs/archive/plan/daemon.md §11, M21).
 var engineTools = sync.OnceValues(func() (string, error) {
 	dir, err := os.MkdirTemp("", "got-transfer-bin-*")
 	if err != nil {

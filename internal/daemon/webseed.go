@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // This file is the publisher half of the webseed path
-// (archive/plan/reachability-implementation.md §6, P5): an HTTP origin that serves the
+// (docs/archive/plan/reachability-implementation.md §6, P5): an HTTP origin that serves the
 // artifacts already staged in the seeding directory, so a consumer needs only
 // this origin and never the swarm.
 //

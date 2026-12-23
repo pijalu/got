@@ -50,9 +50,10 @@ The default `got publish` (and explicit `--torrent-version=v1`) creates legacy v
 identity and proof layers. Got refuses `--torrent-version=v2`: v2-only locators can consume valid hybrid
 metadata, but v2-only publication is not offered.
 
-The repository beacon and snapshot format do not change. Hybrid publication keeps the legacy `magnet`
-line and adds `magnet-v2`: that dual URI has two exact topics, the 40-hex `urn:btih` legacy identity and
-the `urn:btmh:1220` topic carrying the full 64-hex v2 identity. The existing
+The repository beacon and snapshot format (2) do not change between v1 and hybrid publications.
+Hybrid publication keeps the legacy `magnet` line and adds `magnet-v2`: that dual URI has two exact
+topics, the 40-hex `urn:btih` legacy identity and the `urn:btmh:1220` topic carrying the full 64-hex
+v2 identity. The existing
 `packed gotp1:…` output remains a legacy-v1 pin. Ordinary consumers use the same beacon or locator and
 need no version flag. Explicit `--peer`/`GOT_PEERS` hints cover both snapshot and chunks.
 
@@ -71,7 +72,8 @@ route counts, persistent seedbox behavior, compatibility boundary, and what rema
 You need `got` installed. Only Git-backed `got clone` and `got push` use `git-remote-got` among
 `got`'s own commands. `got clone` uses `git-remote-got` when it can start and otherwise falls
 back to the built-in verified checkout. Plain Git with `got::` URLs and Git-backed `got push` require
-the helper. Git ≥ 2.40 is needed for plain-git interop (`git clone got://…`) and Git-backed push;
+the helper. Git ≥ 2.40 is needed for plain-git interop (`git clone got::…` canonical, `git clone got://…`
+alias) and Git-backed push;
 every other workflow, publishing included, runs without Git. Install both binaries from a checkout,
 or just `got` from the module:
 
@@ -152,8 +154,10 @@ The fields that matter:
 - `beacon` — **the one line to send.** The stable `got1…` repository key; a consumer
   clones the newest publication from it alone. It is not the private key, a peer
   address, or the announcement itself.
-- `sequence` — the publication's version. Consumers refuse rollback and equal-sequence
-  conflicts.
+- `sequence` — the publication's version. Consumers refuse equal-sequence conflicts and integrity
+  failures always, refuse a beacon sequence lower than their verified `state.json` by default
+  (`--allow-stale` opts into the verified cache), and fall back to that verified cache ("stale but
+  authentic") when discovery is unavailable.
 - `chunks n (new n, already staged m)` — how many chunk torrents this publication serves
   and how many were already on disk. `already staged` is what makes republishing cheap.
 - `preparing publication`, `resolving trackers`, `packing repository`, and later phase lines —
@@ -201,7 +205,8 @@ The other printed locators exist for cases the beacon does not cover:
 
 A pin does not strand you: a clone from a `packed`/magnet/pointer locator records a
 `follow:` origin, so later `got pull` tries the newest publication first and falls back
-to the pin. `got pull --follow` applies that behavior to any locator.
+to the pin on availability failures only — never on equivocation, unsigned items, or bad
+signatures. `got pull --follow` applies that behavior to any locator.
 
 Whatever you send is only a *hint*: locators decide where bytes come from, and the
 signature and digests decide what they are — a hostile link can waste time, but it
@@ -219,6 +224,14 @@ Commit as usual — with Git, or with `got` alone (`got add`, `got commit`). The
 - **Foreground:** run `got publish` again. Sequence +1; unchanged chunks keep their
   content addresses and are re-used, so only the chunk holding the new history is
   rebuilt. Consumers that hold the previous sequence fast-forward.
+
+Committed Git LFS pointer blobs are refused by default here too: if the new commit contains
+LFS v1 pointer blobs, daemon auto-publish or `got publish` fails before anything is staged
+or committed, naming the offending paths, and the last published sequence stays live. LFS
+payloads live outside Git and got never transfers them. To publish pointer stubs on purpose,
+run `got publish --allow-lfs-pointers`: it prints a warning on stderr and clones receive
+pointer files, not LFS payloads. Daemon auto-publish and push keep refusing LFS pointers, so
+re-run `got publish --allow-lfs-pointers` for each later update that still contains them.
 
 ```console
 $ got publish
@@ -306,7 +319,12 @@ daemon stopped
   follows work in flight, and `jobs submit pull`/`publish` starts it. `status`,
   `statistics`, `repo` and `jobs` print JSON with
   `--json` for service wrappers. `start --foreground` keeps it in the terminal for a
-  service manager.
+  service manager. On local IPC all of these are open to the local user. Over a remote
+  endpoint roles apply by default deny: a non-admin credential may read `status`,
+  `statistics`, `limits`, and `repo list` and `list`/`show`/`cancel`/`watch` only jobs it
+  owns (`NotFound` `no such job` for anyone else's job), while `jobs submit pull`/`publish`,
+  changing `limits`, `repo add`/`remove`/`rescan`, `prune`, and pushing through the daemon
+  require a credential provisioned with `--admin`.
 - **It seeds only what it is told about**: publisher repositories seed straight from their
   existing `<git-dir>/got/data` (nothing is copied into a second store) plus its cache
   roots. It never scans arbitrary disks.
@@ -339,10 +357,22 @@ To got::/path/to/pointer.json
 which validates the pack in quarantine, commits the pushed refs, signs the next sequence
 and starts seeding it: **the push is the publication.**
 
-Push needs canonical git ≥ 2.40 on both ends — the pushing machine (`got push` drives
-`git push` through `git-remote-got`) and the daemon host (receive-pack runs git's
-plumbing; the refusal is explicit). Everything else in `got`, the daemon included, works
-with no git on `PATH`. Each refusal names its remedy:
+A push that introduces committed Git LFS pointer blobs into published refs is refused before
+its refs or publication commit: the candidate is checked for LFS v1 pointer content before
+packing and before the push transaction commits, and the push fails with a per-ref reason
+naming the paths and the remedy. LFS payloads live outside Git and are never transferred by
+got. To publish pointer stubs intentionally, run `got publish --allow-lfs-pointers` in the
+registered source: it prints a warning on stderr and clones receive pointer files, not LFS
+payloads. Neither daemon auto-publish nor push accepts LFS pointers implicitly, so later
+updates containing pointers also need an explicit `got publish --allow-lfs-pointers`.
+
+A push needs canonical git ≥ 2.40 on the publisher daemon host (receive-pack runs git's plumbing
+and refuses with `receive-pack requires canonical git; this host has only the built-in engine`
+when the daemon engine is not canonical git), but not on the pushing client for `got push`:
+`got push` drives `git push` through `git-remote-got` when git ≥ 2.40 is on `PATH` and uses its
+built-in receive-pack client when git is absent (or `GOT_NO_GIT=1`). Plain `git push` to a `got::`
+remote needs git ≥ 2.40 and `git-remote-got` on `PATH` on the client. Everything else in `got`,
+the daemon included, works with no git on `PATH`. Each refusal names its remedy:
 
 - push to a `follow:` pin → `git remote set-url origin got::<git-dir>/got/pointer.json`;
 - no daemon → `got daemon start` + `got daemon repo add <git-dir>` (init/publish/serve
@@ -366,8 +396,12 @@ the checkout on your machine is still yours.
 ## Remote daemon as a seedbox
 
 A Got daemon on a well-connected host can be a persistent seedbox without holding the
-repository's signing keys: a client on another machine asks it to fetch and keep a
-publication, and the daemon verifies and seeds that mirror on its own host. Provisioning the
+repository's signing keys: an operator with an administrator credential on another machine
+asks it (through `got daemon jobs submit pull`) to fetch and keep a publication, and the
+daemon verifies and seeds that mirror on its own host. Remote `jobs submit pull`/`publish`
+requires an administrator credential because it spends host disk/network (pull) or signing
+keys (publish) and persists a cache registration; ordinary non-admin remote accounts can
+read status/statistics/limits/repository lists and manage only jobs they own. Provisioning the
 endpoint, starting the protected listener, submitting the job, and adding a relay exit is
 [Advanced quick start: a daemon on a dedicated host](quickstart/remote-daemon.md).
 
@@ -377,7 +411,7 @@ metainfo, and ordinary cache state. It keeps that verified data mounted and avai
 later peers according to the daemon's registry and retention policy; a later restart reseeds
 it rather than discarding it. For a hybrid publication this includes both exact
 snapshot/chunk metainfo and both discovery/peer identities. That persistence proof comes
-from the real pull-job tests; it says nothing about a public macOS-to-Segfault clone, which
+from the real pull-job tests; it says nothing about a public beacon-only clone from a macOS host to an external NATted test host, which
 remains unmeasured.
 
 This is different from [`got-relay`](relay.md). A remote Got daemon is a full verified peer
@@ -425,8 +459,19 @@ Nothing outside `.git/got/` is touched — the live `.git` directory is never pu
   bytes and grows with *distinct* chunks, not with the number of publications.
 - `publications/<n>.json` — superseded publications, archived by sequence so `got serve`
   can re-seed them all after a restart.
-- `state.json` — the highest published sequence and chunk digests. Do not hand-edit.
+- `state.json` — the highest published sequence and chunk digests. Do not hand-edit. Committed last,
+  after the `.torrent` file (`--torrent`) and pointer (`--pointer`, default `.git/got/pointer.json`).
+- `.publish.lock` — advisory lock serializing concurrent `got publish` runs of this repository.
 - `scratch/<sequence>/` — build workspace, deleted as soon as the publication is recorded.
+
+Before packing or seeding, `got publish` checks that its `--pointer`, `--torrent` and `state.json`
+targets are file paths rather than existing directories and that their parent directories (created
+automatically when missing) accept temporary files. It stages and fsyncs all three files in their
+destination directories before replacing any target, commits `.torrent` then pointer then `state.json`,
+and rolls back replaced files if a commit rename fails. A failed `got publish` command therefore leaves
+`state.json` and the pointer unchanged. Only a power loss between two renames can separate them, leaving
+the pointer at most one sequence ahead of `state.json`; the next publish then starts above both sequences
+(`max(state.json, same-repository pointer) + 1`) instead of reusing the pointer's sequence.
 
 ### Forks
 
@@ -720,7 +765,9 @@ Full `got publish` output, field by field:
 - `packed gotp1:…` — the immutable locator for this exact sequence, carrying the identity
   payload, sequence, snapshot info-hash, and initial peer hints. For deliberate pins and
   offline handoffs; the beacon is the normal repository key.
-- `sequence n` — the publication's monotonic version; consumers refuse rollback.
+- `sequence n` — the publication's monotonic version; consumers refuse a beacon naming a lower
+  sequence than verified by default (`--allow-stale` opts into the verified cache) and always
+  refuse equal-sequence conflicts.
 - `chunks n (new n, already staged m)` — chunk torrents served and how many were already
   on disk from an earlier publish.
 - `infohash` — the snapshot document's torrent info-hash: the magnet's `xt`. Immutable;
@@ -812,17 +859,23 @@ BitTorrent peer can fetch and seed, but there is no way to publish into it; the 
 path is the daemon's authenticated push. Inputs that cannot be published honestly are
 refused loudly rather than published partially: SHA-256 repositories (`got supports
 SHA-1 repositories only`), shallow or partial repositories, alternates, symlinks inside
-the seeding data directory, LFS payload expectations, and metainfo above the size cap.
+the seeding data directory, Git LFS pointer blobs, and metainfo above the size cap. Refusing
+LFS pointers is the default: `got publish` rejects committed LFS v1 pointer blobs by content
+(LFS payloads themselves live outside Git and are never transferred) unless you explicitly
+pass `--allow-lfs-pointers`, which prints a stderr warning and publishes pointer stubs that
+clones receive as pointer files instead of LFS payloads.
 
 What a consumer verifies before a single object reaches Git, in this order:
 
-1. Repository ID, snapshot format, and the signed public key's SHA-384 commitment match.
-2. ML-DSA-87 signature over the canonical snapshot bytes verifies with that committed key
-   (Ed25519 repository signatures and all other formats are rejected).
-3. Sequence monotonicity — rollback protection.
+1. Repository ID, snapshot format 2, and the signed public key's SHA-384 commitment match.
+2. ML-DSA-87 signature over the RFC 8785 JCS canonical snapshot bytes (`signature` member omitted)
+   verifies with that committed key (Ed25519 repository signatures and all other formats are rejected).
+3. Sequence monotonicity against `state.json` — rollback protection when applying snapshots
+   (`CheckSequence`); beacon rollback refusal (`--allow-stale` opt-in) and availability cache
+   fallback are distinguished in [Freshness policy](concepts.md#freshness-policy).
 4. Per chunk: every requested full identity, signed SHA-256 and size, plus the signed legacy/v2 pair and
    hybrid proof layers when present. The `got.bittorrent.v2` snapshot extension binds the two hash
-   families without changing snapshot format 1.
+   families without changing snapshot format 2.
 5. Every chunk is `git index-pack`ed into a staging mirror, then `git fsck --strict`.
 6. Applied refs equal the signed refs map exactly.
 
@@ -847,23 +900,25 @@ Consequences for you as a publisher:
 | --- | --- |
 | `Repository is not initialised for publishing; initializing automatically.` | Normal for the first `got publish` or `got serve` in an existing Git repository. The command creates `<git-dir>/got/keys/repository.mldsa87.pem` and continues without prompting. |
 | `unsupported git object format: "sha256"` | SHA-256 repositories are out of scope; convert to SHA-1 or publish elsewhere. |
-| `peer address "0.0.0.0:6882" is not dialable: 0.0.0.0 names no single host` | A `--peer`/`GOT_PEERS` hint named a wildcard or multicast address. Pass the address another machine would use: `192.168.1.20:6882` or `publisher.example.net:6882`. |
-| `peer address "nas": address nas: missing port in address` / `peer address "nas:0" has no dialable port` | Hints need a real port: the seeding side printed `seeders [192.168.1.20:52413]`, use that whole value. |
+| `publish refused: repository contains Git LFS pointer blobs that got does not transfer` | Committed LFS v1 pointer blobs were found in objects reachable from published refs (paths are listed in the error). Real LFS payloads live outside Git and got never transfers them. Fetch LFS objects outside got and commit real blobs, or run `got publish --allow-lfs-pointers` to publish pointer stubs explicitly: it warns on stderr and clones get pointer files, not LFS payloads. Daemon auto-publish and push keep refusing LFS pointers, so repeat the explicit publish on later updates that contain pointers. |
+| `peer address <addr> is not dialable: <host> names no single host` | A `--peer`/`GOT_PEERS` hint named a wildcard or multicast address (for example `0.0.0.0`). Pass the address another machine would use: `192.168.1.20:6882` or `publisher.example.net:6882`. |
+| `peer address <addr>: <err>` / `peer address <addr:port> has no dialable port` | Hints need a real port: for `nas` the wrapped address error is missing-port (`peer address "nas": address nas: missing port in address`); for `nas:0` the port is not dialable. The seeding side printed `seeders [192.168.1.20:52413]`, use that whole value. |
 | Only your own machine can clone | The publisher's announce address was a LAN address and the consumer is outside that LAN: the DHT advertises what the host can see, and NAT keeps the rest out. Put both on the same network, pass `--peer <public-host>:<port>`, or forward the port. |
 | `daemon is seeding repository; publish complete` | Expected successful handoff: the CLI returns and the daemon keeps the publication seeded — check with `got daemon status`. If publish instead prints `serving; press ctrl-c to stop`, no verified daemon handoff completed; keep it running or restart later with `got serve --pointer <pointer>`. |
 | `git push needs the repository's own pointer file: got::<git-dir>/got/pointer.json` | The origin pins a publication (`follow:…`) or names something else entirely. Pushes read the pointer file: `git remote set-url origin got::<path>/pointer.json`, then push. |
 | `git push needs a running daemon with the repository registered` | No daemon answered at the state root: start one (`got daemon start`) and make sure the repository is registered — `init`, `publish` and `serve` register automatically, or `got daemon repo add <git-dir>`. |
 | `remote is read-only: the daemon serving this pointer does not accept pushes` | The daemon you reached does not hold this repository's writable registration with the signing key. Push through the daemon on the machine that holds the key, or register the publisher source there (`got daemon repo add`; remote administrators do it over TLS). |
-| `got push needs a canonical git on PATH` / `receive-pack requires canonical git; this host has only the built-in engine` | Push is the one `got` flow that needs git: install git ≥ 2.40 on the pushing machine and on the daemon host that receives. Everything else, the daemon included, runs without it. |
+| `receive-pack requires canonical git; this host has only the built-in engine` | The publisher daemon host's engine is not canonical git — git is missing, older than 2.40, or disabled with `GOT_NO_GIT=1` on that host (git too old makes `gitx` selection fail with `git <version> is too old; got requires >= 2.40.0` and fall back to the built-in engine). Install or upgrade git ≥ 2.40 on the daemon host, unset `GOT_NO_GIT` there, and restart the daemon (`got daemon stop`, then `got daemon start`). `got push` itself works without git on the pushing client via its built-in engine. |
+| Shell `git: command not found` (or `command not found: git`) on `git push` | Plain `git push` always runs `git`: install git ≥ 2.40 and put `git-remote-got` on `PATH`, or run `got push` with `GOT_NO_GIT=1` (or with no `git` on `PATH`) to use got's built-in receive-pack client without git. |
 | Consumer says `Already up to date.` | The signed artifact digests, mirror refs, and `git fsck --strict --no-dangling` object check were all verified again for that exact snapshot. Commit a source change and let the publisher publish it to advance. A missing or corrupt cache/mirror warns, refetches damaged artifacts as needed, and rebuilds instead of printing false success. |
 | `dht discovery is disabled: the locator names no peers and discovery is off …` | A magnet with no `x.pe` needs discovery to find its swarm: set `GOT_DHT=on` (and `GOT_DHT_BOOTSTRAP` for a private swarm), pass `--peer <addr>`, or use the `packed` line `got publish`/`got serve` printed, which carries the publisher's address. |
 | `magnet could not be resolved and nothing is cached` | The publisher is gone and this cache never verified that info-hash: restart it (`got serve`) and use the `packed` line it prints. |
-| `got resolve --magnet` prints `cached true` | The publisher was unreachable; the descriptor came from the local cache. It is a cache hit, not proof the publication is still being served. |
+| `got resolve --magnet` prints `cached <bool>` | `cached true` means the publisher was unreachable and the descriptor came from the local cache. It is a cache hit, not proof the publication is still being served. |
 | Publishing a small change re-sends too much | Chunks are the unit of transfer, so `--chunk-bytes 256k` (or `GOT_CHUNK_BYTES`) splits the history further and bounds what an update costs. The default is 512k; the trade is more torrents for a smaller update, measured in [`concepts.md`](concepts.md#what-an-update-costs-and-the-knob-that-decides-it). |
 | The seeder saturates the link | Cap it: `got serve --max-upload 500k --max-total-peers 40`, or set `GOT_MAX_UPLOAD`/`GOT_MAX_DOWNLOAD`/`GOT_MAX_TOTAL_PEERS` once in the service unit. The header then reports `limits upload 500k/s, peers 40 total`; an absent flag means unlimited. `--max-peers N` caps one torrent, and since one chunk is one torrent here, `--max-total-peers` is the flag that bounds the process. A capped seeder queues the consumers it cannot admit: they keep retrying until a slot frees, so a cap slows a crowd instead of locking it out. |
-| The cache keeps growing | It does, by design: every verified snapshot stays. Bound it with `got cache prune --keep 2` (see [`concepts.md`](concepts.md#the-consumer-cache)); `got cache info` shows what is there first, `--dry-run` shows what would go. |
+| The cache keeps growing | Every verified snapshot stays by default until pruned. Bound it with `got cache prune --keep 2` — coordinated automatically with a running local daemon so it never deletes packs that daemon is seeding (see [`concepts.md`](concepts.md#the-consumer-cache)); `got cache info` shows what is there first, `--dry-run` shows what would go. |
 | Output is noisier than expected, or you want the libraries' own detail in a bug report | Run the same command with `GOT_DEBUG=1`. The torrent libraries are silent by default, so anything they print then is theirs, not `got`'s. |
-| `parameter "ws" is not supported in magnet v1` | This build honours `tr=` (trackers, [Advanced: trackers](#advanced-trackers)) but has no webseed or discovery service; remove `ws`/`as`/`xs` rather than expecting them to be ignored. |
+| `parameter <name> is not supported in magnet v1` | This build's strict magnet parser accepts `tr=` (trackers — see [Advanced: trackers](#advanced-trackers)) but refuses `ws`/`as`/`xs` magnet parameters rather than ignoring them. Webseeds are configured explicitly with `--webseed URL` (or `GOT_WEBSEED`), never taken from link parameters or peer-supplied `url-list`; remove `ws`/`as`/`xs` from the link. |
 | `got clone 'magnet:…'` / `got clone 'gotp1:…'` printed an "invalid magnet/packed link" refusal | Locator parsing is strict on purpose — unknown parameters and malformed links are rejected with a reason instead of being half-honoured. Check the link for typos; see [concepts.md](concepts.md#locators-packed-link-pointer-magnet-torrent-file-name) for what each form accepts. |
 | `got clone` warns that the remote helper is missing or unavailable | Expected fallback: the command continues through its built-in verified checkout. Install a matching `git-remote-got` beside `got` or on `PATH` if you also need plain-Git `got::` commands or Git-backed push; the helper remains mandatory for those routes. |
 

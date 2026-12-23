@@ -13,7 +13,7 @@ import (
 
 // loadTerminalPalette reads the scoped tokens defined on .terminal in
 // docs/assets/site.css. The terminal palette must stay inside the component so
-// it cannot flip with the page theme (bugs.md item 10).
+// it cannot flip with the page theme.
 func loadTerminalPalette(t *testing.T) map[string]string {
 	t.Helper()
 	root, err := filepath.Abs("../..")

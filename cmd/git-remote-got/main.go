@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Command git-remote-got is the Git remote helper for got:: remotes.
+// Command git-remote-got is the Git remote helper for got:: and got:// remotes.
 //
 // Git invokes it as `git-remote-got <remote-name> <url>` for every operation on
 // a got remote. All protocol work lives in internal/helper so it stays testable
@@ -58,5 +58,7 @@ func run() error {
 		// GOT_FETCH_TIMEOUT when a publication needs more than the default.
 		Timeout:    fetch.TimeoutFromEnv(10 * time.Minute),
 		Encryption: encryption,
+		// got clone --allow-stale reaches this flagless helper via GOT_ALLOW_STALE.
+		AllowStale: os.Getenv("GOT_ALLOW_STALE") == "1",
 	})
 }

@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hashicorp/yamux"
@@ -19,7 +20,8 @@ import (
 // Config bounds public listener setup and relay resources. Zero limits select
 // conservative defaults. Key is the publisher credential: nil or empty makes
 // this a public relay that accepts any publisher, and a 32-byte key makes it a
-// private one that refuses publishers without it.
+// private one that refuses publishers without it. Routes are owned exclusively
+// by one publisher session unless AllowSharedRoutes is true.
 type Config struct {
 	ListenAddr          string
 	Key                 []byte
@@ -29,6 +31,18 @@ type Config struct {
 	MaxIdle             int
 	MaxIdlePerPublisher int
 	MaxActive           int
+	// MaxActivePerIP bounds active consumer relays per source IP (default 32).
+	MaxActivePerIP int
+	// MaxPublishers and MaxPublishersPerIP bound live established publisher
+	// sessions globally (default 512) and per source IP (default 16).
+	MaxPublishers      int
+	MaxPublishersPerIP int
+	// ConsumerIdleTimeout closes a claimed relay after this long with no bytes
+	// flowing in either direction (default 90s). Active traffic resets it.
+	ConsumerIdleTimeout time.Duration
+	// AllowSharedRoutes lets distinct publisher sessions co-register one
+	// infohash. Default false: exclusive route ownership per publisher session.
+	AllowSharedRoutes bool
 }
 
 // Server is one public TCP listener for both publishers and ordinary peers.
@@ -41,16 +55,18 @@ type Server struct {
 	once    sync.Once
 	wg      sync.WaitGroup
 	setup   chan struct{}
-	active  chan struct{}
 
-	mu           sync.Mutex
-	perIP        map[string]int
-	conns        map[net.Conn]struct{}
-	routes       map[[20]byte]*route
-	routeChanged chan struct{}
-	idle         int
-	pending      int
-
+	mu                sync.Mutex
+	perIP             map[string]int
+	conns             map[net.Conn]struct{}
+	routes            map[[20]byte]*route
+	routeChanged      chan struct{}
+	idle              int
+	idlePerIP         map[string]int
+	pending           int
+	active            int
+	activePerIP       map[string]int
+	publishersPerIP   map[string]int
 	publisherSessions int64
 }
 
@@ -61,6 +77,7 @@ type route struct {
 
 type publisherSession struct {
 	server  *Server
+	host    string
 	regs    map[*registration]struct{}
 	idle    int
 	pending int
@@ -105,9 +122,11 @@ func Listen(cfg Config) (*Server, error) {
 	cfg.Key = append([]byte(nil), cfg.Key...)
 	return &Server{
 		listener: listener, config: cfg, transport: transport, ctxDone: make(chan struct{}),
-		setup: make(chan struct{}, cfg.MaxSetup), active: make(chan struct{}, cfg.MaxActive),
+		setup: make(chan struct{}, cfg.MaxSetup),
 		perIP: make(map[string]int), conns: make(map[net.Conn]struct{}),
-		routes: make(map[[20]byte]*route), routeChanged: make(chan struct{}),
+		idlePerIP: make(map[string]int), activePerIP: make(map[string]int),
+		publishersPerIP: make(map[string]int),
+		routes:          make(map[[20]byte]*route), routeChanged: make(chan struct{}),
 	}, nil
 }
 
@@ -132,6 +151,18 @@ func withDefaults(cfg Config) Config {
 	}
 	if cfg.MaxActive <= 0 {
 		cfg.MaxActive = 128
+	}
+	if cfg.MaxActivePerIP <= 0 {
+		cfg.MaxActivePerIP = 32
+	}
+	if cfg.MaxPublishers <= 0 {
+		cfg.MaxPublishers = 512
+	}
+	if cfg.MaxPublishersPerIP <= 0 {
+		cfg.MaxPublishersPerIP = 16
+	}
+	if cfg.ConsumerIdleTimeout <= 0 {
+		cfg.ConsumerIdleTimeout = 90 * time.Second
 	}
 	return cfg
 }
@@ -262,20 +293,30 @@ func (s *Server) handlePublisher(conn net.Conn, first byte, setup *bool, host st
 	if err != nil {
 		return
 	}
-	if err := serverAuthenticate(secure, s.config.Key); err != nil {
+	admitted := false
+	defer func() {
+		if admitted {
+			s.endPublisherSession(host)
+		}
+	}()
+	if err := serverAuthenticate(secure, s.config.Key, func() bool {
+		if !s.beginPublisherSession(host) {
+			return false
+		}
+		admitted = true
+		return true
+	}); err != nil {
 		return
 	}
 	s.releaseSetup(host)
 	*setup = false
-	s.mu.Lock()
-	s.publisherSessions++
-	s.mu.Unlock()
 	_ = secure.SetDeadline(time.Time{})
 	session, err := yamux.Server(secure, multiplexConfig(s.config.SetupTimeout, s.config.MaxIdlePerPublisher))
 	if err != nil {
 		return
 	}
-	publisher := &publisherSession{server: s, regs: make(map[*registration]struct{})}
+	publisher := &publisherSession{server: s, host: host, regs: make(map[*registration]struct{})}
+	// LIFO: routes/holders close before the live session gauge decrements.
 	defer s.closePublisher(publisher, session)
 	for {
 		stream, err := session.AcceptStream()
@@ -310,7 +351,11 @@ func (s *Server) serveRegistration(reg *registration) {
 		s.releaseRegistration(reg)
 	}
 	if err != nil {
-		_, _ = reg.stream.Write([]byte{0})
+		status := statusRefused
+		if errors.Is(err, errRouteConflict) {
+			status = statusRouteConflict
+		}
+		_, _ = reg.stream.Write([]byte{status})
 		_ = reg.stream.Close()
 		return
 	}
@@ -375,78 +420,28 @@ func (s *Server) register(reg *registration) error {
 	return nil
 }
 
-// installRegistrationLocked replaces an old idle stream for the same
-// publisher/hash instead of racing a drop followed immediately by re-add.
-// Counts stay unchanged on replacement; a malicious duplicate cannot retain
-// the detached old stream because the caller closes it after unlocking.
+// installRegistrationLocked enforces exclusive route ownership by default,
+// replaces an old idle stream for the same publisher/hash, and admits new idle
+// slots only within global and per-IP idle caps.
 func (s *Server) installRegistrationLocked(reg *registration) (net.Conn, error) {
+	if err := s.checkRouteOwnershipLocked(reg); err != nil {
+		return nil, err
+	}
 	r := s.routes[reg.hash]
 	if r != nil {
-		for i, existing := range r.idle {
-			if existing.publisher != reg.publisher {
-				continue
-			}
-			existing.mu.Lock()
-			existing.closed = true
-			existing.mu.Unlock()
-			delete(reg.publisher.regs, existing)
-			r.idle[i] = reg
-			reg.publisher.regs[reg] = struct{}{}
-			return existing.stream, nil
+		if stale := s.replaceIdleLocked(r, reg); stale != nil {
+			return stale, nil
 		}
 	}
-	if s.idle >= s.config.MaxIdle || reg.publisher.idle >= s.config.MaxIdlePerPublisher {
+	if s.idleLimitReachedLocked(reg.publisher) {
 		return nil, errors.New("registered stream limit reached")
 	}
 	if r == nil {
 		r = &route{holders: make(map[*publisherSession]struct{})}
 		s.routes[reg.hash] = r
 	}
-	r.holders[reg.publisher] = struct{}{}
-	r.idle = append(r.idle, reg)
-	reg.publisher.regs[reg] = struct{}{}
-	reg.publisher.idle++
-	s.idle++
+	s.addIdleLocked(r, reg)
 	return nil, nil
-}
-
-func (s *Server) readPublisher(reg *registration) {
-	defer close(reg.done)
-	defer s.finishPublisherRead(reg)
-	buffer := make([]byte, 32*1024)
-	for {
-		n, readErr := reg.stream.Read(buffer)
-		consumer := reg.getConsumer()
-		if n > 0 && !relayPublisherBytes(reg, consumer, buffer[:n]) {
-			return
-		}
-		if readErr != nil {
-			if consumer != nil {
-				closeWrite(consumer)
-			}
-			return
-		}
-	}
-}
-
-func relayPublisherBytes(reg *registration, consumer net.Conn, data []byte) bool {
-	if consumer == nil {
-		_ = reg.stream.Close()
-		return false
-	}
-	if _, err := consumer.Write(data); err != nil {
-		_ = reg.stream.Close()
-		return false
-	}
-	return true
-}
-
-func (s *Server) finishPublisherRead(reg *registration) {
-	if reg.getConsumer() == nil {
-		s.removeRegistration(reg)
-	} else {
-		s.finishRegistration(reg)
-	}
 }
 
 func (r *registration) getConsumer() net.Conn {
@@ -458,34 +453,31 @@ func (r *registration) getConsumer() net.Conn {
 func (s *Server) handleConsumer(conn net.Conn, first byte, setup *bool, host string) {
 	prefixed := &prefixedConn{Conn: conn, prefix: []byte{first}}
 	handshake, hash, err := readConsumerHandshake(prefixed)
-	if err != nil {
+	if err != nil || !s.hasRoute(hash) {
 		return
 	}
-	select {
-	case s.active <- struct{}{}:
-	case <-s.ctxDone:
-		return
-	default:
+	if !s.acquireActive(host) {
 		return
 	}
-	defer func() { <-s.active }()
-	reg, err := s.claimRoute(hash, conn)
+	defer s.releaseActive(host)
+	last := &atomic.Int64{}
+	last.Store(time.Now().UnixNano())
+	tracked := &activityConn{Conn: conn, last: last}
+	// MaxSetup and MaxSetupPerIP stay held (via setup flag in handle) until
+	// claimRoute resolves, bounding unclaimed route waits per source IP.
+	reg, err := s.claimRoute(hash, tracked)
 	if err != nil {
 		return
 	}
 	s.releaseSetup(host)
 	*setup = false
-	_ = conn.SetDeadline(time.Time{})
-	_ = reg.stream.SetDeadline(time.Time{})
+	_ = conn.SetDeadline(time.Now().Add(s.config.SetupTimeout))
+	_ = reg.stream.SetDeadline(time.Now().Add(s.config.SetupTimeout))
 	if _, err := reg.stream.Write(handshake); err != nil {
-		_ = reg.stream.Close()
+		closeStreamNow(reg.stream)
 		return
 	}
-	_, _ = io.CopyBuffer(reg.stream, conn, make([]byte, 32*1024))
-	closeWrite(reg.stream)
-	select {
-	case <-reg.done:
-	case <-s.ctxDone:
-	}
-	_ = reg.stream.Close()
+	_ = conn.SetDeadline(time.Time{})
+	_ = reg.stream.SetDeadline(time.Time{})
+	s.relayClaimedConsumer(reg, tracked)
 }

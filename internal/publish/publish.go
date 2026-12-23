@@ -9,13 +9,30 @@
 //
 // The write order is a safety property, not an implementation detail: nothing a
 // consumer can reach may reference bytes that are not already staged, hashed,
-// and being seeded.
+// and being seeded. A publish transaction preflights every output target, computes
+// the .torrent, pointer and state.json bytes in memory, and stages them to fsynced
+// temporary files in their destination directories before touching any target.
+// It then renames .torrent, then the pointer (the last consumer-facing locator),
+// and finally state.json so publisher sequence state advances last. If a commit
+// rename fails, targets already renamed in this transaction are rolled back to
+// their exact prior bytes (or removed if newly created), rollback errors are
+// reported alongside the commit error, and an internally created seeder is
+// closed only after rollback has been attempted; a caller-supplied seeder is
+// never closed by publish. A failed publish command therefore leaves state.json
+// and the pointer unchanged (see TestFailedPointerWriteDoesNotAdvanceState,
+// TestFailedTorrentWriteRollsBackOrNeverAdvancesStateAndPointer and
+// TestCommitOutputsRollsBackPartialFailure).
+//
+// Power loss is not a multi-file transaction: a crash between the pointer rename
+// and the state.json rename can leave the pointer one sequence ahead of
+// state.json. The next publish computes its sequence as max(state.json,
+// existing pointer for this repository) + 1 so it never reuses that sequence.
 //
 // Chunking is the write-amplification fix. A single full bundle changes whenever
 // any object changes, so every publish — and every fork — republished the whole
 // repository. A chunk is addressed by its content, so a fork with extra commits
 // keeps its upstream's chunks byte-identical and therefore seeds the very same
-// torrents (archive/plan.md §3.2d).
+// torrents (docs/archive/plan.md §3.2d).
 package publish
 
 import (
@@ -28,6 +45,7 @@ import (
 	"time"
 
 	"github.com/pijalu/got/internal/artifact"
+	"github.com/pijalu/got/internal/fsx"
 	"github.com/pijalu/got/internal/gitengine"
 	"github.com/pijalu/got/internal/gitops"
 	"github.com/pijalu/got/internal/identity"
@@ -86,6 +104,7 @@ type Options struct {
 	// reachability without changing the consumer protocol.
 	RelayEndpoint string
 	RelayKeyFile  string
+	RelayCertPin  string
 	// NoAnnounce is the --no-announce switch: the publication still names its
 	// trackers (in metainfo, pointer and magnet), but this process announces
 	// to nothing — no DHT item announces, no tracker announces.
@@ -105,6 +124,9 @@ type Options struct {
 	// Seeder reuses one running foreground seeder for an automatic refresh.
 	// Nil starts a new seeder owned by the returned Result.
 	Seeder *torrentx.Seeder
+	// AllowLFSPointers opts in to publishing Git LFS pointer stubs without
+	// their LFS payloads. False (the default) refuses them before staging.
+	AllowLFSPointers bool
 }
 
 func publishPeerConfig(stateDir string, opts Options) torrentx.PeerConfig {
@@ -112,7 +134,7 @@ func publishPeerConfig(stateDir string, opts Options) torrentx.PeerConfig {
 		DataDir: DataDir(stateDir), ListenAddr: opts.ListenAddr, Public: true,
 		Limits: opts.Limits, Trackers: opts.Trackers, NoTrackers: opts.NoTrackers,
 		NoAnnounce: opts.NoAnnounce, Encryption: opts.Encryption, Advertise: opts.Advertise,
-		RelayEndpoint: opts.RelayEndpoint, RelayKeyFile: opts.RelayKeyFile,
+		RelayEndpoint: opts.RelayEndpoint, RelayKeyFile: opts.RelayKeyFile, RelayCertPin: opts.RelayCertPin,
 	}
 }
 
@@ -299,11 +321,12 @@ func resumeResult(previous *previousPublication, archived []*previousPublication
 	if err != nil {
 		return nil, err
 	}
-	link, linkV2, err := magnetLinks(previous.snapshot, seeder.Addrs(), opts.Trackers)
+	snapshotAddrs := seeder.AddrsFor(previous.snapshot.InfoHash)
+	link, linkV2, err := magnetLinks(previous.snapshot, snapshotAddrs, opts.Trackers)
 	if err != nil {
 		return nil, err
 	}
-	short, err := packedLink(key, previous.record.Sequence, previous.snapshot, seeder.Addrs())
+	short, err := packedLink(key, previous.record.Sequence, previous.snapshot, snapshotAddrs)
 	if err != nil {
 		return nil, err
 	}
@@ -394,29 +417,54 @@ func PublishCurrent(ctx context.Context, opts Options) (*Result, bool, error) {
 }
 
 func publish(ctx context.Context, opts Options, onlyChanged bool) (*Result, bool, error) {
+	return publishWithDeps(ctx, opts, onlyChanged, newTxDeps())
+}
+
+// openPublishSource resolves the engine, repository, signing key and public refs.
+func openPublishSource(ctx context.Context, opts Options) (*gitengine.Engine, gitops.Repo, *identity.Key, *gitops.RefSet, error) {
+	runner, err := gitengine.Open(ctx)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	repo, err := runner.Open(ctx, opts.RepoPath)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	key, err := LoadKey(repo.GitDir())
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	progress.Report(ctx, "reading repository refs", "")
+	refSet, err := repo.PublicRefs(ctx)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	return runner, repo, key, refSet, nil
+}
+
+func publishWithDeps(ctx context.Context, opts Options, onlyChanged bool, deps txDeps) (*Result, bool, error) {
 	version, err := NormalizeTorrentVersion(opts.TorrentVersion)
 	if err != nil {
 		return nil, false, err
 	}
 	opts.TorrentVersion = version
-	runner, err := gitengine.Open(ctx)
-	if err != nil {
-		return nil, false, err
-	}
-	repo, err := runner.Open(ctx, opts.RepoPath)
-	if err != nil {
-		return nil, false, err
-	}
-	key, err := LoadKey(repo.GitDir())
-	if err != nil {
-		return nil, false, err
-	}
-	progress.Report(ctx, "reading repository refs", "")
-	refSet, err := repo.PublicRefs(ctx)
+	runner, repo, key, refSet, err := openPublishSource(ctx, opts)
 	if err != nil {
 		return nil, false, err
 	}
 	stateDir := state.PublisherDir(repo.GitDir())
+	pointerFile, _, err := preflightPublishOptions(opts, stateDir)
+	if err != nil {
+		return nil, false, err
+	}
+	// Serialize concurrent publishes of this repository so sequence assignment
+	// and commits cannot interleave read-modify-write cycles.
+	unlock, err := fsx.LockExclusive(filepath.Join(stateDir, ".publish.lock"))
+	if err != nil {
+		return nil, false, err
+	}
+	defer unlock()
+
 	prev, err := loadPublisherState(stateDir, key)
 	if err != nil {
 		return nil, false, err
@@ -424,16 +472,13 @@ func publish(ctx context.Context, opts Options, onlyChanged bool) (*Result, bool
 	if onlyChanged && !PublicationChanged(prev, refSet) {
 		return nil, false, nil
 	}
-	sequence := int64(1)
-	if prev != nil {
-		sequence = prev.Sequence + 1
-	}
+	sequence := nextPublishSequence(pointerFile, prev, key.ID())
 	rewritten := rewrittenRefs(ctx, runner, repo, prev, refSet)
-	staged, err := stageChunks(ctx, runner, repo, refSet, stateDir, sequence, opts.ChunkBytes, opts.Trackers, hybridMode(opts.TorrentVersion), opts.WebseedBase)
+	staged, err := stageChunks(ctx, runner, repo, refSet, stateDir, sequence, opts)
 	if err != nil {
 		return nil, false, err
 	}
-	result, err := publishSnapshot(ctx, opts, key, refSet, stateDir, prev, sequence, staged, rewritten, sourceRepositoryName(repo), repo.GitDir())
+	result, err := publishSnapshot(ctx, opts, key, refSet, stateDir, prev, sequence, staged, rewritten, sourceRepositoryName(repo), repo.GitDir(), deps)
 	if err != nil {
 		return nil, false, err
 	}
@@ -441,10 +486,12 @@ func publish(ctx context.Context, opts Options, onlyChanged bool) (*Result, bool
 }
 
 // publishSnapshot signs the snapshot, stages it as its own torrent, seeds every
-// chunk plus the snapshot, and only then writes state and the pointer.
+// chunk plus the snapshot, and only then commits .torrent, the pointer, and
+// state.json last. On error, rollback has already been attempted before any
+// internally created seeder is closed; caller-supplied seeders stay open.
 func publishSnapshot(ctx context.Context, opts Options, key *identity.Key, refSet *gitops.RefSet,
 	stateDir string, prev *state.Publisher, sequence int64, staged *stagedPublication, rewritten []string,
-	name, gitDir string,
+	name, gitDir string, deps txDeps,
 ) (*Result, error) {
 	progress.Report(ctx, "signing snapshot", "")
 	snap, err := buildSnapshot(opts, key, refSet, prev, sequence, name, staged.Chunks)
@@ -475,10 +522,12 @@ func publishSnapshot(ctx context.Context, opts Options, key *identity.Key, refSe
 	if err != nil {
 		return nil, err
 	}
-	result, err := recordPublication(ctx, opts, key, snap, digest, stateDir, staged.Chunks, snapDesc, seeder, rewritten, gitDir)
+	result, err := recordPublication(ctx, deps, opts, key, snap, digest, stateDir, staged.Chunks, snapDesc, seeder, rewritten, gitDir)
 	if err != nil {
+		// recordPublication rolled back committed outputs before returning; close
+		// only a seeder this publish created, after rollback, never a shared one.
 		if opts.Seeder == nil {
-			seeder.Close()
+			deps.closeSeeder(seeder)
 		}
 		return nil, err
 	}
@@ -496,32 +545,56 @@ func chunkMetainfos(chunks []artifact.Descriptor, snapDesc artifact.Descriptor) 
 	return append(all, snapDesc.Metainfo)
 }
 
-// recordPublication persists the publication and advertises it.
-func recordPublication(ctx context.Context, opts Options, key *identity.Key, snap *snapshot.Snapshot, digest, stateDir string,
+// recordPublication computes every output and link in memory, archives the
+// superseded record idempotently, and commits .torrent, pointer and state.json
+// (last) as one staged transaction with rollback.
+func recordPublication(ctx context.Context, deps txDeps, opts Options, key *identity.Key, snap *snapshot.Snapshot, digest, stateDir string,
 	chunks []artifact.Descriptor, snapDesc artifact.Descriptor, seeder *torrentx.Seeder, rewritten []string,
 	gitDir string,
 ) (*Result, error) {
-	progress.Report(ctx, "writing signed pointer", "")
 	pointerFile, err := pointerPath(opts, stateDir)
 	if err != nil {
 		return nil, err
 	}
-	if err := savePublisherState(stateDir, key, snap, digest, chunks, snapDesc, pointerFile); err != nil {
-		return nil, err
-	}
-	if err := writePointer(pointerFile, stateDir, key, snap.Sequence, digest, chunks, seeder.Addrs(), opts.Trackers); err != nil {
-		return nil, err
-	}
-	link, linkV2, err := magnetLinks(snapDesc, seeder.Addrs(), opts.Trackers)
+	torrentFile, err := resolveTorrentPath(opts.TorrentPath)
 	if err != nil {
 		return nil, err
 	}
-	short, err := packedLink(key, snap.Sequence, snapDesc, seeder.Addrs())
+	snapshotAddrs := seeder.AddrsFor(snapDesc.InfoHash)
+	link, linkV2, err := magnetLinks(snapDesc, snapshotAddrs, opts.Trackers)
 	if err != nil {
 		return nil, err
 	}
-	torrentFile, err := writeTorrent(opts.TorrentPath, snapDesc, seeder.Addrs())
+	short, err := packedLink(key, snap.Sequence, snapDesc, snapshotAddrs)
 	if err != nil {
+		return nil, err
+	}
+	pointerData, err := encodePointer(pointerFile, stateDir, key, snap.Sequence, digest, chunks, seeder.Addrs(), opts.Trackers)
+	if err != nil {
+		return nil, err
+	}
+	stateData, err := buildPublisherRecord(key, snap, digest, chunks, snapDesc, pointerFile).Marshal()
+	if err != nil {
+		return nil, err
+	}
+	var torrentData []byte
+	if torrentFile != "" {
+		torrentData, err = encodeTorrent(snapDesc, seeder.Addrs())
+		if err != nil {
+			return nil, err
+		}
+	}
+	// Archive the superseded record before committing: publications/<seq>.json is
+	// an immutable copy of the old record, so writing it early cannot diverge live state.
+	superseded, err := state.LoadPublisher(stateDir)
+	if err != nil {
+		return nil, err
+	}
+	if err := state.ArchivePublisher(stateDir, superseded); err != nil {
+		return nil, err
+	}
+	targets := buildOutputTargets(pointerFile, torrentFile, stateDir, torrentData, pointerData, stateData)
+	if err := commitOutputs(ctx, deps, targets); err != nil {
 		return nil, err
 	}
 	return &Result{

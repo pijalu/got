@@ -35,8 +35,11 @@ type navigationItem struct {
 	Description string `json:"description"`
 	// Secondary marks a cross-link: the document keeps its canonical owner
 	// elsewhere, and this listing never changes that ownership.
-	Secondary bool   `json:"secondary,omitempty"`
-	Output    string `json:"output"`
+	Secondary bool `json:"secondary,omitempty"`
+	// Contributor marks an item that belongs to a contributor topic or links to
+	// a contributor-owned page, so ordinary routes never render a link to it.
+	Contributor bool   `json:"contributor"`
+	Output      string `json:"output"`
 }
 
 func loadNavigation(root string, bySource map[string]document) ([]navigationSection, error) {
@@ -64,7 +67,49 @@ func loadNavigation(root string, bySource map[string]document) ([]navigationSect
 	if err := requireCompleteNavigation(bySource, classified); err != nil {
 		return nil, err
 	}
+	markContributorSections(manifest.Topics, false)
 	return manifest.Topics, nil
+}
+
+// markContributorSections propagates `contributor` inheritance down nested
+// topics and marks items that live in a contributor topic or point at a
+// contributor-owned output. Contributor hub pages and their listed items form
+// the contributor route set.
+func markContributorSections(topics []navigationSection, inherited bool) {
+	contribOutputs := contributorOutputs(topics, inherited)
+	applyContributorFlags(topics, inherited, contribOutputs)
+}
+
+func contributorOutputs(topics []navigationSection, inherited bool) map[string]bool {
+	out := make(map[string]bool)
+	collectContributorOutputs(topics, inherited, out)
+	return out
+}
+
+func collectContributorOutputs(topics []navigationSection, inherited bool, out map[string]bool) {
+	for _, section := range topics {
+		isContrib := inherited || section.Contributor
+		if isContrib {
+			out[section.Output] = true
+			for _, item := range section.Items {
+				out[item.Output] = true
+			}
+		}
+		collectContributorOutputs(section.Topics, isContrib, out)
+	}
+}
+
+func applyContributorFlags(topics []navigationSection, inherited bool, contribOutputs map[string]bool) {
+	for i := range topics {
+		section := &topics[i]
+		isContrib := inherited || section.Contributor
+		section.Contributor = isContrib
+		for j := range section.Items {
+			item := &section.Items[j]
+			item.Contributor = isContrib || contribOutputs[item.Output]
+		}
+		applyContributorFlags(section.Topics, isContrib, contribOutputs)
+	}
 }
 
 // prepareNavigation validates the manifest and records each document's

@@ -6,13 +6,14 @@ package main
 import (
 	"flag"
 	"os"
+	"strings"
 
 	"github.com/pijalu/got/internal/daemon"
 	"github.com/pijalu/got/internal/swarm"
 )
 
-// networkFlags is the daemon's swarm/DHT/announce policy surface (bugs.md §8
-// phase 8.2): --profile, --listen, --bootstrap, --offline, and --no-announce
+// networkFlags is the daemon's swarm/DHT/announce policy surface: --profile,
+// --listen, --bootstrap, --offline, and --no-announce
 // on `daemon start`. Only flags the operator actually named are explicit,
 // which is what lets a later start reload the saved policy untouched while an
 // explicit replacement wins field by field.
@@ -27,6 +28,7 @@ type networkFlags struct {
 	advertise      string
 	relay          string
 	relayKey       string
+	relayCertPin   string
 	webseedListen  string
 	metricsListen  string
 	blocklist      string
@@ -61,6 +63,7 @@ func (f *networkFlags) register(fs *flag.FlagSet) {
 		"announce this address instead of the automatic one (default GOT_ADVERTISE): your static public IP when the router forward is configured by hand")
 	fs.StringVar(&f.relay, "relay", "", "got-relay endpoint for outbound publisher reachability (default GOT_RELAY; explicit --relay= disables saved relay configuration)")
 	fs.StringVar(&f.relayKey, "relay-key-file", "", "32-byte got-relay publisher key file for a private relay (default GOT_RELAY_KEY_FILE; contents are never logged)")
+	fs.StringVar(&f.relayCertPin, "relay-cert-pin", "", "SHA-256 pin of got-relay leaf certificate DER (hex, sha256:<hex>, or comma-separated pins; default GOT_RELAY_CERT_PIN; explicit --relay-cert-pin= removes a saved pin)")
 	fs.StringVar(&f.webseedListen, "webseed-listen", "",
 		"serve the staged artifacts over HTTP at this host:port (default off, or GOT_WEBSEED_LISTEN): an explicit host is required and a wildcard is refused, because a webseed publishes artifacts to whoever can reach the address; explicit --webseed-listen= turns a saved origin off")
 	fs.StringVar(&f.metricsListen, "metrics-listen", "",
@@ -125,6 +128,7 @@ func (f *networkFlags) applyAddressOverrides(ov *daemon.PolicyOverrides, set map
 	if f.relayKey != "" {
 		ov.RelayKeyFile = f.relayKey
 	}
+	applyCarrier(ov, set, "relay-cert-pin", f.relayCertPin, &ov.ClearRelayCertPin, &ov.RelayCertPin)
 	applyCarrier(ov, set, "webseed-listen", f.webseedListen, &ov.ClearWebseed, &ov.WebseedListen)
 	applyCarrier(ov, set, "metrics-listen", f.metricsListen, &ov.ClearMetrics, &ov.MetricsListen)
 	applyCarrier(ov, set, "blocklist", f.blocklist, &ov.ClearBlocklist, &ov.Blocklist)
@@ -156,6 +160,13 @@ func advertiseFromDHTFlags(f *dhtFlags) string {
 		return f.advertise
 	}
 	return os.Getenv(daemon.EnvAdvertise)
+}
+
+func relayCertPinFromDHTFlags(f *dhtFlags) string {
+	if f != nil && f.relayCertPin != "" {
+		return f.relayCertPin
+	}
+	return strings.TrimSpace(os.Getenv(daemon.EnvRelayCertPin))
 }
 
 func relayFromDHTFlags(f *dhtFlags) (string, string) {
@@ -195,6 +206,7 @@ func networkOverridesFromDHTFlags(f *dhtFlags) daemon.PolicyOverrides {
 	}
 	ov.RelayEndpoint = f.relay
 	ov.RelayKeyFile = f.relayKey
+	ov.RelayCertPin = f.relayCertPin
 	return ov
 }
 
@@ -248,10 +260,12 @@ func mergeCarrierOverrides(flags *daemon.PolicyOverrides, env daemon.PolicyOverr
 }
 
 func mergeRelayOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrides {
-	if flags.RelayEndpoint == "" && flags.RelayKeyFile == "" {
+	if flags.RelayEndpoint == "" && flags.RelayKeyFile == "" && flags.RelayCertPin == "" && !flags.ClearRelayCertPin {
 		flags.ClearRelay = flags.ClearRelay || env.ClearRelay
 	}
 	if flags.ClearRelay {
+		flags.RelayCertPin = ""
+		flags.ClearRelayCertPin = false
 		return flags
 	}
 	if flags.RelayEndpoint == "" {
@@ -260,5 +274,19 @@ func mergeRelayOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrid
 	if flags.RelayKeyFile == "" {
 		flags.RelayKeyFile = env.RelayKeyFile
 	}
+	mergeRelayPinOverrides(&flags, env)
 	return flags
+}
+
+func mergeRelayPinOverrides(flags *daemon.PolicyOverrides, env daemon.PolicyOverrides) {
+	if flags.ClearRelayCertPin {
+		if flags.RelayCertPin != "" {
+			flags.ClearRelayCertPin = false
+		}
+		return
+	}
+	if flags.RelayCertPin == "" {
+		flags.RelayCertPin = env.RelayCertPin
+		flags.ClearRelayCertPin = env.ClearRelayCertPin
+	}
 }

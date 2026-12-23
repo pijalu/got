@@ -183,8 +183,9 @@ ML-DSA-87 snapshot verification; the ID only adds discovery.
 Since discovery is unauthenticated input, it is worth being exact about the verification order
 that never changes:
 
-1. Repository ID, format 1 and the signed ML-DSA-87 public key's commitment match the request.
-2. ML-DSA-87 signature over canonical snapshot v1 bytes verifies with that committed key.
+1. Repository ID, snapshot format 2, and the signed ML-DSA-87 public key's commitment match the request.
+2. ML-DSA-87 signature over the RFC 8785 JCS canonical snapshot bytes (`signature` member omitted)
+   verifies with that committed key.
    Ed25519 repository signatures and every other format are rejected.
 3. Sequence monotonicity against *your* cached state — lower is fatal, equal with a different
    digest is fatal.
@@ -236,7 +237,14 @@ holding.
 
 Result: an eclipse attack makes a publication *invisible* to you, and in the worst case leaves you
 on the last state you verified: **stale but authentic**. Freshness is monotone local state — an
-adversary can hide newer work, never substitute older work.
+adversary can hide newer work, never substitute older work. Three classes stay distinct:
+availability/eclipse (DHT unreachable, lookup timeout, item missing, hidden update) serves that
+last verified local snapshot with an explicit `stale but authentic` warning; an actively served
+beacon item naming a sequence lower than your verified `state.json` is refused with a non-zero exit
+by default (`--allow-stale` opts into serving the verified cache, never into applying older state);
+and equivocation, unsigned items, bad signatures or key commitments, and equal-sequence conflicts
+are integrity failures that are always fatal, never served from cache or a `follow:` pin, and never
+overridden by `--allow-stale`. See [Freshness policy](concepts.md#freshness-policy).
 
 ### 9.4 Compromise of the publisher authentication key
 

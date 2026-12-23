@@ -189,7 +189,7 @@ func (s *server) finalizeInterruptedPush(rec *pushTransaction) error {
 	if err := publish.FinalizeRecorded(key, rec.StateDir, pointerFile, s.engine.AdvertiseAddrs(), input); err != nil {
 		return fmt.Errorf("publish committed snapshot: %w", err)
 	}
-	link, err := magnet.New(rec.Snapshot.InfoHash, rec.Snapshot.Name, rec.Snapshot.Size, s.engine.AdvertiseAddrs(), s.flatTrackers())
+	link, err := magnet.New(rec.Snapshot.InfoHash, rec.Snapshot.Name, rec.Snapshot.Size, s.engine.AdvertiseAddrsFor(rec.Snapshot.InfoHash), s.flatTrackers())
 	if err != nil {
 		return fmt.Errorf("build locator: %w", err)
 	}

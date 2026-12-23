@@ -40,12 +40,3 @@ func listenLocal(stateDir string) (net.Listener, func(), error) {
 	}
 	return l, func() { _ = l.Close() }, nil
 }
-
-// staleSocket is always nil on Windows: a pipe name never outlives its
-// server, so there is nothing stale to detect.
-func staleSocket(path string) error { return nil }
-
-// dialLocal connects to the per-user named pipe.
-func dialLocal(stateDir string) (net.Conn, error) {
-	return winio.DialPipe(pipeName(stateDir), nil)
-}

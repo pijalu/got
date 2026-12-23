@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Pierre Poissinger
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// This file owns automatic registration (archive/plan/daemon.md §3): successful got
+// This file owns automatic registration (docs/archive/plan/daemon.md §3): successful got
 // init, clone, pull, and publish register their repository with the daemon
 // when daemon mode is enabled. init registers only — it never signs or
 // publishes an ordinary Git repository. Under --no-daemon the hook is a
@@ -51,7 +51,7 @@ func RegisterAfterCommandSettings(settings Settings, path string, warn func(stri
 
 // RegisterAfterCommandWithPolicy is RegisterAfterCommandSettings with the
 // network policy the command's own flags and environment ask the daemon to
-// serve (bugs.md §8 phase 8.2): publish --offline must not hand its seed to
+// serve: publish --offline must not hand its seed to
 // a public-facing daemon, and a publisher with a private bootstrap list must
 // not silently attach to one configured for the public routers. Incompatible
 // requests are refused with the remedy, and the finished operation stays

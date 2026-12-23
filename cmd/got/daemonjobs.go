@@ -150,9 +150,10 @@ func runDaemonJobsCancel(ctx context.Context, c *daemon.Client, args []string) e
 // runDaemonJobsSubmit asks the daemon to do the work rather than describing it:
 // `pull LOCATOR` resolves, fetches, verifies, and retains one publication for
 // seeding on the daemon's own host, and `publish REPOSITORY` stages and resumes
-// publication of a repository already registered there. This is how a client on
-// another machine makes a seedbox daemon seed without a checkout of its own,
-// and it is the only CLI path to a remote Pull or Publish job.
+// publication of a repository already registered there. Over a remote endpoint
+// both need an administrator credential (default-deny remote policy); this is
+// how an administrator on another machine makes a seedbox daemon seed without a
+// checkout of its own, and it is the only CLI path to a remote Pull or Publish job.
 func runDaemonJobsSubmit(ctx context.Context, c *daemon.Client, args []string) error {
 	if len(args) == 0 {
 		return errors.New("usage: got daemon jobs submit pull LOCATOR | publish REPOSITORY")

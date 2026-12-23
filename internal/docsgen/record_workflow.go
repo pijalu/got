@@ -4,6 +4,7 @@
 package docsgen
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,12 +19,17 @@ import (
 // private DHT and tracker substitutions; the local workflow records the
 // deterministic loopback/offline variant under an explicit label. Every
 // displayed command and its output come from the same recorded process.
-func RecordTerminals(workDir, binDir string) (TerminalRecording, error) {
+func RecordTerminals(workDir, binDir string) (rec TerminalRecording, err error) {
 	r, err := newTerminalRecorder(workDir, binDir)
 	if err != nil {
 		return TerminalRecording{}, err
 	}
-	defer r.cleanup()
+	defer func() {
+		if cerr := r.cleanup(); cerr != nil {
+			err = errors.Join(err, cerr)
+			rec = TerminalRecording{}
+		}
+	}()
 	if err := r.recordInitialWorkflow(); err != nil {
 		return TerminalRecording{}, err
 	}
@@ -151,7 +157,7 @@ func (r *terminalRecorder) handoffToDaemonAndCloneByID() error {
 			return r.run(r.conEnv, CapturePrivateDHT, "consumer-cache-info", "Inspect the verified cache", "consumer", r.checkout, 0, r.got(), "cache", "info")
 		},
 		func() error {
-			// bugs.md item 12: the general consumption example must show the
+			// The general consumption example must show the
 			// repository-ID clone working after the publisher CLI handed
 			// seeding to the daemon — no beacon, no explicit peer hint.
 			if err := r.waitForAnnounces(r.pubEnv); err != nil {
@@ -224,7 +230,7 @@ func (r *terminalRecorder) recordPushAndDivergence() error {
 		},
 		func() error {
 			// got push has no repository flag: the outside-repository form
-			// changes directory in a subshell (bugs.md item 12 point 4).
+			// changes directory in a subshell.
 			return r.run(r.pubEnv, CapturePrivateDHT, "publisher-push-outside", "Push from outside the checkout in a subshell", "work root", r.root, 0, "sh", "-c", "(cd "+r.author+" && got push origin main)")
 		},
 		func() error {
