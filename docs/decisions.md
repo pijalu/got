@@ -729,6 +729,13 @@ macOS gates cannot see:
   and LFS opt-in clone tests pass `GIT_LFS_SKIP_SMUDGE=1` so runners with global `git-lfs`
   filter-process installed check out the expected pointer stub instead of smudging from a `got::`
   URL.
+- Publisher `Registered`/`ReadyRoutes` count only currently held idle streams, so a claimed
+  stream stops counting at `releaseIdle` and only returns to ready once `replenish` ACKs a
+  replacement on the shared session. Route-health tests therefore synchronize consumer claims
+  on route readiness plus a server-held idle stream and settle readiness with
+  `waitForPublisherCondition` before asserting `ready/registered` counts: on loaded CI runners
+  a worker goroutine can still be mid-replenishment when the consumer receives its echo, and
+  sampling instantaneously read a healthy in-flight replenishment as `1/1` instead of `2/2`.
 
 **User documentation describes behaviour; this page records reasons.** Plans, milestone tables, and
 status narration are archived under `docs/archive/` and stay out of the published manual: they age

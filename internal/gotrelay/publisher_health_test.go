@@ -255,6 +255,12 @@ func (r *scriptedRelay) handleConsumer(raw net.Conn, first byte) {
 	}
 }
 
+func (r *scriptedRelay) hasIdle(hash [20]byte) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.idle[hash]) > 0
+}
+
 func (r *scriptedRelay) popIdle(hash [20]byte) net.Conn {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -418,16 +424,31 @@ func requireSessionIntact(t *testing.T, publisher *Publisher, sessionBefore *yam
 	if !publisher.Connected() || publisher.live.Load() != sessionBefore || sessionBefore.IsClosed() {
 		t.Fatal("single route failure disconnected, closed, or replaced the shared yamux session")
 	}
+	// Claimed streams leave held-idle readiness before their replacement is ACKed
+	// and held idle by serveWorkerStreams, so readiness after consumers settles
+	// asynchronously rather than at the instant the last echo byte arrives.
+	waitForPublisherCondition(t, 5*time.Second, "routes to replenish ready idle streams", func() bool {
+		return publisher.ReadyRoutes() == wantReady && publisher.Registered() == wantReady
+	})
+	if !publisher.Connected() || publisher.live.Load() != sessionBefore || sessionBefore.IsClosed() {
+		t.Fatal("single route failure disconnected, closed, or replaced the shared yamux session")
+	}
 	if publisher.ReadyRoutes() != wantReady || publisher.Registered() != wantReady {
 		t.Fatalf("ready/registered = %d/%d, want %d/%d", publisher.ReadyRoutes(), publisher.Registered(), wantReady, wantReady)
 	}
 }
 
-func requireConsumersClaimed(t *testing.T, addr string, hashes [][20]byte, rounds int) {
+func requireConsumersClaimed(t *testing.T, r *scriptedRelay, publisher *Publisher, hashes [][20]byte, rounds int) {
 	t.Helper()
 	for round := 1; round <= rounds; round++ {
 		for _, hash := range hashes {
-			if err := runTestConsumer(addr, hash, byte(40+round)); err != nil {
+			// Consumer claims replenish asynchronously on the route worker; wait
+			// until the replacement idle stream is ACKed and held on both sides so
+			// the next consumer never races popIdle on an empty relay idle list.
+			waitForPublisherCondition(t, 5*time.Second, "route idle stream replenishment", func() bool {
+				return publisher.RouteReady(hash) && r.hasIdle(hash)
+			})
+			if err := runTestConsumer(r.Addr(), hash, byte(40+round)); err != nil {
 				t.Fatalf("consumer round %d for %x failed: %v", round, hash, err)
 			}
 		}
@@ -453,7 +474,7 @@ func TestSingleRegistrationFailureDoesNotInvalidateSharedSession(t *testing.T) {
 		t.Fatalf("unexpected RouteReady after h3 failure: h1=%t h2=%t h3=%t",
 			publisher.RouteReady(h1), publisher.RouteReady(h2), publisher.RouteReady(h3))
 	}
-	requireConsumersClaimed(t, r.Addr(), [][20]byte{h1, h2}, 3)
+	requireConsumersClaimed(t, r, publisher, [][20]byte{h1, h2}, 3)
 	requireSessionIntact(t, publisher, sessionBefore, 2)
 }
 
@@ -472,7 +493,7 @@ func TestPublisherRouteFailureBackoffIsolationAndRecovery(t *testing.T) {
 		return !publisher.RouteReady(h3) && publisher.ReadyCount(h3) == 0
 	})
 	requireSessionIntact(t, publisher, sessionBefore, 2)
-	requireConsumersClaimed(t, r.Addr(), [][20]byte{h1, h2}, 3)
+	requireConsumersClaimed(t, r, publisher, [][20]byte{h1, h2}, 3)
 	requireSessionIntact(t, publisher, sessionBefore, 2)
 	if publisher.RouteReady(h3) {
 		t.Fatal("h3 became ready while server still dropping its registrations")
@@ -483,6 +504,38 @@ func TestPublisherRouteFailureBackoffIsolationAndRecovery(t *testing.T) {
 		return publisher.RouteReady(h3) && publisher.ReadyRoutes() == 3 && publisher.Registered() == 3
 	})
 	requireSessionIntact(t, publisher, sessionBefore, 3)
+}
+
+func TestConsumerReplenishmentDelayedStillIsolatesRoutes(t *testing.T) {
+	key := testKey(t)
+	r := newScriptedRelay(t, key, tls.Certificate{})
+	h1, h2 := [20]byte{0x11}, [20]byte{0x22}
+	publisher, sessionBefore := dialReadyPublisher(t, r, key, h1, h2)
+	defer publisher.Close()
+
+	// Hold p.mu so replenishment stalls inside getSession after the worker has
+	// already released h1's claimed idle stream. The consumer still echoes on the
+	// shared session while h1's readiness has not yet been restored.
+	publisher.mu.Lock()
+	time.AfterFunc(150*time.Millisecond, func() { publisher.mu.Unlock() })
+
+	consumerErr := make(chan error, 1)
+	go func() { consumerErr <- runTestConsumer(r.Addr(), h1, 41) }()
+	select {
+	case err := <-consumerErr:
+		if err != nil {
+			t.Fatalf("consumer failed while replenishment was delayed: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("consumer did not complete while replenishment was delayed")
+	}
+	if publisher.ReadyCount(h1) != 0 || publisher.ReadyCount(h2) != 1 {
+		t.Fatalf("mid-replenishment ready counts = h1:%d h2:%d, want 0 and 1",
+			publisher.ReadyCount(h1), publisher.ReadyCount(h2))
+	}
+
+	requireConsumersClaimed(t, r, publisher, [][20]byte{h1, h2}, 2)
+	requireSessionIntact(t, publisher, sessionBefore, 2)
 }
 
 func TestPublisherReconnectsNonDroppedRoutesAfterSessionDeath(t *testing.T) {
