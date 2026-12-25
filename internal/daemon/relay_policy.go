@@ -14,20 +14,15 @@ import (
 )
 
 func validateRelayPolicy(p NetworkPolicy) error {
+	if err := validateRelayAutoPolicy(p); err != nil {
+		return err
+	}
 	pin := strings.TrimSpace(p.RelayCertPin)
-	if pin != "" {
-		if _, err := gotrelay.ParseCertPins(pin); err != nil {
-			return fmt.Errorf("%w: %v", ErrBadNetworkPolicy, err)
-		}
+	if err := validateRelayPinSyntax(pin); err != nil {
+		return err
 	}
 	if p.RelayEndpoint == "" {
-		if p.RelayKeyFile != "" {
-			return fmt.Errorf("%w: got-relay key file requires an endpoint", ErrBadNetworkPolicy)
-		}
-		if pin != "" {
-			return fmt.Errorf("%w: relay cert pin requires an endpoint", ErrBadNetworkPolicy)
-		}
-		return nil
+		return validateRelayNoEndpoint(p.RelayKeyFile, pin)
 	}
 	if p.Advertise != "" {
 		return fmt.Errorf("%w: got-relay cannot be combined with advertise", ErrBadNetworkPolicy)
@@ -43,8 +38,41 @@ func validateRelayPolicy(p NetworkPolicy) error {
 	return nil
 }
 
+func validateRelayPinSyntax(pin string) error {
+	if pin == "" {
+		return nil
+	}
+	if _, err := gotrelay.ParseCertPins(pin); err != nil {
+		return fmt.Errorf("%w: %v", ErrBadNetworkPolicy, err)
+	}
+	return nil
+}
+
+func validateRelayNoEndpoint(keyFile, pin string) error {
+	if keyFile != "" {
+		return fmt.Errorf("%w: got-relay key file requires an endpoint", ErrBadNetworkPolicy)
+	}
+	if pin != "" {
+		return fmt.Errorf("%w: relay cert pin requires an endpoint", ErrBadNetworkPolicy)
+	}
+	return nil
+}
+
 func (ov PolicyOverrides) emptyRelay() bool {
-	return ov.RelayEndpoint == "" && ov.RelayKeyFile == "" && ov.RelayCertPin == ""
+	return ov.RelayEndpoint == "" && ov.RelayKeyFile == "" && ov.RelayCertPin == "" && ov.RelayAuto == nil
+}
+
+func (ov *PolicyOverrides) applyEnvRelay() {
+	if endpoint, present := os.LookupEnv(EnvRelay); present {
+		ov.RelayEndpoint = strings.TrimSpace(endpoint)
+		ov.ClearRelay = ov.RelayEndpoint == ""
+	}
+	ov.RelayKeyFile = strings.TrimSpace(os.Getenv(EnvRelayKeyFile))
+	ov.applyEnvRelayPin()
+	if value, present := os.LookupEnv(EnvRelayAuto); present {
+		auto := envTruthy(value)
+		ov.RelayAuto = &auto
+	}
 }
 
 func (ov *PolicyOverrides) applyEnvRelayPin() {

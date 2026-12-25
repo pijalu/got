@@ -41,6 +41,7 @@ type dhtFlags struct {
 	relay        string
 	relayKey     string
 	relayCertPin string
+	relayAuto    bool
 }
 
 // register adds the flags. `announce` is only meaningful where torrents are
@@ -55,6 +56,8 @@ func (f *dhtFlags) register(fs *flag.FlagSet, withAnnounce bool) {
 		fs.StringVar(&f.relay, "relay", "", "got-relay endpoint for outbound publisher reachability (default GOT_RELAY)")
 		fs.StringVar(&f.relayKey, "relay-key-file", "", "32-byte got-relay publisher key file for a private relay (default GOT_RELAY_KEY_FILE)")
 		fs.StringVar(&f.relayCertPin, "relay-cert-pin", "", "SHA-256 pin of got-relay leaf certificate DER (64 hex chars, sha256:<hex>, or comma-separated pins; default GOT_RELAY_CERT_PIN)")
+		fs.BoolVar(&f.relayAuto, "relay-auto", false,
+			"discover public keyless got-relay exits on the DHT relay directory when no public direct address is proven (default GOT_RELAY_AUTO)")
 		fs.BoolVar(&f.announce, "announce", true, "announce the seeded torrents to the DHT")
 		// The usage text has always spelled the off switch --no-announce, so it
 		// has to exist: --announce=false alone reads like a typo to a user who

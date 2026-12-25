@@ -60,19 +60,21 @@ func runSeedCache(args []string) error {
 		return err
 	}
 	server, err := seed.Serve(ctx, seed.Options{
-		CacheRoot:     in.cacheRoot,
-		ListenAddr:    in.listen,
-		Announce:      announceTarget(node, in.flags.announcing()),
-		Trackers:      trackerTiers,
-		NoTrackers:    noTrackers,
-		NoAnnounce:    !in.flags.announcing(),
-		Advertise:     advertiseFromDHTFlags(&in.flags),
-		RelayEndpoint: relayEndpoint,
-		RelayKeyFile:  relayKeyFile,
-		RelayCertPin:  relayCertPinFromDHTFlags(&in.flags),
-		Limits:        in.limits,
-		Encryption:    encryption,
-		Warn:          warn,
+		CacheRoot:      in.cacheRoot,
+		ListenAddr:     in.listen,
+		Announce:       announceTarget(node, in.flags.announcing()),
+		Trackers:       trackerTiers,
+		NoTrackers:     noTrackers,
+		NoAnnounce:     !in.flags.announcing(),
+		Advertise:      advertiseFromDHTFlags(&in.flags),
+		RelayEndpoint:  relayEndpoint,
+		RelayKeyFile:   relayKeyFile,
+		RelayCertPin:   relayCertPinFromDHTFlags(&in.flags),
+		RelayAuto:      relayAutoFromDHTFlags(&in.flags),
+		RelayBootstrap: relayBootstrapFromDHTFlags(&in.flags),
+		Limits:         in.limits,
+		Encryption:     encryption,
+		Warn:           warn,
 	})
 	if err != nil {
 		return err
@@ -131,6 +133,9 @@ func parseSeedArgs(args []string) (seedArgs, error) {
 	var daemonPolicy daemonFlags
 	daemonPolicy.register(fs)
 	if err := fs.Parse(args); err != nil {
+		return in, err
+	}
+	if err := validateForegroundRelayAuto(&in.flags); err != nil {
 		return in, err
 	}
 	var err error

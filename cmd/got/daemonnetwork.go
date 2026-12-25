@@ -4,11 +4,13 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"os"
 	"strings"
 
 	"github.com/pijalu/got/internal/daemon"
+	"github.com/pijalu/got/internal/dhtx"
 	"github.com/pijalu/got/internal/swarm"
 )
 
@@ -29,6 +31,7 @@ type networkFlags struct {
 	relay          string
 	relayKey       string
 	relayCertPin   string
+	relayAuto      bool
 	webseedListen  string
 	metricsListen  string
 	blocklist      string
@@ -64,6 +67,8 @@ func (f *networkFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&f.relay, "relay", "", "got-relay endpoint for outbound publisher reachability (default GOT_RELAY; explicit --relay= disables saved relay configuration)")
 	fs.StringVar(&f.relayKey, "relay-key-file", "", "32-byte got-relay publisher key file for a private relay (default GOT_RELAY_KEY_FILE; contents are never logged)")
 	fs.StringVar(&f.relayCertPin, "relay-cert-pin", "", "SHA-256 pin of got-relay leaf certificate DER (hex, sha256:<hex>, or comma-separated pins; default GOT_RELAY_CERT_PIN; explicit --relay-cert-pin= removes a saved pin)")
+	fs.BoolVar(&f.relayAuto, "relay-auto", false,
+		"discover public keyless got-relay exits on the DHT relay directory when no public direct address is proven (default GOT_RELAY_AUTO; explicit --relay-auto=false disables saved relay auto)")
 	fs.StringVar(&f.webseedListen, "webseed-listen", "",
 		"serve the staged artifacts over HTTP at this host:port (default off, or GOT_WEBSEED_LISTEN): an explicit host is required and a wildcard is refused, because a webseed publishes artifacts to whoever can reach the address; explicit --webseed-listen= turns a saved origin off")
 	fs.StringVar(&f.metricsListen, "metrics-listen", "",
@@ -114,6 +119,10 @@ func (f *networkFlags) applyBoolOverrides(ov *daemon.PolicyOverrides, set map[st
 	if _, ok := set["super-seed"]; ok {
 		superSeed := f.superSeed
 		ov.SuperSeed = &superSeed
+	}
+	if _, ok := set["relay-auto"]; ok {
+		relayAuto := f.relayAuto
+		ov.RelayAuto = &relayAuto
 	}
 }
 
@@ -169,6 +178,47 @@ func relayCertPinFromDHTFlags(f *dhtFlags) string {
 	return strings.TrimSpace(os.Getenv(daemon.EnvRelayCertPin))
 }
 
+// relayAutoFromDHTFlags resolves foreground --relay-auto: an explicit true flag
+// wins, otherwise GOT_RELAY_AUTO decides (truthy 1/true/yes/on, case-insensitive).
+func relayAutoFromDHTFlags(f *dhtFlags) bool {
+	if f != nil && f.relayAuto {
+		return true
+	}
+	return envTruthy(os.Getenv(daemon.EnvRelayAuto))
+}
+
+func envTruthy(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
+}
+
+// relayBootstrapFromDHTFlags reuses the exact DHT bootstrap list discovery
+// resolves, so relay directory lookup and the DHT node share one list.
+func relayBootstrapFromDHTFlags(f *dhtFlags) []string {
+	if f != nil {
+		return f.options().Bootstrap
+	}
+	return swarm.SplitList(os.Getenv(dhtx.EnvBootstrap))
+}
+
+// validateForegroundRelayAuto refuses --relay-auto combinations before tracker
+// resolution, staging, or opening any peer socket.
+func validateForegroundRelayAuto(f *dhtFlags) error {
+	if !relayAutoFromDHTFlags(f) {
+		return nil
+	}
+	if f.offline || dhtx.Off() {
+		return errors.New("relay-auto requires the DHT (incompatible with --offline); omit --relay-auto or enable the DHT")
+	}
+	if !f.announcing() {
+		return errors.New("relay-auto cannot be combined with --no-announce; omit --no-announce or --relay-auto")
+	}
+	return nil
+}
+
 func relayFromDHTFlags(f *dhtFlags) (string, string) {
 	if f != nil && (f.relay != "" || f.relayKey != "") {
 		endpoint, keyFile := f.relay, f.relayKey
@@ -207,6 +257,10 @@ func networkOverridesFromDHTFlags(f *dhtFlags) daemon.PolicyOverrides {
 	ov.RelayEndpoint = f.relay
 	ov.RelayKeyFile = f.relayKey
 	ov.RelayCertPin = f.relayCertPin
+	if f.relayAuto {
+		relayAuto := true
+		ov.RelayAuto = &relayAuto
+	}
 	return ov
 }
 
@@ -221,6 +275,7 @@ func mergeOverrides(env, flags daemon.PolicyOverrides) daemon.PolicyOverrides {
 	flags.NoAnnounce = firstBool(flags.NoAnnounce, env.NoAnnounce)
 	flags.LocalDiscovery = firstBool(flags.LocalDiscovery, env.LocalDiscovery)
 	flags.SuperSeed = firstBool(flags.SuperSeed, env.SuperSeed)
+	flags.RelayAuto = firstBool(flags.RelayAuto, env.RelayAuto)
 	flags.Encryption = firstNonEmpty(flags.Encryption, env.Encryption)
 	if len(flags.Bootstrap) == 0 {
 		flags.Bootstrap = env.Bootstrap

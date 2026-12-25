@@ -26,7 +26,11 @@ encrypted TCP session. Consumers use the ordinary identities and need no relay s
 | Remote Got daemon (seedbox) | The remote daemon's own verified mirror and persistent cache | A separate, well-connected machine that fetched and now serves the publication |
 
 Direct seeding remains the default. The relay is only a remedy for the second case; it is never
-required by a consumer or silently enabled. A remote daemon is a full Got seedbox, not a `got-relay`:
+required by a consumer or silently enabled. A publisher that wants a named relay passes
+`--relay HOST:PORT`; a publisher that explicitly opts in to public keyless relays discovered from
+the DHT relay directory passes `--relay-auto` / `GOT_RELAY_AUTO` (see
+[Discover public relays automatically with `--relay-auto`](#discover-public-relays-automatically-with---relay-auto-publisher-opt-in)).
+A remote daemon is a full Got seedbox, not a `got-relay`:
 remote clone/pull verifies and stores content on that remote host and continues seeding after the
 client disconnects. See [Remote daemon as a seedbox](quickstart/remote-daemon.md).
 
@@ -228,7 +232,8 @@ hostile DHT node can fabricate `get_peers` replies; callers that look up the dir
 private/loopback/CGNAT/link-local addresses, optional blocklist) before dialling, and publishers and
 consumers still verify ML-DSA-87 snapshot signatures and SHA-256 chunk hashes as always. Advertising
 a relay with `-announce` is an operator choice; a publisher uses discovered relays only when it
-separately opts in on the publisher side.
+separately opts in on the publisher side with `--relay-auto` / `GOT_RELAY_AUTO` (see
+[Discover public relays automatically with `--relay-auto`](#discover-public-relays-automatically-with---relay-auto-publisher-opt-in)).
 
 ## Route ownership and quotas
 
@@ -407,7 +412,7 @@ addresses remain in peer hints. Relay hints follow route readiness, not just ses
   toward a session that is down, conflicted, or holding zero ready routes.
 
 To return a stopped daemon to direct-only operation, run `got daemon start --relay=`. The explicitly empty
-endpoint clears all three persisted relay fields (endpoint, key-file path, and pin); an omitted `--relay`
+endpoint clears all persisted relay fields (endpoint, key-file path, pin, and saved `relayAuto`); an omitted `--relay`
 flag leaves them unchanged. To clear only a saved pin while keeping the relay endpoint and key path, run
 `got daemon start --relay-cert-pin=` (or set `GOT_RELAY_CERT_PIN` explicitly empty for an environment
 override). Combining `--relay=` with a nonempty `--relay-key-file` or `--relay-cert-pin` is rejected,
@@ -444,6 +449,191 @@ The signed pointer includes the relay address alongside any direct addresses. Th
 ordinary peers and may also reseed the verified bytes. Relay authentication, where a private relay
 asks for it, proves publisher service authorization, not repository authorship; the repository's
 ML-DSA-87 signature remains the trust anchor.
+
+## Discover public relays automatically with `--relay-auto` (publisher opt-in)
+
+Direct seeding and an explicitly named `--relay` remain the defaults. `--relay-auto` (environment
+`GOT_RELAY_AUTO`) is a **publisher-only, explicit opt-in** to public **keyless** relays discovered
+from Got's DHT relay directory (BEP-5 infohash `2722a3a61433495108c8ff5264564404adbd7f35`). A relay
+appears in that directory only when its operator started `got-relay` with the explicit `-announce`
+flag (see [Directory announcement with `-announce`](#directory-announcement-with--announce-optional-public-relays-only)).
+It is off by default, never enabled silently, and never a consumer setting: `got clone`, `got pull`,
+and `got resolve` reject `--relay-auto`, and consumers need no relay flag or environment variable.
+
+### Commands, environment, and bootstrap list
+
+| Surface | `--relay-auto` behavior |
+| --- | --- |
+| `got daemon start` | `--relay-auto` sets `NetworkPolicy.RelayAuto` true and persists `"relayAuto": true` in `daemon.json` (`network.relayAuto`). Detached starts pass the explicit choice as `--relay-auto=true` or `--relay-auto=false` on the child command line. |
+| `got daemon start --relay-auto=false` | Explicit `false` override: disables a saved `relayAuto` policy (and overrides first-start `GOT_RELAY_AUTO=true` on a fresh state root). |
+| `GOT_RELAY_AUTO` on `got daemon start` | On the **first** start of a state root (no `daemon.json` yet), `1`, `true`, `yes`, or `on` (case-insensitive, trimmed) enable relay auto; any other value (including `0`, `false`, empty) leaves it off. On a **later** start of a stopped daemon, omitting `--relay-auto` reloads the saved `daemon.json` value — a changed `GOT_RELAY_AUTO` does not reshape a policy already saved. |
+| `got publish`, `got serve`, `got seed` | Accept `--relay-auto` and `GOT_RELAY_AUTO` for their publisher peer (`--relay-auto` with `--no-announce` or `--announce=false` is refused before staging). If the `--relay-auto` flag is true, it wins over `GOT_RELAY_AUTO`; otherwise `GOT_RELAY_AUTO` decides using the same truthy set (`1`, `true`, `yes`, `on`, case-insensitive). Limit and remedy: on foreground commands `--relay-auto=false` does not mask a truthy `GOT_RELAY_AUTO`, so to turn auto-relay off for one foreground run set `GOT_RELAY_AUTO=0` (or unset it). |
+
+Relay directory lookups share the publisher's DHT bootstrap list so private deployments never leak
+relay lookups to public routers behind the operator's back:
+
+- **Daemon:** `network.Bootstrap` (resolved from `--bootstrap` on first start, `GOT_DHT_BOOTSTRAP`, or
+  saved `daemon.json`) is passed verbatim as `RelayBootstrap`. Empty uses the public DHT routers; a
+  non-empty list never falls back to public routers. Limit and remedy: relay auto requires the DHT
+  on the internet profile, so a private DHT directory requires `--bootstrap` (or `GOT_DHT_BOOTSTRAP`)
+  pointing at that DHT's bootstrap nodes and `got-relay -announce-bootstrap` pointing at the same DHT.
+- **Foreground `publish`/`serve`/`seed`:** `RelayBootstrap` is `swarm.SplitList` of `--bootstrap` if
+  non-empty, otherwise `GOT_DHT_BOOTSTRAP` — the exact list the command's own DHT node uses. Empty
+  uses public routers; non-empty `GOT_DHT_BOOTSTRAP` never falls back to public routers.
+
+### When a session engages, rotates, and withdraws
+
+One auto-relay controller runs on a background goroutine per peer and maintains at most one active
+auto session:
+
+- **Engage condition:** auto-relay is enabled, at least one torrent identity is currently held, and
+  the pure direct announce addresses contain no public-routable edge (`PublicRoutableAddr` on direct
+  addresses — excludes loopback, RFC1918/ULA private, link-local, multicast, unspecified, DNS names,
+  and CGNAT `100.64.0.0/10`). UPnP private/CGNAT external answers do not count as public. Re-checks
+  run on a 30-second interval and immediately when identities are held or dropped.
+- **Idle peers never touch a relay:** a peer holding zero torrents never looks up, dials, or
+  registers anything on a relay and advertises no auto relay hint.
+- **Withdraw on direct reachability or idle:** when direct public reachability appears on a re-check
+  (for example a router mapping or forward appears) or the last held identity is dropped, the
+  controller closes the auto session (pump and `Publisher`) and withdraws auto relay hints. Direct
+  non-relay hints (LAN and other direct addresses) are never removed by auto mode.
+- **Lookup and candidate filtering (SSRF defense before any socket dial):** each directory `get_peers`
+  lookup is bounded by a 15-second timeout (`relaydir.DefaultLookupTimeout`). Lookup results feed
+  **only** relay candidate selection — never repository swarm peer lists or BitTorrent peer
+  candidates. Before any TCP dial, candidates pass public-address filtering (`relaydir.FilterPublicCandidates`):
+  IP literals only (no DNS resolution), global unicast only — loopback, RFC1918 private, link-local,
+  metadata IPs (`169.254.169.254`), CGNAT `100.64.0.0/10`, multicast, port `0`, and DNS names are
+  dropped. On the daemon, the configured `--blocklist` / `GOT_BLOCKLIST` ranger (`PeerConfig.IPBlocklist`)
+  also filters candidates before dialing. Limit and remedy: `publish.Options` adds no foreground
+  blocklist field, so foreground publishers rely on the built-in public-address filter alone; use
+  daemon `--blocklist` if blocklist filtering of relay candidates is required.
+- **Failures never break seeding:** dial failures (15-second dial and registration timeouts),
+  capacity refusals, and non-conflict registration errors never fail publishing, holding, or
+  seeding. The controller logs a warning at most once per failure/backoff step, rotates to the next
+  candidate, and backs off exponentially from 2s up to 2m when candidates are exhausted or lookups
+  fail (reset after a healthy attached session). A lookup returning zero filtered candidates sleeps
+  the 30-second lookup retry interval before looking again.
+- **Route conflicts and reconnects:** exclusive route conflicts (`got-relay route conflict`) are
+  non-fatal: conflicted hashes are handled by `gotrelay.Publisher`'s built-in conflict-retry workers
+  (1s–30s backoff) while healthy routes on the same session stay up; non-conflict failures on initial
+  registration rotate candidates and apply backoff. `Publisher` reconnects brief session drops
+  internally; the controller rotates to a different candidate when `Connected()` stays false
+  continuously beyond the 30-second disconnect grace (checked on re-check ticks) or when the session
+  pump exits.
+
+### Peer hints and daemon status reporting
+
+Auto hints follow the same route-readiness gating as explicit relay hints, and explicit relay state
+stays untouched in auto mode:
+
+- **Per-infohash hints** (`AdvertiseAddrsFor`, `Seeder.AddrsFor`, single-hash magnet/packed peer
+  hints, per-snapshot DHT peer-hint items) include the auto endpoint for infohash `H` only while that
+  hash has a ready route on the auto session (`RouteReady(H)`). Dropping `H` or losing its ACKed idle
+  route withdraws `H`'s auto hint; unrelated hashes are unaffected.
+- **Unscoped hints** (`AdvertiseAddrs`, announce rungs, multi-hash signed pointer files, unscoped
+  `Seeder.Addrs()`) include the auto endpoint only while the auto session is connected, holds at
+  least one ready route (`ReadyRoutes() > 0`), and has zero route conflicts (`RouteConflicts() == 0`).
+  Stale auto endpoints are stripped whenever the selected endpoint changes or the session withdraws.
+- **Status fields — no new protocol or JSON fields:** auto state flows through `RelayState()` and
+  `RelayRouteConflicts()` into `got daemon status` under the existing fields:
+  - `relayEndpoint`: the selected auto endpoint `host:port`, or `""` before any candidate session is
+    attached and after the session withdraws.
+  - `relayConnected`: whether the active auto publisher session is connected (`false` when none).
+  - `relayRegisteredHashes`: ready held idle routes on the active auto session (the same count as
+    `Publisher.Registered()`, `0` when no session is attached — claimed routes and routes in backoff
+    do not count).
+  - `relayRouteConflicts`: active conflicted hash routes on the auto session (`0` when none).
+  - In `got daemon status --json`, `relayEndpoint`, `relayConnected`, `relayRegisteredHashes`, and
+    `relayRouteConflicts` use `omitempty`, so an empty endpoint, `false`, or `0` omits that JSON key.
+    In text status, the `got-relay: <endpoint>; connected <true|false>; registered routes <n>` line
+    prints only once `relayEndpoint` is non-empty (a candidate endpoint is attached), and the
+    `got-relay route conflict: ...` line prints while `relayRouteConflicts > 0`. To verify policy
+    configuration even before any relay attaches, read `"relayAuto"` under `"network"` in
+    `daemon.json`; policy descriptions also include `relay auto` while enabled.
+
+### Local daemon handoff
+
+- When `got publish` hands seeding to a local daemon, the foreground publisher strips its `RelayAuto`
+  option (the same rule as `RelayEndpoint`) so the foreground process never opens a competing auto
+  session for the same infohashes. Handoff overrides carry `RelayAuto` (`--relay-auto` flag true, or
+  `GOT_RELAY_AUTO` from the environment) to the daemon so it starts with, or matches, that policy —
+  an explicit conflict with an already-running daemon's policy is refused with the mismatch text
+  above and foreground seeding continues.
+- If local daemon handoff fails after staging, the foreground seeder reattaches auto-relay with
+  `AttachRelayAuto` (idempotent; updates bootstrap if already attached; a failure is warned on
+  stderr and never drops verified foreground seeding).
+- `got serve` and `got seed` keep their foreground seeder after registering with the daemon. Limit and
+  remedy: two local processes holding the same infohash can compete for exclusive routes on one
+  relay (the loser reports `relayRouteConflicts` and serves over direct paths until routes free);
+  pass `--no-daemon` to run only the foreground publisher without daemon registration.
+
+### Refusals and exact substrings
+
+Invalid combinations fail validation before staging or opening peer sockets on foreground commands
+and before starting a daemon engine on daemon starts. Every daemon policy refusal wraps
+`ErrBadNetworkPolicy` (`invalid daemon network policy`); messages contain these exact substrings:
+
+| Combination | Error substring | Remedy |
+| --- | --- | --- |
+| `RelayAuto` with `--relay`, `--relay-key-file`, or `--relay-cert-pin` (any one of them; `GOT_RELAY*` equivalents) | `relay-auto cannot be combined with --relay, --relay-key-file, or --relay-cert-pin` | Drop `--relay-auto`, or drop the explicit `--relay*` settings to use auto-discovered public relays. |
+| `RelayAuto` with `--advertise` / `GOT_ADVERTISE` | `relay-auto cannot be combined with --advertise` | Remove the advertise pin, or use `--relay` / direct seeding instead of `--relay-auto`. |
+| `RelayAuto` with `ProfileLoopback` (`--profile loopback`, checked before the offline check) | `relay-auto cannot be used with the loopback profile` | Use the default internet profile (`--profile internet` or omit `--profile`). |
+| `RelayAuto` with DHT off (`--offline` or `GOT_DHT=off`, or `DHT: off` in daemon policy) | `relay-auto requires the DHT (incompatible with --offline)` | Remove `--offline`, unset or set `GOT_DHT=on`, or drop `--relay-auto`. |
+| `RelayAuto` with `--no-announce` (or `--announce=false`) | `relay-auto cannot be combined with --no-announce` | Remove `--no-announce` / `--announce=false`, or drop `--relay-auto`. Auto-advertising through a relay conflicts with suppressing peer announces. |
+| Non-public `torrentx.PeerConfig` (`Public: false`) with `RelayAuto` (library `OpenPeer` check) | `relay-auto requires a public listener` | Use a `Public: true` peer config, or leave `RelayAuto` false. |
+| `--relay=` (`ClearRelay`) together with explicit `--relay-auto=true` | `explicit relay disable cannot be combined with --relay-auto` | Choose one: `--relay=` alone already disables saved `RelayAuto` and restores direct-only; pass `--relay-auto=false` without `--relay=` to disable only relay auto. |
+
+On a **running** daemon, `CheckNetworkPolicyMatches` / `policyConflicts` refuse a start or handoff
+whose explicit `PolicyOverrides` disagree with the saved policy. The returned error has the form
+`running daemon uses ...; <conflict>; stop it with 'got daemon stop' and start it again` with one of
+these conflict substrings:
+
+| Explicit request vs saved policy | Conflict substring |
+| --- | --- |
+| `ov.RelayAuto` true against saved `RelayAuto: false` | `relay auto is off but this request enables it` |
+| `ov.RelayAuto` false against saved `RelayAuto: true` | `relay auto is on but this request disables it` |
+| Explicit non-empty `--relay` with `--relay-auto` omitted against saved `RelayAuto: true` | `relay auto is on but this request names a relay endpoint` (alongside the `relay endpoint` mismatch) |
+| `--relay=` (`ov.ClearRelay`) against saved `RelayAuto: true` (or saved explicit relay fields) | `relay is configured but this request names --relay=` |
+
+Remedy for any running-daemon mismatch: run `got daemon stop` first, then `got daemon start` with the
+new policy — a running daemon never silently switches policy. Resolution precedence when a daemon
+is **not** running (or resolving a fresh policy):
+
+- `ResolveNetworkPolicy` applies `ClearRelay` by clearing endpoint, key file, pin, and `RelayAuto`
+  (`false`); `ov.RelayAuto = false` with `ClearRelay` is accepted and consistent.
+- Without `ClearRelay`, a non-empty `ov.RelayEndpoint` with `ov.RelayAuto == nil` also sets
+  `policy.RelayAuto = false` so naming a `--relay` on a stopped daemon cleanly replaces a saved auto
+  policy. Passing both `ov.RelayEndpoint` and `ov.RelayAuto = true` is refused by `Validate`.
+
+### Security boundary of auto-discovered public relays
+
+Auto-discovered public relays are **unpinned** and **unauthenticated by the directory**:
+
+- **No certificate pin and no operator identity proof.** Default public `got-relay` presents an
+  ephemeral self-signed certificate; auto mode dials with `DialPublisher` without `CertPin` using
+  TLS 1.3 with `InsecureSkipVerify` and ALPN `got-relay/2`. Neither a BEP-5 `announce_peer` entry nor
+  a DHT lookup proves who operates a relay IP. Limit and remedy: if you need to pin a relay's
+  certificate or authenticate to a known relay operator, do not use `--relay-auto` — name the relay
+  explicitly with `--relay HOST:PORT --relay-cert-pin HEX` (and `--relay-key-file` for a private
+  relay, or run your own `got-relay` with a stable certificate and pin it).
+- **What a relay or active network attacker can see and do.** An active network man-in-the-middle
+  between publisher and relay, or a malicious relay operator, can observe the publisher's source IP,
+  the route infohashes registered on that relay, consumer source IPs connecting through the relay,
+  and timing/volume metadata. It can also refuse service, stall connections, or blackhole relayed
+  traffic (availability loss only). Remedy: the controller rotates candidates with bounded backoff
+  and withdraws unready hints automatically; direct hints remain present whenever available, and
+  you can pin/name a trusted relay with `--relay`.
+- **What a relay or MITM can never do.** Because routes are exclusive per infohash on a relay and
+  consumers verify every SHA-256 chunk hash and ML-DSA-87 snapshot signature, a relay or MITM can
+  never forge content, snapshots, refs, or repository identity. Unrelayed direct hints (LAN or
+  direct addresses when present) remain advertised alongside relay hints, so consumers can still
+  reach direct seeders.
+- **Hostile DHT replies are filtered, not trusted.** Honest BEP-5 nodes bind recorded IPs to UDP
+  source IPs, but a hostile DHT node can fabricate `get_peers` `values` strings. Public-address
+  filtering (plus daemon blocklist filtering) therefore runs on every candidate before any socket
+  is dialed, so loopback, private, link-local, cloud-metadata, CGNAT, and port-0 addresses from a
+  poisoned directory are never dialed. Directory entries are availability hints only — never swarm
+  peers, never a trust anchor.
 
 ## One host can run both roles
 
