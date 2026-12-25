@@ -67,6 +67,11 @@ type Options struct {
 	RelayEndpoint string
 	RelayKeyFile  string
 	RelayCertPin  string
+	// RelayAuto opts in to public keyless relays discovered on the DHT relay
+	// directory when no public direct address is proven. RelayBootstrap is
+	// the DHT bootstrap list shared with relay directory lookups.
+	RelayAuto      bool
+	RelayBootstrap []string
 	// NoAnnounce is the --no-announce switch: with it set, mounted torrents do
 	// not announce to trackers either, whatever their metainfo names.
 	NoAnnounce bool
@@ -211,6 +216,7 @@ func Serve(ctx context.Context, opts Options) (*Server, error) {
 		Encryption: opts.Encryption,
 		Announcer:  opts.Announce, AnnounceInterval: opts.Interval, Advertise: opts.Advertise,
 		RelayEndpoint: opts.RelayEndpoint, RelayKeyFile: opts.RelayKeyFile, RelayCertPin: opts.RelayCertPin, Warn: opts.Warn,
+		RelayAuto: opts.RelayAuto, RelayBootstrap: opts.RelayBootstrap,
 	})
 	if err != nil {
 		release()

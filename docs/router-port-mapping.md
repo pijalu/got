@@ -108,7 +108,17 @@ For got, BEP 55 would work only after publisher and consumer share a connected i
 2. Request and verify router mappings: UPnP, then bounded PCP with NAT-PMP compatibility fallback. Never advertise merely queried or observed addresses as proven edges.
 3. Keep private addresses only as secondary hints for same-LAN peers.
 4. When explicitly configured, maintain authenticated outbound `got-relay` sessions and include the relay as an additional signed peer hint.
-5. Preserve DHT/tracker discovery and ordinary retries. Availability failure never changes signature or content acceptance.
+5. As an explicit publisher-only opt-in, `--relay-auto` (or `GOT_RELAY_AUTO`) discovers public keyless `got-relay` operators that announced themselves to Got's DHT relay directory (`got-relay -announce`) and engages one only while the publisher holds at least one identity and has no proven public direct address, withdrawing the session and removing auto hints from subsequent live getter results once direct public reachability appears or the last identity is dropped (already-published DHT peer-hint items refresh on their put cadence; see [known open limitations](relay.md#known-limitations-tracked-in-open-issues)). It never runs on consumers and requires the DHT, the internet profile, and peer announcing. Limit: directory entries and auto-relay TLS certificates are unpinned (`InsecureSkipVerify` skips PKI chains), so a chosen relay or active network man-in-the-middle can observe route infohashes and connection metadata or refuse/stall relayed traffic (it still cannot forge chunk or signature bytes, and loopback/private/link-local/metadata/CGNAT/port-0/DNS candidates are filtered out before any dial). Remedy: use `--relay HOST:PORT --relay-cert-pin HEX` (and `--relay-key-file` for a private relay) for a pinned named relay instead, or disable auto-relay on a stopped daemon with `--relay=` (which clears saved `relayAuto` too) or `--relay-auto=false` (`GOT_RELAY_AUTO=0` on foreground commands). See [Discover public relays automatically with `--relay-auto`](relay.md#discover-public-relays-automatically-with---relay-auto-publisher-opt-in).
+6. Preserve DHT/tracker discovery and ordinary retries. Availability failure never changes signature or content acceptance.
+
+Open UPnP caveat ([#198](https://github.com/pijalu/got/issues/198)): rung 3's UPnP mapper reports
+`ok=true` once `AddPortMapping` succeeds without requiring a public `GetExternalIPAddress()`, and
+`collectEdgeAddrs` appends `mappedHost:mappedPort` unconditionally after the `publicRoutableHost(edgeIP)`
+guard on the primary public entry. Behind double NAT or CGNAT, `Map` `ok` proves gateway mapping
+acknowledgement, not public inbound reachability, and secondary `mappedHost` hints and
+`AdvertisedPort()` can carry a private/CGNAT WAN address or port. Step 5's auto-relay engage check
+(`hasPublicDirectAddr`, which tests `PublicRoutableAddr` on `announceAddrs` output) rejects those
+private/CGNAT addresses, so they neither suppress auto-relay nor prove public reachability.
 
 This gives normal machines the same useful router/swarm behavior as a conventional client while covering the fresh two-peer case that larger public swarms often mask.
 

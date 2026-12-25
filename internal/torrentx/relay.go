@@ -193,18 +193,17 @@ func (p *Peer) relayAddrFor(hash [20]byte) (string, int) {
 
 func (p *Peer) withoutRelayAddr(addrs []string) []string {
 	host, port := splitRelayHostPort(p.relayEndpoint)
-	relayHint := ""
+	strip := p.knownAutoEndpointSet()
 	if host != "" && port > 0 {
-		relayHint = net.JoinHostPort(host, strconv.Itoa(port))
-	}
-	out := make([]string, 0, len(addrs))
-	for _, addr := range addrs {
-		if relayHint != "" && addr == relayHint {
-			continue
+		if strip == nil {
+			strip = make(map[string]struct{}, 1)
 		}
-		out = append(out, addr)
+		strip[net.JoinHostPort(host, strconv.Itoa(port))] = struct{}{}
 	}
-	return out
+	if len(strip) == 0 {
+		return append([]string{}, addrs...)
+	}
+	return stripEndpointSet(addrs, strip)
 }
 
 func appendRelayEndpoint(addrs []string, host string, port int) []string {
@@ -222,6 +221,9 @@ func appendRelayEndpoint(addrs []string, host string, port int) []string {
 
 // RelayState is the non-blocking publisher relay view for status responses.
 func (p *Peer) RelayState() (endpoint string, connected bool, registered int) {
+	if c := p.autoController(); c != nil {
+		return autoRelayState(c)
+	}
 	publisher := p.liveRelay.Load()
 	if publisher == nil {
 		return p.relayEndpoint, false, 0
@@ -233,6 +235,9 @@ func (p *Peer) RelayState() (endpoint string, connected bool, registered int) {
 // currently refuses with route conflict because another publisher session
 // holds the infohash. Initial Register failures also carry this in their error.
 func (p *Peer) RelayRouteConflicts() int {
+	if c := p.autoController(); c != nil {
+		return autoRelayConflicts(c)
+	}
 	publisher := p.liveRelay.Load()
 	if publisher == nil {
 		return 0
@@ -338,12 +343,17 @@ func (p *Peer) AdvertiseAddrsFor(infoHash string) []string {
 		return addrs
 	}
 	host, port := p.relayAddrFor([20]byte(route))
-	return appendRelayEndpoint(addrs, host, port)
+	addrs = appendRelayEndpoint(addrs, host, port)
+	ahost, aport := p.autoRelayAddrFor([20]byte(route))
+	return appendRelayEndpoint(addrs, ahost, aport)
 }
 
 func (s *Seeder) refreshRelayAddrs(cached []string) []string {
+	addrs := s.peer.withoutRelayAddr(cached)
 	host, port := s.peer.relayAddr()
-	return appendRelayEndpoint(s.peer.withoutRelayAddr(cached), host, port)
+	addrs = appendRelayEndpoint(addrs, host, port)
+	ahost, aport := s.peer.autoRelayAddr()
+	return appendRelayEndpoint(addrs, ahost, aport)
 }
 
 // AddrsFor is Addrs with the relay hint gated on infoHash's route readiness.
@@ -354,5 +364,7 @@ func (s *Seeder) AddrsFor(infoHash string) []string {
 		return addrs
 	}
 	host, port := s.peer.relayAddrFor([20]byte(route))
-	return appendRelayEndpoint(addrs, host, port)
+	addrs = appendRelayEndpoint(addrs, host, port)
+	ahost, aport := s.peer.autoRelayAddrFor([20]byte(route))
+	return appendRelayEndpoint(addrs, ahost, aport)
 }

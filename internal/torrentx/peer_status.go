@@ -57,7 +57,11 @@ func (p *Peer) connectedPeers(infoHash string) []string {
 // known": the caller omits x.pe and reports discovery-only operation instead
 // of inventing an address.
 func (p *Peer) AdvertiseAddrs() []string {
-	return p.announceAddrs(p.listenHost, p.natProver(true))
+	addrs := p.announceAddrs(p.listenHost, p.natProver(true))
+	if p.autoController() == nil {
+		return addrs
+	}
+	return p.appendAutoRelayAddr(p.withoutAutoRelayAddr(addrs))
 }
 
 // AdvertiseAddrsCached is AdvertiseAddrs without the router: it answers from
@@ -66,7 +70,11 @@ func (p *Peer) AdvertiseAddrs() []string {
 // timeout — which means the edge appears there once some announce, pointer,
 // or fetch path proved it, and honestly absent before that.
 func (p *Peer) AdvertiseAddrsCached() []string {
-	return p.announceAddrs(p.listenHost, p.natProver(false))
+	addrs := p.announceAddrs(p.listenHost, p.natProver(false))
+	if p.autoController() == nil {
+		return addrs
+	}
+	return p.appendAutoRelayAddr(p.withoutAutoRelayAddr(addrs))
 }
 
 // AdvertisedPort returns the port publications must announce: the mapped

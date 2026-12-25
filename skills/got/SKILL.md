@@ -158,8 +158,55 @@ publishers, provision a key with `got-relay -keygen PRIVATE_PATH`, run the relay
 the 32-byte key; Unix rejects group/world access. The publisher leg is always encrypted by a
 handshake key, so no flag enables encryption. Do not
 combine relay configuration with `--advertise`. To disable a persisted daemon relay, stop the daemon and
-start it with the explicitly empty `--relay=`; this clears the saved endpoint, key-file path, and pin,
-while omission preserves them. To clear only a saved pin, use `--relay-cert-pin=`.
+start it with the explicitly empty `--relay=`; this clears the saved endpoint, key-file path, pin, and
+saved `relayAuto` (`--relay-auto=false` without `--relay=` disables only a saved `relayAuto`), while
+omission preserves them. `--relay=` combined with explicit `--relay-auto=true` is refused. To clear
+only a saved pin, use `--relay-cert-pin=`.
+
+`--relay-auto` (or `GOT_RELAY_AUTO`) is an explicit publisher-only, off-by-default opt-in to public
+keyless `got-relay` endpoints discovered from Got's DHT relay directory (BEP-5 infohash
+`2722a3a61433495108c8ff5264564404adbd7f35`); relays appear there only when their operator ran
+`got-relay -announce` (see the [relay and seedbox guide](../../docs/relay.md) section "Discover public
+relays automatically with `--relay-auto`"). On `got daemon start` it sets `NetworkPolicy.RelayAuto`,
+persisted as `"relayAuto"` under `"network"` in `daemon.json` (`omitempty` when false). On the first
+start of a state root, truthy `GOT_RELAY_AUTO` (`1`, `true`, `yes`, `on`, case-insensitive, trimmed)
+enables it and non-truthy values leave it off; on later starts of a stopped daemon, omitting
+`--relay-auto` reloads the saved `daemon.json` value (a changed `GOT_RELAY_AUTO` is ignored because
+daemon start passes flag-only overrides to policy resolution, while explicit `--relay-auto=false`
+disables it and `--relay=` clears it). Detached children receive explicit `--relay-auto=true` or
+`--relay-auto=false` in `ChildArgs` when set in `PolicyOverrides`.
+
+Foreground `got publish`, `got serve`, and `got seed` also accept `--relay-auto` and `GOT_RELAY_AUTO`
+(registered on `dhtFlags` only when `withAnnounce`, never on `clone`/`pull`/`resolve`): `f.relayAuto`
+true wins, otherwise `envTruthy(os.Getenv("GOT_RELAY_AUTO"))` decides — so `--relay-auto=false` on
+foreground commands does not mask a truthy `GOT_RELAY_AUTO`; use `GOT_RELAY_AUTO=0` to turn it off for
+one foreground run. Foreground `RelayBootstrap` is `swarm.SplitList` of `--bootstrap` when non-empty,
+else `GOT_DHT_BOOTSTRAP` (non-empty bootstrap never falls back to public routers); daemon
+`RelayBootstrap` is `network.Bootstrap` verbatim (empty uses public routers). Auto state flows
+through `RelayState()`/`RelayRouteConflicts()` into the existing status fields `relayEndpoint`,
+`relayConnected`, `relayRegisteredHashes`, `relayRouteConflicts` (all `omitempty` in `--json` status
+output; text `got-relay:` line prints only when `relayEndpoint != ""`). Before any candidate session
+attaches those fields are zero/omitted, so check `network.relayAuto` in `daemon.json` to confirm the
+policy is enabled. On `got publish` local daemon handoff, `opts.RelayAuto` is stripped on the
+foreground peer and carried via `networkOverridesFromDHTFlags` + `mergeOverrides` to the daemon;
+if handoff fails, `restoreForegroundRelayFallback` calls `Seeder.AttachRelayAuto` (warn-only on
+failure). `got serve` and `got seed` keep their foreground seeder after registering with the daemon:
+limit is two local holders competing for exclusive relay routes (`relayRouteConflicts`), remedy
+`--no-daemon` for foreground-only seeding.
+
+Auto mode engages only while enabled, holding at least one identity, and having no public-routable
+direct announce address (`PublicRoutableAddr`); it withdraws the session and auto hints when direct
+public reachability returns or the last identity drops, and an idle peer (zero held identities) never
+looks up, dials, or registers on a relay. Per-infohash hints require `RouteReady(hash)`; unscoped hints
+require connected, `ReadyRoutes() > 0`, and `RouteConflicts() == 0`. Candidates are filtered to public
+IP literals (no DNS, loopback, RFC1918, link-local/metadata, CGNAT `100.64.0.0/10`, multicast, port 0,
+or daemon `--blocklist` matches) before dialing; `RelayAuto` never adds a `publish.Options.IPBlocklist`
+field. Limit: auto-discovered relays are unpinned (`InsecureSkipVerify` TLS 1.3, no `CertPin`) and
+directory-unauthenticated — a relay or active network MITM can observe infohashes, source/peer IPs,
+and timing, or refuse/stall/blackhole relayed traffic, but can never forge chunk hashes, ML-DSA-87
+snapshots, or refs. Remedy for pinning or operator authentication: name a known relay explicitly
+with `--relay HOST:PORT` plus `--relay-cert-pin HEX` (and `--relay-key-file` for a private relay)
+instead of `--relay-auto`.
 
 Relay publisher TLS is always TLS 1.3 with forward secrecy against passive observers, but unpinned by
 default (the relay uses a self-signed certificate, so `InsecureSkipVerify` skips PKI chains). Add
@@ -188,10 +235,18 @@ liveness, while `relayRegisteredHashes` counts currently held, ACKed idle ready 
 torrents or workers in backoff. When all routes are backing off you can see `connected=true` with
 `registered routes 0`. Text status says `registered routes`. A single route's registration stream
 failure closes only that stream and backs off (1s–30s) on the same session; the shared session is
-replaced only when it is actually closed. Snapshot magnet/packed links and per-snapshot peer hints
-include the relay only while that infohash's route is ready (`RouteReady`), so dropping a torrent
-immediately drops its relay hint; multi-hash pointers and unscoped `AdvertiseAddrs` include the relay
-only when connected, conflict-free, and holding at least one ready route.
+replaced only when it is actually closed. Live per-infohash getters (`AdvertiseAddrsFor`/`Seeder.AddrsFor`)
+and magnet/packed links built at publish time include the relay only while that infohash's route is
+ready (`RouteReady`), so dropping a torrent immediately drops its relay hint from subsequent getter
+results. Multi-hash pointers, `.torrent` files, and unscoped `AdvertiseAddrs`/`Seeder.Addrs()` include
+a relay only when connected, conflict-free, and holding at least one ready route (snapshot at
+write/call time). Already-written files, already-shared links, and already-published DHT peer-hint
+items are never rewritten on drop: daemon DHT peer-hint items re-read `engine.AdvertiseAddrsFor(infoHash)`
+on each non-empty put (sequence change, retry ladder, or `GOT_DHT_ITEM_REFRESH` else `45m`) and skip
+empty peer lists, while foreground `publish`/`serve` DHT peer-hint items republish cached unscoped
+`d.peers` captured at startup or last new sequence every 45m (#197). Ordinary BEP-5 `announce_peer`
+on torrent hashes can advertise unreachable (NAT IP, TCP port) entries for NAT-blocked relayed
+publishers (#196) — relay reachability comes from BEP-44 peer-hint items and `x.pe` hints, not `get_peers`.
 
 By default on both public and private relays, one publisher session owns an infohash route exclusively
 while it has idle or active claimed streams for it; a different publisher session registering the same
@@ -214,7 +269,15 @@ cannot forge chunk SHA-256 hashes or ML-DSA-87 snapshot signatures. `got-relay` 
 `-max-setup-per-ip` (8, held across `claimRoute` until claim resolves) cap setups; `-max-active` (128) and
 `-max-active-per-ip` (32) cap active consumer relays; `-consumer-idle-timeout` (90s) closes a claimed relay
 only when no bytes flow in either direction, so active transfers never expire. Publisher replenishment
-backs off 1s–30s on conflict without closing other healthy routes on the shared session.
+backs off 1s–30s on conflict without closing other healthy routes on the shared session. Opt-in
+directory advertising on `got-relay` uses single-dash flags: `-announce` (default false), with
+`-announce-port` (default 0 = bound TCP listen port), `-announce-bootstrap` (explicit flag including
+empty overrides `GOT_DHT_BOOTSTRAP`; unset falls back to `GOT_DHT_BOOTSTRAP`; empty result uses public
+routers, non-empty never falls back to public routers), `-announce-listen` (UDP DHT socket address,
+default `:0`), and `-announce-interval` (`20m`). `-announce` is public-only (refuses `-key-file` and
+loopback-only `-listen`, refuses `-keygen` when combined with `-announce`, and refuses explicit
+sub-flag use when `-announce` is false) and opens one UDP DHT socket alongside the TCP listener; DHT
+bind, bootstrap, and announce failures are logged warnings only and never stop TCP relay serving.
 Connected plus registered routes is readiness evidence, not proof of public Internet reachability. A
 relay failure is an availability failure and never a reason to relax repository verification.
 
@@ -415,8 +478,9 @@ and dropped. The alt-speed window (`GOT_ALT_SPEED_UPLOAD`, `GOT_ALT_SPEED_DOWNLO
 `GOT_ALT_SPEED_START`, `GOT_ALT_SPEED_END`) reduces both caps between two local times and wraps over
 midnight when the end is at or before the start; it is refused unless a reduced cap and both times are
 given. These limits do not weaken content verification. Publish/serve/seed also
-accept the publisher-only `--relay HOST:PORT`, `--relay-key-file PATH`, and `--relay-cert-pin HEX` flags
-(`--relay-key-file` only for a private relay, `--relay-cert-pin` only with `--relay`); consumers reject
+accept the publisher-only `--relay HOST:PORT`, `--relay-key-file PATH`, `--relay-cert-pin HEX`, and
+`--relay-auto` flags (`--relay-key-file` only for a private relay, `--relay-cert-pin` only with
+`--relay`, `--relay-auto` incompatible with `--relay*`/`--advertise`/`--no-announce`/`--offline`); consumers reject
 those flags.
 
 ### Local Git operations without a `git` executable
@@ -441,6 +505,7 @@ idle shutdown.
 
 ```text
 got daemon start [--foreground] [--relay HOST:PORT [--relay-key-file PATH] [--relay-cert-pin HEX]]
+got daemon start [--relay-auto]
 got daemon start [--metrics-listen HOST:PORT|PORT]
 got daemon start [--encryption MODE]
 got daemon start [--max-upload RATE --max-download RATE --alt-speed-start HH:MM ...]
@@ -638,6 +703,7 @@ configuration through the environment because canonical Git cannot pass CLI flag
 | `GOT_DHT` | `on`/`off` name and peer discovery; `on`. |
 | `GOT_DHT_BOOTSTRAP` | Comma-separated DHT bootstrap nodes; public routers. |
 | `GOT_DHT_LISTEN` | DHT UDP bind address; empty/all interfaces. |
+| `GOT_DHT_ITEM_REFRESH` | Positive Go duration for the daemon's signed DHT name-item and peer-hint refresh cadence (default `45m`; invalid or non-positive values ignored). Affects future puts only — already-published peer-hint items are never overwritten with empty peer lists. |
 | `GOT_LSD` | `1` enables BEP 14 multicast local discovery for `daemon start` (`--local-discovery`); unset/off. LAN-only, non-private torrents only. |
 | `GOT_SUPER_SEED` | `1` makes `daemon start` a BEP 16 initial seeder (`--super-seed`): each peer is offered one piece at a time, so one publisher uploads each piece about once. Unset/off; it is a one-seeder-swarm optimization and costs throughput with few peers. |
 | `GOT_BLOCKLIST` | File of addresses and ranges `daemon start` refuses to dial or accept (`--blocklist`): an address, a CIDR range, or a PeerGuardian `label:first-last` line per line. Unset; an empty value clears a saved blocklist, and a malformed file refuses the start. |
@@ -647,6 +713,7 @@ configuration through the environment because canonical Git cannot pass CLI flag
 | `GOT_ALLOW_STALE` | `1` lets `git-remote-got` serve the verified cached snapshot on beacon sequence rollback (never on integrity errors; `state.json` `CheckSequence` still enforced). `got clone --allow-stale` sets it automatically for the helper; clone, pull, and resolve themselves take `--allow-stale`. |
 | `GOT_RELAY` | Publisher-only got-relay endpoint `HOST:PORT`; unset/direct. |
 | `GOT_RELAY_KEY_FILE` | Owner-only 32-byte publisher key path for a private relay, paired with `GOT_RELAY`; never a consumer setting or logged value. |
+| `GOT_RELAY_AUTO` | Publisher-only opt-in (`1`/`true`/`yes`/`on` case-insensitive) to unpinned public keyless relays from the DHT relay directory; unset/off. On `daemon start` first start it seeds `relayAuto`, on later starts omission reloads saved `daemon.json` (use `--relay-auto=false` or `--relay=` to disable); on foreground `publish`/`serve`/`seed` a truthy value applies unless overridden with `GOT_RELAY_AUTO=0`. Never on consumers. |
 | `GOT_NO_GIT` | `1` forbids canonical Git subprocesses and forces built-in engine/clone/push paths; Git-only operations refuse. Set it on each existing daemon that must also avoid Git. |
 | `GOT_NO_TRACKER` | `1` disables all configured and carried trackers; unset. |
 | `GOT_TRACKERS`, `GOT_TRACKER_LIST` | Explicit announce tiers or a tracker-list file/URL; refreshed public default. |
@@ -740,6 +807,12 @@ re-run its gates, stamp binaries, package archives, and publish checksums.
 | `got remote add` refuses the name | Same rules as git: not empty, `.`, `..`, a leading `-`, or an invalid ref namespace. `got pull NAME` refuses such a hand-edited name before resolving anything. |
 | Key requires mode `0600` | On Unix, restrict `.git/got/keys/repository.mldsa87.pem` or the configured got-relay key file with `chmod 600`; never weaken key handling. |
 | Relay endpoint/key pair is refused | Give `--relay` a dialable `HOST:PORT` and remove `--advertise`. Add `--relay-key-file` only when that relay is private; a key path or `--relay-cert-pin` without `--relay` is refused. Pin must be 64 hex chars (optional `sha256:`) or a comma-separated list with no empty entries. Check key permissions and `got daemon status`; never pass relay credentials or pins to a consumer. |
+| `relay-auto cannot be combined with --relay, --relay-key-file, or --relay-cert-pin` or `relay-auto cannot be combined with --advertise` | `--relay-auto` replaces an explicit relay, not complements it. Drop `--relay`/`GOT_RELAY`, `--relay-key-file`/`GOT_RELAY_KEY_FILE`, `--relay-cert-pin`/`GOT_RELAY_CERT_PIN`, or `--advertise`/`GOT_ADVERTISE` to use auto-relay, or drop `--relay-auto` to keep the named/pinned relay or manual advertise pin. |
+| `relay-auto cannot be used with the loopback profile` | `--profile loopback` has loopback-only listeners and DHT off (checked before the offline refusal). Use `--profile internet` (or omit `--profile`) for `--relay-auto`, or drop `--relay-auto`. |
+| `relay-auto requires the DHT (incompatible with --offline)` | Auto-discovery looks up relays on the DHT. Remove `--offline` or set `GOT_DHT=on` (daemon `DHT` policy on), or drop `--relay-auto`/`GOT_RELAY_AUTO` (`GOT_RELAY_AUTO=0` on foreground runs). |
+| `relay-auto cannot be combined with --no-announce` (or `relay-auto requires a public listener` from library `OpenPeer`) | Auto-advertising through a relay conflicts with suppressing peer announces or a non-public listener. Remove `--no-announce`/`--announce=false` on CLI commands, or drop `--relay-auto`; in Go pass `NoAnnounce: false` and `Public: true`, or `RelayAuto: false`. |
+| `explicit relay disable cannot be combined with --relay-auto` (or `explicit relay disable cannot be combined with an endpoint, key file, or cert pin`) | `--relay=` already clears endpoint, key file, pin, and saved `relayAuto` to direct-only. Run `--relay=` alone on a stopped daemon (or with `--relay-auto=false`), and omit `--relay=` when enabling `--relay-auto=true`. |
+| Running daemon mismatch containing `relay auto is off but this request enables it`, `relay auto is on but this request disables it`, `relay auto is on but this request names a relay endpoint`, or `relay is configured but this request names --relay=` (inside `running daemon uses ...; ...; stop it with 'got daemon stop' and start it again`) | A running daemon never switches network policy silently, and `got publish` local handoff keeps foreground seeding when registration mismatches. Run `got daemon stop`, then `got daemon start` with the desired `--relay-auto`, `--relay-auto=false`, `--relay HOST:PORT`, or `--relay=` policy. |
 | `relay certificate pin mismatch` | Publisher's `--relay-cert-pin`/`GOT_RELAY_CERT_PIN` does not match the relay's current leaf certificate SHA-256, and the handshake is aborted before key proof. Default `got-relay` creates a fresh ephemeral cert on each start, so recompute the pin from the running relay and restart the publisher daemon with the updated pin (use `--relay-cert-pin=` to clear a saved pin). |
 | `relayRouteConflicts` in `daemon status` or `got-relay route conflict` in logs/`gotrelay` errors | Another publisher session holds that infohash on this relay (exclusive ownership default). Verified data still seeds/serves over direct paths, relay hint is withheld while conflicted, and routes auto-recover (1s–30s backoff) once the holder disconnects. Check who else registers that hash on a public relay, or start `got-relay -allow-shared-routes` only for intentional community co-seeding. Distinct from `ambiguous got-relay route` (one local `Peer` mapping two distinct identities to one route hash). |
 | Push needs a running/registered daemon | Run `got daemon start`, inspect `got daemon repo list`, and use the daemon host holding the signing key. `GOT_NO_DAEMON=1` intentionally disables this path. |

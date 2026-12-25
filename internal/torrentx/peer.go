@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/anacrolix/torrent"
+	"github.com/anacrolix/torrent/iplist"
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/types/infohash"
 	"golang.org/x/time/rate"
@@ -117,11 +118,24 @@ type Peer struct {
 	relayCertPin  string
 	relayRoutes   map[[20]byte]Identity
 	liveRelay     atomic.Pointer[gotrelay.Publisher]
+
+	// ipBlocklist is the operator's refusal list, kept so auto-relay can
+	// exclude blocklisted relay candidates too.
+	ipBlocklist iplist.Ranger
+	// auto and autoListener are owned by the single attach helper under autoMu.
+	// autoListener is created once and closed only after client.Close.
+	autoMu       sync.Mutex
+	auto         *autoRelayController
+	autoListener *autoRelayListener
+	autoClosed   bool
 }
 
 // OpenPeer starts a hybrid peer. The socket is opened before anything else so a
 // caller can read the port it got and announce it.
 func OpenPeer(cfg PeerConfig) (*Peer, error) {
+	if err := validatePeerRelayAutoConfig(cfg); err != nil {
+		return nil, err
+	}
 	relayEndpoint, relayKey, err := loadPeerRelayConfig(cfg)
 	if err != nil {
 		return nil, err
@@ -150,6 +164,7 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 		relayEndpoint:     relayEndpoint,
 		relayKey:          relayKey,
 		relayCertPin:      cfg.RelayCertPin,
+		ipBlocklist:       cfg.IPBlocklist,
 	}
 	previousHandshake := clientCfg.Callbacks.CompletedHandshake
 	clientCfg.Callbacks.CompletedHandshake = func(conn *torrent.PeerConn, hash infohash.T) {
@@ -170,6 +185,12 @@ func OpenPeer(cfg PeerConfig) (*Peer, error) {
 	if len(peer.addrs) == 0 {
 		partErr := peer.Close()
 		return nil, fmt.Errorf("torrent peer is not listening on any address: %v", partErr)
+	}
+	if cfg.RelayAuto {
+		if _, err := peer.attachAutoRelay(newAutoRelayController(peer, cfg.RelayBootstrap, cfg.IPBlocklist)); err != nil {
+			_ = peer.Close()
+			return nil, err
+		}
 	}
 	peer.startQoSTick()
 	return peer, nil
@@ -232,6 +253,7 @@ func (p *Peer) HoldIn(ctx context.Context, dir string, miBytes []byte) (artifact
 	if err := p.registerRelay(ctx, identity); err != nil {
 		return artifact.Info{}, err
 	}
+	p.notifyAutoRelay()
 	// The bytes are verified and complete: this is the seeding path super-seeding
 	// applies to, next to the Hold that put them there.
 	p.applySuperSeeding(t)
@@ -271,6 +293,7 @@ func (p *Peer) Drop(infoHash string) bool {
 	if identityErr == nil {
 		p.dropRelay(identity)
 	}
+	p.notifyAutoRelay()
 	// Leave no torrent in a mode nobody asked for: a dropped torrent that the
 	// client hands back on a later registration must start clean.
 	p.clearSuperSeeding(t)
@@ -362,6 +385,7 @@ func (p *Peer) track(ctx context.Context, info artifact.Info, t *torrent.Torrent
 	if err := p.registerRelay(ctx, identity); err != nil {
 		return err
 	}
+	p.notifyAutoRelay()
 	// track() is the other seeding path: the torrent's metadata arrived
 	// mid-transfer and its bytes are verified, so it is served from here.
 	p.applySuperSeeding(t)
@@ -391,6 +415,15 @@ func (p *Peer) rememberLocked(info artifact.Info, t *torrent.Torrent) error {
 func (p *Peer) Close() error {
 	var err error
 	p.closeOnce.Do(func() {
+		p.autoMu.Lock()
+		p.autoClosed = true
+		auto, autoListener := p.auto, p.autoListener
+		p.autoMu.Unlock()
+		// Auto controller first: join its loop and every session pump before
+		// the client and its listeners go away.
+		if auto != nil {
+			auto.close()
+		}
 		p.closeRelay()
 		// The alt-speed tick stops with the peer: a goroutine that outlived the
 		// client it re-reads for would be a leak every test would notice.
@@ -404,6 +437,11 @@ func (p *Peer) Close() error {
 		// The direct client next: no inbound peer should land on a port whose
 		// forwarding is about to disappear.
 		errs := p.client.Close()
+		if autoListener != nil {
+			// cl.closed is already set by client.Close: unblocking Accept now
+			// exits acceptConnections with zero spin.
+			_ = autoListener.Close()
+		}
 		if p.nat != nil {
 			p.nat.Release()
 		}

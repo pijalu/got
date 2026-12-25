@@ -520,6 +520,33 @@ func loadBlocklist(path string) (iplist.Ranger, error) {
 	return list, nil
 }
 
+// engineTransferConfig maps the daemon's resolved network policy and serve
+// options onto the shared transfer engine configuration.
+func engineTransferConfig(network NetworkPolicy, cacheRoot string, o serveOpts, announcer swarm.Announcer, blocklist iplist.Ranger) transfer.Config {
+	return transfer.Config{
+		DataDir:          fetch.ChunkDir(cacheRoot),
+		ListenAddr:       network.Listen,
+		Public:           network.Public(),
+		Limits:           o.qos,
+		Trackers:         o.trackers,
+		NoTrackers:       o.noTrackers,
+		NoAnnounce:       network.NoAnnounce,
+		Announcer:        announcer,
+		AnnounceInterval: o.announceInterval,
+		NATMapper:        o.natMapper,
+		Advertise:        network.Advertise,
+		RelayEndpoint:    network.RelayEndpoint,
+		RelayKeyFile:     network.RelayKeyFile,
+		RelayCertPin:     network.RelayCertPin,
+		RelayAuto:        network.RelayAuto,
+		RelayBootstrap:   network.Bootstrap,
+		LocalDiscovery:   network.LocalDiscovery,
+		SuperSeed:        network.SuperSeed,
+		Encryption:       network.EncryptionPolicy(),
+		IPBlocklist:      blocklist,
+	}
+}
+
 // newServer builds the server with its transfer engine. The engine's socket
 // is open before recoverState runs, so recovery can seed immediately.
 func newServer(root string, opts ...ServeOption) (*server, error) {
@@ -556,26 +583,7 @@ func newServer(root string, opts ...ServeOption) (*server, error) {
 	if err != nil {
 		return nil, err
 	}
-	engine, err := transfer.New(transfer.Config{
-		DataDir:          fetch.ChunkDir(cacheRoot),
-		ListenAddr:       network.Listen,
-		Public:           network.Public(),
-		Limits:           o.qos,
-		Trackers:         o.trackers,
-		NoTrackers:       o.noTrackers,
-		NoAnnounce:       network.NoAnnounce,
-		Announcer:        announcer,
-		AnnounceInterval: o.announceInterval,
-		NATMapper:        o.natMapper,
-		Advertise:        network.Advertise,
-		RelayEndpoint:    network.RelayEndpoint,
-		RelayKeyFile:     network.RelayKeyFile,
-		RelayCertPin:     network.RelayCertPin,
-		LocalDiscovery:   network.LocalDiscovery,
-		SuperSeed:        network.SuperSeed,
-		Encryption:       network.EncryptionPolicy(),
-		IPBlocklist:      blocklist,
-	})
+	engine, err := transfer.New(engineTransferConfig(network, cacheRoot, o, announcer, blocklist))
 	if err != nil {
 		// A half-built daemon owns nothing it cannot release: the node opened
 		// above dies with the engine that failed to start.

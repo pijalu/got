@@ -34,12 +34,12 @@ for authoritative flags.
 
 | Command | Purpose |
 | --- | --- |
-| `got publish` | Sign the next snapshot, print the stable `beacon got1…` repository key, and seed; refuses committed Git LFS pointer blobs by default (`--allow-lfs-pointers` opts in). Registered or foreground watchers publish later source-ref changes automatically. |
-| `got serve` | Re-seed recorded publications without advancing an unchanged source, then watch for source-ref changes. |
+| `got publish` | Sign the next snapshot, print the stable `beacon got1…` repository key, and seed; refuses committed Git LFS pointer blobs by default (`--allow-lfs-pointers` opts in). Registered or foreground watchers publish later source-ref changes automatically. Publisher-only relay flags: `--relay` (with `--relay-key-file` for a private relay and `--relay-cert-pin` to pin its TLS certificate) or opt-in `--relay-auto` (`GOT_RELAY_AUTO`, unpinned public keyless DHT-directory relays while no public direct edge is proven; mutually exclusive with `--relay`). |
+| `got serve` | Re-seed recorded publications without advancing an unchanged source, then watch for source-ref changes. Accepts the same publisher-only `--relay`/`--relay-key-file`/`--relay-cert-pin` and `--relay-auto` options as publish. |
 | `got pull [REMOTE] [--follow] [--merge] [--allow-stale]` | Verify origin or one named source beacon, synchronize refs under that remote (dropping heads and mirrored tags it stopped publishing, never moving a tag another remote's history holds), and integrate the checked-out branch. A remote with an ordinary Git URL is fetched through `git fetch --prune` instead, with the same integration. Refuses beacon sequence rollback unless `--allow-stale`; `--follow` falls back to the pin on availability failures only, never on integrity errors. |
 | `git fetch REMOTE` | With Git and the helper, verify a named `got::` beacon and update only its remote-tracking refs. |
 | `got push origin BRANCH` | Push through the authenticated publisher daemon. With git on PATH it rides `git push`; without git, the built-in engine speaks receive-pack itself (plain refspecs and `--force`). |
-| `got seed` | Serve every verified publication in the selected cache. |
+| `got seed` | Serve every verified publication in the selected cache. Publisher-only `--relay` and `--relay-auto` exits apply here too; consumers never accept them. |
 
 Publishing refuses committed Git LFS v1 pointer blobs by default, naming their paths before
 packing or advancing state: LFS payloads live outside Git and got never transfers them. Passing
@@ -78,7 +78,7 @@ Freshness policy has three classes on clone, pull, and resolve (full rule in
 
 | Command | Purpose |
 | --- | --- |
-| `got daemon COMMAND` | Manage the daemon with `start`, `stop`, `status`, or `statistics`; re-limit it while it runs with `limits`; manage sources with `repo add`, `list`, `show`, `remove`, or `rescan`; manage work with `jobs list`, `show`, `cancel`, or `watch`. |
+| `got daemon COMMAND` | Manage the daemon with `start`, `stop`, `status`, or `statistics`; re-limit it while it runs with `limits`; manage sources with `repo add`, `list`, `show`, `remove`, or `rescan`; manage work with `jobs list`, `show`, `cancel`, or `watch`. Publisher relay policy flags `--relay` (with `--relay-key-file`/`--relay-cert-pin`) and `--relay-auto` are saved on `start` and changed only by stopping and restarting the daemon (`--relay=` clears endpoint, key path, pin, and saved `relayAuto`; `--relay-auto=false` disables only saved relay auto). |
 | `got cache info \| prune` | Inspect verified mirrors and artifacts, or preview and apply retention with a keep count and dry-run control. |
 
 ## Inspection and diagnostics
@@ -162,6 +162,7 @@ no `-v` flag.
 - [Clone and update](quickstart/consumer.md)
 - [Authenticated push](quickstart/push.md)
 - [Publishing, discovery, and seeding](seeding.md)
+- [Relay exits and public relay discovery](relay.md)
 - [Hybrid BitTorrent publications](bittorrent-v2.md)
 - [Plain Git interoperability](git.md)
 - [Troubleshooting](troubleshooting.md)

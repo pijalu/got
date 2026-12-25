@@ -110,8 +110,18 @@ connections you need a mapped port (UPnP/PCP/NAT-PMP where available). Two isola
 may have no direct route. The optional `got-relay` lets a publisher connect outbound through a small
 relay that runs public by default and asks for a key only when it is private; the publisher leg is
 encrypted, direct operation remains the default, the consumer needs no relay configuration,
-and content verification is unchanged. See [`Router port mapping`](router-port-mapping.md)
-and the [relay and seedbox guide](relay.md).
+and content verification is unchanged. As an explicit publisher-only opt-in, `--relay-auto` (or
+`GOT_RELAY_AUTO`, off by default) discovers keyless public relays that announced themselves with
+`got-relay -announce` on Got's DHT relay directory and engages one only while the publisher holds
+an identity and has no proven public direct address. Limit: auto-discovered relays are unpinned
+and unauthenticated by the directory — a relay or active network attacker can observe infohashes
+and connection metadata or drop/stall traffic (though never forge chunks, snapshots, or refs), and
+the DHT is required. Remedy: name a known relay with `--relay HOST:PORT --relay-cert-pin HEX` when
+you need certificate pinning, or omit/disable `--relay-auto` (`--relay=` on a stopped daemon, or
+`GOT_RELAY_AUTO=0` on foreground commands). Consumers never use relay flags or settings. See
+[`Router port mapping`](router-port-mapping.md),
+the [relay and seedbox guide](relay.md), and
+[Discover public relays automatically with `--relay-auto`](relay.md#discover-public-relays-automatically-with---relay-auto-publisher-opt-in).
 - **What a swarm address claims is checked.** Binding is not announcing: a socket that listens on
   `0.0.0.0` announces nothing by itself. Peers are told only addresses with a dialable host and
   the real bound port — the primary outbound address, a proven router mapping, or an explicit
@@ -277,8 +287,9 @@ rollback protection, chunk digests, magnet and pointer locators, a bare reposito
 its newest signed DHT record, `git clone got::<repoID>`, cache-only offline work behind a complete
 verification chain, announcing what a node holds, and a peer that serves while it downloads.
 Direct name resolution and byte transfer both need no server, so the default path is **fully
-serverless distribution with a complete verification chain**. The optional relay is an
-availability fallback, not a prerequisite or trust authority.
+serverless distribution with a complete verification chain**. The optional relay — explicitly
+named or auto-discovered by `--relay-auto` — is an availability fallback, not a prerequisite or
+trust authority.
 
 Not proven, and therefore not claimed: the hostile network at scale — carrier-grade or symmetric
 NATs, PEX at real-internet scale, and clients that speak only magnet/DHT. What is measured, with

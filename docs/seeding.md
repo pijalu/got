@@ -811,6 +811,27 @@ Local and remote status add `swarmReachability` and `swarmDiagnostic` to JSON an
 private-only diagnosis in text. A `public` label means a publicly routed socket was selected; it is
 not an end-to-end service guarantee. Loopback remains loopback-only and receives no forwarding claim.
 
+Publishers without a proven public direct address can opt in to `--relay-auto` (or `GOT_RELAY_AUTO`)
+on `got daemon start` and foreground `got publish`, `got serve`, and `got seed` to find keyless public
+relays announced with `got-relay -announce` on the DHT relay directory; it is off by default and never
+available on consumers. The publisher engages one auto session only while it holds at least one
+identity and has no proven public direct edge, includes that relay endpoint in live per-hash address
+getters only while its route is ready, and closes the session and removes it from subsequent live
+getters when direct public reachability returns or the last identity is dropped (already-published
+DHT peer-hint items and carriers already written refresh on their own put/publish cadence — see
+[known open limitations](relay.md#known-limitations-tracked-in-open-issues)). Limit: auto-discovered
+relays are unpinned (TLS skips PKI chain verification), so a relay
+or active network man-in-the-middle can see infohashes and peer metadata or refuse/stall service
+(never forge content or refs); `--relay-auto` is refused with `--relay`/`--relay-key-file`/
+`--relay-cert-pin`, `--advertise`, `--offline`/`GOT_DHT=off`, the loopback profile, or `--no-announce`/
+`--announce=false`. Remedy: pin a known relay with `--relay HOST:PORT --relay-cert-pin HEX` instead, or
+turn auto-relay off (`--relay=` on a stopped daemon also clears saved `relayAuto`, `--relay-auto=false`
+on `daemon start` disables only saved auto, and `GOT_RELAY_AUTO=0` overrides a truthy environment on
+foreground runs). On `got publish` local daemon handoff, the foreground publisher suppresses its own
+auto session and reattaches it if handoff fails; `got serve` and `got seed` keep their foreground
+seeder alongside a registered daemon — pass `--no-daemon` to avoid two local processes competing for
+exclusive relay routes. See [Discover public relays automatically with `--relay-auto`](relay.md#discover-public-relays-automatically-with---relay-auto-publisher-opt-in).
+
 - **What is proven**: a clone crossing a real NAT through a forwarded port; a publisher
   behind a NAT becoming reachable through its own UPnP mapping; a mainstream third-party
   client fetching a publication byte for byte given torrents and a tracker; three seeders

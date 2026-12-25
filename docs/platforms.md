@@ -351,6 +351,15 @@ persistent seedbox behavior is separate: the submitting client exits and a fresh
 content from the remote daemon's stored cache. Neither result is evidence of Internet-scale
 capacity or carrier-grade NAT traversal.
 
+The optional directory modes are covered at the same boundary: `got-relay -announce` (in-process
+BEP-5 announcer on the directory infohash `2722a3a61433495108c8ff5264564404adbd7f35`, which opens
+one UDP DHT socket alongside the TCP listener) and publisher `--relay-auto` (directory lookup, public
+candidate filtering, TLS keyless session, `RouteReady` hint gating) are exercised by unit, race, and
+loopback integration tests and by loopback end-to-end clones, including an ID-only `got1` clone
+resolving a relayed daemon through BEP-44 DHT peer hints. None of that proves a public Internet DHT
+directory deployment or an auto-relay clone across two administrative domains. `got-relay` without
+`-announce` still opens no UDP socket on every target.
+
 ## Known gaps
 
 - **DHT put/retry behaviour in containers.** `TestResolveRejectsEquivocalItem` runs green in the

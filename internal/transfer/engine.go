@@ -87,6 +87,14 @@ type Config struct {
 	RelayEndpoint string
 	RelayKeyFile  string
 	RelayCertPin  string
+	// RelayAuto opts in to discovering public keyless got-relay endpoints on
+	// the DHT relay directory when no public direct edge is proven. It is off
+	// by default and never set by consumers.
+	RelayAuto bool
+	// RelayBootstrap lists explicit DHT bootstrap nodes for relay directory
+	// lookups. Empty uses the public routers; a non-empty list never falls
+	// back to public routers.
+	RelayBootstrap []string
 	// LocalDiscovery turns on BEP 14 LAN discovery (multicast) for the engine's
 	// peer. It is the daemon's --local-discovery switch, off by default and
 	// only honoured on a public listener.
@@ -162,6 +170,8 @@ func New(cfg Config) (*Engine, error) {
 		RelayEndpoint:  cfg.RelayEndpoint,
 		RelayKeyFile:   cfg.RelayKeyFile,
 		RelayCertPin:   cfg.RelayCertPin,
+		RelayAuto:      cfg.RelayAuto,
+		RelayBootstrap: cfg.RelayBootstrap,
 		LocalDiscovery: cfg.LocalDiscovery,
 		SuperSeed:      cfg.SuperSeed,
 		IPBlocklist:    cfg.IPBlocklist,
