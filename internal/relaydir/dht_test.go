@@ -36,13 +36,14 @@ func TestAnnounceAndLookupRoundTripOverLoopbackDHT(t *testing.T) {
 
 	lc := newTestLookupClient(t, bootstrap, 3*time.Second)
 
+	nodes := []*loopbackDHT{root, second}
 	// Pre-announce Lookup runs while no announcer is active, so every get_peers
-	// at root is from LookupClient: all must carry ro:1 (Passive: true).
+	// at either bootstrap node is from LookupClient: all must carry ro:1 (Passive: true).
 	prePeers, err := lc.Lookup(context.Background())
 	if err != nil || prePeers == nil {
 		t.Fatalf("pre-announce Lookup = %v, %v; want non-nil slice and nil error", prePeers, err)
 	}
-	getRO, getNonRO := root.lookupReadOnlyCounts()
+	getRO, getNonRO := combinedLookupReadOnlyCounts(nodes...)
 	if getRO == 0 || getNonRO != 0 {
 		t.Fatalf("Lookup get_peers ReadOnly counts: ro=%d nonRO=%d, want ro>0 and nonRO=0", getRO, getNonRO)
 	}
@@ -53,8 +54,8 @@ func TestAnnounceAndLookupRoundTripOverLoopbackDHT(t *testing.T) {
 
 	found := lookupUntilContains(t, lc, wantPeer, 10*time.Second)
 	assertRawLoopbackResult(t, found, wantPeer)
-	sources := assertAnnouncerWireFlags(t, root, tcpPort, found)
-	assertIntervalRepeats(t, root, annDone)
+	sources := assertAnnouncerWireFlags(t, nodes, tcpPort, found)
+	assertIntervalRepeats(t, nodes, annDone)
 	assertAnnouncerStopsAndReleasesSocket(t, annCancel, annDone, sources)
 }
 
@@ -119,9 +120,9 @@ func assertRawLoopbackResult(t *testing.T, found []string, wantPeer string) {
 	}
 }
 
-func assertAnnouncerWireFlags(t *testing.T, root *loopbackDHT, tcpPort int, found []string) []string {
+func assertAnnouncerWireFlags(t *testing.T, nodes []*loopbackDHT, tcpPort int, found []string) []string {
 	t.Helper()
-	nonRO, ro, ports, sources := root.announceStats()
+	nonRO, ro, ports, sources := combinedAnnounceStats(nodes...)
 	if nonRO == 0 || ro != 0 {
 		t.Fatalf("announce_peer ReadOnly counts: nonRO=%d ro=%d, want nonRO>0 and ro=0", nonRO, ro)
 	}
@@ -145,11 +146,11 @@ func assertAnnouncerWireFlags(t *testing.T, root *loopbackDHT, tcpPort int, foun
 	return sources
 }
 
-func assertIntervalRepeats(t *testing.T, root *loopbackDHT, annDone <-chan error) {
+func assertIntervalRepeats(t *testing.T, nodes []*loopbackDHT, annDone <-chan error) {
 	t.Helper()
-	countBefore, _, _, _ := root.announceStats()
+	countBefore, _, _, _ := combinedAnnounceStats(nodes...)
 	eventually(t, 5*time.Second, 50*time.Millisecond, func() bool {
-		countNow, _, _, _ := root.announceStats()
+		countNow, _, _, _ := combinedAnnounceStats(nodes...)
 		select {
 		case err := <-annDone:
 			t.Fatalf("RunAnnounce exited early during Interval repeats: %v", err)

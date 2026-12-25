@@ -140,6 +140,36 @@ func (n *loopbackDHT) lookupReadOnlyCounts() (ro, nonRO int) {
 	return n.getPeersRO, n.getPeersNonRO
 }
 
+// combinedAnnounceStats aggregates directory announce observations across the
+// bootstrap nodes: a DHT announce traversal reaches its responding closest
+// nodes, which need not include every individual bootstrap node on every round.
+func combinedAnnounceStats(nodes ...*loopbackDHT) (nonRO, ro int, ports []int, sources []string) {
+	sourceSet := make(map[string]struct{})
+	for _, n := range nodes {
+		nNonRO, nRO, nPorts, nSources := n.announceStats()
+		nonRO += nNonRO
+		ro += nRO
+		ports = append(ports, nPorts...)
+		for _, s := range nSources {
+			sourceSet[s] = struct{}{}
+		}
+	}
+	for s := range sourceSet {
+		sources = append(sources, s)
+	}
+	slices.Sort(sources)
+	return nonRO, ro, ports, sources
+}
+
+func combinedLookupReadOnlyCounts(nodes ...*loopbackDHT) (ro, nonRO int) {
+	for _, n := range nodes {
+		nRO, nNonRO := n.lookupReadOnlyCounts()
+		ro += nRO
+		nonRO += nNonRO
+	}
+	return ro, nonRO
+}
+
 func containsString(list []string, want string) bool {
 	return slices.Contains(list, want)
 }
