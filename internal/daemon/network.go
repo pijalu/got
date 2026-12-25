@@ -90,6 +90,11 @@ const EnvRelay = "GOT_RELAY"
 const EnvRelayKeyFile = "GOT_RELAY_KEY_FILE"
 const EnvRelayCertPin = "GOT_RELAY_CERT_PIN"
 
+// EnvRelayAuto is GOT_RELAY_AUTO: the publisher's explicit opt-in to discovering
+// public keyless relays from the DHT relay directory when no public direct edge
+// is proven. Off unset; wired into policy resolution by the --relay-auto feature.
+const EnvRelayAuto = "GOT_RELAY_AUTO"
+
 // EnvBlocklist is GOT_BLOCKLIST: the IP blocklist file the daemon refuses peers
 // from. Unset leaves the daemon unlisted.
 const EnvBlocklist = "GOT_BLOCKLIST"
