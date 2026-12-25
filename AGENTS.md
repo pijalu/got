@@ -127,6 +127,8 @@ internal/snapshot/      snapshot v2 schema, RFC 8785 JCS canonical bytes, ML-DSA
 internal/chunk/         content-addressed chunk plan, pack bytes, publish-side verification
 internal/artifact/      staging, sha256, v1/hybrid metainfo creation, VerifyData (piece/proof hashes)
 internal/gotrelay/      small relay wire server and outbound publisher listener (TLS publisher leg); no Git/torrent imports
+internal/relaydir/      BEP-5 public relay directory: opt-in announce loop, passive candidate lookup,
+                        and SSRF public-address filtering (DHT only; no torrent client, swarm, or Git imports)
 internal/torrentx/      anacrolix/torrent client config: hybrid peer (download + serve),
                         seeder, BEP-9 metadata exchange, optional outbound relay listener
 internal/swarm/         swarm policy: peer-set merge/cap/validation, announce loop
