@@ -40,6 +40,17 @@ A bare `got1` beacon or a peer-less magnet needs discovery. Do not use `--offlin
 locator and cache already contain all required routing information. No locator can retrieve bytes
 when nobody reachable seeds them.
 
+If the publisher sits behind NAT or CGNAT where router port mapping fails, give it a public exit
+on the publisher side: `--relay HOST:PORT` for a named relay you trust, or `--relay-auto` (or
+`GOT_RELAY_AUTO=1` on foreground commands) for explicit opt-in to unpinned public keyless relays
+from Got's DHT relay directory. Consumers never set relay flags. Relay endpoints reach consumers
+through signed BEP-44 peer-hint items, pointer, magnet, or `packed` hints — BEP-5 `get_peers` on a
+torrent infohash can carry undialable (NAT IP, TCP port) pairs for NAT-blocked publishers (open
+issue #196; see [Relay exits and public relay discovery](relay.md)). On a publisher daemon, check
+`got daemon status` for a non-empty `relayEndpoint`, `relayConnected` true, and
+`relayRegisteredHashes` above zero (a zero route count with `relayConnected` true means routes are
+claimed or in retry backoff, not permanently broken).
+
 ## Beacon sequence rollback is refused
 
 `beacon sequence rollback: beacon sequence <got> is older than verified sequence <want>; pass --allow-stale
@@ -144,6 +155,25 @@ answered; it does not prove that a remote publisher is online.
 Run `got serve` in the publisher checkout to re-seed recorded publications, or `got seed` to serve
 the whole selected cache. `got daemon stop` deliberately stops daemon seeding. Preview retention with
 `got cache prune --keep 2 --dry-run` before removing the dry-run flag.
+
+## Relay or automatic relay problems
+
+All relay flags and `GOT_RELAY*` variables belong on the publisher only; consumers accept none of
+them. `got-relay -announce` is an explicit public-relay operator opt-in and adds one UDP DHT socket;
+without `-announce` a `got-relay` is TCP-only. See the full refusal and mismatch tables in
+[Relay exits and public relay discovery](relay.md#refusals-and-exact-substrings) and
+[Directory announcement with `-announce`](relay.md#directory-announcement-with--announce-optional-public-relays-only).
+
+| Symptom | Cause and remedy |
+| --- | --- |
+| `relay-auto cannot be combined with --relay, --relay-key-file, or --relay-cert-pin` or `relay-auto cannot be combined with --advertise` | Auto-relay replaces a named relay or manual advertise pin, never complements them. Drop `--relay`/`GOT_RELAY`, `--relay-key-file`/`GOT_RELAY_KEY_FILE`, `--relay-cert-pin`/`GOT_RELAY_CERT_PIN`, or `--advertise`/`GOT_ADVERTISE`, or drop `--relay-auto`. |
+| `relay-auto cannot be used with the loopback profile` or `relay-auto requires the DHT (incompatible with --offline)` | Auto-relay requires the internet profile with DHT enabled and peer announcing. Use `--profile internet` (or omit `--profile`), remove `--offline` or set `GOT_DHT=on`, and drop `--relay-auto` if you want offline or loopback-only operation. |
+| `relay-auto cannot be combined with --no-announce` | Auto-relay advertises through a relay, so peer announcing must stay on. Remove `--no-announce` or pass `--announce` on foreground commands, or drop `--relay-auto`. |
+| `explicit relay disable cannot be combined with --relay-auto` or `explicit relay disable cannot be combined with an endpoint, key file, or cert pin` | `--relay=` on a stopped daemon already clears endpoint, key path, pin, and saved `relayAuto`. Run `--relay=` alone (or with `--relay-auto=false`), and omit `--relay=` when enabling `--relay-auto=true`. |
+| Running daemon refuses a start with a relay auto policy mismatch | A running daemon never switches network policy silently, and `got publish` handoff keeps foreground seeding on mismatch. Run `got daemon stop` first, then `got daemon start` with `--relay-auto`, `--relay-auto=false`, `--relay HOST:PORT`, or `--relay=`. |
+| `relay certificate pin mismatch` | The relay's leaf certificate changed (default `got-relay` mints a fresh ephemeral certificate on every process start). Recompute the SHA-256 pin of the running relay's certificate and update `--relay-cert-pin`/`GOT_RELAY_CERT_PIN` (or `--relay-cert-pin=` on a stopped daemon to clear it). Auto-discovered `--relay-auto` relays are unpinned and cannot fail with a pin mismatch. |
+| `-announce-port requires -announce`, `-announce cannot be combined with -key-file: directory relays must be public`, `-announce cannot announce a loopback-only -listen address`, or `-announce-interval must be positive` | Pass `-announce` for every `-announce-*` sub-flag and use the default interval or a positive one, or drop the sub-flags. Directory relays must be public: remove `-key-file` (and `-keygen`) and listen on a non-loopback address such as `:7443` before announcing. |
+| Consumers cannot reach a publisher through relay hints even though `got daemon status` shows a relay | A relay or active man-in-the-middle can stall or blackhole relayed traffic (auto-relay relays are unpinned and unauthenticated by the directory). Per-hash hints require `RouteReady(H)` on live getters, but already-published DHT peer-hint items refresh only on put cadence (and never with an empty peer list), and foreground `publish`/`serve` DHT peer-hint items reuse a cached list between publications (#197). Give consumers a fresh pointer/magnet/packed locator, restart foreground publishing after a relay change, or name a trusted relay with `--relay` plus `--relay-cert-pin`. Integrity is still enforced by SHA-256 chunk digests and ML-DSA-87 snapshot signatures — hints never bypass verification. |
 
 ## Verify a completed clone
 

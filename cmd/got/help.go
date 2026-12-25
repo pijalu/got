@@ -62,7 +62,7 @@ var helpTopics = map[string]helpEntry{
 		usage: []string{
 			"got publish [--repo PATH] [--pointer PATH] [--listen ADDR] [--torrent PATH]",
 			"            [--torrent-version v1|hybrid] [--relay HOST:PORT [--relay-key-file PATH] [--relay-cert-pin HEX]]",
-			"            [--bootstrap NODES] [--peer ADDRS] [--tracker URL] [--no-announce] [--offline]",
+			"            [--relay-auto] [--bootstrap NODES] [--peer ADDRS] [--tracker URL] [--no-announce] [--offline]",
 			"            [--encryption MODE] [--allow-lfs-pointers]",
 		},
 		notes: []string{
@@ -124,7 +124,7 @@ var helpTopics = map[string]helpEntry{
 		summary: "re-seed every recorded publication and keep the source current",
 		usage: []string{
 			"got serve [--repo PATH] [--pointer PATH] [--listen ADDR] [--torrent PATH]",
-			"          [--relay HOST:PORT [--relay-key-file PATH] [--relay-cert-pin HEX]]",
+			"          [--relay HOST:PORT [--relay-key-file PATH] [--relay-cert-pin HEX]] [--relay-auto]",
 			"          [--bootstrap NODES] [--peer ADDRS] [--tracker URL] [--no-announce] [--offline]",
 			"          [--allow-lfs-pointers]",
 		},
@@ -158,7 +158,7 @@ var helpTopics = map[string]helpEntry{
 		summary: "serve and announce everything the cache holds (be a peer)",
 		usage: []string{
 			"got seed [--cache DIR] [--listen ADDR] [--relay HOST:PORT [--relay-key-file PATH] [--relay-cert-pin HEX]]",
-			"         [--bootstrap NODES] [--tracker URL] [--no-announce] [--offline]",
+			"         [--relay-auto] [--bootstrap NODES] [--tracker URL] [--no-announce] [--offline]",
 		},
 		notes: []string{
 			"Serves the chunks and snapshot documents already downloaded into the got cache, so a",
@@ -403,8 +403,9 @@ var helpTopics = map[string]helpEntry{
 			"file, pin, and relay auto and restores direct-only operation; --relay-auto=false disables",
 			"only saved relay auto, --relay-cert-pin= clears only the pin, and omitting them preserves",
 			"saved settings. --relay-auto ($GOT_RELAY_AUTO) opts in to public keyless relays from the DHT",
-			"relay directory (`got-relay -announce`) only while held torrents have no public direct edge;",
-			"hints and status relay fields appear only while routes are ready.",
+			"relay directory (announced by got-relay -announce); a session engages only while held torrents",
+			"have no public direct edge. Per-hash hints follow route readiness, and status relay fields",
+			"appear once a session endpoint attaches (even while its routes are in backoff).",
 			"",
 			"--local-discovery ($GOT_LSD=1) turns on BEP 14 local service discovery: multicast announces",
 			"over every interface, IPv4 only, so peers on the same LAN find each other with no tracker,",

@@ -21,7 +21,10 @@ log file got-relay.log
 The command returns once the listener is bound and leaves the relay running in the
 background; it prints the bound address, its process ID, and the log it appends to. Open
 the TCP port on that host — nothing else is needed there: no UDP listener, tracker, DHT
-node, Git installation, repository checkout, or Got identity.
+node, Git installation, repository checkout, or Got identity. The single UDP exception is
+opt-in [directory announcement with `-announce`](../relay.md#directory-announcement-with--announce-optional-public-relays-only),
+which advertises a public relay in Got's DHT relay directory; without `-announce`, `got-relay`
+opens no UDP socket.
 
 `-foreground` keeps the relay on stdout and stderr for a service manager, and
 `-log-file PATH` writes the detached log elsewhere. To stop a detached relay, terminate the
@@ -84,16 +87,38 @@ verified bytes. A private relay's key authorizes publisher registration on the r
 not a consumer credential, and the repository's ML-DSA-87 signature remains the trust
 anchor.
 
+## Optional: automatic public relay discovery
+
+Instead of naming a relay you already know, a publisher can explicitly opt in to public,
+keyless `got-relay` exits that operators have announced to Got's DHT relay directory:
+
+```console
+$ got daemon start --relay-auto
+```
+
+It is off by default, works only on the publisher (consumers reject it), and requires the
+internet profile, the DHT, and peer announcing (never combine it with `--offline`,
+`--no-announce`, or `--advertise`). It also refuses `--relay`, `--relay-key-file`, and
+`--relay-cert-pin`: auto-discovered relays cannot be pinned or pre-authenticated. The
+publisher opens one auto session only while it holds at least one torrent identity and
+has no public-routable direct address, and closes it when public direct reachability
+appears. Auto relays are **unpinned** (self-signed TLS certificate accepted without a pin),
+so prefer `--relay HOST:PORT --relay-cert-pin HEX` when you know and trust a relay. Full
+flag/environment precedence, limits, and security boundary:
+[Discover public relays automatically with `--relay-auto`](../relay.md#discover-public-relays-automatically-with---relay-auto-publisher-opt-in).
+
 ## Return to direct operation
 
 ```console
 $ got daemon start --relay=
 ```
 
-The explicitly empty endpoint clears the saved relay endpoint, key-file path, and certificate
-pin and restores direct-only seeding. An omitted `--relay` flag leaves them alone. To remove
-only a saved certificate pin while keeping the relay, use `got daemon start --relay-cert-pin=`
-instead.
+The explicitly empty endpoint clears the saved relay endpoint, key-file path, certificate
+pin, and saved relay auto (`relayAuto`) and restores direct-only seeding. An omitted `--relay`
+flag leaves saved settings alone. To disable only a saved relay auto policy, run
+`got daemon start --relay-auto=false` on a stopped daemon (do not combine `--relay=` with
+`--relay-auto=true`). To remove only a saved certificate pin while keeping the relay, use
+`got daemon start --relay-cert-pin=` instead.
 
 ## Private relay
 

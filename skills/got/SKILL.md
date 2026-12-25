@@ -235,10 +235,18 @@ liveness, while `relayRegisteredHashes` counts currently held, ACKed idle ready 
 torrents or workers in backoff. When all routes are backing off you can see `connected=true` with
 `registered routes 0`. Text status says `registered routes`. A single route's registration stream
 failure closes only that stream and backs off (1s–30s) on the same session; the shared session is
-replaced only when it is actually closed. Snapshot magnet/packed links and per-snapshot peer hints
-include the relay only while that infohash's route is ready (`RouteReady`), so dropping a torrent
-immediately drops its relay hint; multi-hash pointers and unscoped `AdvertiseAddrs` include the relay
-only when connected, conflict-free, and holding at least one ready route.
+replaced only when it is actually closed. Live per-infohash getters (`AdvertiseAddrsFor`/`Seeder.AddrsFor`)
+and magnet/packed links built at publish time include the relay only while that infohash's route is
+ready (`RouteReady`), so dropping a torrent immediately drops its relay hint from subsequent getter
+results. Multi-hash pointers, `.torrent` files, and unscoped `AdvertiseAddrs`/`Seeder.Addrs()` include
+a relay only when connected, conflict-free, and holding at least one ready route (snapshot at
+write/call time). Already-written files, already-shared links, and already-published DHT peer-hint
+items are never rewritten on drop: daemon DHT peer-hint items re-read `engine.AdvertiseAddrsFor(infoHash)`
+on each non-empty put (sequence change, retry ladder, or `GOT_DHT_ITEM_REFRESH` else `45m`) and skip
+empty peer lists, while foreground `publish`/`serve` DHT peer-hint items republish cached unscoped
+`d.peers` captured at startup or last new sequence every 45m (#197). Ordinary BEP-5 `announce_peer`
+on torrent hashes can advertise unreachable (NAT IP, TCP port) entries for NAT-blocked relayed
+publishers (#196) — relay reachability comes from BEP-44 peer-hint items and `x.pe` hints, not `get_peers`.
 
 By default on both public and private relays, one publisher session owns an infohash route exclusively
 while it has idle or active claimed streams for it; a different publisher session registering the same
@@ -261,7 +269,15 @@ cannot forge chunk SHA-256 hashes or ML-DSA-87 snapshot signatures. `got-relay` 
 `-max-setup-per-ip` (8, held across `claimRoute` until claim resolves) cap setups; `-max-active` (128) and
 `-max-active-per-ip` (32) cap active consumer relays; `-consumer-idle-timeout` (90s) closes a claimed relay
 only when no bytes flow in either direction, so active transfers never expire. Publisher replenishment
-backs off 1s–30s on conflict without closing other healthy routes on the shared session.
+backs off 1s–30s on conflict without closing other healthy routes on the shared session. Opt-in
+directory advertising on `got-relay` uses single-dash flags: `-announce` (default false), with
+`-announce-port` (default 0 = bound TCP listen port), `-announce-bootstrap` (explicit flag including
+empty overrides `GOT_DHT_BOOTSTRAP`; unset falls back to `GOT_DHT_BOOTSTRAP`; empty result uses public
+routers, non-empty never falls back to public routers), `-announce-listen` (UDP DHT socket address,
+default `:0`), and `-announce-interval` (`20m`). `-announce` is public-only (refuses `-key-file` and
+loopback-only `-listen`, refuses `-keygen` when combined with `-announce`, and refuses explicit
+sub-flag use when `-announce` is false) and opens one UDP DHT socket alongside the TCP listener; DHT
+bind, bootstrap, and announce failures are logged warnings only and never stop TCP relay serving.
 Connected plus registered routes is readiness evidence, not proof of public Internet reachability. A
 relay failure is an availability failure and never a reason to relax repository verification.
 
@@ -687,6 +703,7 @@ configuration through the environment because canonical Git cannot pass CLI flag
 | `GOT_DHT` | `on`/`off` name and peer discovery; `on`. |
 | `GOT_DHT_BOOTSTRAP` | Comma-separated DHT bootstrap nodes; public routers. |
 | `GOT_DHT_LISTEN` | DHT UDP bind address; empty/all interfaces. |
+| `GOT_DHT_ITEM_REFRESH` | Positive Go duration for the daemon's signed DHT name-item and peer-hint refresh cadence (default `45m`; invalid or non-positive values ignored). Affects future puts only — already-published peer-hint items are never overwritten with empty peer lists. |
 | `GOT_LSD` | `1` enables BEP 14 multicast local discovery for `daemon start` (`--local-discovery`); unset/off. LAN-only, non-private torrents only. |
 | `GOT_SUPER_SEED` | `1` makes `daemon start` a BEP 16 initial seeder (`--super-seed`): each peer is offered one piece at a time, so one publisher uploads each piece about once. Unset/off; it is a one-seeder-swarm optimization and costs throughput with few peers. |
 | `GOT_BLOCKLIST` | File of addresses and ranges `daemon start` refuses to dial or accept (`--blocklist`): an address, a CIDR range, or a PeerGuardian `label:first-last` line per line. Unset; an empty value clears a saved blocklist, and a malformed file refuses the start. |

@@ -104,8 +104,12 @@ Neither count proves that an arbitrary Internet consumer can reach the relay.
 The relay key authorizes packet registration only. It is not repository authorship, consumer access, or a
 reason to trust bytes. Consumers never install `got-relay`, receive its key, or use relay flags. The relay
 has no repository/metainfo store and provides no arbitrary dialing, SOCKS/HTTP proxy, VPN, tracker, DHT
-authority, or signing service. A remote daemon is the component that deliberately stores verified
-repository data; [the relay and seedbox guide](relay.md) gives the operating procedures.
+authority, or signing service. Optional `got-relay -announce` advertises a public relay on the DHT
+relay directory inside the same process (no sidecar, still no torrent client or DHT authority), and
+a publisher that opts in with `--relay-auto` registers the same hybrid route group on a discovered
+public keyless relay and exposes each route only while it is ready. A remote daemon is the component
+that deliberately stores verified repository data; [the relay and seedbox guide](relay.md) gives the
+operating procedures.
 
 ## Compatibility and evidence limits
 

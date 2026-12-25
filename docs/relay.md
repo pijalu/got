@@ -395,21 +395,45 @@ The daemon persists the relay endpoint, key-file path, and public certificate pi
 contents. If the running daemon has a different network policy, stop it and start it again with the
 new policy rather than silently switching routes. `--advertise`/`GOT_ADVERTISE` conflicts with relay
 configuration: do not assert a separate public identity for the same publisher. Direct public
-addresses remain in peer hints. Relay hints follow route readiness, not just session liveness:
+addresses remain in peer hints. Relay hints follow route readiness, not just session liveness —
+and route readiness gates **live address getters and newly written carriers**, never retroactive
+rewrites of carriers already published or copied out of the process:
 
-- **Per-infohash hints** — snapshot magnet/packed `x.pe` peer hints (`AdvertiseAddrsFor`,
-  `Seeder.AddrsFor`) and per-snapshot DHT peer-hint items — are advertised for infohash `H` only
-  while the publisher session is `Connected()` and holds a live, server-acknowledged idle route for
-  `H` (`RouteReady(H)` true). Dropping `H` withdraws `H`'s hint immediately and synchronously; `H`
-  leaving held-idle state (claimed by a consumer before its replacement is ACKed, lost stream,
-  capacity refusal, or backoff retry) withholds `H`'s relay hint until a replacement registration is
-  ACKed and held. A conflict on an unrelated hash does not withhold `H`'s hint while `H` itself is
-  ready and owned by this session.
-- **Session-wide unscoped relay hints** (`Peer.relayAddr` used by `AdvertiseAddrs` and announce rungs,
-  multi-hash signed pointer files, and unscoped `Seeder.Addrs()`, which refreshes only its relay
-  entry over cached non-relay addresses) are advertised only while the session is `Connected()`,
-  `ReadyRoutes() > 0`, and `RouteConflicts() == 0`, so multi-hash pointers never direct consumers
-  toward a session that is down, conflicted, or holding zero ready routes.
+- **Per-infohash live getters** (`Peer.AdvertiseAddrsFor`, `Seeder.AddrsFor`) return the relay
+  endpoint for infohash `H` only while the publisher session is `Connected()` and holds a live,
+  server-acknowledged idle route for `H` (`RouteReady(H)` true). Once `H` is retired from the peer's
+  relay route set (`Peer.dropRelay` calls `publisher.Drop` synchronously) or `H` leaves held-idle
+  state (claimed by a consumer before its replacement is ACKed, lost stream, capacity refusal, or
+  backoff retry), `H`'s relay entry is absent from **subsequent** `AdvertiseAddrsFor`/`AddrsFor`
+  calls until a replacement registration is ACKed and held. A conflict on an unrelated hash does
+  not withhold `H`'s hint while `H` itself is ready and owned by this session. Snapshot magnet and
+  `packed` links built by `internal/publish` at publish time (`seeder.AddrsFor`) use this per-hash
+  getter at the moment that publication is written; a magnet or `packed` link already printed or
+  shared keeps whatever `x.pe` entries it was written with.
+- **DHT peer-hint items (`got/v1/peers` mutable records)** are point-in-time snapshots, not live
+  subscriptions:
+  - **Daemon:** `namePublisher` (`internal/daemon/nameitem.go`) puts peer-hint items only when the
+    DHT node exists and `NoAnnounce` is false, reading live `Engine.AdvertiseAddrsFor(infoHash)` at
+    each put. Puts happen on sequence/infohash change, on the failure retry ladder, and on the
+    refresh ticker (`GOT_DHT_ITEM_REFRESH` when set to a positive Go duration, else `45m`, the
+    default `defaultItemRefresh`). Computed peer lists that are empty are skipped (and
+    `dhtx.EncodePeerHints` refuses empty peer lists), so **an already-published peer-hint item is
+    never overwritten with an empty set**: a stale relay address remains in that DHT record until
+    a later non-empty put replaces it or the BEP-44 item expires (about two hours).
+  - **Foreground `got publish` and `got serve`:** `startDiscovery` (`cmd/got/dht.go`, active whenever
+    `publish` stays in foreground and for `serve`'s foreground process) snapshots unscoped
+    `result.Seeder.Addrs()` at startup and on each new publication sequence, and republishes that
+    cached `d.peers` list every `45m` (`itemRepublishInterval`) while announcing is enabled. It
+    does not re-evaluate `AddrsFor` on republication ticks (known open issue #197 — see
+    [Known limitations tracked in open issues](#known-limitations-tracked-in-open-issues)).
+- **Session-wide unscoped relay hints** (`Peer.relayAddr` and `Peer.autoRelayAddr` used by
+  `AdvertiseAddrs` and announce rungs, multi-hash signed pointer files and `.torrent` files written
+  via `seeder.Addrs()`, and unscoped `Seeder.Addrs()`, which refreshes its explicit and auto relay
+  entries over cached non-relay addresses on every call) include a relay endpoint only while that
+  session is `Connected()`, `ReadyRoutes() > 0`, and `RouteConflicts() == 0`, so unscoped snapshots
+  taken for new pointers never direct consumers toward a session that is down, conflicted, or
+  holding zero ready routes. Pointer files and `.torrent` files already written on disk are
+  likewise snapshots and are replaced only on a later write.
 
 To return a stopped daemon to direct-only operation, run `got daemon start --relay=`. The explicitly empty
 endpoint clears all persisted relay fields (endpoint, key-file path, pin, and saved `relayAuto`); an omitted `--relay`
@@ -501,9 +525,11 @@ auto session:
   lookup is bounded by a 15-second timeout (`relaydir.DefaultLookupTimeout`). Lookup results feed
   **only** relay candidate selection — never repository swarm peer lists or BitTorrent peer
   candidates. Before any TCP dial, candidates pass public-address filtering (`relaydir.FilterPublicCandidates`):
-  IP literals only (no DNS resolution), global unicast only — loopback, RFC1918 private, link-local,
-  metadata IPs (`169.254.169.254`), CGNAT `100.64.0.0/10`, multicast, port `0`, and DNS names are
-  dropped. On the daemon, the configured `--blocklist` / `GOT_BLOCKLIST` ranger (`PeerConfig.IPBlocklist`)
+  IP literals only (no DNS resolution, IPv4-mapped IPv6 unmapped), global unicast only — loopback,
+  RFC1918/ULA private, unspecified, link-local (which covers link-local metadata IPs such as
+  `169.254.169.254`), link-local multicast, CGNAT `100.64.0.0/10`, multicast, ports outside
+  `1`–`65535`, and DNS names are dropped, and surviving `host:port` endpoints are deduplicated
+  and sorted. On the daemon, the configured `--blocklist` / `GOT_BLOCKLIST` ranger (`PeerConfig.IPBlocklist`)
   also filters candidates before dialing. Limit and remedy: `publish.Options` adds no foreground
   blocklist field, so foreground publishers rely on the built-in public-address filter alone; use
   daemon `--blocklist` if blocklist filtering of relay candidates is required.
@@ -526,14 +552,24 @@ auto session:
 Auto hints follow the same route-readiness gating as explicit relay hints, and explicit relay state
 stays untouched in auto mode:
 
-- **Per-infohash hints** (`AdvertiseAddrsFor`, `Seeder.AddrsFor`, single-hash magnet/packed peer
-  hints, per-snapshot DHT peer-hint items) include the auto endpoint for infohash `H` only while that
-  hash has a ready route on the auto session (`RouteReady(H)`). Dropping `H` or losing its ACKed idle
-  route withdraws `H`'s auto hint; unrelated hashes are unaffected.
-- **Unscoped hints** (`AdvertiseAddrs`, announce rungs, multi-hash signed pointer files, unscoped
-  `Seeder.Addrs()`) include the auto endpoint only while the auto session is connected, holds at
-  least one ready route (`ReadyRoutes() > 0`), and has zero route conflicts (`RouteConflicts() == 0`).
-  Stale auto endpoints are stripped whenever the selected endpoint changes or the session withdraws.
+- **Per-infohash live getters** (`AdvertiseAddrsFor`, `Seeder.AddrsFor`, and therefore single-hash
+  magnet/`packed` links built at publish time from `Seeder.AddrsFor`) include the auto endpoint for
+  infohash `H` only while `RouteReady(H)` holds on the auto session (`Connected()` and an ACKed idle
+  route held for `H`). Dropping `H` or losing its ACKed idle route removes the auto endpoint from
+  `H`'s subsequent live getter results; unrelated hashes are unaffected. Auto endpoints are tracked
+  separately from `p.relayEndpoint`, so explicit `--relay` state is never overwritten by auto mode.
+- **DHT peer-hint items and unscoped hints** follow the publish-time/put-time rules described under
+  [Let a blocked publisher use the exit](#let-a-blocked-publisher-use-the-exit): daemon DHT peer-hint
+  items re-read `Engine.AdvertiseAddrsFor(infoHash)` on each non-empty put (sequence change, retry
+  ladder, or `GOT_DHT_ITEM_REFRESH` / 45-minute cadence), while foreground `publish`/`serve` DHT
+  peer-hint items reuse the cached unscoped `Seeder.Addrs()` snapshot taken at startup or new
+  publication (issue #197). Unscoped getters (`AdvertiseAddrs`, announce rungs, `Seeder.Addrs()`)
+  and unscoped multi-hash pointer or `.torrent` files built from them include the auto endpoint
+  only while the auto session is connected, holds at least one ready route (`ReadyRoutes() > 0`),
+  and has zero route conflicts (`RouteConflicts() == 0`). Live getter calls strip stale auto
+  endpoints whenever the selected endpoint changes or the session withdraws, but already-published
+  DHT items, already-shared links, and files already written keep their recorded hints until
+  refreshed, replaced, or expired.
 - **Status fields — no new protocol or JSON fields:** auto state flows through `RelayState()` and
   `RelayRouteConflicts()` into `got daemon status` under the existing fields:
   - `relayEndpoint`: the selected auto endpoint `host:port`, or `""` before any candidate session is
@@ -623,17 +659,57 @@ Auto-discovered public relays are **unpinned** and **unauthenticated by the dire
   traffic (availability loss only). Remedy: the controller rotates candidates with bounded backoff
   and withdraws unready hints automatically; direct hints remain present whenever available, and
   you can pin/name a trusted relay with `--relay`.
-- **What a relay or MITM can never do.** Because routes are exclusive per infohash on a relay and
-  consumers verify every SHA-256 chunk hash and ML-DSA-87 snapshot signature, a relay or MITM can
-  never forge content, snapshots, refs, or repository identity. Unrelayed direct hints (LAN or
-  direct addresses when present) remain advertised alongside relay hints, so consumers can still
-  reach direct seeders.
+- **What a relay or MITM can never do.** Because consumers verify every SHA-256 chunk hash and
+  ML-DSA-87 snapshot signature, a relay or MITM can never forge content, snapshots, refs, or
+  repository identity. Unrelayed direct hints (LAN or direct addresses when present) remain
+  advertised alongside relay hints, so consumers can still try direct seeders.
 - **Hostile DHT replies are filtered, not trusted.** Honest BEP-5 nodes bind recorded IPs to UDP
   source IPs, but a hostile DHT node can fabricate `get_peers` `values` strings. Public-address
   filtering (plus daemon blocklist filtering) therefore runs on every candidate before any socket
   is dialed, so loopback, private, link-local, cloud-metadata, CGNAT, and port-0 addresses from a
   poisoned directory are never dialed. Directory entries are availability hints only — never swarm
   peers, never a trust anchor.
+
+### Known limitations tracked in open issues
+
+Issues filed during #195 review are deliberately left open and are **not** fixed by `--relay-auto`
+or `got-relay -announce` (see [docs/decisions.md](decisions.md), "Related defects filed during review"):
+
+- **BEP-5 torrent announces do not carry a relay's public IP ([#196](https://github.com/pijalu/got/issues/196)).**
+  `announce_peer` for a torrent infohash pairs the DHT UDP source IP with a TCP port. Behind NAT or
+  CGNAT with no proven direct mapping, BEP-5 `get_peers` for the torrent infohash can return
+  (NAT external IP, local or relay TCP port) — an undialable peer entry — and in the foreground
+  `seederPort` can take the relay port from `Seeder.Addrs()[0]` and pair it with the publisher's NAT
+  UDP IP. Relay endpoints reach consumers through signed BEP-44 peer-hint items (`got1` resolution,
+  proven end to end by `TestE2EDaemonRelayIDOnlyDHTPeerHintsClone`), pointer/magnet/packed `x.pe`
+  hints, and explicit peer hints — not by `get_peers` on the directory infohash (directory
+  candidates are used only for auto-relay discovery, never returned as torrent swarm peers).
+- **Foreground DHT peer-hint items cache their peer list ([#197](https://github.com/pijalu/got/issues/197)).**
+  Foreground `got publish` and `got serve` republish `d.peers` captured at startup or the last new
+  publication sequence instead of live `AddrsFor`, and keep `d.port` from startup. Between
+  publications, a dropped or unready foreground relay route can remain in foreground DHT peer-hint
+  items until a later publication updates `d.peers` or the BEP-44 record expires. Live getters and
+  newly written magnet/`packed` links still apply `RouteReady(H)`, and daemon DHT peer-hint items
+  refresh from `Engine.AdvertiseAddrsFor` on the daemon cadence (non-empty puts only). Remedy: prefer
+  daemon seeding or fresh pointer/magnet locators, or restart foreground publishing after a relay
+  change when consumers rely on foreground DHT peer hints.
+- **UPnP `Map` success behind CGNAT or double NAT ([#198](https://github.com/pijalu/got/issues/198)).**
+  `upnpMapper` sets `ok=true` once `AddPortMapping` succeeds without requiring a public
+  `GetExternalIPAddress()`, and `collectEdgeAddrs` also appends `mappedHost`/`mappedPort`
+  unconditionally after adding public `edgeIP`. `Map` `ok` therefore proves gateway mapping
+  acknowledgement, not public inbound reachability, and `AdvertisedPort()` or secondary `mappedHost`
+  hints can carry a private/CGNAT WAN port or IP. `--relay-auto` does **not** treat that as public
+  direct reachability: `hasPublicDirectAddr` checks `PublicRoutableAddr` on `announceAddrs` output,
+  which rejects private and CGNAT addresses.
+- **Library `Seeder.AttachRelay` re-targeting ([#199](https://github.com/pijalu/got/issues/199)).**
+  Re-calling `Seeder.AttachRelay` on a live `Seeder` with a **different** endpoint, key file, or pin
+  updates `p.relayEndpoint` fields without replacing an existing `p.relay` session, so new routes
+  can still register on the old relay while hints name the new endpoint (and `p.relayEndpoint` has
+  unsynchronised reads under concurrent calls). `AttachRelay` is safe for its documented idempotent
+  same-endpoint case when no different live session exists (as in foreground handoff-failure
+  recovery). Auto-relay never calls `AttachRelay` or `setRelayTarget` — it uses its own controller,
+  listener, and `Publisher` session. Library callers must not re-target a live `Seeder` with
+  `AttachRelay` until #199 is fixed.
 
 ## One host can run both roles
 

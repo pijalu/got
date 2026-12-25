@@ -80,6 +80,7 @@ Keep `<git-dir>/got/keys/` private and backed up. Losing it makes the project a 
 | `got daemon start --webseed-listen 203.0.113.5:8080` | Serve staged artifacts over HTTP so a consumer needs only the origin, not the swarm (off by default; explicit host required, reads obey `GOT_MAX_UPLOAD`). |
 | `got daemon start --metrics-listen 9719` | Serve a Prometheus text-format scrape endpoint at `/metrics` with the seeding and transfer counters and per-torrent piece progress (off by default; a bare port binds loopback, wildcards refused). |
 | `got daemon start --blocklist /etc/got/blocklist.txt` | Refuse to dial or accept any address in the file: one per line as an address, a CIDR range, or a PeerGuardian `label:first-last` line (off by default; a malformed file refuses the start). |
+| `got daemon start --relay HOST:PORT` / `got daemon start --relay-auto` | Route publisher traffic through a named `got-relay` (add `--relay-cert-pin HEX` to pin its TLS certificate, `--relay-key-file PATH` for a private relay), or opt in to unpinned public keyless relays from the DHT relay directory while no public direct edge is proven (`--relay-auto` is off by default, requires the DHT, publisher-only, and mutually exclusive with `--relay`). |
 
 Closing the terminal does not stop daemon seeding; `got publish` returns after the verified daemon handoff.
 
@@ -114,6 +115,8 @@ Needs the daemon holding the signing key and Git ≥ 2.40 on that daemon host; `
 | `GOT_DAEMON_STATE_DIR` | Isolate a second daemon profile. |
 | `GOT_DHT=off` / `--offline` | Disable discovery (hints and trackers still work). |
 | `GOT_DHT_BOOTSTRAP` | Use a private DHT bootstrap node. |
+| `GOT_RELAY` / `GOT_RELAY_KEY_FILE` / `GOT_RELAY_CERT_PIN` | Named publisher relay endpoint, private-relay key path, and optional TLS certificate pin (publisher-only). |
+| `GOT_RELAY_AUTO` | Publisher-only opt-in (`1`/`true`/`yes`/`on`) to unpinned DHT-directory public relays while no public direct edge is proven; unset/off. On foreground runs set `GOT_RELAY_AUTO=0` to override a truthy value. |
 | `GOT_TRACKERS` / `GOT_TRACKER_LIST` / `GOT_NO_TRACKER` | Replace or disable the default public tracker list. |
 | `GOT_CHUNK_BYTES` | Chunk target size (default 512k) — smaller updates vs. more torrents. |
 | `GOT_MAX_UPLOAD` / `GOT_MAX_PEERS` / `GOT_MAX_TOTAL_PEERS` | Cap a seeder's bandwidth, its per-torrent peer slots, and the peer slots of the whole process. |

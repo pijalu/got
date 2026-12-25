@@ -815,9 +815,12 @@ Publishers without a proven public direct address can opt in to `--relay-auto` (
 on `got daemon start` and foreground `got publish`, `got serve`, and `got seed` to find keyless public
 relays announced with `got-relay -announce` on the DHT relay directory; it is off by default and never
 available on consumers. The publisher engages one auto session only while it holds at least one
-identity and has no proven public direct edge, advertises that relay endpoint only for routes ready on
-it, and withdraws the session and hints when direct public reachability returns or the last identity
-is dropped. Limit: auto-discovered relays are unpinned (TLS skips PKI chain verification), so a relay
+identity and has no proven public direct edge, includes that relay endpoint in live per-hash address
+getters only while its route is ready, and closes the session and removes it from subsequent live
+getters when direct public reachability returns or the last identity is dropped (already-published
+DHT peer-hint items and carriers already written refresh on their own put/publish cadence — see
+[known open limitations](relay.md#known-limitations-tracked-in-open-issues)). Limit: auto-discovered
+relays are unpinned (TLS skips PKI chain verification), so a relay
 or active network man-in-the-middle can see infohashes and peer metadata or refuse/stall service
 (never forge content or refs); `--relay-auto` is refused with `--relay`/`--relay-key-file`/
 `--relay-cert-pin`, `--advertise`, `--offline`/`GOT_DHT=off`, the loopback profile, or `--no-announce`/

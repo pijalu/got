@@ -39,9 +39,25 @@ deployment can depend on it.
 - **Public hybrid and relay reachability**: all hybrid and relay transfers so far are local or
   private. A public beacon-only clone across two administrative domains, using only the beacon, a
   fresh cache, and HEAD/content assertions, has not been recorded.
+- **Public DHT relay directory and auto-relay across domains**: `got-relay -announce` and publisher
+  `--relay-auto` are proven in unit/race and loopback integration/e2e tests (including a `got1`
+  ID-only clone through DHT peer hints over a relay), not against the public Internet DHT with
+  independent relay operators. Auto-discovered relays are unpinned (self-signed TLS accepted without
+  a certificate pin) and unauthenticated by the directory: a chosen relay or active man-in-the-middle
+  can observe publisher/route metadata or refuse or stall traffic, never forge chunks or signatures.
+  Foreground DHT peer-hint items can also retain stale relay addresses until their next publication
+  update (#197), and already-published peer-hint records are never overwritten with an empty set;
+  live getters drop hints on their next call while published DHT items refresh on their put cadence.
+  See [`relay.md`](relay.md#known-limitations-tracked-in-open-issues).
 - **Carrier-grade or symmetric NATs**: direct traversal is proven through a forwarding router and
-  UPnP, not by making a CGNAT listener publicly reachable. Use a genuinely public `got-relay` or a
-  persistent remote-daemon seedbox; those improve availability, never repository authority.
+  UPnP, not by making a CGNAT listener publicly reachable. Behind double NAT or CGNAT, UPnP can
+  report `Map` success with a private/CGNAT WAN external IP (#198), which proves gateway
+  acknowledgement rather than public inbound reachability. Use a genuinely public `got-relay`
+  (named, or opted in with `--relay-auto`) or a persistent remote-daemon seedbox; those improve
+  availability, never repository authority. Consumers relying on BEP-5 `get_peers` should also know
+  that NAT-blocked relayed publishers' `announce_peer` entries can carry undialable (NAT IP, TCP
+  port) pairs (#196); Got's own consumers combine signed BEP-44 peer hints, pointer, magnet, and
+  direct hints and verify content regardless.
 - **Webseed fallback at Internet scale**: explicit webseeds are implemented on both sides
   (`--webseed` / `GOT_WEBSEED` on consumers, `--webseed-listen` on publishers) with local test
   coverage for piece-hash and signed-snapshot verification, not proven against public HTTP
