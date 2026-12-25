@@ -64,6 +64,15 @@ type PeerConfig struct {
 	Advertise string
 	// RelayEndpoint, RelayKeyFile and RelayCertPin configure an outbound relay (never with Advertise).
 	RelayEndpoint, RelayKeyFile, RelayCertPin string
+	// RelayAuto opts in to discovering public got-relay endpoints on the DHT
+	// relay directory and attaching one best-effort when this public peer
+	// holds torrents and has no public-routable direct address. Refused with
+	// explicit relay settings, Advertise, non-public listeners, or NoAnnounce.
+	RelayAuto bool
+	// RelayBootstrap lists explicit DHT bootstrap nodes (host:port) for relay
+	// directory lookups. Empty uses the public DHT bootstrap routers; a
+	// non-empty list never falls back to public routers.
+	RelayBootstrap []string
 	// LocalDiscovery enables BEP 14 local service discovery: multicast
 	// announces on the LAN, so two machines on one network find each other
 	// with no tracker, DHT entry, or hand-supplied hint. Off by default
