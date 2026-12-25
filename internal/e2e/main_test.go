@@ -36,7 +36,7 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "create binary directory:", err)
 		os.Exit(1)
 	}
-	for _, cmd := range []string{"got", "git-remote-got"} {
+	for _, cmd := range []string{"got", "git-remote-got", "got-relay"} {
 		build := exec.Command("go", "build", "-o", filepath.Join(dir, cmd), "./cmd/"+cmd)
 		build.Dir = moduleRoot
 		if out, err := build.CombinedOutput(); err != nil {

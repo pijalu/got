@@ -84,6 +84,21 @@ func newAutoRelayWithHooks(p *Peer, bootstrap []string, blocklist iplist.Ranger,
 	return c
 }
 
+// AutoRelayRouteReadyForTest reports whether p's attached auto controller has a
+// live RouteReady route for infoHash on its active relay session.
+func AutoRelayRouteReadyForTest(p *Peer, infoHash string) bool {
+	c := p.autoController()
+	if c == nil {
+		return false
+	}
+	route, err := ParseRouteInfoHash(infoHash)
+	if err != nil {
+		return false
+	}
+	snap := c.snap.Load()
+	return snap != nil && snap.pub != nil && snap.pub.RouteReady([20]byte(route))
+}
+
 // OpenPeerAutoRelayForTest opens a real Peer via OpenPeer (running production
 // OpenPeer config validation and socket setup without starting a default
 // controller), then attaches the auto controller with hooks before it starts.
