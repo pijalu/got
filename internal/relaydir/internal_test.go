@@ -248,7 +248,7 @@ func TestAgentsLayoutListsRelaydir(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read AGENTS.md: %v", err)
 	}
-	text := string(data)
+	text := strings.ReplaceAll(string(data), "\r\n", "\n")
 	const openFence = "## Layout\n\n```\n"
 	start := strings.Index(text, openFence)
 	if start < 0 {

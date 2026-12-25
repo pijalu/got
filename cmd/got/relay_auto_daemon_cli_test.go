@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -42,6 +43,9 @@ func TestDaemonStartCLIRelayAutoLifecycle(t *testing.T) {
 func buildGotForCLITest(t *testing.T, base string) string {
 	t.Helper()
 	bin := filepath.Join(base, "got")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
 	build := exec.Command("go", "build", "-o", bin, ".")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build got binary: %v\n%s", err, out)

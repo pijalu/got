@@ -245,11 +245,14 @@ func publishDirNameAndHints(t *testing.T, node *dhtx.Node, key *identity.Key, se
 
 func gitDirCmd(t *testing.T, gitDir string, args ...string) string {
 	t.Helper()
-	full := append([]string{"--git-dir=" + gitDir}, args...)
+	// Run inside the repository with a relative --git-dir: full --git-dir paths
+	// under t.TempDir() exceed Git for Windows' hard $GIT_DIR length limit.
+	full := append([]string{"--git-dir=."}, args...)
 	cmd := exec.Command("git", full...)
+	cmd.Dir = gitDir
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("git %s: %v\n%s", strings.Join(full, " "), err, out)
+		t.Fatalf("git in %s %s: %v\n%s", gitDir, strings.Join(full, " "), err, out)
 	}
 	return strings.TrimSpace(string(out))
 }
