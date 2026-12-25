@@ -62,9 +62,11 @@ mode. Startup failure returns a nonzero status with the child log's diagnostic. 
 SIGTERM shut down cleanly. To stop a detached relay, send its reported process ID a termination
 request through the host's service-management or process tools.
 
-Any publisher that names this endpoint may register routes. Open the selected public TCP port. No
-UDP listener, tracker, DHT node, Git installation, repository checkout, or Got identity is needed on
-the relay host.
+Any publisher that names this endpoint may register routes. Open the selected public TCP port. By
+default no UDP listener, tracker, DHT node, Git installation, repository checkout, or Got identity is
+needed on the relay host. The one optional exception is `-announce` directory advertisement for
+public relays, which opens a single UDP DHT socket inside the same `got-relay` process (see
+[Directory announcement with `-announce`](#directory-announcement-with--announce-optional-public-relays-only)).
 
 **Private relay.** Create a publisher key with `got-relay -keygen /etc/got-relay/publisher.key`. The
 command creates a new 32-byte random key with mode `0600`, refuses to overwrite an existing file, and
@@ -85,10 +87,12 @@ Keep the service's default bounds or set `-setup-timeout`, `-max-setup`, `-max-s
 `-max-idle`, `-max-idle-per-publisher`, `-max-active`, `-max-active-per-ip`, `-max-publishers`,
 `-max-publishers-per-ip`, `-consumer-idle-timeout`, and `-allow-shared-routes` (the exact defaults are
 listed under Route ownership and quotas below). `got-relay -help` prints the current defaults. The
-binary is ~7.5 MB (exact size varies by Go toolchain and ldflags): the TLS publisher leg
-accounts for a few MiB of that. It does not link Got's repository
-engines or the anacrolix torrent client. Successful and in-progress registrations each have bounded
-global and per-source-IP slots; slow setup also has a hard deadline.
+binary is ~11.0 MB (11544418 bytes measured with `go build -o <tmp>/got-relay ./cmd/got-relay` on Go 1.27
+darwin/arm64; exact size varies by Go toolchain, OS/arch, and ldflags): the TLS publisher leg and the
+`anacrolix/dht/v2` DHT library linked for the optional `-announce` mode account for that. It never links
+Git or torrent client implementations, tracker clients, or Got's repository engines. Successful and
+in-progress registrations each have bounded global and per-source-IP slots; slow setup also has a
+hard deadline.
 
 The control protocol is deliberately Got-specific, not a SOCKS or HTTP proxy, a VPN, or arbitrary TCP
 forwarding. The publisher leg is a TLS 1.3 session (ALPN `got-relay/2`) whose session key comes from
@@ -111,6 +115,120 @@ route ownership (a registration status for route conflict, `got-relay route conf
 different publisher session already holds the infohash). Non-conflict initial failures roll back only
 the new routes opened by that call; a route conflict refuses only the conflicting hashes while
 non-conflicting routes from the same call stay registered and healthy.
+
+### Directory announcement with `-announce` (optional, public relays only)
+
+By default `got-relay` is a TCP-only server: it opens no UDP or DHT socket and links no DHT code into
+its serving path. A relay operator with a **public** relay (no `-key-file`) can opt in to advertising
+that relay in Got's DHT relay directory by passing `-announce`. The announcer runs **inside the same
+`got-relay` server process** (in-process `anacrolix/dht/v2` via `internal/relaydir`) — never as a
+sidecar, subcommand, or child process — and `got-relay` never links a BitTorrent client, tracker
+client, or Git implementation. It opens one UDP DHT socket alongside the TCP relay listener.
+For example, `got-relay -listen :7443 -announce` runs a public relay on TCP port 7443 that also
+advertises `7443` on the directory infohash.
+
+Directory entries are advertised on BEP-5 infohash `2722a3a61433495108c8ff5264564404adbd7f35`, the
+SHA-1 of `"got-relay-directory/v1"` (`relaydir.DirectoryInfoHash`). `announce_peer` records the UDP
+source IP of the announcer's DHT socket and the explicitly announced TCP relay port (`ImpliedPort`
+is false, so remote nodes never substitute the UDP DHT port). Because BEP-5 binds the recorded IP to
+the UDP source address, an operator can only advertise a relay whose public IP matches where this
+process's DHT traffic originates.
+
+**Flags and defaults** (single-dash Go flags on `got-relay`):
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `-announce` | `false` | Opt in to announcing this relay in the DHT relay directory |
+| `-announce-port` | `0` | TCP port to announce; `0` uses the bound TCP listen port from the listener's `server.Addr()` |
+| `-announce-bootstrap` | `""` (unset) | Comma/ASCII-whitespace-separated DHT bootstrap `host:port` list; when the flag is not explicitly passed it falls back to `GOT_DHT_BOOTSTRAP`, and an empty list uses public DHT routers (`GlobalBootstrap: true`) |
+| `-announce-listen` | `""` | UDP listen address for the DHT announcer; `""` means `:0` (ephemeral wildcard UDP port) |
+| `-announce-interval` | `20m` (`relaydir.DefaultAnnounceInterval`) | Re-announce period; must be `> 0` |
+
+**Bootstrap resolution rules.** Presence of `-announce-bootstrap` on the command line is tracked
+with `flags.Visit`:
+
+- If `-announce-bootstrap` was not explicitly passed, `os.Getenv("GOT_DHT_BOOTSTRAP")` is read.
+- If `-announce-bootstrap` was explicitly passed, its flag value wins even when empty: passing
+  `-announce-bootstrap=` explicitly selects public routers and ignores a non-empty
+  `GOT_DHT_BOOTSTRAP`.
+- Non-empty bootstrap text is split on commas and ASCII whitespace (`','`, `' '`, `'\t'`, `'\n'`).
+  A non-empty resulting list sets `Bootstrap` to that list and `GlobalBootstrap: false` (an explicit
+  list never falls back to public routers). An empty resulting list sets `Bootstrap: nil` and
+  `GlobalBootstrap: true` (public routers).
+- Each entry must be `host:port` with a non-empty host, a decimal port in `1..65535`, and a
+  resolvable UDP address (`net.ResolveUDPAddr("udp", entry)`).
+
+**Validation and exact refusals.** Validation runs synchronously inside `run` right after positional
+argument checking (`flags.NArg()`) and **before** the `-keygen` early return, **before**
+`startDetachedRelay`, and **before** `gotrelay.Listen` or key loading. Invalid combinations fail
+immediately in both foreground and detached invocations and never fork a child for a bad flag
+combination. Refusal messages carry no trailing period and contain these exact substrings, checked
+in this order:
+
+1. When `-announce` is false, explicit sub-flag use is refused first, in this fixed order:
+
+   | Sub-flag use without `-announce` | Error contains |
+   | --- | --- |
+   | `-announce-port` non-zero | `-announce-port requires -announce` |
+   | `-announce-bootstrap` explicitly set to a non-empty flag value | `-announce-bootstrap requires -announce` |
+   | `-announce-listen` non-empty | `-announce-listen requires -announce` |
+   | `-announce-interval` explicitly passed (any value, even `20m` or `0`) | `-announce-interval requires -announce` |
+
+   Ignored without `-announce` (never refusals): `-announce-port=0`, `-announce-bootstrap=` (explicit
+   empty), `-announce-listen=`, and a non-empty `GOT_DHT_BOOTSTRAP` environment variable by itself —
+   ambient deployment bootstrap settings must not break plain `got-relay`.
+
+2. `-announce` with non-empty `-keygen` fails with `-announce cannot be combined with -keygen`.
+3. When `-announce` is true, in this order:
+
+   | Invalid combination or value | Error contains |
+   | --- | --- |
+   | Non-empty `-key-file` (directory relays must be public) | `-announce cannot be combined with -key-file: directory relays must be public` |
+   | Loopback-only `-listen` | `-announce cannot announce a loopback-only -listen address` |
+   | `-announce-port < 0` or `-announce-port > 65535` (`0` is allowed and means the bound TCP port) | `-announce-port must be between 1 and 65535` |
+   | `-announce-interval <= 0` | `-announce-interval must be positive` |
+   | Invalid `-announce-bootstrap` entry after splitting (also from `GOT_DHT_BOOTSTRAP` when flag unset) | `-announce-bootstrap entries must be host:port` |
+   | Invalid non-empty `-announce-listen` (missing port or `net.ResolveUDPAddr("udp", listen)` failure) | `-announce-listen must be a valid UDP host:port` |
+
+**Loopback `-listen` rule.** The host is taken from `net.SplitHostPort(listen)` (or raw `listen` if
+unsplittable), brackets stripped. A loopback IP literal (`127.0.0.0/8` or `::1`) or the
+case-insensitive name `localhost` is refused. Wildcard hosts (`""` from `:7443`, `0.0.0.0`, `::`) and
+non-loopback IP literals are allowed. `-listen` governs inbound TCP advertising eligibility, not
+the DHT socket's peer addresses — so tests can run `-listen 0.0.0.0:0` with `-announce-bootstrap
+127.0.0.1:<dhtport>` against a private loopback DHT bootstrap node.
+
+**Serving, non-fatal DHT failures, and shutdown lifecycle.**
+
+- `gotrelay.Listen` binds TCP first; `run` prints `listening on <addr>` to stdout **before** starting
+  any DHT work, so `startDetachedRelay`'s `listening on ` log scanner never waits on DHT bootstrap
+  or announce latency. When `-announce-port` is `0`, the announced port is extracted from
+  `server.Addr()` (the bound TCP port).
+- The announcer runs in its own goroutine under a child context `context.WithCancel(ctx)` tracked by
+  a `sync.WaitGroup`, using `relaydir.RunAnnounce` with `Passive: false` (non-`ro` `announce_peer`,
+  answers incoming `get_peers`, IPv4 and IPv6 `DefaultWant`) and `RoundTimeout` defaulting to `2m`.
+  It announces immediately and then once per `-announce-interval` on a timer, draining `ann.Peers`
+  concurrently and joining each round so rounds never overlap.
+- `Logf` logs `got-relay: announce: <message>` via `log.Printf`, and a startup exit of `RunAnnounce`
+  logs `got-relay: announce stopped: <error>`. Announcer log lines never contain `"listening on "`.
+  DHT UDP bind, bootstrap, and announce round errors (including round timeouts) are warnings only:
+  they never cancel the serve context, never stop `server.Serve`, and never make `run` return an
+  error. TCP relay serving continues unaffected.
+- When `server.Serve(ctx)` returns (on `ctx` cancellation or a serve error), `run` calls
+  `cancelAnn()`, waits on `wg.Wait()` for `RunAnnounce` to close its DHT server and UDP socket and
+  return, and only then returns `server.Serve`'s own result. No goroutine or UDP socket is leaked
+  past process shutdown, and `internal/gotrelay` itself is untouched.
+- Detached mode inherits every `-announce*` flag with no extra forwarding code because
+  `startDetachedRelay` re-executes the same binary with `args...` plus `-foreground`. Ambient
+  `GOT_DHT_BOOTSTRAP` is inherited through the child environment.
+
+**Trust boundary.** Directory entries are untrusted availability hints only, never a trust anchor
+and never repository swarm peers. An announcer cannot prove public reachability to the DHT, and a
+hostile DHT node can fabricate `get_peers` replies; callers that look up the directory must apply
+`relaydir.FilterPublicCandidates` (IP literals only, no DNS resolution, global unicast only, no
+private/loopback/CGNAT/link-local addresses, optional blocklist) before dialling, and publishers and
+consumers still verify ML-DSA-87 snapshot signatures and SHA-256 chunk hashes as always. Advertising
+a relay with `-announce` is an operator choice; a publisher uses discovered relays only when it
+separately opts in on the publisher side.
 
 ## Route ownership and quotas
 

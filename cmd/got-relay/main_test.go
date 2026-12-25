@@ -92,6 +92,8 @@ func TestHelpDoesNotRequireAKeyOrReturnAnError(t *testing.T) {
 		"max-active", "foreground", "log-file", "got-relay.log",
 		"allow-shared-routes", "max-active-per-ip", "max-publishers",
 		"max-publishers-per-ip", "consumer-idle-timeout",
+		"announce", "announce-port", "announce-bootstrap",
+		"announce-listen", "announce-interval",
 	} {
 		if !strings.Contains(output.String(), want) {
 			t.Errorf("help omitted %q:\n%s", want, output.String())
@@ -114,20 +116,82 @@ func TestAllowSharedRoutesFlagStartsRelay(t *testing.T) {
 	}
 }
 
-func TestRelayBinaryExcludesRepositoryAndTorrentEngines(t *testing.T) {
-	command := exec.Command("go", "list", "-deps", "github.com/pijalu/got/cmd/got-relay")
+func packageDeps(t *testing.T, pkg string) map[string]bool {
+	t.Helper()
+	command := exec.Command("go", "list", "-deps", pkg)
 	output, err := command.Output()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, forbidden := range []string{
-		"github.com/anacrolix/torrent", "github.com/anacrolix/dht", "github.com/go-git/go-git",
-		"github.com/pijalu/got/internal/git", "github.com/pijalu/got/internal/snapshot",
-	} {
-		for _, dependency := range strings.Split(string(output), "\n") {
-			if dependency == forbidden || strings.HasPrefix(dependency, forbidden+"/") {
-				t.Fatalf("standalone relay links %s", dependency)
+	deps := make(map[string]bool)
+	for _, dependency := range strings.Split(string(output), "\n") {
+		if dependency != "" {
+			deps[dependency] = true
+		}
+	}
+	return deps
+}
+
+func assertDepsContain(t *testing.T, pkg string, deps map[string]bool, required []string) {
+	t.Helper()
+	for _, want := range required {
+		if !deps[want] {
+			t.Errorf("%s missing expected dependency %s", pkg, want)
+		}
+	}
+}
+
+// assertNoDeps rejects exact package roots (exactOnly) and whole package
+// subtrees (subtrees). Subtrees use root + "/" so a version suffix like /v6
+// under a module root is covered too.
+func assertNoDeps(t *testing.T, label string, deps map[string]bool, exactOnly, subtrees []string) {
+	t.Helper()
+	for _, root := range exactOnly {
+		if deps[root] {
+			t.Errorf("%s links forbidden package %s", label, root)
+		}
+	}
+	for _, root := range subtrees {
+		for dep := range deps {
+			if dep == root || strings.HasPrefix(dep, root+"/") {
+				t.Errorf("%s links forbidden package %s", label, dep)
 			}
 		}
 	}
+}
+
+func TestRelayBinaryLinksInProcessDHTAndExcludesTorrentAndGitEngines(t *testing.T) {
+	deps := packageDeps(t, "github.com/pijalu/got/cmd/got-relay")
+	// In-process announcer: DHT library linked inside got-relay, no sidecar.
+	assertDepsContain(t, "cmd/got-relay", deps, []string{
+		"github.com/anacrolix/dht/v2",
+		"github.com/pijalu/got/internal/relaydir",
+		"github.com/pijalu/got/internal/gotrelay",
+	})
+	// anacrolix/dht/v2 itself imports anacrolix/torrent/bencode, metainfo and
+	// types subpackages, so only the torrent client root package is forbidden,
+	// alongside tracker clients, Got torrent/discovery engines, and Git.
+	assertNoDeps(t, "standalone relay", deps,
+		[]string{"github.com/anacrolix/torrent"},
+		[]string{
+			"github.com/anacrolix/torrent/tracker", "github.com/anacrolix/torrent/storage",
+			"github.com/go-git/go-git", "github.com/pijalu/got/internal/git",
+			"github.com/pijalu/got/internal/gitx", "github.com/pijalu/got/internal/gitengine",
+			"github.com/pijalu/got/internal/gitops", "github.com/pijalu/got/internal/snapshot",
+			"github.com/pijalu/got/internal/torrentx", "github.com/pijalu/got/internal/swarm",
+			"github.com/pijalu/got/internal/dhtx", "github.com/pijalu/got/internal/transfer",
+		},
+	)
+}
+
+func TestGotrelayWirePackageHasNoDHTTorrentOrGitImports(t *testing.T) {
+	deps := packageDeps(t, "github.com/pijalu/got/internal/gotrelay")
+	assertDepsContain(t, "internal/gotrelay", deps, []string{"github.com/hashicorp/yamux"})
+	assertNoDeps(t, "internal/gotrelay", deps, nil, []string{
+		"github.com/anacrolix/dht", "github.com/anacrolix/dht/v2",
+		"github.com/anacrolix/torrent", "github.com/go-git/go-git",
+		"github.com/pijalu/got/internal/git", "github.com/pijalu/got/internal/snapshot",
+		"github.com/pijalu/got/internal/torrentx", "github.com/pijalu/got/internal/swarm",
+		"github.com/pijalu/got/internal/relaydir",
+	})
 }

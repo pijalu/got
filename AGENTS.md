@@ -107,7 +107,7 @@ cmd/got/                CLI: init, publish/serve/seed, clone, resolve, pull, cac
                         and the local Git vocabulary: add/status/commit/log/diff/show/branch/
                         checkout/switch/tag/merge/rebase/remote — every command with its own help topic
 cmd/git-remote-got/     Git remote helper (capabilities, option unsupported, connect upload/receive-pack)
-cmd/got-relay/          optional standalone reverse BitTorrent relay (public by default, keyed when private); no Git or torrent engine
+cmd/got-relay/          optional standalone reverse BitTorrent relay (public by default, keyed when private; opt-in in-process -announce DHT directory advertisement); no Git or torrent engine
 internal/gitops/        the engine contract: Repo/RefSet/LoggedCommit types + Ops interface, no
                         implementation, imported by both engines and by the pipeline above them
 internal/gitengine/     engine selection: canonical git when present and new enough, else go-git
